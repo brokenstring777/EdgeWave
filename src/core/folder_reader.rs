@@ -1,0 +1,179 @@
+use crate::core::model::{FolderItem, FolderKind, FolderSpec, LauncherSnapshot};
+use std::fs;
+use std::path::Path;
+use std::time::UNIX_EPOCH;
+
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
+
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+
+/// 读取真实目录内容：过滤 `desktop.ini`、隐藏/系统文件，按修改时间倒序返回前 `max_items` 项。
+pub fn read_directory_items(dir: &Path, max_items: usize) -> Vec<FolderItem> {
+    let Ok(read_dir) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+
+    let mut items = Vec::new();
+    for entry in read_dir.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if should_skip_name(&name) {
+            continue;
+        }
+
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if is_hidden_or_system(&meta) {
+            continue;
+        }
+
+        let modified_ts = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+
+        items.push(FolderItem {
+            name,
+            path: entry.path().to_string_lossy().into_owned(),
+            is_dir: meta.is_dir(),
+            modified_ts,
+            icon_path: None,
+        });
+    }
+
+    items.sort_by(|a, b| {
+        b.modified_ts
+            .cmp(&a.modified_ts)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    items.truncate(max_items.max(1));
+    items
+}
+
+/// 将 `app_group` 虚拟文件夹解析为已扫描应用列表，支持精确名或忽略大小写匹配。
+pub fn resolve_app_group_items(spec: &FolderSpec, snapshot: &LauncherSnapshot) -> Vec<FolderItem> {
+    if spec.kind != FolderKind::AppGroup {
+        return Vec::new();
+    }
+
+    let mut out = Vec::new();
+    for want in &spec.app_names {
+        let needle = want.trim();
+        if needle.is_empty() {
+            continue;
+        }
+        let found = snapshot
+            .groups
+            .values()
+            .flat_map(|v| v.iter())
+            .find(|app| app.name.eq_ignore_ascii_case(needle));
+        if let Some(app) = found {
+            if !out.iter().any(|item: &FolderItem| item.path == app.target) {
+                out.push(FolderItem {
+                    name: app.name.clone(),
+                    path: app.target.clone(),
+                    is_dir: false,
+                    modified_ts: 0,
+                    icon_path: app.icon_path.clone(),
+                });
+            }
+        }
+    }
+    out.truncate(spec.max_items.max(1));
+    out
+}
+
+fn should_skip_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.starts_with('.') {
+        return true;
+    }
+    trimmed.eq_ignore_ascii_case("desktop.ini")
+        || trimmed.eq_ignore_ascii_case("thumbs.db")
+        || trimmed.starts_with("~$")
+}
+
+#[cfg(windows)]
+fn is_hidden_or_system(meta: &fs::Metadata) -> bool {
+    let attrs = meta.file_attributes();
+    (attrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0
+}
+
+#[cfg(not(windows))]
+fn is_hidden_or_system(_meta: &fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::model::{AppEntry, AppKind};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn skips_desktop_ini_and_temp_files() {
+        assert!(should_skip_name("desktop.ini"));
+        assert!(should_skip_name("DESKTOP.INI"));
+        assert!(should_skip_name("Thumbs.db"));
+        assert!(should_skip_name("~$report.docx"));
+        assert!(should_skip_name(".DS_Store"));
+        assert!(!should_skip_name("病历模板.docx"));
+    }
+
+    #[test]
+    fn reads_temp_dir_filters_and_respects_limit() {
+        let dir = std::env::temp_dir().join("edgewave_folder_reader_test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("desktop.ini"), "[.ShellClassInfo]").unwrap();
+        fs::write(dir.join("a.txt"), "1").unwrap();
+        fs::write(dir.join("b.txt"), "2").unwrap();
+        fs::write(dir.join("c.txt"), "3").unwrap();
+
+        let items = read_directory_items(&dir, 2);
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|i| !i.name.eq_ignore_ascii_case("desktop.ini")));
+    }
+
+    #[test]
+    fn resolves_virtual_app_group_in_config_order() {
+        let mut groups = BTreeMap::new();
+        groups.insert(
+            "W".to_string(),
+            vec![AppEntry {
+                id: "1".to_string(),
+                name: "微信".to_string(),
+                kind: AppKind::Shortcut,
+                target: r"C:\WeChat.lnk".to_string(),
+                letter: "W".to_string(),
+                pinyin_full: "weixin".to_string(),
+                pinyin_initials: "wx".to_string(),
+                icon_path: Some("wx.png".to_string()),
+                is_favorite: false,
+                is_custom: false,
+            }],
+        );
+        let snap = LauncherSnapshot {
+            groups,
+            ..Default::default()
+        };
+        let spec = FolderSpec {
+            id: "grp1".to_string(),
+            name: "常用沟通".to_string(),
+            kind: FolderKind::AppGroup,
+            path: None,
+            app_names: vec!["微信".to_string(), "不存在的应用".to_string()],
+            max_items: 10,
+        };
+        let items = resolve_app_group_items(&spec, &snap);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].name, "微信");
+        assert_eq!(items[0].icon_path.as_deref(), Some("wx.png"));
+    }
+}

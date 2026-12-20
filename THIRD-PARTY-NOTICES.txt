@@ -1,0 +1,85 @@
+EdgeWave — Third-Party Notices
+===============================
+
+This file documents third-party software components ported into or depended
+upon by EdgeWave.
+
+------------------------------------------------------------------------------
+1. Qyin Liquid Glass 2.0 (Qyin24/qyin-liquid-glass)
+------------------------------------------------------------------------------
+
+Upstream repository: https://github.com/Qyin24/qyin-liquid-glass
+Upstream release:    v2.0.0
+License:             MIT License (SPDX-License-Identifier: MIT)
+
+Scope of ported code in EdgeWave:
+- src/core/qyin_glass.rs
+    Ported to native Rust from the MIT-licensed 2.0 runtime sources
+    (GlassMotion / GlassStyle / defaults).
+- src/render/glass_renderer.rs
+    Ported to native Direct3D 11 / HLSL from the MIT-licensed 2.0 runtime
+    sources (GlassShader / optics).
+
+License boundary notice:
+EdgeWave ONLY ports original v2.0.0 runtime code explicitly released under the
+MIT License in the upstream repository's LICENSE-MIT file. EdgeWave does NOT
+include, bundle, or derive from any GPL-3.0-only v1.0 samples, Skill
+documents, offline preview HTML (GlassStudio.html), or Unsplash photography
+assets from that repository.
+
+Full MIT License text (verbatim from upstream LICENSE-MIT):
+
+MIT License
+
+Copyright (c) 2026 Qyin24
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+2. Direct Rust Dependencies (Cargo.toml / Cargo.lock)
+------------------------------------------------------------------------------
+
+The following crates are declared directly in Cargo.toml (versions per
+Cargo.lock). Please consult each crate's upstream repository or Cargo cache
+for full license texts and transitive dependency notices (e.g., via
+`cargo metadata`).
+
+- windows 0.58.0
+  License:    MIT OR Apache-2.0
+  Authors:    Microsoft
+  Repository: https://github.com/microsoft/windows-rs
+
+- serde 1.0.230
+  License:    MIT OR Apache-2.0
+  Authors:    Erick Tryzelaar, David Tolnay
+  Repository: https://github.com/serde-rs/serde
+
+- toml 0.8.23
+  License:    MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+
+- pinyin 0.11.0
+  License:    MIT
+  Authors:    mozillazg, Xidorn Quan
+  Repository: https://github.com/mozillazg/rust-pinyin
+
+- png 0.17.16
+  License:    MIT OR Apache-2.0
+  Authors:    The image-rs Developers
+  Repository: https://github.com/image-rs/image-png

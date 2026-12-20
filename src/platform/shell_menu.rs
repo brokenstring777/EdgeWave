@@ -1,0 +1,188 @@
+use crate::core::logger;
+use crate::platform::app_scanner::localized_display_name;
+use std::mem::size_of;
+use std::path::Path;
+use windows::core::{w, HSTRING, PCSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+};
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+use windows::Win32::UI::Shell::{
+    BHID_SFUIObject, FileOpenDialog, IContextMenu, IFileOpenDialog, IShellItem,
+    SHCreateItemFromParsingName, CMF_NORMAL, CMINVOKECOMMANDINFO, FOS_FILEMUSTEXIST,
+    FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+    SIGDN_FILESYSPATH,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreatePopupMenu, DestroyMenu, GetCursorPos, PostMessageW, SetForegroundWindow,
+    TrackPopupMenuEx, HMENU, SW_SHOWNORMAL, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TPM_TOPALIGN, WM_NULL,
+};
+
+const CMD_SHELL_BASE: u32 = 1;
+const CMD_SHELL_MAX: u32 = 0x7000;
+
+struct MenuGuard(HMENU);
+
+impl Drop for MenuGuard {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            // SAFETY: 菜单由当前结构体独占，析构时销毁。
+            unsafe {
+                let _ = DestroyMenu(self.0);
+            }
+        }
+    }
+}
+
+/// 启用 Windows 10/11 原生深色右键菜单支持（让托盘菜单与“更多系统选项”二级原生菜单也呈暗色外观）。
+pub fn enable_dark_native_menus() {
+    type SetPreferredAppModeFn = unsafe extern "system" fn(i32) -> i32;
+    type FlushMenuThemesFn = unsafe extern "system" fn();
+
+    // SAFETY: 仅从 System32 加载系统自带 uxtheme.dll 并按 Windows 1903+ 稳定序数启用 AllowDark(1)。
+    // 若旧版系统不含该导出则安全跳过，绝不崩溃。
+    unsafe {
+        let Ok(hmod) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else {
+            return;
+        };
+        if let Some(proc_mode) = GetProcAddress(hmod, PCSTR(135usize as *const u8)) {
+            let set_mode: SetPreferredAppModeFn = std::mem::transmute(proc_mode);
+            let _ = set_mode(1); // AllowDark
+        }
+        if let Some(proc_flush) = GetProcAddress(hmod, PCSTR(136usize as *const u8)) {
+            let flush: FlushMenuThemesFn = std::mem::transmute(proc_flush);
+            flush();
+        }
+    }
+}
+
+/// 弹出完整 Windows 原生 Shell 右键菜单（作为自绘磨砂菜单底部「更多系统选项 ▸」的一键入口）。
+/// 返回 `true` 表示用户执行了某条系统命令（建议随后刷新桌面列表）。
+pub fn show_native_shell_menu(hwnd: HWND, target_path: &str) -> bool {
+    // SAFETY: 在主 STA 线程调用 Shell IContextMenu 与标准 Win32 TrackPopupMenuEx。
+    unsafe {
+        let Ok(hmenu) = CreatePopupMenu() else {
+            return false;
+        };
+        let guard = MenuGuard(hmenu);
+
+        let shell_cm: Option<IContextMenu> =
+            SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(target_path), None)
+                .ok()
+                .and_then(|item| item.BindToHandler(None, &BHID_SFUIObject).ok());
+
+        let Some(cm) = shell_cm else {
+            logger::warn(&format!(
+                "无法获取系统 IContextMenu: {}",
+                logger::redact_path(target_path)
+            ));
+            return false;
+        };
+
+        if cm
+            .QueryContextMenu(guard.0, 0, CMD_SHELL_BASE, CMD_SHELL_MAX, CMF_NORMAL)
+            .is_err()
+        {
+            return false;
+        }
+
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+
+        let flags = (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN).0;
+        let selected = TrackPopupMenuEx(guard.0, flags, pt.x, pt.y, hwnd, None).0 as u32;
+        let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+
+        if (CMD_SHELL_BASE..=CMD_SHELL_MAX).contains(&selected) {
+            let offset = (selected - CMD_SHELL_BASE) as usize;
+            let info = CMINVOKECOMMANDINFO {
+                cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
+                hwnd,
+                lpVerb: PCSTR(offset as *const u8),
+                nShow: SW_SHOWNORMAL.0,
+                ..Default::default()
+            };
+            if let Err(err) = cm.InvokeCommand(&info) {
+                logger::warn(&format!(
+                    "执行系统右键菜单命令失败 ({}): {err}",
+                    logger::redact_path(target_path)
+                ));
+            }
+            return true;
+        }
+        false
+    }
+}
+
+/// 弹出 Windows 原生文件选择器，允许用户选择任意 `.lnk`、`.exe`、`.url` 或常用文件添加到面板 / ★ 常用。
+/// 使用 `FOS_NODEREFERENCELINKS` 保留快捷方式本身路径。
+pub fn pick_shortcut_file(owner: HWND) -> Option<(String, String)> {
+    // SAFETY: 在主 STA 线程实例化 IFileOpenDialog，选择结果通过 CoTaskMemFree 释放。
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let _ = dialog.SetTitle(w!("选择要添加到 EdgeWave 的快捷方式、程序或文件"));
+        let filters = [
+            COMDLG_FILTERSPEC {
+                pszName: w!("快捷方式与程序 (*.lnk;*.exe;*.url)"),
+                pszSpec: w!("*.lnk;*.exe;*.url"),
+            },
+            COMDLG_FILTERSPEC {
+                pszName: w!("所有文件 (*.*)"),
+                pszSpec: w!("*.*"),
+            },
+        ];
+        let _ = dialog.SetFileTypes(&filters);
+        let _ = dialog.SetOptions(FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS);
+
+        if dialog.Show(owner).is_err() {
+            return None;
+        }
+        let item = dialog.GetResult().ok()?;
+        let pwstr = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = pwstr.to_string().ok();
+        CoTaskMemFree(Some(pwstr.0.cast()));
+        let path = path?;
+
+        let display_name = localized_display_name(&path).unwrap_or_else(|| {
+            Path::new(&path)
+                .file_stem()
+                .or_else(|| Path::new(&path).file_name())
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.clone())
+        });
+        Some((display_name, path))
+    }
+}
+
+/// 弹出 Windows 原生文件夹选择器（`FOS_PICKFOLDERS`），允许用户自由添加任意常用文件夹到 ★ 收藏区。
+pub fn pick_folder(owner: HWND) -> Option<(String, String)> {
+    // SAFETY: 在主 STA 线程实例化 IFileOpenDialog，返回的 PWSTR 通过 CoTaskMemFree 成对释放。
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let _ = dialog.SetTitle(w!("选择要添加到 ★ 常用的文件夹"));
+        let _ = dialog.SetOptions(FOS_PICKFOLDERS | FOS_PATHMUSTEXIST | FOS_FORCEFILESYSTEM);
+
+        if dialog.Show(owner).is_err() {
+            return None;
+        }
+        let item = dialog.GetResult().ok()?;
+        let pwstr = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = pwstr.to_string().ok();
+        CoTaskMemFree(Some(pwstr.0.cast()));
+        let path = path?;
+
+        let display_name = localized_display_name(&path).unwrap_or_else(|| {
+            Path::new(&path)
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.clone())
+        });
+        Some((display_name, path))
+    }
+}

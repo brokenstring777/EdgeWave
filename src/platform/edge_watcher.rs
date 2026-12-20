@@ -1,0 +1,380 @@
+use crate::core::config::{config_path, AppConfig};
+use crate::core::model::AppEvent;
+use crate::platform::fullscreen;
+use crate::platform::monitor::{is_outer_edge, MonitorInfo};
+use crate::platform::wallpaper;
+use std::fs;
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
+
+const POLL_INTERVAL: Duration = Duration::from_millis(33);
+const CONFIG_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const AMBIENT_CHECK_INTERVAL: Duration = Duration::from_millis(300);
+const INTERACTIVE_PAD_PX: i32 = 12;
+
+#[derive(Debug, Clone)]
+pub struct WatcherShared {
+    pub is_expanded: bool,
+    pub paused: bool,
+    /// 模态系统弹窗/菜单（托盘菜单、原生右键、文件选择器）期间完全暂停收起检测。
+    pub pause_auto_hide: bool,
+    /// 自绘右键菜单展开期间暂停离开倒计时，但面板外点击仍可立即收起。
+    pub pause_leave_timer: bool,
+    /// 手动展开（如从右下角托盘点“立即展开面板”）后，等待鼠标先进入面板再启用离开自动收起。
+    pub wait_for_entry: bool,
+    pub ignore_outside_click_until: Option<Instant>,
+    pub interactive_rect_px: (i32, i32, i32, i32),
+    pub cooldown_until: Option<Instant>,
+    pub config: AppConfig,
+    pub monitors: Vec<MonitorInfo>,
+    pub stop: bool,
+}
+
+pub struct EdgeWatcherHandle {
+    pub shared: Arc<Mutex<WatcherShared>>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl EdgeWatcherHandle {
+    pub fn spawn(
+        hwnd_raw: isize,
+        wake_msg: u32,
+        tx: Sender<AppEvent>,
+        config: AppConfig,
+        monitors: Vec<MonitorInfo>,
+    ) -> Self {
+        let shared = Arc::new(Mutex::new(WatcherShared {
+            is_expanded: false,
+            paused: false,
+            pause_auto_hide: false,
+            pause_leave_timer: false,
+            wait_for_entry: false,
+            ignore_outside_click_until: None,
+            interactive_rect_px: (0, 0, 0, 0),
+            cooldown_until: None,
+            config,
+            monitors,
+            stop: false,
+        }));
+        let state_ref = Arc::clone(&shared);
+        let join = thread::spawn(move || {
+            watcher_loop(hwnd_raw, wake_msg, tx, state_ref);
+        });
+        Self {
+            shared,
+            join: Some(join),
+        }
+    }
+
+    pub fn update_expanded(
+        &self,
+        expanded: bool,
+        rect_px: (i32, i32, i32, i32),
+        cooldown_ms: u64,
+        wait_for_entry: Option<bool>,
+    ) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.is_expanded = expanded;
+            g.interactive_rect_px = rect_px;
+            if let Some(w) = wait_for_entry {
+                g.wait_for_entry = w;
+                if w {
+                    g.ignore_outside_click_until = Some(Instant::now() + Duration::from_millis(300));
+                }
+            }
+            if !expanded {
+                g.wait_for_entry = false;
+                g.pause_leave_timer = false;
+                g.ignore_outside_click_until = None;
+                if cooldown_ms > 0 {
+                    g.cooldown_until = Some(Instant::now() + Duration::from_millis(cooldown_ms));
+                }
+            }
+        }
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.paused = paused;
+        }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.shared.lock().map(|g| g.paused).unwrap_or(false)
+    }
+
+    pub fn set_pause_auto_hide(&self, pause: bool) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.pause_auto_hide = pause;
+        }
+    }
+
+    pub fn set_pause_leave_timer(&self, pause: bool) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.pause_leave_timer = pause;
+        }
+    }
+
+    pub fn update_config_and_monitors(&self, config: AppConfig, monitors: Vec<MonitorInfo>) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.config = config;
+            g.monitors = monitors;
+        }
+    }
+}
+
+impl Drop for EdgeWatcherHandle {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.stop = true;
+        }
+        if let Some(handle) = self.join.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn watcher_loop(
+    hwnd_raw: isize,
+    wake_msg: u32,
+    tx: Sender<AppEvent>,
+    shared: Arc<Mutex<WatcherShared>>,
+) {
+    let mut hover_start: Option<(usize, Instant)> = None;
+    let mut trigger_sent_for_hover = false;
+    let mut leave_start: Option<Instant> = None;
+    let mut hide_sent_for_leave = false;
+    let mut prev_mouse_down = false;
+
+    let cfg_path = config_path();
+    let mut last_cfg_check = Instant::now();
+    let mut last_cfg_mtime: Option<SystemTime> = read_mtime(&cfg_path);
+    let mut last_wp_fp: Option<(u64, u64)> = wallpaper::current_wallpaper_fingerprint();
+    let mut last_ambient_check = Instant::now();
+    let mut last_ambient_exposed = false;
+
+    loop {
+        thread::sleep(POLL_INTERVAL);
+        let snap = {
+            let Ok(g) = shared.lock() else {
+                break;
+            };
+            if g.stop {
+                break;
+            }
+            g.clone()
+        };
+
+        let now = Instant::now();
+        if now.duration_since(last_cfg_check) >= CONFIG_CHECK_INTERVAL {
+            last_cfg_check = now;
+            let cur_mtime = read_mtime(&cfg_path);
+            if cur_mtime != last_cfg_mtime {
+                last_cfg_mtime = cur_mtime;
+                emit_event(hwnd_raw, wake_msg, &tx, AppEvent::ConfigFileChanged);
+            }
+            if snap.config.appearance.theme.eq_ignore_ascii_case("auto")
+                || snap.config.appearance.follow_wallpaper_accent
+            {
+                let cur_wp_fp = wallpaper::current_wallpaper_fingerprint();
+                if cur_wp_fp != last_wp_fp && cur_wp_fp.is_some() {
+                    last_wp_fp = cur_wp_fp;
+                    emit_event(hwnd_raw, wake_msg, &tx, AppEvent::WallpaperChanged);
+                }
+            }
+        }
+
+        if now.duration_since(last_ambient_check) >= AMBIENT_CHECK_INTERVAL {
+            last_ambient_check = now;
+            let exposed = if snap.config.appearance.desktop_ambient
+                && !snap.is_expanded
+                && !snap.paused
+            {
+                fullscreen::is_desktop_exposed(hwnd_raw)
+            } else {
+                false
+            };
+            if exposed != last_ambient_exposed {
+                last_ambient_exposed = exposed;
+                emit_event(
+                    hwnd_raw,
+                    wake_msg,
+                    &tx,
+                    AppEvent::DesktopAmbientChanged(exposed),
+                );
+            }
+        }
+
+        let Some(pt) = query_cursor_pos() else {
+            continue;
+        };
+        let mouse_down = is_any_mouse_button_down();
+        let just_pressed = mouse_down && !prev_mouse_down;
+        prev_mouse_down = mouse_down;
+
+        if !snap.is_expanded {
+            leave_start = None;
+            hide_sent_for_leave = false;
+
+            let in_cooldown = snap.cooldown_until.is_some_and(|until| now < until);
+            if snap.paused || in_cooldown || mouse_down {
+                hover_start = None;
+                trigger_sent_for_hover = false;
+                continue;
+            }
+
+            let is_right = snap.config.edge.side.eq_ignore_ascii_case("right");
+            let trigger_w = snap.config.edge.trigger_width_px.max(1);
+            let matched_mon = find_triggered_monitor(
+                &snap.monitors,
+                pt,
+                is_right,
+                trigger_w,
+                snap.config.edge.vertical_range,
+            );
+
+            match matched_mon {
+                Some(mon_idx) => {
+                    let started = match hover_start {
+                        Some((prev_idx, t0)) if prev_idx == mon_idx => t0,
+                        _ => {
+                            hover_start = Some((mon_idx, now));
+                            trigger_sent_for_hover = false;
+                            now
+                        }
+                    };
+                    let delay = Duration::from_millis(snap.config.edge.hover_delay_ms);
+                    if !trigger_sent_for_hover && now.duration_since(started) >= delay {
+                        if !fullscreen::is_blocked(
+                            hwnd_raw,
+                            snap.config.edge.ignore_fullscreen,
+                            &snap.config.edge.fullscreen_blacklist,
+                        ) {
+                            trigger_sent_for_hover = true;
+                            emit_event(
+                                hwnd_raw,
+                                wake_msg,
+                                &tx,
+                                AppEvent::EdgeHoverTriggered {
+                                    monitor_index: mon_idx,
+                                    cursor_y_px: pt.y,
+                                },
+                            );
+                        } else {
+                            hover_start = None;
+                        }
+                    }
+                }
+                None => {
+                    hover_start = None;
+                    trigger_sent_for_hover = false;
+                }
+            }
+        } else {
+            hover_start = None;
+            trigger_sent_for_hover = false;
+
+            if snap.pause_auto_hide {
+                leave_start = None;
+                hide_sent_for_leave = false;
+                continue;
+            }
+
+            let (l, t, r, b) = snap.interactive_rect_px;
+            let inside = pt.x >= l - INTERACTIVE_PAD_PX
+                && pt.x <= r + INTERACTIVE_PAD_PX
+                && pt.y >= t - INTERACTIVE_PAD_PX
+                && pt.y <= b + INTERACTIVE_PAD_PX;
+
+            if inside {
+                leave_start = None;
+                hide_sent_for_leave = false;
+                if snap.wait_for_entry {
+                    if let Ok(mut g) = shared.lock() {
+                        g.wait_for_entry = false;
+                    }
+                }
+            } else {
+                let click_grace = snap
+                    .ignore_outside_click_until
+                    .is_some_and(|until| now < until);
+                if just_pressed && !click_grace && !hide_sent_for_leave {
+                    hide_sent_for_leave = true;
+                    emit_event(hwnd_raw, wake_msg, &tx, AppEvent::OutsideClickTriggered);
+                    continue;
+                }
+                if snap.wait_for_entry || snap.pause_leave_timer {
+                    leave_start = None;
+                    continue;
+                }
+                let started = *leave_start.get_or_insert(now);
+                let hide_delay = Duration::from_millis(snap.config.edge.auto_hide_delay_ms);
+                if !hide_sent_for_leave && now.duration_since(started) >= hide_delay {
+                    hide_sent_for_leave = true;
+                    emit_event(hwnd_raw, wake_msg, &tx, AppEvent::AutoHideTriggered);
+                }
+            }
+        }
+    }
+}
+
+fn find_triggered_monitor(
+    monitors: &[MonitorInfo],
+    pt: POINT,
+    is_right: bool,
+    trigger_w: i32,
+    vertical_range: [f32; 2],
+) -> Option<usize> {
+    for (idx, mon) in monitors.iter().enumerate() {
+        if !is_outer_edge(monitors, idx, is_right) {
+            continue;
+        }
+        let (y0, y1) = mon.trigger_y_bounds(vertical_range);
+        if pt.y < y0 || pt.y > y1 {
+            continue;
+        }
+        let in_edge = if is_right {
+            pt.x >= mon.right - trigger_w && pt.x <= mon.right
+        } else {
+            pt.x >= mon.left && pt.x <= mon.left + trigger_w
+        };
+        if in_edge {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+fn emit_event(hwnd_raw: isize, wake_msg: u32, tx: &Sender<AppEvent>, ev: AppEvent) {
+    let _ = tx.send(ev);
+    // SAFETY: PostMessageW 向主 UI 线程发送无数据轻量唤醒消息。
+    unsafe {
+        let _ = PostMessageW(HWND(hwnd_raw as *mut _), wake_msg, WPARAM(0), LPARAM(0));
+    }
+}
+
+fn query_cursor_pos() -> Option<POINT> {
+    let mut pt = POINT::default();
+    // SAFETY: 只读查询全局光标物理坐标，不使用全局鼠标钩子。
+    unsafe { GetCursorPos(&mut pt).ok().map(|_| pt) }
+}
+
+fn is_any_mouse_button_down() -> bool {
+    // SAFETY: GetAsyncKeyState 高位 0x8000 表示按键当前按下。
+    unsafe {
+        (GetAsyncKeyState(i32::from(VK_LBUTTON.0)) as u16 & 0x8000) != 0
+            || (GetAsyncKeyState(i32::from(VK_RBUTTON.0)) as u16 & 0x8000) != 0
+            || (GetAsyncKeyState(i32::from(VK_MBUTTON.0)) as u16 & 0x8000) != 0
+    }
+}
+
+fn read_mtime(path: &std::path::Path) -> Option<SystemTime> {
+    fs::metadata(path).ok().and_then(|m| m.modified().ok())
+}

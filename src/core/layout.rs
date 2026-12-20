@@ -1,0 +1,784 @@
+use crate::core::model::RectF;
+use crate::core::wave_physics::RAIL_COUNT;
+
+pub const BASE_PANEL_WIDTH_DIP: f32 = 360.0;
+pub const POPOVER_PANEL_WIDTH_DIP: f32 = 620.0;
+pub const RAIL_WIDTH_DIP: f32 = 44.0;
+pub const RAIL_LIST_GAP_DIP: f32 = 12.0;
+pub const LIST_WIDTH_DIP: f32 = 256.0;
+pub const ROW_HEIGHT_DIP: f32 = 42.0;
+pub const ICON_SIZE_DIP: f32 = 26.0;
+pub const RAIL_MAX_WAVE_OFFSET_DIP: f32 = 6.0;
+pub const RAIL_TAB_WIDTH_DIP: f32 = 34.0;
+pub const SEARCH_ICON_SIZE_DIP: f32 = 30.0;
+pub const FOLDER_SECTION_GAP_DIP: f32 = 14.0;
+pub const GROUP_HEADER_HEIGHT_DIP: f32 = 26.0;
+
+pub const POPOVER_WIDTH_DIP: f32 = 252.0;
+pub const POPOVER_GAP_DIP: f32 = 16.0;
+pub const POPOVER_HEADER_H_DIP: f32 = 40.0;
+pub const POPOVER_ROW_H_DIP: f32 = 36.0;
+pub const POPOVER_ICON_SIZE_DIP: f32 = 22.0;
+pub const TOP_BAR_HEIGHT_DIP: f32 = 40.0;
+pub const TOP_BAR_GAP_DIP: f32 = 10.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelSide {
+    Left,
+    Right,
+}
+
+impl PanelSide {
+    pub fn from_config(side: &str) -> Self {
+        if side.eq_ignore_ascii_case("right") {
+            Self::Right
+        } else {
+            Self::Left
+        }
+    }
+
+    pub fn as_config_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    pub fn dir(self) -> f32 {
+        match self {
+            Self::Left => 1.0,
+            Self::Right => -1.0,
+        }
+    }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HitTarget {
+    None,
+    RailSlot(usize),
+    AppRow(String),
+    FolderRow(String),
+    PopoverOpenDirButton,
+    PopoverFileRow(usize),
+    ContextMenuItem(usize),
+    SearchButton,
+    OnboardingDismiss,
+}
+
+/// 将字母轨水平凸出量严格收敛在玻璃轨安全宽度内，避免侵入应用列表区。
+pub fn clamp_rail_wave_offset(offset: f32) -> f32 {
+    offset.clamp(-RAIL_MAX_WAVE_OFFSET_DIP, RAIL_MAX_WAVE_OFFSET_DIP)
+}
+
+/// 计算青音字母轨滑块矩形：水平中心与当前激活字母的实际波浪偏移严格同步。
+pub fn rail_tab_rect(
+    rail_rect: RectF,
+    tab_center_y: f32,
+    slot_height: f32,
+    active_wave_offset: f32,
+) -> RectF {
+    let rail_cx = rail_rect.x + rail_rect.w * 0.5 + clamp_rail_wave_offset(active_wave_offset);
+    let tab_h = (slot_height + 6.0).clamp(24.0, 34.0);
+    RectF {
+        x: rail_cx - RAIL_TAB_WIDTH_DIP * 0.5,
+        y: tab_center_y - tab_h * 0.5,
+        w: RAIL_TAB_WIDTH_DIP,
+        h: tab_h,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct OnboardingLayout {
+    pub card_rect: RectF,
+    pub title_rect: RectF,
+    pub tip_rects: [RectF; 3],
+    pub tray_hint_rect: RectF,
+    pub button_rect: RectF,
+}
+
+impl OnboardingLayout {
+    pub fn compute(width_dip: f32, height_dip: f32, side: PanelSide) -> Self {
+        let card_w = 276.0_f32.min((width_dip - RAIL_WIDTH_DIP - 18.0).max(200.0));
+        let card_h = 224.0;
+        let list_x = match side {
+            PanelSide::Left => RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP,
+            PanelSide::Right => (width_dip - RAIL_WIDTH_DIP - RAIL_LIST_GAP_DIP - LIST_WIDTH_DIP).max(8.0),
+        };
+        let raw_x = list_x - 6.0;
+        let min_x = match side {
+            PanelSide::Left => RAIL_WIDTH_DIP + 6.0,
+            PanelSide::Right => 8.0,
+        };
+        let max_x = match side {
+            PanelSide::Left => (width_dip - card_w - 8.0).max(min_x),
+            PanelSide::Right => (width_dip - RAIL_WIDTH_DIP - 6.0 - card_w).max(min_x),
+        };
+        let x = raw_x.clamp(min_x, max_x);
+        let y = (height_dip * 0.5 - card_h * 0.5).clamp(24.0, (height_dip - card_h - 24.0).max(24.0));
+        let card_rect = RectF {
+            x,
+            y,
+            w: card_w,
+            h: card_h,
+        };
+        let inner_x = x + 18.0;
+        let inner_w = (card_w - 36.0).max(120.0);
+        let title_rect = RectF {
+            x: inner_x,
+            y: y + 18.0,
+            w: inner_w,
+            h: 28.0,
+        };
+        let tip_rects = [
+            RectF {
+                x: inner_x,
+                y: y + 58.0,
+                w: inner_w,
+                h: 24.0,
+            },
+            RectF {
+                x: inner_x,
+                y: y + 84.0,
+                w: inner_w,
+                h: 24.0,
+            },
+            RectF {
+                x: inner_x,
+                y: y + 110.0,
+                w: inner_w,
+                h: 24.0,
+            },
+        ];
+        let tray_hint_rect = RectF {
+            x: inner_x,
+            y: y + 142.0,
+            w: inner_w,
+            h: 20.0,
+        };
+        let btn_w = 112.0;
+        let btn_h = 34.0;
+        let button_rect = RectF {
+            x: x + (card_w - btn_w) * 0.5,
+            y: y + card_h - btn_h - 18.0,
+            w: btn_w,
+            h: btn_h,
+        };
+        Self {
+            card_rect,
+            title_rect,
+            tip_rects,
+            tray_hint_rect,
+            button_rect,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RowLayout {
+    pub id: String,
+    pub rect: RectF,
+    pub icon_rect: RectF,
+    pub text_rect: RectF,
+    pub is_folder: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct PopoverRowLayout {
+    pub index: usize,
+    pub rect: RectF,
+    pub icon_rect: RectF,
+    pub text_rect: RectF,
+}
+
+#[derive(Debug, Clone)]
+pub struct PopoverLayout {
+    pub panel_rect: RectF,
+    pub title_rect: RectF,
+    pub open_dir_btn: Option<RectF>,
+    pub divider_y: f32,
+    pub rows: Vec<PopoverRowLayout>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AmbientLayout {
+    pub clock_rect: RectF,
+    pub date_rect: RectF,
+    pub divider_y: f32,
+    pub rows: Vec<RowLayout>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PopoverInput<'a> {
+    pub folder_id: &'a str,
+    pub item_count: usize,
+    pub has_open_dir: bool,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct LayoutFrame {
+    pub side: PanelSide,
+    pub width_dip: f32,
+    pub height_dip: f32,
+    pub rail_rect: RectF,
+    pub rail_slot_centers: [f32; RAIL_COUNT],
+    pub rail_slot_height: f32,
+    pub list_clip_rect: RectF,
+    pub top_bar_rect: Option<RectF>,
+    pub search_icon_rect: Option<RectF>,
+    pub header_rect: Option<RectF>,
+    pub divider_y: Option<f32>,
+    pub rows: Vec<RowLayout>,
+    pub max_scroll: f32,
+    pub active_slot: usize,
+    pub popover: Option<PopoverLayout>,
+    pub ambient: Option<AmbientLayout>,
+}
+
+impl LayoutFrame {
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute(
+        width_dip: f32,
+        height_dip: f32,
+        side: PanelSide,
+        active_slot: usize,
+        _is_scrubbing: bool,
+        _wave_offset_active: f32,
+        app_ids: &[String],
+        folder_ids: &[String],
+        scroll_offset: f32,
+        popover_input: Option<PopoverInput<'_>>,
+        top_bar_active: bool,
+        pin_list_to_top: bool,
+    ) -> Self {
+        let rail_x = match side {
+            PanelSide::Left => 0.0,
+            PanelSide::Right => (width_dip - RAIL_WIDTH_DIP).max(0.0),
+        };
+        let rail_top = height_dip * 0.14;
+        let rail_bottom = height_dip * 0.86;
+        let rail_h = (rail_bottom - rail_top).max(RAIL_COUNT as f32 * 10.0);
+        let slot_h = rail_h / (RAIL_COUNT as f32);
+
+        let mut rail_slot_centers = [0.0f32; RAIL_COUNT];
+        for (i, center) in rail_slot_centers.iter_mut().enumerate() {
+            *center = rail_top + (i as f32 + 0.5) * slot_h;
+        }
+        let rail_rect = RectF {
+            x: rail_x,
+            y: rail_top - slot_h * 0.5,
+            w: RAIL_WIDTH_DIP,
+            h: rail_h + slot_h,
+        };
+
+        let list_x = match side {
+            PanelSide::Left => RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP,
+            PanelSide::Right => (rail_x - RAIL_LIST_GAP_DIP - LIST_WIDTH_DIP).max(0.0),
+        };
+        let top_safe = height_dip * 0.12;
+        let bottom_safe = height_dip * 0.88;
+        let top_bar_rect = top_bar_active.then_some(RectF {
+            x: list_x,
+            y: top_safe,
+            w: LIST_WIDTH_DIP,
+            h: TOP_BAR_HEIGHT_DIP,
+        });
+        let search_icon_rect = (!top_bar_active && !pin_list_to_top).then_some({
+            let sx = match side {
+                PanelSide::Left => list_x + LIST_WIDTH_DIP - SEARCH_ICON_SIZE_DIP - 4.0,
+                PanelSide::Right => list_x + 4.0,
+            };
+            RectF {
+                x: sx,
+                y: (top_safe - SEARCH_ICON_SIZE_DIP - 10.0).max(16.0),
+                w: SEARCH_ICON_SIZE_DIP,
+                h: SEARCH_ICON_SIZE_DIP,
+            }
+        });
+        let list_top_safe = if top_bar_active {
+            top_safe + TOP_BAR_HEIGHT_DIP + TOP_BAR_GAP_DIP
+        } else {
+            top_safe
+        };
+        let safe_h = (bottom_safe - list_top_safe).max(ROW_HEIGHT_DIP * 2.0);
+        let list_clip_rect = RectF {
+            x: list_x - 16.0,
+            y: list_top_safe - 4.0,
+            w: LIST_WIDTH_DIP + 32.0,
+            h: safe_h + 8.0,
+        };
+
+        let show_folders = !pin_list_to_top && active_slot == 0 && !folder_ids.is_empty();
+        let show_header = !pin_list_to_top && (active_slot > 0 || !app_ids.is_empty());
+        let header_h = if show_header {
+            GROUP_HEADER_HEIGHT_DIP
+        } else {
+            0.0
+        };
+        let apps_h = app_ids.len() as f32 * ROW_HEIGHT_DIP;
+        let gap_h = if show_folders && !app_ids.is_empty() {
+            FOLDER_SECTION_GAP_DIP
+        } else {
+            0.0
+        };
+        let folders_h = if show_folders {
+            folder_ids.len() as f32 * ROW_HEIGHT_DIP
+        } else {
+            0.0
+        };
+        let content_h = header_h + apps_h + gap_h + folders_h;
+        let max_scroll = (content_h - safe_h).max(0.0);
+        let clamped_scroll = scroll_offset.clamp(0.0, max_scroll);
+
+        let anchor_y = if active_slot == 0 {
+            height_dip * 0.5
+        } else {
+            rail_slot_centers[active_slot.min(RAIL_COUNT - 1)]
+        };
+        let y_start = if pin_list_to_top || content_h >= safe_h {
+            list_top_safe - clamped_scroll
+        } else {
+            (anchor_y - content_h * 0.5)
+                .clamp(list_top_safe, (bottom_safe - content_h).max(list_top_safe))
+        };
+
+        let mut cursor_y = y_start;
+        let header_rect = if show_header {
+            let r = RectF {
+                x: list_x + 8.0,
+                y: cursor_y,
+                w: LIST_WIDTH_DIP - 16.0,
+                h: GROUP_HEADER_HEIGHT_DIP,
+            };
+            cursor_y += GROUP_HEADER_HEIGHT_DIP;
+            Some(r)
+        } else {
+            None
+        };
+
+        let mut rows = Vec::with_capacity(app_ids.len() + if show_folders { folder_ids.len() } else { 0 });
+        for id in app_ids {
+            rows.push(build_row(id.clone(), list_x, cursor_y, false));
+            cursor_y += ROW_HEIGHT_DIP;
+        }
+
+        let divider_y = if show_folders && !app_ids.is_empty() {
+            let dy = cursor_y + FOLDER_SECTION_GAP_DIP * 0.5;
+            cursor_y += FOLDER_SECTION_GAP_DIP;
+            Some(dy)
+        } else {
+            None
+        };
+
+        if show_folders {
+            for id in folder_ids {
+                rows.push(build_row(id.clone(), list_x, cursor_y, true));
+                cursor_y += ROW_HEIGHT_DIP;
+            }
+        }
+
+        let popover = popover_input.map(|pi| {
+            let folder_anchor_y = rows
+                .iter()
+                .find(|r| r.is_folder && r.id == pi.folder_id)
+                .map(|r| r.rect.y + r.rect.h * 0.5)
+                .unwrap_or(height_dip * 0.5);
+            build_popover(width_dip, height_dip, side, list_x, folder_anchor_y, pi)
+        });
+
+        Self {
+            side,
+            width_dip,
+            height_dip,
+            rail_rect,
+            rail_slot_centers,
+            rail_slot_height: slot_h,
+            list_clip_rect,
+            top_bar_rect,
+            search_icon_rect,
+            header_rect,
+            divider_y,
+            rows,
+            max_scroll,
+            active_slot,
+            popover,
+            ambient: None,
+        }
+    }
+
+    /// 壁纸欣赏模式专用极简布局：无字母轨、无暗幕，仅在触发侧安全居中排布细体时钟、日期与置顶常用应用。
+    pub fn compute_ambient(
+        width_dip: f32,
+        height_dip: f32,
+        side: PanelSide,
+        app_ids: &[String],
+    ) -> Self {
+        let mut frame = Self::compute(
+            width_dip,
+            height_dip,
+            side,
+            0,
+            false,
+            0.0,
+            &[],
+            &[],
+            0.0,
+            None,
+            false,
+            false,
+        );
+
+        let content_x = match side {
+            PanelSide::Left => 32.0,
+            PanelSide::Right => (width_dip - LIST_WIDTH_DIP - 32.0).max(16.0),
+        };
+        let visible_count = app_ids.len().min(6);
+        let clock_h = 58.0;
+        let date_h = 24.0;
+        let gap_after_date = 18.0;
+        let rows_h = visible_count as f32 * ROW_HEIGHT_DIP;
+        let total_h = clock_h + date_h + if visible_count > 0 { gap_after_date + rows_h } else { 0.0 };
+
+        let top_safe = height_dip * 0.14;
+        let bot_safe = height_dip * 0.86;
+        let start_y = (height_dip * 0.46 - total_h * 0.5)
+            .clamp(top_safe, (bot_safe - total_h).max(top_safe));
+
+        let clock_rect = RectF {
+            x: content_x + 6.0,
+            y: start_y,
+            w: LIST_WIDTH_DIP - 12.0,
+            h: clock_h,
+        };
+        let date_rect = RectF {
+            x: content_x + 8.0,
+            y: start_y + clock_h,
+            w: LIST_WIDTH_DIP - 16.0,
+            h: date_h,
+        };
+        let divider_y = start_y + clock_h + date_h + 8.0;
+        let mut rows = Vec::with_capacity(visible_count);
+        let mut ry = start_y + clock_h + date_h + gap_after_date;
+        for id in app_ids.iter().take(visible_count) {
+            rows.push(build_row(id.clone(), content_x, ry, false));
+            ry += ROW_HEIGHT_DIP;
+        }
+
+        frame.ambient = Some(AmbientLayout {
+            clock_rect,
+            date_rect,
+            divider_y,
+            rows,
+        });
+        frame
+    }
+
+    pub fn rail_slot_for_y(&self, y: f32) -> usize {
+        let mut best_idx = 0;
+        let mut best_dist = f32::MAX;
+        for (i, &cy) in self.rail_slot_centers.iter().enumerate() {
+            let d = (cy - y).abs();
+            if d < best_dist {
+                best_dist = d;
+                best_idx = i;
+            }
+        }
+        best_idx
+    }
+
+    pub fn is_in_rail_band(&self, x: f32, y: f32) -> bool {
+        let pad = 6.0;
+        let x_hit = match self.side {
+            PanelSide::Left => x >= 0.0 && x <= RAIL_WIDTH_DIP + pad,
+            PanelSide::Right => x >= self.rail_rect.x - pad && x <= self.width_dip,
+        };
+        x_hit && y >= self.rail_rect.y && y <= self.rail_rect.y + self.rail_rect.h
+    }
+
+    pub fn hit_test(&self, x: f32, y: f32) -> HitTarget {
+        if let Some(amb) = &self.ambient {
+            for row in &amb.rows {
+                if row.rect.contains(x, y) {
+                    return HitTarget::AppRow(row.id.clone());
+                }
+            }
+            return HitTarget::None;
+        }
+
+        if let Some(pop) = &self.popover {
+            if let Some(btn) = pop.open_dir_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::PopoverOpenDirButton;
+                }
+            }
+            for row in &pop.rows {
+                if row.rect.contains(x, y) {
+                    return HitTarget::PopoverFileRow(row.index);
+                }
+            }
+            if pop.panel_rect.contains(x, y) {
+                return HitTarget::None;
+            }
+        }
+
+        if self.is_in_rail_band(x, y) {
+            return HitTarget::RailSlot(self.rail_slot_for_y(y));
+        }
+
+        if let Some(bar) = self.top_bar_rect {
+            if bar.contains(x, y) {
+                return HitTarget::SearchButton;
+            }
+        }
+
+        if let Some(btn) = self.search_icon_rect {
+            if btn.contains(x, y) {
+                return HitTarget::SearchButton;
+            }
+        }
+
+        if self.list_clip_rect.contains(x, y) {
+            for row in &self.rows {
+                if row.rect.contains(x, y) {
+                    return if row.is_folder {
+                        HitTarget::FolderRow(row.id.clone())
+                    } else {
+                        HitTarget::AppRow(row.id.clone())
+                    };
+                }
+            }
+        }
+
+        HitTarget::None
+    }
+}
+
+fn build_popover(
+    width_dip: f32,
+    height_dip: f32,
+    side: PanelSide,
+    list_x: f32,
+    anchor_y: f32,
+    input: PopoverInput<'_>,
+) -> PopoverLayout {
+    let pop_x = match side {
+        PanelSide::Left => (list_x + LIST_WIDTH_DIP + POPOVER_GAP_DIP)
+            .min((width_dip - POPOVER_WIDTH_DIP - 12.0).max(0.0)),
+        PanelSide::Right => (list_x - POPOVER_GAP_DIP - POPOVER_WIDTH_DIP).max(12.0),
+    };
+
+    let top_min = height_dip * 0.10;
+    let bot_max = height_dip * 0.90;
+    let max_h = (bot_max - top_min).max(POPOVER_HEADER_H_DIP + POPOVER_ROW_H_DIP * 2.0);
+    let max_visible_rows = (((max_h - POPOVER_HEADER_H_DIP - 18.0) / POPOVER_ROW_H_DIP).floor() as usize).max(1);
+    let visible_rows = input.item_count.min(max_visible_rows);
+    let body_h = if visible_rows == 0 {
+        48.0
+    } else {
+        visible_rows as f32 * POPOVER_ROW_H_DIP
+    };
+    let panel_h = (POPOVER_HEADER_H_DIP + body_h + 16.0).min(max_h);
+    let panel_y = (anchor_y - panel_h * 0.5).clamp(top_min, (bot_max - panel_h).max(top_min));
+
+    let panel_rect = RectF {
+        x: pop_x,
+        y: panel_y,
+        w: POPOVER_WIDTH_DIP,
+        h: panel_h,
+    };
+
+    let open_dir_btn = input.has_open_dir.then_some(RectF {
+        x: pop_x + POPOVER_WIDTH_DIP - 88.0,
+        y: panel_y + 8.0,
+        w: 78.0,
+        h: 24.0,
+    });
+    let title_w = if input.has_open_dir {
+        POPOVER_WIDTH_DIP - 106.0
+    } else {
+        POPOVER_WIDTH_DIP - 24.0
+    };
+    let title_rect = RectF {
+        x: pop_x + 14.0,
+        y: panel_y + 6.0,
+        w: title_w.max(60.0),
+        h: 28.0,
+    };
+    let divider_y = panel_y + POPOVER_HEADER_H_DIP;
+
+    let mut rows = Vec::with_capacity(visible_rows);
+    for i in 0..visible_rows {
+        let ry = divider_y + 6.0 + (i as f32) * POPOVER_ROW_H_DIP;
+        let rect = RectF {
+            x: pop_x + 8.0,
+            y: ry,
+            w: POPOVER_WIDTH_DIP - 16.0,
+            h: POPOVER_ROW_H_DIP,
+        };
+        let icon_y = ry + (POPOVER_ROW_H_DIP - POPOVER_ICON_SIZE_DIP) * 0.5;
+        let icon_rect = RectF {
+            x: rect.x + 8.0,
+            y: icon_y,
+            w: POPOVER_ICON_SIZE_DIP,
+            h: POPOVER_ICON_SIZE_DIP,
+        };
+        let text_rect = RectF {
+            x: icon_rect.x + icon_rect.w + 10.0,
+            y: ry,
+            w: rect.w - (8.0 + POPOVER_ICON_SIZE_DIP + 10.0 + 8.0),
+            h: POPOVER_ROW_H_DIP,
+        };
+        rows.push(PopoverRowLayout {
+            index: i,
+            rect,
+            icon_rect,
+            text_rect,
+        });
+    }
+
+    PopoverLayout {
+        panel_rect,
+        title_rect,
+        open_dir_btn,
+        divider_y,
+        rows,
+    }
+}
+
+fn build_row(id: String, list_x: f32, y: f32, is_folder: bool) -> RowLayout {
+    let rect = RectF {
+        x: list_x,
+        y,
+        w: LIST_WIDTH_DIP,
+        h: ROW_HEIGHT_DIP,
+    };
+    let icon_y = y + (ROW_HEIGHT_DIP - ICON_SIZE_DIP) * 0.5;
+    let icon_rect = RectF {
+        x: list_x + 8.0,
+        y: icon_y,
+        w: ICON_SIZE_DIP,
+        h: ICON_SIZE_DIP,
+    };
+    let text_rect = RectF {
+        x: icon_rect.x + icon_rect.w + 12.0,
+        y,
+        w: LIST_WIDTH_DIP - (8.0 + ICON_SIZE_DIP + 12.0 + 18.0),
+        h: ROW_HEIGHT_DIP,
+    };
+    RowLayout {
+        id,
+        rect,
+        icon_rect,
+        text_rect,
+        is_folder,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn left_and_right_layouts_mirror_cleanly() {
+        let apps = vec!["a1".to_string(), "a2".to_string()];
+        let left = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+        let right = LayoutFrame::compute(360.0, 800.0, PanelSide::Right, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+
+        assert_eq!(left.rail_rect.x, 0.0);
+        assert_eq!(right.rail_rect.x, 360.0 - RAIL_WIDTH_DIP);
+        assert!(left.rows[0].rect.x > left.rail_rect.x);
+        assert!(right.rows[0].rect.x + right.rows[0].rect.w < right.rail_rect.x);
+    }
+
+    #[test]
+    fn letter_group_anchors_near_active_rail_slot_and_clamps() {
+        let apps = vec!["w1".to_string(), "w2".to_string()];
+        let frame = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 23, true, 18.0, &apps, &[], 0.0, None, false, false);
+        let slot_y = frame.rail_slot_centers[23];
+        let list_mid = (frame.rows.first().unwrap().rect.y + frame.rows.last().unwrap().rect.y + ROW_HEIGHT_DIP) * 0.5;
+        assert!((list_mid - slot_y).abs() < 60.0);
+        assert!(frame.rows.last().unwrap().rect.y + ROW_HEIGHT_DIP <= 800.0 * 0.88 + 1.0);
+    }
+
+    #[test]
+    fn hit_test_distinguishes_rail_apps_folders_and_popover() {
+        let apps = vec!["app1".to_string()];
+        let folders = vec!["dir1".to_string()];
+        let pop = PopoverInput {
+            folder_id: "dir1",
+            item_count: 3,
+            has_open_dir: true,
+        };
+        let left = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &folders, 0.0, Some(pop), false, false);
+        let p = left.popover.as_ref().unwrap();
+        assert!(p.panel_rect.x > left.rows[1].rect.x + left.rows[1].rect.w);
+        let btn = p.open_dir_btn.unwrap();
+        assert_eq!(left.hit_test(btn.x + 10.0, btn.y + 10.0), HitTarget::PopoverOpenDirButton);
+        let r0 = p.rows[0].rect;
+        assert_eq!(left.hit_test(r0.x + 10.0, r0.y + 10.0), HitTarget::PopoverFileRow(0));
+
+        // 右侧模式弹出层应镜像到主列表左侧
+        let right = LayoutFrame::compute(620.0, 800.0, PanelSide::Right, 0, false, 0.0, &apps, &folders, 0.0, Some(pop), false, false);
+        let pr = right.popover.as_ref().unwrap();
+        assert!(pr.panel_rect.x + pr.panel_rect.w < right.rows[1].rect.x);
+    }
+
+    #[test]
+    fn search_top_bar_pins_results_below_capsule() {
+        let apps = vec!["wx".to_string(), "qq".to_string()];
+        let frame = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, true, true);
+        let bar = frame.top_bar_rect.expect("search bar rect");
+        assert!(frame.rows[0].rect.y >= bar.y + bar.h + TOP_BAR_GAP_DIP - 0.5);
+        assert_eq!(frame.hit_test(bar.x + 10.0, bar.y + 10.0), HitTarget::SearchButton);
+    }
+
+    #[test]
+    fn ambient_layout_places_clock_and_clickable_favorite_rows() {
+        let apps = vec!["a1".to_string(), "a2".to_string()];
+        let frame = LayoutFrame::compute_ambient(360.0, 800.0, PanelSide::Left, &apps);
+        let amb = frame.ambient.as_ref().expect("ambient layout");
+        assert_eq!(amb.rows.len(), 2);
+        assert!(amb.rows[0].rect.y > amb.date_rect.y + amb.date_rect.h);
+        let r0 = amb.rows[0].rect;
+        assert_eq!(frame.hit_test(r0.x + 10.0, r0.y + 10.0), HitTarget::AppRow("a1".to_string()));
+    }
+
+    #[test]
+    fn rail_tab_and_clamped_wave_never_overlap_app_list_or_icons() {
+        let apps = vec!["a1".to_string(), "a2".to_string()];
+        let left = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 5, true, 18.0, &apps, &[], 0.0, None, false, false);
+        let tab_left = rail_tab_rect(left.rail_rect, left.rail_slot_centers[5], left.rail_slot_height, 18.0);
+        assert!(tab_left.x + tab_left.w < left.rows[0].rect.x);
+        assert!(tab_left.x + tab_left.w < left.rows[0].icon_rect.x);
+        assert!((tab_left.x + tab_left.w * 0.5 - (left.rail_rect.x + left.rail_rect.w * 0.5 + RAIL_MAX_WAVE_OFFSET_DIP)).abs() < 0.01);
+
+        let right = LayoutFrame::compute(360.0, 800.0, PanelSide::Right, 5, true, -18.0, &apps, &[], 0.0, None, false, false);
+        let tab_right = rail_tab_rect(right.rail_rect, right.rail_slot_centers[5], right.rail_slot_height, -18.0);
+        assert!(tab_right.x > right.rows[0].rect.x + right.rows[0].rect.w);
+        assert!(tab_right.x > right.rows[0].icon_rect.x + right.rows[0].icon_rect.w);
+        assert!((tab_right.x + tab_right.w * 0.5 - (right.rail_rect.x + right.rail_rect.w * 0.5 - RAIL_MAX_WAVE_OFFSET_DIP)).abs() < 0.01);
+    }
+
+    #[test]
+    fn search_icon_button_appears_only_in_normal_mode() {
+        let apps = vec!["a1".to_string()];
+        let normal = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+        let icon = normal.search_icon_rect.expect("normal mode search icon");
+        assert_eq!(normal.hit_test(icon.x + 8.0, icon.y + 8.0), HitTarget::SearchButton);
+
+        let search_mode = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, true, true);
+        assert!(search_mode.search_icon_rect.is_none());
+    }
+
+    #[test]
+    fn onboarding_card_stays_inside_canvas_and_avoids_rail() {
+        let left = OnboardingLayout::compute(360.0, 800.0, PanelSide::Left);
+        assert!(left.card_rect.x >= RAIL_WIDTH_DIP);
+        assert!(left.card_rect.x + left.card_rect.w <= 360.0);
+
+        let right = OnboardingLayout::compute(360.0, 800.0, PanelSide::Right);
+        assert!(right.card_rect.x >= 0.0);
+        assert!(right.card_rect.x + right.card_rect.w <= 360.0 - RAIL_WIDTH_DIP);
+    }
+}

@@ -1,0 +1,12 @@
+pub mod app_scanner;
+pub mod autostart;
+pub mod desktop_watcher;
+pub mod edge_watcher;
+pub mod fullscreen;
+pub mod icon_cache;
+pub mod launcher;
+pub mod monitor;
+pub mod shell_menu;
+pub mod tray;
+pub mod wallpaper;
+pub mod worker;

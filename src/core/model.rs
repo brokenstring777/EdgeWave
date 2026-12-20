@@ -1,0 +1,213 @@
+use crate::core::config::AppConfig;
+use crate::core::icon_normalize::IconStyle;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RectF {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl RectF {
+    pub fn contains(&self, px: f32, py: f32) -> bool {
+        px >= self.x && px <= self.x + self.w && py >= self.y && py <= self.y + self.h
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AppKind {
+    Shortcut,
+    Exe,
+    File,
+    Uwp,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct AppEntry {
+    pub id: String,
+    pub name: String,
+    pub kind: AppKind,
+    pub target: String,
+    pub letter: String,
+    pub pinyin_full: String,
+    pub pinyin_initials: String,
+    pub icon_path: Option<String>,
+    pub is_favorite: bool,
+    pub is_custom: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FolderKind {
+    Directory,
+    AppGroup,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct FolderSpec {
+    pub id: String,
+    pub name: String,
+    pub kind: FolderKind,
+    pub path: Option<String>,
+    pub app_names: Vec<String>,
+    pub max_items: usize,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct FolderItem {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub modified_ts: i64,
+    pub icon_path: Option<String>,
+}
+
+/// 后台线程预解码的 Premultiplied BGRA 图标像素，上传 GPU 时零磁盘 IO、零 PNG 解码。
+#[derive(Debug, Clone)]
+pub struct DecodedIcon {
+    pub width: u32,
+    pub height: u32,
+    pub premul_bgra: Vec<u8>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default)]
+pub struct LauncherSnapshot {
+    pub favorites: Vec<AppEntry>,
+    pub folders: Vec<FolderSpec>,
+    pub groups: BTreeMap<String, Vec<AppEntry>>,
+    pub predecoded_icons: HashMap<String, DecodedIcon>,
+    pub total_apps: usize,
+    pub uwp_count: usize,
+    pub icon_cache_hits: usize,
+    pub icon_extracted: usize,
+    pub icon_failed: usize,
+}
+
+impl LauncherSnapshot {
+    pub fn preview_apps(&self, limit: usize) -> Vec<AppEntry> {
+        let mut out = Vec::with_capacity(limit);
+        let mut seen = std::collections::HashSet::new();
+
+        for app in &self.favorites {
+            if out.len() >= limit {
+                return out;
+            }
+            if seen.insert(app.id.clone()) {
+                out.push(app.clone());
+            }
+        }
+
+        for letter in ALL_LETTERS {
+            if let Some(entries) = self.groups.get(*letter) {
+                for app in entries {
+                    if out.len() >= limit {
+                        return out;
+                    }
+                    if seen.insert(app.id.clone()) {
+                        out.push(app.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// 返回去重后的完整应用列表（★ 常用优先，其次按 A-Z/# 顺序），供拼音搜索使用。
+    pub fn all_apps_flat(&self) -> Vec<AppEntry> {
+        let mut out = Vec::with_capacity(self.total_apps);
+        let mut seen = std::collections::HashSet::new();
+
+        for app in &self.favorites {
+            if seen.insert(app.id.clone()) {
+                out.push(app.clone());
+            }
+        }
+        for letter in ALL_LETTERS {
+            if let Some(entries) = self.groups.get(*letter) {
+                for app in entries {
+                    if seen.insert(app.id.clone()) {
+                        out.push(app.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+#[allow(dead_code)]
+#[derive(Debug)]
+pub enum AppEvent {
+    EdgeHoverTriggered { monitor_index: usize, cursor_y_px: i32 },
+    AutoHideTriggered,
+    OutsideClickTriggered,
+    ConfigFileChanged,
+    DesktopChanged,
+    WallpaperChanged,
+    DesktopAmbientChanged(bool),
+    SnapshotReady(LauncherSnapshot),
+    FolderItemsReady {
+        folder_id: String,
+        items: Vec<FolderItem>,
+        predecoded_icons: HashMap<String, DecodedIcon>,
+    },
+    WallpaperThemeReady {
+        is_light: bool,
+        luminance: Option<f32>,
+        accent_rgb: Option<[u8; 3]>,
+        is_dynamic: bool,
+        source: String,
+    },
+}
+
+#[derive(Debug)]
+pub enum WorkerTask {
+    ScanApps(Box<AppConfig>),
+    ReadFolder {
+        folder_id: String,
+        path: String,
+        max_items: usize,
+        icon_style: IconStyle,
+    },
+    SampleWallpaper {
+        is_right: bool,
+        prev_is_light: Option<bool>,
+    },
+    Shutdown,
+}
+
+pub const ALL_LETTERS: &[&str] = &[
+    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S",
+    "T", "U", "V", "W", "X", "Y", "Z", "#",
+];
+
+pub fn fnv1a64_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in input.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fnv1a_is_deterministic_16_hex() {
+        let a = fnv1a64_hex("C:\\Apps\\WeChat.lnk");
+        let b = fnv1a64_hex("C:\\Apps\\WeChat.lnk");
+        let c = fnv1a64_hex("C:\\Apps\\Edge.lnk");
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_eq!(a.len(), 16);
+    }
+}
