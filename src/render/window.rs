@@ -21,13 +21,15 @@ use crate::render::glass_renderer::QyinGlassRenderer;
 use crate::render::painter::render_launcher_frame;
 use crate::render::palette::Palette;
 use crate::render::text_cache::TextCache;
+use std::cell::{Cell, UnsafeCell};
 use std::mem::size_of;
+use std::ops::{Deref, DerefMut};
 use std::ptr::null_mut;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, HBRUSH, PAINTSTRUCT};
+use windows::Win32::Foundation::{GetLastError, BOOL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, HBRUSH, PAINTSTRUCT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -50,9 +52,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_CHAR,
     WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED,
     WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE,
-    WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 const TIMER_SMOKE_EXIT: usize = 1;
@@ -93,6 +95,7 @@ struct WindowHost {
     tracking_mouse: bool,
     activatable_mode: bool,
     hotkey_conflict: bool,
+    exit_requested: bool,
     prev_foreground_hwnd: HWND,
     pending_high_surrogate: Option<u16>,
     start_instant: Instant,
@@ -181,6 +184,7 @@ impl WindowHost {
             tracking_mouse: false,
             activatable_mode: false,
             hotkey_conflict: false,
+            exit_requested: false,
             prev_foreground_hwnd: HWND::default(),
             pending_high_surrogate: None,
             start_instant: now,
@@ -359,6 +363,10 @@ impl WindowHost {
         // SAFETY: 退出壁纸欣赏态立刻 SW_HIDE 休眠。
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+        // 隐藏后立即释放抓屏纹理；下次展示时 capture_backdrop_if_hidden 会按档位重新抓取。
+        if let Some(glass) = &mut self.glass {
+            glass.clear_backdrop();
         }
     }
 
@@ -632,6 +640,10 @@ impl WindowHost {
         // SAFETY: 收起态立即 SW_HIDE 休眠并恢复无焦点标志；若按 Esc 退出则归还焦点给原前台窗口。
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+        // 收起隐藏后立即释放抓屏纹理；若下方随即进入壁纸欣赏态，会再由展开前抓取重新生成。
+        if let Some(glass) = &mut self.glass {
+            glass.clear_backdrop();
         }
         self.set_window_activatable(false);
         if restore_focus && was_activatable && !prev_fg.0.is_null() {
@@ -1474,9 +1486,11 @@ impl WindowHost {
                             }
                         }
                         TrayAction::Exit => {
-                            // SAFETY: 用户在托盘菜单选择退出，销毁主窗口触发干净退出。
+                            // 不在持 &mut WindowHost 借用期间同步调 DestroyWindow，置退出标志交由消息循环层销毁。
+                            self.exit_requested = true;
+                            // SAFETY: 异步投递空消息确保消息循环立即醒来执行销毁流程。
                             unsafe {
-                                let _ = DestroyWindow(self.hwnd);
+                                let _ = PostMessageW(self.hwnd, WM_NULL, WPARAM(0), LPARAM(0));
                             }
                         }
                     }
@@ -1733,7 +1747,7 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
         .map_err(|e| format!("CreateWindowExW 失败: {e}"))?;
 
         let dpi = (GetDpiForWindow(hwnd) as f32).max(mon.dpi);
-        let mut host = Box::new(WindowHost::new(
+        let mut host = WindowHost::new(
             hwnd,
             config,
             monitors,
@@ -1741,7 +1755,7 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
             width_px,
             height_px,
             dpi,
-        )?);
+        )?;
 
         if show_on_start {
             host.show_panel_on_monitor(primary_idx, true);
@@ -1749,7 +1763,12 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
             host.show_onboarding_on_start();
         }
 
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(host) as isize);
+        let slot_ptr = Box::into_raw(Box::new(HostSlot::new(host)));
+        let host_drop_guard = DeferredHostDrop {
+            hwnd,
+            ptr: slot_ptr,
+        };
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, slot_ptr as isize);
 
         let rx_found = launcher::detect_rust_explorer().is_some();
         logger::info(&format!(
@@ -1762,18 +1781,251 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
         }
 
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).into() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+        let mut loop_err: Option<String> = None;
+        loop {
+            match classify_get_message_result(GetMessageW(&mut msg, None, 0, 0).0) {
+                GetMessageOutcome::Quit => break,
+                GetMessageOutcome::Error => {
+                    let err = GetLastError();
+                    let detail = format!("GetMessageW 返回错误 -1 (Win32 error={})", err.0);
+                    logger::error(&detail);
+                    loop_err = Some(detail);
+                    break;
+                }
+                GetMessageOutcome::Message => {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                    if (*slot_ptr).take_exit_requested() && IsWindow(hwnd).as_bool() {
+                        let _ = DestroyWindow(hwnd);
+                    }
+                }
+            }
         }
 
+        // 消息循环完全退出后再统一 drop 宿主，确保任何 wnd_proc 栈帧存续期间都不会释放宿主。
+        drop(host_drop_guard);
+        if let Some(err) = loop_err {
+            return Err(err);
+        }
         Ok(())
     }
 }
 
-unsafe fn host_mut(hwnd: HWND) -> Option<&'static mut WindowHost> {
-    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut WindowHost;
-    (!ptr.is_null()).then(|| &mut *ptr)
+const DEFERRED_WAKE: u8 = 1 << 0;
+const DEFERRED_DISPLAY_CHANGE: u8 = 1 << 1;
+const DEFERRED_SETTING_CHANGE: u8 = 1 << 2;
+const DEFERRED_REPAINT: u8 = 1 << 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GetMessageOutcome {
+    Quit,
+    Error,
+    Message,
+}
+
+fn classify_get_message_result(ret: i32) -> GetMessageOutcome {
+    match ret {
+        0 => GetMessageOutcome::Quit,
+        -1 => GetMessageOutcome::Error,
+        _ => GetMessageOutcome::Message,
+    }
+}
+
+/// `GWLP_USERDATA` 指向的单线程宿主槽位。
+/// 借用/延后/退出标志放在 `UnsafeCell<T>` 之外，重入时经裸指针读取这些 `Cell` 与外层 `&mut T` 区域完全不相交。
+struct HostSlot<T> {
+    borrowed: Cell<bool>,
+    deferred: Cell<u8>,
+    exit_requested: Cell<bool>,
+    host: UnsafeCell<T>,
+}
+
+impl<T> HostSlot<T> {
+    fn new(host: T) -> Self {
+        Self {
+            borrowed: Cell::new(false),
+            deferred: Cell::new(0),
+            exit_requested: Cell::new(false),
+            host: UnsafeCell::new(host),
+        }
+    }
+
+    fn is_borrowed(&self) -> bool {
+        self.borrowed.get()
+    }
+
+    fn mark_deferred(&self, flag: u8) {
+        self.deferred.set(self.deferred.get() | flag);
+    }
+
+    fn take_deferred(&self) -> u8 {
+        self.deferred.replace(0)
+    }
+
+    fn request_exit(&self) {
+        self.exit_requested.set(true);
+    }
+
+    fn take_exit_requested(&self) -> bool {
+        self.exit_requested.replace(false)
+    }
+
+    /// 必须在造出 `&mut T` 之前通过裸指针检查 `borrowed`，已借用时返回 `None` 杜绝第二个 `&mut`。
+    ///
+    /// # Safety
+    /// `slot` 若非空，必须指向当前 UI 线程上存活的 `HostSlot<T>`（由 `run_app` 持有直至消息循环退出）。
+    unsafe fn try_borrow_ptr(slot: *const Self, hwnd: HWND) -> Option<HostBorrowGuard<T>> {
+        if slot.is_null() || (*slot).is_borrowed() {
+            return None;
+        }
+        (*slot).borrowed.set(true);
+        Some(HostBorrowGuard { slot, hwnd })
+    }
+}
+
+struct HostBorrowGuard<T> {
+    slot: *const HostSlot<T>,
+    hwnd: HWND,
+}
+
+impl<T> Deref for HostBorrowGuard<T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        // SAFETY: 本守卫独占 `borrowed == true` 期间对 `host` 的访问，且 `slot` 存活至消息循环结束。
+        unsafe { &*(*self.slot).host.get() }
+    }
+}
+
+impl<T> DerefMut for HostBorrowGuard<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        // SAFETY: 本守卫独占 `borrowed == true` 期间对 `host` 的可变访问，重入路径已阻断第二个 `&mut`。
+        unsafe { &mut *(*self.slot).host.get() }
+    }
+}
+
+impl<T> Drop for HostBorrowGuard<T> {
+    fn drop(&mut self) {
+        // SAFETY: 先归还借用标志，再异步重投递期间延后的唤醒/变更消息，避免事件丢失与忙等。
+        unsafe {
+            (*self.slot).borrowed.set(false);
+            let pending = (*self.slot).take_deferred();
+            if pending != 0 && !self.hwnd.0.is_null() && IsWindow(self.hwnd).as_bool() {
+                flush_deferred_messages(self.hwnd, pending);
+            }
+        }
+    }
+}
+
+struct DeferredHostDrop {
+    hwnd: HWND,
+    ptr: *mut HostSlot<WindowHost>,
+}
+
+impl Drop for DeferredHostDrop {
+    fn drop(&mut self) {
+        if !self.ptr.is_null() {
+            // SAFETY: 仅在 run_app 消息循环完全退出后析构；若因 GetMessageW 返回 -1 提前退出，
+            // 先摘除 GWLP_USERDATA 并销毁窗口，再释放唯一持有的 Box<HostSlot<WindowHost>>。
+            unsafe {
+                if IsWindow(self.hwnd).as_bool() {
+                    let _ = SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
+                    let _ = DestroyWindow(self.hwnd);
+                }
+                drop(Box::from_raw(self.ptr));
+            }
+            self.ptr = null_mut();
+        }
+    }
+}
+
+unsafe fn flush_deferred_messages(hwnd: HWND, pending: u8) {
+    if (pending & DEFERRED_WAKE) != 0 {
+        let _ = PostMessageW(hwnd, WM_APP_WAKE, WPARAM(0), LPARAM(0));
+    }
+    if (pending & DEFERRED_DISPLAY_CHANGE) != 0 {
+        let _ = PostMessageW(hwnd, WM_DISPLAYCHANGE, WPARAM(0), LPARAM(0));
+    }
+    if (pending & DEFERRED_SETTING_CHANGE) != 0 {
+        let _ = PostMessageW(hwnd, WM_SETTINGCHANGE, WPARAM(0), LPARAM(0));
+    }
+    if (pending & DEFERRED_REPAINT) != 0 {
+        let _ = InvalidateRect(hwnd, None, false);
+    }
+}
+
+unsafe fn host_slot_ptr(hwnd: HWND) -> *const HostSlot<WindowHost> {
+    GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const HostSlot<WindowHost>
+}
+
+unsafe fn try_borrow_host(hwnd: HWND) -> Option<HostBorrowGuard<WindowHost>> {
+    HostSlot::try_borrow_ptr(host_slot_ptr(hwnd), hwnd)
+}
+
+unsafe fn handle_reentrant_message(
+    hwnd: HWND,
+    slot: *const HostSlot<WindowHost>,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_APP_WAKE => {
+            (*slot).mark_deferred(DEFERRED_WAKE);
+            LRESULT(0)
+        }
+        WM_DISPLAYCHANGE => {
+            (*slot).mark_deferred(DEFERRED_DISPLAY_CHANGE);
+            LRESULT(0)
+        }
+        WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
+            (*slot).mark_deferred(DEFERRED_SETTING_CHANGE);
+            LRESULT(0)
+        }
+        WM_DPICHANGED => {
+            (*slot).mark_deferred(DEFERRED_DISPLAY_CHANGE);
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_PAINT => {
+            // 必须验证更新区域，否则 Windows 会持续重发 WM_PAINT 形成死循环。
+            let mut ps = PAINTSTRUCT::default();
+            let _ = BeginPaint(hwnd, &mut ps);
+            let _ = EndPaint(hwnd, &ps);
+            (*slot).mark_deferred(DEFERRED_REPAINT);
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            (*slot).request_exit();
+            let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            if wparam.0 == TIMER_SMOKE_EXIT {
+                let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);
+                (*slot).request_exit();
+                let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            let _ = ReleaseCapture();
+            LRESULT(0)
+        }
+        WM_APP_TRAY
+        | WM_APP_SHOW_EXISTING
+        | WM_HOTKEY
+        | WM_SIZE
+        | WM_MOUSEMOVE
+        | WM_MOUSELEAVE
+        | WM_MOUSEWHEEL
+        | WM_LBUTTONDOWN
+        | WM_RBUTTONUP
+        | WM_CAPTURECHANGED
+        | WM_CHAR
+        | WM_SYSCHAR
+        | WM_SYSKEYDOWN => LRESULT(0),
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
 }
 
 unsafe extern "system" fn wnd_proc(
@@ -1783,21 +2035,59 @@ unsafe extern "system" fn wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
-        WM_ERASEBKGND => LRESULT(1),
+        WM_ERASEBKGND => return LRESULT(1),
+        WM_DESTROY => {
+            let _ = UnregisterHotKey(hwnd, HOTKEY_ID_SEARCH);
+            if let Some(mut host) = try_borrow_host(hwnd) {
+                host.stop_anim_timer();
+                host.stop_ambient_clock_timer();
+                host.cancel_folder_hover_timer();
+                host.cancel_record_done_timer();
+                if host.wallpaper_poll_running {
+                    let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
+                    host.wallpaper_poll_running = false;
+                }
+            }
+            PostQuitMessage(0);
+            return LRESULT(0);
+        }
+        WM_NCDESTROY => {
+            // 仅摘除 GWLP_USERDATA，绝不在消息处理栈帧中 drop 宿主；统一由 run_app 退出循环后释放。
+            let _ = SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            return LRESULT(0);
+        }
+        _ => {}
+    }
+
+    let slot = host_slot_ptr(hwnd);
+    if slot.is_null() {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
+    if (*slot).is_borrowed() {
+        return handle_reentrant_message(hwnd, slot, msg, wparam, lparam);
+    }
+
+    match msg {
         WM_APP_WAKE => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 host.drain_events();
             }
             LRESULT(0)
         }
         WM_APP_TRAY => {
-            if let Some(host) = host_mut(hwnd) {
+            let should_exit = if let Some(mut host) = try_borrow_host(hwnd) {
                 host.handle_tray_message((lparam.0 & 0xFFFF) as u32);
+                host.exit_requested
+            } else {
+                false
+            };
+            if should_exit {
+                (*slot).request_exit();
             }
             LRESULT(0)
         }
         WM_APP_SHOW_EXISTING => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 let primary = monitor::primary_index(&host.monitors);
                 host.show_panel_on_monitor(primary, true);
             }
@@ -1805,7 +2095,7 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_HOTKEY => {
             if wparam.0 == HOTKEY_ID_SEARCH as usize {
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(mut host) = try_borrow_host(hwnd) {
                     if host.app.is_expanded && host.app.is_search_active() {
                         host.hide_panel_ex(0, true);
                     } else {
@@ -1817,13 +2107,13 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 host.refresh_monitors();
             }
             LRESULT(0)
         }
         WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 let reduced = query_system_reduce_motion();
                 if reduced != host.app.system_reduce_motion {
                     host.app.set_system_reduce_motion(reduced);
@@ -1840,7 +2130,7 @@ unsafe extern "system" fn wnd_proc(
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let _ = BeginPaint(hwnd, &mut ps);
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.is_visible() {
                     host.render();
                 }
@@ -1851,7 +2141,7 @@ unsafe extern "system" fn wnd_proc(
         WM_SIZE => {
             let (w, h) = ((lparam.0 & 0xFFFF) as u32, ((lparam.0 >> 16) & 0xFFFF) as u32);
             if w > 0 && h > 0 {
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(mut host) = try_borrow_host(hwnd) {
                     let dpi = (GetDpiForWindow(hwnd) as f32).max(96.0);
                     if host.device.resize(w, h, dpi).is_ok() {
                         let (wd, hd) = host.device.size_dip();
@@ -1868,7 +2158,7 @@ unsafe extern "system" fn wnd_proc(
         WM_DPICHANGED => {
             let new_dpi = ((wparam.0 & 0xFFFF) as f32).max(96.0);
             let s = *(lparam.0 as *const RECT);
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 let nw = (host.app.desired_panel_width_dip() * (new_dpi / 96.0))
                     .round()
                     .max(1.0) as i32;
@@ -1886,7 +2176,7 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.is_visible() {
                     host.ensure_mouse_track();
                     let prev_width = host.app.desired_panel_width_dip();
@@ -1910,7 +2200,7 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_MOUSELEAVE => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 host.tracking_mouse = false;
                 host.cancel_folder_hover_timer();
                 if host.app.is_visible() && host.app.on_pointer_leave() {
@@ -1921,7 +2211,7 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_MOUSEWHEEL => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.is_expanded {
                     let delta = ((wparam.0 >> 16) as i16) as f32 / 120.0;
                     if host.app.on_wheel(delta) {
@@ -1933,7 +2223,7 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.is_visible() {
                     let (x, y) = host.cursor_dip(lparam);
                     if host.app.on_pointer_down(x, y) {
@@ -1946,7 +2236,7 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_CAPTURECHANGED => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.on_pointer_cancel() {
                     host.dirty = true;
                     host.request_frame();
@@ -1956,7 +2246,7 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_LBUTTONUP => {
             let _ = ReleaseCapture();
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.is_visible() {
                     let prev_width = host.app.desired_panel_width_dip();
                     let (x, y) = host.cursor_dip(lparam);
@@ -2009,14 +2299,14 @@ unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_RBUTTONUP => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 let (x, y) = host.cursor_dip(lparam);
                 host.handle_right_click(x, y);
             }
             LRESULT(0)
         }
         WM_KEYDOWN | WM_SYSKEYDOWN => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 let vk = (wparam.0 & 0xFFFF) as u32;
                 if host.app.is_recording_hotkey() {
                     if vk == u32::from(VK_ESCAPE.0) {
@@ -2189,7 +2479,7 @@ unsafe extern "system" fn wnd_proc(
             }
         }
         WM_CHAR | WM_SYSCHAR => {
-            if let Some(host) = host_mut(hwnd) {
+            if let Some(mut host) = try_borrow_host(hwnd) {
                 if host.app.is_recording_hotkey() {
                     return LRESULT(0);
                 }
@@ -2221,11 +2511,11 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_TIMER => {
             if wparam.0 == TIMER_ANIM {
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(mut host) = try_borrow_host(hwnd) {
                     host.on_anim_tick();
                 }
             } else if wparam.0 == TIMER_FOLDER_HOVER {
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(mut host) = try_borrow_host(hwnd) {
                     host.cancel_folder_hover_timer();
                     if host.app.context_menu.is_none() {
                         if let Some(fid) = host.app.pending_hover_folder.clone() {
@@ -2235,11 +2525,11 @@ unsafe extern "system" fn wnd_proc(
                 }
             } else if wparam.0 == TIMER_RECORD_DONE_HIDE {
                 let _ = KillTimer(hwnd, TIMER_RECORD_DONE_HIDE);
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(mut host) = try_borrow_host(hwnd) {
                     host.hide_panel_ex(0, true);
                 }
             } else if wparam.0 == TIMER_AMBIENT_CLOCK {
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(mut host) = try_borrow_host(hwnd) {
                     if host.app.is_ambient {
                         let (t_str, d_str) = format_local_clock_date();
                         if host.app.update_ambient_clock(t_str, d_str) {
@@ -2249,14 +2539,15 @@ unsafe extern "system" fn wnd_proc(
                     }
                 }
             } else if wparam.0 == TIMER_WALLPAPER_POLL {
-                if let Some(host) = host_mut(hwnd) {
+                if let Some(host) = try_borrow_host(hwnd) {
                     if host.app.is_visible() {
                         host.request_wallpaper_sample();
                     }
                 }
             } else if wparam.0 == TIMER_SMOKE_EXIT {
                 let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);
-                let _ = DestroyWindow(hwnd);
+                (*slot).request_exit();
+                let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
             }
             LRESULT(0)
         }
@@ -2264,28 +2555,64 @@ unsafe extern "system" fn wnd_proc(
             let _ = DestroyWindow(hwnd);
             LRESULT(0)
         }
-        WM_DESTROY => {
-            let _ = UnregisterHotKey(hwnd, HOTKEY_ID_SEARCH);
-            if let Some(host) = host_mut(hwnd) {
-                host.stop_anim_timer();
-                host.stop_ambient_clock_timer();
-                host.cancel_folder_hover_timer();
-                host.cancel_record_done_timer();
-                if host.wallpaper_poll_running {
-                    let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
-                    host.wallpaper_poll_running = false;
-                }
-            }
-            PostQuitMessage(0);
-            LRESULT(0)
-        }
-        WM_NCDESTROY => {
-            let ptr = SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) as *mut WindowHost;
-            if !ptr.is_null() {
-                drop(Box::from_raw(ptr));
-            }
-            LRESULT(0)
-        }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_slot_blocks_reentrant_borrow_and_preserves_deferred_flags() {
+        let slot = HostSlot::new(10u32);
+        let slot_ptr: *const HostSlot<u32> = &slot;
+
+        // SAFETY: slot 在本测试栈帧内存活，且传入空 HWND 跳过 Win32 PostMessageW。
+        unsafe {
+            assert!(!slot.is_borrowed());
+            let mut guard =
+                HostSlot::try_borrow_ptr(slot_ptr, HWND::default()).expect("首次借用应成功");
+            assert!(slot.is_borrowed());
+            assert!(
+                HostSlot::try_borrow_ptr(slot_ptr, HWND::default()).is_none(),
+                "重入期间必须拒绝第二次可变借用"
+            );
+
+            // 重入期间记录的延后唤醒与退出标志应被保留，且不与外层 &mut 别名冲突
+            slot.mark_deferred(DEFERRED_WAKE | DEFERRED_REPAINT);
+            slot.request_exit();
+            *guard += 5;
+            drop(guard);
+
+            assert!(!slot.is_borrowed());
+            assert_eq!(
+                slot.take_deferred(),
+                0,
+                "guard 析构应消费并清空 deferred 标志"
+            );
+            assert!(slot.take_exit_requested());
+            assert!(!slot.take_exit_requested());
+
+            let guard2 =
+                HostSlot::try_borrow_ptr(slot_ptr, HWND::default()).expect("释放后应可再次借用");
+            assert_eq!(*guard2, 15);
+        }
+    }
+
+    #[test]
+    fn host_slot_null_ptr_returns_none() {
+        // SAFETY: 空指针分支必须在解引用前返回 None。
+        unsafe {
+            assert!(HostSlot::<u32>::try_borrow_ptr(std::ptr::null(), HWND::default()).is_none());
+        }
+    }
+
+    #[test]
+    fn get_message_return_code_is_classified_explicitly() {
+        assert_eq!(classify_get_message_result(0), GetMessageOutcome::Quit);
+        assert_eq!(classify_get_message_result(-1), GetMessageOutcome::Error);
+        assert_eq!(classify_get_message_result(1), GetMessageOutcome::Message);
+        assert_eq!(classify_get_message_result(42), GetMessageOutcome::Message);
     }
 }

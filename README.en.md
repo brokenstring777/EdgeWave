@@ -52,11 +52,13 @@ Windows 11 · Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
 Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "soft"`, and `follow_wallpaper_accent = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
 
-| Mode | Refraction Scope | Screen Capture | Best For |
+| Mode | Refraction Scope | Refraction Screen Capture | Best For |
 | :--- | :--- | :---: | :--- |
-| `crystal` (default) | Native D3D11 / HLSL refraction and highlights across panels and row pills | Yes (in-memory edge strip) | Full liquid-glass optical fidelity on GPU-accelerated setups |
-| `balanced` | Real refraction on the letter rail, search pill, pop-out folders, and menus; regular rows stay minimal at rest and refract on hover, press, or focus | Yes (in-memory edge strip) | Balanced depth with calmer everyday readability |
-| `minimal` | Disables D3D11 refraction; uses only the feathered scrim and lightweight D2D semi-transparent surfaces / hover pills | **No Capture** | Zero-capture privacy preference, lower GPU load, or minimalist styling |
+| `crystal` (default) | Native D3D11 / HLSL refraction and highlights across panels and row pills | Yes (trigger-side 620 DIP wide × full display height, captured before opening, memory only) | Full liquid-glass optical fidelity on GPU-accelerated setups |
+| `balanced` | Real refraction on the letter rail, search pill, pop-out folders, and menus; regular rows stay minimal at rest and refract on hover, press, or focus | Yes (trigger-side 620 DIP wide × full display height, captured before opening, memory only) | Balanced depth with calmer everyday readability |
+| `minimal` | Disables D3D11 refraction; uses only the feathered scrim and lightweight D2D semi-transparent surfaces / hover pills | **No** (disables refraction capture only) | Preferences against refraction backdrop capture, lower GPU load, or minimalist styling |
+
+> The "Refraction Screen Capture" column covers glass refraction backdrop sampling only. Wallpaper theme color sampling is a separate path controlled by theme settings and enabled by default; see [Privacy and Data](#privacy-and-data).
 
 ---
 
@@ -94,7 +96,7 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 - **Quick Controls**: Expand immediately, pause edge wake, fullscreen do-not-disturb, toggle/change search hotkey.
 - **Content**: Add shortcut to `★ Favorites`, add shortcut to panel, add folder, remove custom shortcut (shown when manually added items exist, supports cleaning up missing paths).
 - **App Sources** (submenu): Desktop mode, Apps mode, include Microsoft Store (UWP) apps.
-- **Appearance & Glass** (submenu): Visual density (`minimal` no-capture / `balanced` / `crystal`), reflection strength (`crystal` / `soft` / `subtle`), theme (`auto` / `light` / `dark`), liquid-glass icon plate, follow wallpaper accent, ambient mode.
+- **Appearance & Glass** (submenu): Visual density (`minimal` no refraction capture / `balanced` / `crystal`), reflection strength (`crystal` / `soft` / `subtle`), theme (`auto` / `light` / `dark`), liquid-glass icon plate, follow wallpaper accent, ambient mode.
 - **Screen Side / Hidden Items** (submenus): Switch left/right edge, restore individual or all hidden items.
 - **Maintenance**: Rescan apps & icons, open config file, open logs folder, start with Windows, exit.
 
@@ -105,10 +107,11 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 ## Privacy and Data
 
 - **100% Local & Offline**: Zero telemetry, zero analytics, zero network requests. Configuration, icon cache, and logs stay strictly on your machine.
-- **Screen Refraction Sampling vs. Wallpaper Color Sampling**:
-  - **Screen Background Refraction Sampling**: Only in `crystal` and `balanced` modes, EdgeWave briefly grabs a narrow edge strip in memory right before opening to compute GPU blur/refraction. It is **never written to disk, stored, or transmitted**. Switching to `minimal` **completely disables screen capture**.
-  - **Wallpaper Layer Sampling**: Only when `theme = "auto"` or `follow_wallpaper_accent = true`, EdgeWave reads the desktop wallpaper layer to derive light/dark polarity and accent color. It **never captures foreground application windows**.
+- **Screen Refraction Sampling vs. Wallpaper Theme Sampling**:
+  - **Screen Background Refraction Sampling (controlled by glass density)**: Only in `crystal` and `balanced` modes, right before the panel opens EdgeWave captures one frame of the trigger side's 620 DIP-wide, full-display-height region and passes it to the GPU in memory for Gaussian blur and optical refraction compositing. It is **never written to disk, transmitted, or persisted**. The captured backdrop texture is released as soon as the panel is hidden (both normal collapse and Ambient Mode hide) and is captured afresh on the next open. Switching to `minimal` disables this refraction capture path only; the glass visuals retain the feathered scrim and lightweight D2D translucent surfaces.
+  - **Wallpaper Theme Sampling (controlled by theme settings, independent of glass density)**: Following the wallpaper (`theme = "auto"`) is **on by default**, and `follow_wallpaper_accent = true` also enables sampling. When enabled, static/slideshow wallpaper colors are sampled by reading the wallpaper file, while dynamic wallpapers are sampled by capturing frames of the wallpaper host window. `minimal` does not disable this path. Setting the theme to fixed `light` or `dark` and turning off "follow wallpaper accent" stops wallpaper sampling.
 - **Log Redaction & Rotation**: Logs default to `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log` with user paths redacted and automatic `1 MiB` rotation. Detailed diagnostic logging is opt-in via `diagnostic_logging = true` (or `EDGEWAVE_DIAGNOSTIC=1`).
+- **Folder Opening Handoff (Rust Explorer)**: If Rust Explorer is detected on this machine, opening a folder or revealing a file is handed off to `rust-explorer.exe` (with `--select` when revealing a file) instead of the system Explorer; it falls back to the system method only if launching the handoff fails. Detection checks only `%ProgramFiles%\rust-explorer\rust-explorer.exe`, `C:\Program Files\rust-explorer\rust-explorer.exe`, and `%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`.
 - **No Global Input Hooks**: Edge activation uses lightweight 30 Hz `GetCursorPos` polling — never `WH_MOUSE_LL` or keyboard hooks, and never replaces `explorer.exe`.
 
 ---

@@ -140,7 +140,7 @@ impl DCompDevice {
                 height_px,
                 dpi,
             };
-            dev.bind_backbuffer()?;
+            dev.bind_backbuffer_with_dpi(dpi)?;
             Ok(dev)
         }
     }
@@ -161,6 +161,11 @@ impl DCompDevice {
         self.backbuffer_rtv.as_ref()
     }
 
+    /// 当且仅当 D2D target bitmap 与 D3D11 backbuffer RTV 均已成功绑定时返回 `true`。
+    pub fn has_bound_targets(&self) -> bool {
+        self.target_bitmap.is_some() && self.backbuffer_rtv.is_some()
+    }
+
     pub fn size_px(&self) -> (u32, u32) {
         (self.width_px, self.height_px)
     }
@@ -179,7 +184,13 @@ impl DCompDevice {
         let height_px = height_px.max(1);
         let dpi = dpi.max(96.0);
 
-        if width_px == self.width_px && height_px == self.height_px {
+        if should_skip_resize(
+            self.has_bound_targets(),
+            self.width_px,
+            self.height_px,
+            width_px,
+            height_px,
+        ) {
             if (dpi - self.dpi).abs() > f32::EPSILON {
                 self.dpi = dpi;
                 // SAFETY: 仅同步逻辑 DPI，未变动后台缓冲。
@@ -197,21 +208,26 @@ impl DCompDevice {
             self.d3d_ctx.OMSetRenderTargets(None, None);
             drop(self.target_bitmap.take());
             drop(self.backbuffer_rtv.take());
-            self.swap_chain
-                .ResizeBuffers(
-                    0,
-                    width_px,
-                    height_px,
-                    DXGI_FORMAT_UNKNOWN,
-                    DXGI_SWAP_CHAIN_FLAG(0),
-                )
-                .map_err(|e| format!("SwapChain.ResizeBuffers 失败: {e}"))?;
+            if let Err(err) = self.swap_chain.ResizeBuffers(
+                0,
+                width_px,
+                height_px,
+                DXGI_FORMAT_UNKNOWN,
+                DXGI_SWAP_CHAIN_FLAG(0),
+            ) {
+                let msg = format!("SwapChain.ResizeBuffers({width_px}x{height_px}) 失败: {err}");
+                logger::warn(&msg);
+                return Err(msg);
+            }
         }
 
+        // 仅在 bind_backbuffer_with_dpi 全部成功后才提交新尺寸与 DPI；
+        // 失败时保留旧尺寸记录且目标未绑定，使下一次同尺寸调用能真正重试，并在下次 render 触发既有设备重建。
+        self.bind_backbuffer_with_dpi(dpi)?;
         self.width_px = width_px;
         self.height_px = height_px;
         self.dpi = dpi;
-        self.bind_backbuffer()
+        Ok(())
     }
 
     pub fn present(&self) -> windows::core::Result<()> {
@@ -240,30 +256,37 @@ impl DCompDevice {
         )
     }
 
-    fn bind_backbuffer(&mut self) -> Result<(), String> {
+    fn bind_backbuffer_with_dpi(&mut self, dpi: f32) -> Result<(), String> {
         // SAFETY: 从当前 SwapChain 获取 0 号表面并同时绑定到 D2D1 DeviceContext 与 D3D11 RTV。
         unsafe {
-            let surface: IDXGISurface = self
-                .swap_chain
-                .GetBuffer(0)
-                .map_err(|e| format!("SwapChain.GetBuffer(0) 失败: {e}"))?;
-            let tex: ID3D11Texture2D = self
-                .swap_chain
-                .GetBuffer(0)
-                .map_err(|e| format!("SwapChain.GetBuffer(0) Texture2D 失败: {e}"))?;
+            let surface: IDXGISurface = self.swap_chain.GetBuffer(0).map_err(|e| {
+                let msg = format!("SwapChain.GetBuffer(0) 失败: {e}");
+                logger::warn(&msg);
+                msg
+            })?;
+            let tex: ID3D11Texture2D = self.swap_chain.GetBuffer(0).map_err(|e| {
+                let msg = format!("SwapChain.GetBuffer(0) Texture2D 失败: {e}");
+                logger::warn(&msg);
+                msg
+            })?;
 
             let mut rtv: Option<ID3D11RenderTargetView> = None;
             self.d3d_device
                 .CreateRenderTargetView(&tex, None, Some(&mut rtv))
-                .map_err(|e| format!("CreateRenderTargetView 失败: {e}"))?;
+                .map_err(|e| {
+                    let msg = format!("CreateRenderTargetView 失败: {e}");
+                    logger::warn(&msg);
+                    msg
+                })?;
+            let rtv = require_rtv(rtv).inspect_err(|msg| logger::warn(msg))?;
 
             let props = D2D1_BITMAP_PROPERTIES1 {
                 pixelFormat: D2D1_PIXEL_FORMAT {
                     format: DXGI_FORMAT_B8G8R8A8_UNORM,
                     alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
                 },
-                dpiX: self.dpi,
-                dpiY: self.dpi,
+                dpiX: dpi,
+                dpiY: dpi,
                 bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
                 ..Default::default()
             };
@@ -271,15 +294,33 @@ impl DCompDevice {
             let bitmap = self
                 .d2d_ctx
                 .CreateBitmapFromDxgiSurface(&surface, Some(&props))
-                .map_err(|e| format!("CreateBitmapFromDxgiSurface 失败: {e}"))?;
+                .map_err(|e| {
+                    let msg = format!("CreateBitmapFromDxgiSurface 失败: {e}");
+                    logger::warn(&msg);
+                    msg
+                })?;
 
             self.d2d_ctx.SetTarget(&bitmap);
-            self.d2d_ctx.SetDpi(self.dpi, self.dpi);
+            self.d2d_ctx.SetDpi(dpi, dpi);
             self.target_bitmap = Some(bitmap);
-            self.backbuffer_rtv = rtv;
+            self.backbuffer_rtv = Some(rtv);
             Ok(())
         }
     }
+}
+
+fn should_skip_resize(
+    has_bound_targets: bool,
+    cur_w: u32,
+    cur_h: u32,
+    new_w: u32,
+    new_h: u32,
+) -> bool {
+    has_bound_targets && cur_w == new_w && cur_h == new_h
+}
+
+fn require_rtv<T>(rtv: Option<T>) -> Result<T, String> {
+    rtv.ok_or_else(|| "CreateRenderTargetView 未返回有效 RTV (None)".to_string())
 }
 
 unsafe fn create_d3d11_device() -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
@@ -330,5 +371,25 @@ unsafe fn create_d3d11_device() -> Result<(ID3D11Device, ID3D11DeviceContext), S
     match (warp_device, warp_ctx) {
         (Some(dev), Some(c)) => Ok((dev, c)),
         _ => Err("D3D11CreateDevice 未返回设备或上下文句柄".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resize_skip_requires_bound_targets_and_matching_dimensions() {
+        assert!(should_skip_resize(true, 320, 1080, 320, 1080));
+        assert!(!should_skip_resize(true, 320, 1080, 560, 1080));
+        // 上次 resize/bind 失败导致未绑定目标时，同尺寸重试绝不可早退
+        assert!(!should_skip_resize(false, 320, 1080, 320, 1080));
+        assert!(!should_skip_resize(false, 320, 1080, 560, 1080));
+    }
+
+    #[test]
+    fn require_rtv_rejects_none_and_accepts_some() {
+        assert!(require_rtv::<u32>(None).is_err());
+        assert_eq!(require_rtv(Some(42u32)).unwrap(), 42);
     }
 }

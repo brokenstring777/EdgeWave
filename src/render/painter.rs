@@ -424,6 +424,11 @@ pub fn render_launcher_frame(
     text: &TextCache,
     bitmaps: &mut BitmapCache,
 ) -> windows::core::Result<usize> {
+    if !dev.has_bound_targets() {
+        return Err(windows::core::Error::from(
+            windows::Win32::Foundation::D2DERR_RECREATE_TARGET,
+        ));
+    }
     let ctx = dev.context();
     let panel_alpha = app.entrance.panel_alpha();
     let density = app.glass_style.density;

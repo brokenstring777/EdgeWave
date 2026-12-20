@@ -16,12 +16,18 @@ pub enum GlassReflection {
 }
 
 impl GlassReflection {
-    pub fn from_config(raw: &str) -> Self {
+    /// 纯解析已知反光档位；未知值返回 `None`，由配置加载层统一记录一次 WARN。
+    pub fn parse_known(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "crystal" => Self::Crystal,
-            "subtle" => Self::Subtle,
-            _ => Self::Soft,
+            "crystal" => Some(Self::Crystal),
+            "soft" => Some(Self::Soft),
+            "subtle" => Some(Self::Subtle),
+            _ => None,
         }
+    }
+
+    pub fn from_config(raw: &str) -> Self {
+        Self::parse_known(raw).unwrap_or(Self::Soft)
     }
 
     pub fn as_config_str(self) -> &'static str {
@@ -60,7 +66,7 @@ impl GlassReflection {
 }
 
 /// 视觉密度档位（与反光档位 [`GlassReflection`] 解耦）。
-/// - `Minimal`（极简羽化 / 隐私友好）：不触发屏幕背景采样，普通行无常驻玻璃底座，仅悬停/焦点显轻量反馈。
+/// - `Minimal`（极简羽化 / 隐私友好）：不触发折射背景抓屏，普通行无常驻玻璃底座，仅悬停/焦点显轻量反馈。
 /// - `Balanced`（轻盈玻璃）：字母轨与浮层/菜单保留折射，普通行常驻极弱底座，悬停/焦点显完整胶囊。
 /// - `Crystal`（晶莹玻璃）：保留全常驻青音 2.0 真实折射效果（默认）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -72,12 +78,18 @@ pub enum GlassDensity {
 }
 
 impl GlassDensity {
-    pub fn from_config(raw: &str) -> Self {
+    /// 纯解析已知视觉密度档位；未知值返回 `None`，由配置加载层统一记录一次 WARN。
+    pub fn parse_known(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "minimal" => Self::Minimal,
-            "balanced" => Self::Balanced,
-            _ => Self::Crystal,
+            "minimal" => Some(Self::Minimal),
+            "balanced" => Some(Self::Balanced),
+            "crystal" => Some(Self::Crystal),
+            _ => None,
         }
+    }
+
+    pub fn from_config(raw: &str) -> Self {
+        Self::parse_known(raw).unwrap_or(Self::Minimal)
     }
 
     pub fn as_config_str(self) -> &'static str {
@@ -452,11 +464,10 @@ mod tests {
 
     #[test]
     fn density_defaults_to_crystal_and_gates_backdrop_capture() {
-        assert_eq!(GlassDensity::from_config(""), GlassDensity::Crystal);
+        assert_eq!(GlassStyle::default().density, GlassDensity::Crystal);
         assert_eq!(GlassDensity::from_config("crystal"), GlassDensity::Crystal);
         assert_eq!(GlassDensity::from_config(" BALANCED "), GlassDensity::Balanced);
-        assert_eq!(GlassDensity::from_config("Minimal"), GlassDensity::Minimal);
-        assert_eq!(GlassDensity::from_config("unknown"), GlassDensity::Crystal);
+        assert_eq!(GlassDensity::from_config("minimal"), GlassDensity::Minimal);
 
         assert!(!GlassDensity::Minimal.allows_backdrop_capture());
         assert!(GlassDensity::Balanced.allows_backdrop_capture());
@@ -470,11 +481,25 @@ mod tests {
     }
 
     #[test]
+    fn unknown_density_values_fall_back_to_minimal_without_backdrop_capture() {
+        for raw in ["minmal", "", "   ", "unknown", "crystal-glass"] {
+            let density = GlassDensity::from_config(raw);
+            assert_eq!(density, GlassDensity::Minimal, "raw={raw:?}");
+            assert!(!density.allows_backdrop_capture(), "raw={raw:?}");
+        }
+        // 大小写与首尾空白保持既有的大小写不敏感口径；"Minimal" 是合法档位而非未知值。
+        assert_eq!(GlassDensity::from_config("Minimal"), GlassDensity::Minimal);
+        assert_eq!(GlassDensity::from_config("CRYSTAL"), GlassDensity::Crystal);
+        assert_eq!(GlassDensity::from_config("\tBalanced\n"), GlassDensity::Balanced);
+    }
+
+    #[test]
     fn reflection_defaults_to_soft_and_maps_all_three() {
         assert_eq!(GlassStyle::default().reflection, GlassReflection::Soft);
         assert_eq!(GlassReflection::from_config("crystal"), GlassReflection::Crystal);
         assert_eq!(GlassReflection::from_config(""), GlassReflection::Soft);
         assert_eq!(GlassReflection::from_config("unknown"), GlassReflection::Soft);
+        assert_eq!(GlassReflection::from_config(" MINIMAL "), GlassReflection::Soft);
         assert_eq!(GlassReflection::from_config("soft"), GlassReflection::Soft);
         assert_eq!(GlassReflection::from_config("subtle"), GlassReflection::Subtle);
         assert_eq!(GlassReflection::Crystal.shader_finish(), 0.0);

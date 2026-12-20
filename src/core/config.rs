@@ -105,7 +105,7 @@ pub struct AppearanceConfig {
     pub normalize_icons: bool,
     /// 图标美学风格："liquid_glass"（默认液态玻璃超椭圆底座）| "squircle"（简洁超椭圆）| "original"（原始）
     pub icon_style: String,
-    /// 视觉密度档位："crystal"（默认晶莹玻璃）| "balanced"（轻盈玻璃）| "minimal"（极简羽化，不抓屏）
+    /// 视觉密度档位："crystal"（默认晶莹玻璃）| "balanced"（轻盈玻璃）| "minimal"（极简羽化，不做折射抓屏）
     pub glass_density: String,
     /// 青音液态玻璃 2.0 反光档位："soft"（默认柔和融合）| "crystal"（晶莹反光）| "subtle"（低调微光）
     pub glass_reflection: String,
@@ -227,7 +227,7 @@ theme = "auto"                  # "auto"（采样触发侧壁纸明暗自适应�
 scrim_max_opacity = 0.56        # 贴边最深处羽化幕透明度 (0.2 ~ 0.8)
 normalize_icons = true          # 开启图标视觉归一化
 icon_style = "liquid_glass"     # "liquid_glass"（超椭圆液态玻璃底座）| "squircle" | "original"
-glass_density = "crystal"       # 视觉密度："crystal"（晶莹全常驻）| "balanced"（轻盈）| "minimal"（极简羽化，不抓屏）
+glass_density = "crystal"       # 视觉密度："crystal"（晶莹全常驻）| "balanced"（轻盈）| "minimal"（极简羽化，不做折射抓屏）
 glass_reflection = "soft"       # 青音液态玻璃 2.0 反光："crystal"（晶莹）| "soft"（默认，柔和）| "subtle"（微光）
 desktop_ambient = false         # 壁纸欣赏模式（纯桌面露出时以无暗幕极简时钟+★常用浮现，托盘可一键开关）
 follow_wallpaper_accent = false # 跟随静态/幻灯片/动态壁纸主题色（默认关闭，托盘可一键开启）
@@ -315,6 +315,151 @@ fn next_broken_backup_path(path: &Path, stamp: u64) -> PathBuf {
     first
 }
 
+const TOP_LEVEL_KEYS: &[&str] = &[
+    "config_version",
+    "onboarding_completed",
+    "diagnostic_logging",
+    "edge",
+    "appearance",
+    "favorites",
+    "custom_apps",
+    "folders",
+    "filters",
+    "overrides",
+];
+const EDGE_KEYS: &[&str] = &[
+    "side",
+    "trigger_width_px",
+    "vertical_range",
+    "hover_delay_ms",
+    "auto_hide_delay_ms",
+    "cooldown_after_launch_ms",
+    "ignore_fullscreen",
+    "fullscreen_blacklist",
+    "hotkey",
+    "hotkey_enabled",
+];
+const APPEARANCE_KEYS: &[&str] = &[
+    "theme",
+    "scrim_max_opacity",
+    "normalize_icons",
+    "icon_style",
+    "glass_density",
+    "glass_reflection",
+    "reduce_motion",
+    "desktop_ambient",
+    "follow_wallpaper_accent",
+    "wave_max_offset_px",
+    "wave_sigma_px",
+    "folder_hover_delay_ms",
+    "exit_lock_ms",
+];
+const FAVORITES_KEYS: &[&str] = &["apps"];
+const CUSTOM_APP_KEYS: &[&str] = &["name", "path"];
+const FOLDER_KEYS: &[&str] = &["name", "kind", "path", "app_names", "max_items"];
+const FILTERS_KEYS: &[&str] = &["source", "include_uwp", "exclude_keywords", "hidden_apps"];
+const OVERRIDE_KEYS: &[&str] = &["display_name", "letter"];
+
+fn collect_unknown_table_keys(
+    table: &toml::Table,
+    prefix: &str,
+    known: &[&str],
+    out: &mut Vec<String>,
+) {
+    for key in table.keys() {
+        if !known.iter().any(|known_key| *known_key == key) {
+            out.push(if prefix.is_empty() {
+                key.clone()
+            } else {
+                format!("{prefix}.{key}")
+            });
+        }
+    }
+}
+
+fn collect_unknown_array_keys(
+    value: &toml::Value,
+    prefix: &str,
+    known: &[&str],
+    out: &mut Vec<String>,
+) {
+    if let Some(items) = value.as_array() {
+        for item in items {
+            if let Some(table) = item.as_table() {
+                collect_unknown_table_keys(table, &format!("{prefix}[]"), known, out);
+            }
+        }
+    }
+}
+
+/// 将原始 TOML 的键名与当前配置 schema 对照，返回未知键的点分路径（只含键名，不含值）。
+/// 原始 TOML 无法解析为表时返回 `None`，由调用方记录跳过告警。
+pub fn find_unknown_config_keys(content: &str) -> Option<Vec<String>> {
+    let value: toml::Value = content.parse().ok()?;
+    let root = value.as_table()?;
+    let mut out = Vec::new();
+    collect_unknown_table_keys(root, "", TOP_LEVEL_KEYS, &mut out);
+
+    for (name, known) in [
+        ("edge", EDGE_KEYS),
+        ("appearance", APPEARANCE_KEYS),
+        ("favorites", FAVORITES_KEYS),
+        ("filters", FILTERS_KEYS),
+    ] {
+        if let Some(table) = root.get(name).and_then(toml::Value::as_table) {
+            collect_unknown_table_keys(table, name, known, &mut out);
+        }
+    }
+    for (name, known) in [("custom_apps", CUSTOM_APP_KEYS), ("folders", FOLDER_KEYS)] {
+        if let Some(array) = root.get(name) {
+            collect_unknown_array_keys(array, name, known, &mut out);
+        }
+    }
+    // overrides 的顶层键是用户自定义应用名，不当作 schema 字段；只校验每条覆写内的字段名。
+    if let Some(overrides) = root.get("overrides").and_then(toml::Value::as_table) {
+        for entry in overrides.values().filter_map(toml::Value::as_table) {
+            for key in entry.keys() {
+                if !OVERRIDE_KEYS.iter().any(|known| *known == key) {
+                    out.push(format!("overrides[].{key}"));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// 启动加载成功后校验未知键：逐个写 WARN，只记键名；失败不阻止启动、不改写配置文件。
+pub fn warn_unknown_config_keys(content: &str) {
+    let Some(unknown_keys) = find_unknown_config_keys(content) else {
+        logger::warn("配置键名校验跳过：原始 TOML 无法解析为表（不影响启动，不改写配置文件）");
+        return;
+    };
+    for key in unknown_keys {
+        logger::warn(&format!(
+            "配置键名校验：发现未知键 {key}（已忽略；不影响启动，不改写配置文件）"
+        ));
+    }
+}
+
+/// 校验 `glass_density` / `glass_reflection` 是否为已知档位，返回需提示的告警文本（只含键名与回退档位，不含原始值）。
+pub fn invalid_glass_config_warnings(cfg: &AppConfig) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if GlassDensity::parse_known(&cfg.appearance.glass_density).is_none() {
+        out.push("配置项 glass_density 的值无效，已回退极简档 (minimal，不做折射抓屏)");
+    }
+    if GlassReflection::parse_known(&cfg.appearance.glass_reflection).is_none() {
+        out.push("配置项 glass_reflection 的值无效，已回退柔和档 (soft)");
+    }
+    out
+}
+
+/// 仅在配置加载/热重载边界记录一次无效玻璃档位 WARN，避免运行期高频读取重复刷屏。
+pub fn warn_invalid_glass_config(cfg: &AppConfig) {
+    for msg in invalid_glass_config_warnings(cfg) {
+        logger::warn(msg);
+    }
+}
+
 /// 仅尝试读取并解析配置文件；失败时不覆写、不删除、不备份原文件（供运行期热重载使用）。
 pub fn try_load() -> Result<AppConfig, String> {
     try_load_at(&config_path())
@@ -327,12 +472,14 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
             logger::redact_path(&path.to_string_lossy())
         )
     })?;
-    toml::from_str::<AppConfig>(&content).map_err(|e| {
+    let cfg = toml::from_str::<AppConfig>(&content).map_err(|e| {
         format!(
             "解析配置文件失败 ({}): {e}",
             logger::redact_path(&path.to_string_lossy())
         )
-    })
+    })?;
+    warn_invalid_glass_config(&cfg);
+    Ok(cfg)
 }
 
 pub fn load_or_create() -> AppConfig {
@@ -369,7 +516,11 @@ pub fn load_or_create_at_with_stamp(path: &Path, stamp: u64) -> AppConfig {
 
     match fs::read_to_string(path) {
         Ok(content) => match toml::from_str::<AppConfig>(&content) {
-            Ok(cfg) => cfg,
+            Ok(cfg) => {
+                warn_unknown_config_keys(&content);
+                warn_invalid_glass_config(&cfg);
+                cfg
+            }
             Err(err) => {
                 let broken = next_broken_backup_path(path, stamp);
                 let broken_shown = logger::redact_path(&broken.to_string_lossy());
@@ -491,11 +642,8 @@ where
 
 impl AppConfig {
     pub fn is_hotkey_enabled(&self) -> bool {
-        let parsed = HotkeySpec::parse(&self.edge.hotkey);
-        if parsed.is_none() {
-            return false;
-        }
-        self.edge.hotkey_enabled.unwrap_or(true)
+        // 隐私默认关闭：只有显式写入 true 且键位可解析时才启用；缺字段/None 不注册全局热键。
+        self.edge.hotkey_enabled == Some(true) && HotkeySpec::parse(&self.edge.hotkey).is_some()
     }
 
     pub fn effective_hotkey(&self) -> Option<HotkeySpec> {
@@ -1003,6 +1151,62 @@ side = "right"
     }
 
     #[test]
+    fn hotkey_defaults_closed_for_empty_partial_and_missing_field() {
+        let empty: AppConfig = toml::from_str("").expect("空配置应可解析");
+        assert!(!empty.is_hotkey_enabled());
+        assert!(empty.effective_hotkey().is_none());
+
+        let only_edge: AppConfig =
+            toml::from_str("[edge]\nside = \"right\"\n").expect("只有 [edge] 的部分配置应可解析");
+        assert!(!only_edge.is_hotkey_enabled());
+        assert!(only_edge.effective_hotkey().is_none());
+
+        let missing_field: AppConfig = toml::from_str(
+            r#"
+[edge]
+side = "left"
+hotkey = "Alt+Z"
+"#,
+        )
+        .expect("缺 hotkey_enabled 的旧配置应可解析");
+        assert_eq!(missing_field.edge.hotkey_enabled, None);
+        assert!(!missing_field.is_hotkey_enabled());
+        assert!(missing_field.effective_hotkey().is_none());
+
+        let explicit_true: AppConfig =
+            toml::from_str("[edge]\nhotkey = \"Alt+Z\"\nhotkey_enabled = true\n")
+                .expect("显式启用配置应可解析");
+        assert!(explicit_true.is_hotkey_enabled());
+        assert!(explicit_true.effective_hotkey().is_some());
+
+        let explicit_false: AppConfig =
+            toml::from_str("[edge]\nhotkey = \"Alt+Z\"\nhotkey_enabled = false\n")
+                .expect("显式关闭配置应可解析");
+        assert!(!explicit_false.is_hotkey_enabled());
+        assert!(explicit_false.effective_hotkey().is_none());
+    }
+
+    #[test]
+    fn hotkey_tray_toggle_treats_none_as_off_and_requires_valid_spec() {
+        let mut cfg: AppConfig =
+            toml::from_str("[edge]\nhotkey = \"Alt+Z\"\n").expect("缺字段配置应可解析");
+        assert!(!cfg.is_hotkey_enabled());
+
+        assert!(cfg.toggle_hotkey_enabled());
+        assert_eq!(cfg.edge.hotkey_enabled, Some(true));
+        assert!(cfg.is_hotkey_enabled());
+        assert!(!cfg.toggle_hotkey_enabled());
+        assert_eq!(cfg.edge.hotkey_enabled, Some(false));
+        assert!(!cfg.is_hotkey_enabled());
+
+        let invalid_enabled: AppConfig =
+            toml::from_str("[edge]\nhotkey = \"Invalid\"\nhotkey_enabled = true\n")
+                .expect("非法键位仍应可解析");
+        assert!(!invalid_enabled.is_hotkey_enabled());
+        assert!(invalid_enabled.effective_hotkey().is_none());
+    }
+
+    #[test]
     fn glass_density_defaults_for_legacy_and_decouples_from_reflection() {
         let legacy = r#"
 [appearance]
@@ -1016,7 +1220,9 @@ glass_reflection = "soft"
             ("minimal", GlassDensity::Minimal),
             ("BALANCED", GlassDensity::Balanced),
             ("crystal", GlassDensity::Crystal),
-            ("invalid", GlassDensity::Crystal),
+            ("invalid", GlassDensity::Minimal),
+            ("minmal", GlassDensity::Minimal),
+            ("", GlassDensity::Minimal),
         ] {
             cfg.appearance.glass_density = raw.to_string();
             assert_eq!(cfg.resolved_glass_density(), expected);
@@ -1037,6 +1243,104 @@ glass_reflection = "soft"
         cfg.set_glass_density(GlassDensity::Balanced);
         assert_eq!(cfg.resolved_glass_density(), GlassDensity::Balanced);
         assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Subtle);
+    }
+
+    #[test]
+    fn invalid_glass_values_in_toml_fall_back_to_privacy_safe_defaults() {
+        for raw_density in ["minmal", "", "   ", "Cristal"] {
+            let raw = format!("[appearance]\nglass_density = \"{raw_density}\"\n");
+            let cfg: AppConfig = toml::from_str(&raw).expect("非法密度值不应阻止配置解析");
+            let density = cfg.resolved_glass_density();
+            assert_eq!(density, GlassDensity::Minimal, "raw={raw_density:?}");
+            assert!(!density.allows_backdrop_capture(), "raw={raw_density:?}");
+        }
+
+        let valid_case: AppConfig = toml::from_str("[appearance]\nglass_density = \"Minimal\"\n")
+            .expect("大小写不同的合法档位应可解析");
+        assert_eq!(valid_case.resolved_glass_density(), GlassDensity::Minimal);
+        let valid_balanced: AppConfig =
+            toml::from_str("[appearance]\nglass_density = \"BALANCED\"\n").unwrap();
+        assert_eq!(valid_balanced.resolved_glass_density(), GlassDensity::Balanced);
+
+        let bad_reflection: AppConfig =
+            toml::from_str("[appearance]\nglass_reflection = \"shiny\"\n")
+                .expect("非法反光值不应阻止配置解析");
+        assert_eq!(bad_reflection.resolved_glass_reflection(), GlassReflection::Soft);
+        assert_eq!(invalid_glass_config_warnings(&bad_reflection).len(), 1);
+
+        let both_bad: AppConfig = toml::from_str(
+            "[appearance]\nglass_density = \"minmal\"\nglass_reflection = \"shiny\"\n",
+        )
+        .expect("两项非法玻璃配置仍应可解析");
+        let warns = invalid_glass_config_warnings(&both_bad);
+        assert_eq!(warns.len(), 2, "每次加载每项最多生成一条告警");
+        assert!(warns[0].contains("glass_density") && !warns[0].contains("minmal"));
+        assert!(warns[1].contains("glass_reflection") && !warns[1].contains("shiny"));
+
+        assert!(invalid_glass_config_warnings(&AppConfig::default()).is_empty());
+    }
+
+    #[test]
+    fn unknown_config_keys_are_reported_by_name_only() {
+        assert_eq!(
+            find_unknown_config_keys(DEFAULT_CONFIG_TOML).expect("默认模板应可解析"),
+            Vec::<String>::new()
+        );
+
+        let raw = r#"
+[appearance]
+theme = "dark"
+glass_density = "crystal"
+glass_densit = "minimal"
+
+[favourite]
+apps = []
+
+[[folders]]
+name = "文档"
+path = 'C:\Users\Alice\Private'
+max_item = 3
+"#;
+        let unknown = find_unknown_config_keys(raw).expect("原始 TOML 键名应可遍历");
+        assert_eq!(
+            unknown,
+            vec![
+                "favourite".to_string(),
+                "appearance.glass_densit".to_string(),
+                "folders[].max_item".to_string(),
+            ]
+        );
+        assert!(unknown
+            .iter()
+            .all(|key| !key.contains("Alice") && !key.contains("Private") && !key.contains("minimal")));
+
+        assert!(find_unknown_config_keys("[appearance\nbroken").is_none());
+    }
+
+    #[test]
+    fn startup_unknown_key_warns_without_blocking_or_rewriting_config() {
+        let dir = TempDirGuard::new("unknown_key");
+        let path = dir.0.join("config.toml");
+        let body = r#"
+[appearance]
+theme = "dark"
+glass_densit = "minimal"
+"#;
+        fs::write(&path, body).unwrap();
+
+        let cfg = load_or_create_at_with_stamp(&path, 1_700_000_000);
+        // 不启用 deny_unknown_fields：其余设置照常生效，写错的键被忽略（密度仍为默认 crystal），
+        // 由启动校验逐个写 WARN 提示用户；配置文件保持原样且不产生备份/临时文件。
+        assert_eq!(cfg.appearance.theme, "dark");
+        assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
+        assert_eq!(fs::read_to_string(&path).unwrap(), body);
+        assert_eq!(
+            find_unknown_config_keys(body).unwrap(),
+            vec!["appearance.glass_densit".to_string()]
+        );
+        assert!(!dir.0.join("config.toml.bak").exists());
+        assert!(!dir.0.join("config.toml.tmp").exists());
+        assert!(!dir.0.join("config.toml.broken.1700000000").exists());
     }
 
     #[test]
