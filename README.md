@@ -1,44 +1,77 @@
+<div align="center">
+
+<img src="assets/edgewave.ico" width="76" alt="EdgeWave Logo" />
+
 # EdgeWave
 
-**简体中文** | [English](./README.en.md)
+**把桌面还给壁纸，把应用放在指尖。**
 
-> **把桌面还给壁纸，把应用放在指尖。**  
-> 专为 Windows 11 打造的轻量级纯 Rust 原生边缘启动器——单文件 `.exe`，零 WebView2 / Electron，不替换 `explorer.exe`。
+Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
-| 蓝夜雨景 · 首页 `★ 常用`、弹出文件夹与极简搜索入口 | 红夜雨景 · 字母轨波浪滑选与青音液态玻璃 2.0 真实折射 |
-| :---: | :---: |
-| ![EdgeWave 蓝夜雨景：首页常用、弹出文件夹与搜索入口](docs/screenshots/preview-blue.jpg) | ![EdgeWave 红夜雨景：字母轨波浪滑选与青音液态玻璃折射](docs/screenshots/preview-red.jpg) |
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MB-0F766E?style=flat-square" alt="Size: 1.89 MB" /> <img src="https://img.shields.io/badge/Release-v1.0.0--rc.1-1E40AF?style=flat-square" alt="Release: v1.0.0-rc.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+
+<br />
+
+简体中文 · [English](./README.en.md) | [下载体验](#快速开始) · [实测性能](#实测性能) · [隐私说明](#隐私与数据) · [源码构建](#从源码构建)
+
+</div>
+
+---
+
+<div align="center">
+
+<img src="docs/screenshots/preview-blue.jpg" width="92%" alt="EdgeWave 蓝夜雨景：首页常用、弹出文件夹与极简搜索入口" />
+
+<sub>蓝夜雨景 · 首页 <code>★ 常用</code>、弹出文件夹与极简搜索入口</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/preview-red.jpg" width="92%" alt="EdgeWave 红夜雨景：字母轨波浪滑选与青音液态玻璃 2.0 真实折射" />
+
+<sub>红夜雨景 · 字母轨波浪滑选与青音液态玻璃 2.0 真实折射</sub>
+
+</div>
 
 ---
 
 ## 核心特性
 
-- **贴边波浪拼音滑选**：鼠标轻触屏幕左/右边缘即可无框羽化展开，沿 A–Z / `#` / `★` 字母轨滑动时以高斯物理波浪展开软件清单，支持英文首字母与汉字拼音首字母。
-- **弹出文件夹**：常用目录（默认下载、文档、图片，自动兼容 OneDrive 重定向）悬停即展开预览，并具备斜向移出防误收锁定。
-- **键鼠两栖拼音搜索**：点击展开面板右上角放大镜图标，或启用并按下全局搜索热键（默认 `Alt+Z`，初始关闭避免冲突，可在托盘一键开关/重录）即可进入拼音首字母或关键词实时搜索；支持方向键、回车启动、`Esc` 逐级退出。
-- **青音液态玻璃 2.0（原生 D3D11 折射）+ 三档视觉密度**：
-  - `crystal`（默认，晶莹玻璃）：原生 D3D11 / HLSL 光学折射与通透高光。
-  - `balanced`（轻盈玻璃）：字母轨、搜索胶囊、弹出文件夹与右键菜单保留 D3D11 真实折射；普通应用/文件夹行常态仅保留极弱底座，悬停、按压或聚焦时显现完整折射胶囊。
-  - `minimal`（极简羽化，**不抓屏**）：彻底关闭屏幕背景抓取与 D3D11 折射，仅使用羽化幕与轻量 D2D 半透明表面/悬停胶囊。
-  - 默认开箱视觉配置：`glass_density = "crystal"`、`glass_reflection = "soft"`（柔和反光）、`follow_wallpaper_accent = false`（均可在托盘「外观与玻璃」子菜单实时切换）。
-- **壁纸自适应与壁纸欣赏态**：支持根据壁纸明暗自动切换浅色/深色主题，可选开启「跟随壁纸主题色」（默认关闭，兼容静态/幻灯片/动态壁纸变化）；可选开启「壁纸欣赏模式」，纯桌面露出时以无暗幕极简时钟与 `★ 常用` 呈现。
-- **桌面双来源去重与右键管理**：可在「桌面模式」与「应用模式（桌面 + 开始菜单 + 可选 Microsoft Store UWP）」之间切换，自动去重合并同名快捷方式；支持收藏固定与排序、隐藏/恢复、系统右键菜单。
-- **原生与轻量**：100% 纯 Rust（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite），`WS_EX_NOREDIRECTIONBITMAP` 透明无框窗口，不使用全局低级鼠标钩子（`WH_MOUSE_LL`），全屏游戏/视频自动免打扰。
+| 特性 | 体验亮点 |
+| :--- | :--- |
+| **贴边波浪滑选** | 鼠标轻触屏幕左/右边缘即无框羽化展开；沿 `★` / `A–Z` / `#` 字母轨滑动触发高斯波浪，支持英文与汉字拼音首字母。 |
+| **弹出文件夹** | 默认集成下载、文档、图片（自动兼容 OneDrive 重定向），悬停即展开预览，并带斜向移出防误收锁定。 |
+| **键鼠两栖搜索** | 点击展开面板右上角放大镜图标，或启用并按下全局搜索热键（默认 `Alt+Z`，初始关闭），实时搜索拼音首字母与关键词。 |
+| **液态玻璃 2.0** | 原生 D3D11 / HLSL 光学折射与通透高光，提供三档视觉密度与柔和/晶莹/微光三档反光强度。 |
+| **壁纸自适应** | 按壁纸明暗自动切换浅/深色主题，可选跟随壁纸主题色与无暗幕「壁纸欣赏模式」（兼容静态/幻灯片/动态壁纸）。 |
+| **双源去重与管理** | 支持桌面模式与应用模式（桌面 + 开始菜单 + 可选 UWP）自动合并同名项；支持收藏固定排序、隐藏恢复与系统右键菜单，全屏游戏/视频自动免打扰。 |
+
+---
+
+## 视觉密度
+
+开箱默认配置为 `glass_density = "crystal"`、`glass_reflection = "soft"`（柔和反光）、`follow_wallpaper_accent = false`，均可在系统托盘「外观与玻璃」子菜单实时切换。
+
+| 档位 | 折射范围 | 是否抓屏 | 适用场景 |
+| :--- | :--- | :---: | :--- |
+| `crystal`（晶莹玻璃，默认） | 全部面板与行胶囊启用原生 D3D11 / HLSL 折射与高光 | 是（仅内存窄条带） | 追求完整液态玻璃质感、日常硬件加速 GPU 环境 |
+| `balanced`（轻盈玻璃） | 字母轨、搜索胶囊、弹出文件夹与右键菜单保留折射；普通行常态极弱底座，悬停/按压/聚焦时显现折射胶囊 | 是（仅内存窄条带） | 兼顾光学层次与克制阅读体验 |
+| `minimal`（极简羽化） | 关闭 D3D11 折射，仅保留羽化幕与轻量 D2D 半透明表面/悬停胶囊 | **不抓屏** | 零抓屏隐私偏好、轻量省电或极简桌面风格 |
 
 ---
 
 ## 快速开始
 
-1. 从 Release 页面下载 `EdgeWave-v1.0.0-rc.1-windows-x64.zip`，解压至任意固定目录（例如 `D:\Apps\EdgeWave\`）。
-2. 核对校验值（可选）：将 `SHA256SUMS.txt` 与压缩包放在同一目录，运行 `certutil -hashfile EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256` 比对。
-3. 双击运行 `EdgeWave.exe`。首次启动会在系统托盘出现蓝色波浪徽章，并在展开面板时显示一次轻量欢迎引导；默认不开启开机自启、不强占全局热键。
-4. 如需开机自动启动，右键系统托盘图标勾选「登录 Windows 后自动启动」。
+1. 从 Release 页面下载 `EdgeWave-v1.0.0-rc.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\EdgeWave\`）。
+2. *(可选)* 核对校验值：将 `SHA256SUMS.txt` 与压缩包置于同目录，运行 `certutil -hashfile EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`。
+3. 双击运行 `EdgeWave.exe`。系统托盘会出现蓝色波浪徽章，首次展开显示一次轻量欢迎引导；默认不开启开机自启、不占用全局热键。
+4. 如需开机自启，右键托盘图标勾选「登录 Windows 后自动启动」。
 
 > **系统要求**：Windows 11（x64，推荐开启硬件加速 GPU）。
 
 ---
 
-## 鼠标与键盘操作速查
+## 操作速查
 
 | 操作 | 行为 |
 | :--- | :--- |
@@ -47,11 +80,14 @@
 | 悬停文件夹项 | 约 150ms 后展开弹出文件夹内容 |
 | 左键点击应用 / 文件 | 启动目标并自动收起面板 |
 | 右键应用 / 文件夹 / 面板空白 | 固定或移出 `★ 常用`、排序、隐藏、更多系统选项 |
-| 点击展开面板右上角放大镜图标 / 启用并按下搜索热键（默认 `Alt+Z`） | 进入拼音/关键词实时搜索 |
-| `↑` / `↓`、`Enter`、`Esc` | 移动选中项、启动当前项、清空搜索或收起面板 |
+| 点击面板右上角放大镜 / 启用并按下搜索热键（默认 `Alt+Z`） | 进入拼音/关键词实时搜索 |
+| `↑` / `↓`、`Enter`、`Esc` | 移动选中项、启动当前项、逐级清空搜索或收起面板 |
 | 鼠标移出交互区 | 延迟约 250ms 后自动收起 |
 
-### 系统托盘菜单
+<details>
+<summary><strong>系统托盘菜单详表</strong>（点击展开全部右键设置项）</summary>
+
+<br />
 
 右键右下角 EdgeWave 蓝色波浪托盘图标可访问全部设置：
 
@@ -62,24 +98,27 @@
 - **屏幕侧边 / 恢复已隐藏项目**（二级子菜单）：切换左/右侧贴边，逐项或一键恢复隐藏项目。
 - **维护与退出**：刷新应用与图标、打开配置文件、打开日志目录、登录 Windows 后自动启动、退出 EdgeWave。
 
+</details>
+
 ---
 
-## 隐私与数据透明声明
+## 隐私与数据
 
 - **100% 本地离线运行**：零遥测、零统计上报、零联网请求。所有配置、图标缓存与日志仅保存在本机。
 - **严格区分「屏幕背景折射采样」与「壁纸层取色」**：
   - **屏幕背景折射采样**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，在面板展开前瞬时抓取触发侧边缘窄条带图像，仅在内存中交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**。切至 `minimal`（极简羽化，不抓屏）后**彻底关闭抓屏路径**。
   - **壁纸层取色**：仅在开启「主题：跟随壁纸自动」或「跟随壁纸主题色」时读取桌面壁纸层用于计算明暗与配色，**不抓取前台应用窗口内容**。
-- **日志脱敏与轮转**：默认日志保存在 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，默认开启路径脱敏并对单文件做 `1 MiB` 自动轮转；需要排查故障时，可在配置中主动开启 `diagnostic_logging = true`（或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）进入诊断模式。
-- **无全局键盘/鼠标钩子**：边缘唤醒采用轻量级 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子。
+- **日志脱敏与轮转**：默认日志保存在 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，默认开启路径脱敏并对单文件做 `1 MiB` 自动轮转；排查故障时可在配置中主动开启 `diagnostic_logging = true`（或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）进入诊断模式。
+- **无全局键盘/鼠标钩子**：边缘唤醒采用轻量级 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子，不替换 `explorer.exe`。
 
 ---
 
 ## 实测性能
 
-> 以下数据为 `v1.0.0-rc.1` Release 产物的实机隔离采样结果（严禁理解为“绝对 0% CPU”；隐藏态完全停帧休眠、仅维持轻量边缘位置检测与低常驻内存）。
+> 底层采用 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下数据为 `v1.0.0-rc.1` Release 产物的实机隔离采样结果（隐藏态完全停帧休眠、仅维持轻量边缘位置检测与低常驻内存，不等同于“绝对 0% CPU”）。
 
-- **测试环境**：Windows 11 家庭版 x64（Build 26300）· 2560×1600 @ 192 DPI（200%）· AMD Ryzen 7 8845H（16 逻辑核心）· D3D11 硬件加速已启用（Radeon 780M / RTX 4070 Laptop GPU，桌面存在动态壁纸实时帧；基准采样时启用了 `glass_density = "crystal"`、`glass_reflection = "crystal"`、`theme = "auto"`、`follow_wallpaper_accent = true`。当前默认开箱配置已定稿为 `glass_density = "crystal"`、`glass_reflection = "soft"`、`follow_wallpaper_accent = false`，均可在托盘「外观与玻璃」子菜单实时切换）
+- **测试环境**：Windows 11 家庭版 x64（Build 26300）· 2560×1600 @ 192 DPI（200%）· AMD Ryzen 7 8845H（16 逻辑核心）· D3D11 硬件加速已启用（Radeon 780M / RTX 4070 Laptop GPU，桌面存在动态壁纸实时帧）
+- **采样配置说明**：基准采样时启用了 `glass_density = "crystal"`、`glass_reflection = "crystal"`、`theme = "auto"`、`follow_wallpaper_accent = true`；当前默认开箱配置已定稿为 `glass_density = "crystal"`、`glass_reflection = "soft"`、`follow_wallpaper_accent = false`（均可在托盘「外观与玻璃」子菜单实时切换）。
 
 | 指标 | 实测值 | 说明 |
 | :--- | :--- | :--- |
@@ -93,17 +132,21 @@
 
 ---
 
-## 未签名二进制透明说明
+## 未签名说明
 
 `v1.0.0-rc.1` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
-建议做法：
-1. 核对 Release 页面与 `dist/SHA256SUMS.txt` 中的 SHA-256 哈希；
-2. 若希望完全自行审计与编译，请按下方步骤直接从源码构建。
+1. 可核对 Release 页面与 `dist/SHA256SUMS.txt` 中的 SHA-256 哈希；
+2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
 
 ---
 
 ## 从源码构建
+
+<details>
+<summary>展开查看环境要求、构建命令与产物清单</summary>
+
+<br />
 
 ### 环境要求
 
@@ -129,17 +172,26 @@ pwsh -File .\scripts\build-release.ps1
 - `dist/EdgeWave-v1.0.0-rc.1-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
+</details>
+
 ---
 
 ## 干净卸载
+
+<details>
+<summary>展开查看卸载步骤与数据目录清理说明</summary>
+
+<br />
 
 EdgeWave 不修改 `HKLM` 注册表，不安装系统服务或驱动程序。卸载只需三步：
 
 1. 若曾开启自启，先右键托盘取消勾选「登录 Windows 后自动启动」，并选择「退出 EdgeWave」。
 2. 删除 `EdgeWave.exe`（及解压目录）。
-3. （可选）删除配置与缓存目录：
+3. *(可选)* 删除配置与缓存目录：
    - `%APPDATA%\EdgeWave`（用户配置 `config.toml`）
    - `%LOCALAPPDATA%\EdgeWave`（图标缓存与运行日志）
+
+</details>
 
 ---
 
@@ -149,3 +201,4 @@ EdgeWave 不修改 `HKLM` 注册表，不安装系统服务或驱动程序。卸
 - 液态玻璃原生光学折射与动效模块（`src/core/qyin_glass.rs`、`src/render/glass_renderer.rs`）移植自 [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0（MIT License）** 运行库源码；不含该仓库中任何 GPL-3.0-only v1.0 示例、HTML 预览页或第三方摄影素材。
 - 完整第三方依赖与许可声明见 [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt)。
 - 架构与技术规范文档归档于 [`docs/`](./docs/)。
+- 边缘 `A–Z` 波浪滑选与弹出文件夹的交互灵感参考了 Android 端的 Niagara Launcher；EdgeWave 为面向 Windows 11 的纯 Rust 独立实现，不包含对方任何代码或资源，与 Niagara Launcher 及其开发团队无隶属、合作或背书关系。

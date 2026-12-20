@@ -1,36 +1,69 @@
+<div align="center">
+
+<img src="assets/edgewave.ico" width="76" alt="EdgeWave Logo" />
+
 # EdgeWave
 
-[简体中文](./README.md) | **English**
+**Give the desktop back to your wallpaper, keep your apps at your fingertips.**
 
-> **Give the desktop back to your wallpaper, keep your apps at your fingertips.**  
-> A lightweight, 100% pure-Rust native edge launcher for Windows 11 — single `.exe`, zero WebView2 / Electron, never replaces `explorer.exe`.
+Windows 11 · Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
-| Blue Rain · `★ Favorites`, Pop-Out Folders & Minimal Search | Red Rain · Wave Scrubbing & Qyin Liquid Glass 2.0 Refraction |
-| :---: | :---: |
-| ![EdgeWave Blue Rain: Favorites, pop-out folders, and search entry](docs/screenshots/preview-blue.jpg) | ![EdgeWave Red Rain: Letter rail wave scrubbing and liquid-glass refraction](docs/screenshots/preview-red.jpg) |
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MB-0F766E?style=flat-square" alt="Size: 1.89 MB" /> <img src="https://img.shields.io/badge/Release-v1.0.0--rc.1-1E40AF?style=flat-square" alt="Release: v1.0.0-rc.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+
+<br />
+
+[简体中文](./README.md) · English | [Download](#quick-start) · [Performance](#measured-performance) · [Privacy](#privacy-and-data) · [Build](#build-from-source)
+
+</div>
+
+---
+
+<div align="center">
+
+<img src="docs/screenshots/preview-blue.jpg" width="92%" alt="EdgeWave Blue Rain: Favorites, pop-out folders, and minimal search entry" />
+
+<sub>Blue Rain · <code>★ Favorites</code>, pop-out folders, and minimal search entry</sub>
+
+<br />
+<br />
+
+<img src="docs/screenshots/preview-red.jpg" width="92%" alt="EdgeWave Red Rain: Letter rail wave scrubbing and Qyin Liquid Glass 2.0 real refraction" />
+
+<sub>Red Rain · Letter rail wave scrubbing and Qyin Liquid Glass 2.0 real refraction</sub>
+
+</div>
 
 ---
 
 ## Key Features
 
-- **Edge Wave & Pinyin Scrubbing**: Hover the left or right screen edge to glide open a frameless feathered panel. Scrub along the `★` / `A–Z` / `#` rail with a Gaussian wave lens supporting both English initials and Chinese pinyin initials.
-- **Pop-Out Folders**: Frequently used folders (Downloads, Documents, Pictures by default, resolved via Windows Known Folders for OneDrive compatibility) expand on hover with diagonal exit-locking to prevent accidental dismissal.
-- **Hybrid Keyboard & Mouse Search**: Click the magnifying-glass icon in the top-right corner of the expanded panel, or enable and press the customizable global search hotkey (`Alt+Z` by default, disabled out of the box to avoid conflicts) to enter live pinyin/keyword search. Navigate with arrow keys, launch with `Enter`, and step back with `Esc`.
-- **Qyin Liquid Glass 2.0 (Native D3D11 Refraction) + Three Visual Densities**:
-  - `crystal` (default): Native D3D11 / HLSL optical refraction and crisp specular highlights.
-  - `balanced`: Letter rail, search pill, pop-out folders, and context menus keep real D3D11 refraction; regular app and folder rows keep only a very subtle base at rest and reveal the full refracted pill on hover, press, or focus.
-  - `minimal` (**Zero Screen Capture**): Completely disables screen-strip capture and D3D11 refraction, using only the feathered scrim and lightweight D2D semi-transparent surfaces / hover pills.
-  - Default out-of-the-box visual config: `glass_density = "crystal"`, `glass_reflection = "soft"`, `follow_wallpaper_accent = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
-- **Wallpaper Adaptation & Ambient Mode**: Automatically switches light/dark tone from the wallpaper, with optional wallpaper accent color following (off by default; supports static, slideshow, and dynamic wallpapers). Optional Ambient Mode reveals a frameless clock and `★ Favorites` when the desktop is exposed.
-- **Source Deduplication & Context Menu**: Switch between Desktop mode and Apps mode (Desktop + Start Menu + optional Microsoft Store UWP) with automatic duplicate merging. Supports pinning/reordering favorites, hiding/restoring items, and native Windows shell context menus.
-- **Pure Native & Lightweight**: Built with pure Rust (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) using a `WS_EX_NOREDIRECTIONBITMAP` frameless window, zero low-level mouse hooks (`WH_MOUSE_LL`), and automatic fullscreen game/video suppression.
+| Feature | Highlight |
+| :--- | :--- |
+| **Edge Wave Scrubbing** | Hover the left or right screen edge to glide open a frameless feathered panel; scrub `★` / `A–Z` / `#` with a Gaussian wave supporting English and Chinese pinyin initials. |
+| **Pop-Out Folders** | Downloads, Documents, and Pictures (resolved via Windows Known Folders for OneDrive compatibility) preview on hover with diagonal exit-locking to prevent accidental dismissal. |
+| **Hybrid Search** | Click the magnifying-glass icon in the top-right corner of the expanded panel, or enable and press the global search hotkey (`Alt+Z` by default, off out of the box) for live pinyin/keyword search. |
+| **Liquid Glass 2.0** | Native D3D11 / HLSL optical refraction and crisp highlights, with three visual densities and `crystal` / `soft` / `subtle` reflection levels. |
+| **Wallpaper Adaptation** | Auto light/dark tone from the wallpaper, optional wallpaper accent color following, and frameless Ambient Mode (supports static, slideshow, and dynamic wallpapers). |
+| **Deduplication & Control** | Switch between Desktop mode and Apps mode (Desktop + Start Menu + optional UWP) with automatic duplicate merging; pin/reorder favorites, hide/restore items, native shell context menus, and fullscreen do-not-disturb. |
+
+---
+
+## Visual Density
+
+Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "soft"`, and `follow_wallpaper_accent = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
+
+| Mode | Refraction Scope | Screen Capture | Best For |
+| :--- | :--- | :---: | :--- |
+| `crystal` (default) | Native D3D11 / HLSL refraction and highlights across panels and row pills | Yes (in-memory edge strip) | Full liquid-glass optical fidelity on GPU-accelerated setups |
+| `balanced` | Real refraction on the letter rail, search pill, pop-out folders, and menus; regular rows stay minimal at rest and refract on hover, press, or focus | Yes (in-memory edge strip) | Balanced depth with calmer everyday readability |
+| `minimal` | Disables D3D11 refraction; uses only the feathered scrim and lightweight D2D semi-transparent surfaces / hover pills | **No Capture** | Zero-capture privacy preference, lower GPU load, or minimalist styling |
 
 ---
 
 ## Quick Start
 
 1. Download `EdgeWave-v1.0.0-rc.1-windows-x64.zip` from the Releases page and extract it to a permanent folder (for example, `D:\Apps\EdgeWave\`).
-2. Verify checksum (optional): place `SHA256SUMS.txt` next to the zip and run `certutil -hashfile EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`.
+2. *(Optional)* Verify checksum: place `SHA256SUMS.txt` next to the zip and run `certutil -hashfile EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`.
 3. Launch `EdgeWave.exe`. A blue wave badge appears in the system tray, and a lightweight onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"登录 Windows 后自动启动" (Start with Windows)**.
 
@@ -47,11 +80,14 @@
 | Hover a folder row | Expand pop-out folder preview after ~150 ms |
 | Left-click an app or file | Launch target and auto-hide panel |
 | Right-click an app, folder, or empty space | Pin/unpin `★ Favorites`, reorder, hide, or open shell options |
-| Click top-right search icon / press enabled search hotkey (`Alt+Z`) | Enter live pinyin / keyword search |
+| Click top-right magnifying glass / press enabled search hotkey (`Alt+Z`) | Enter live pinyin / keyword search |
 | `↑` / `↓`, `Enter`, `Esc` | Move selection, launch selected item, clear search or dismiss |
 | Move cursor away from panel | Auto-hide after ~250 ms |
 
-### System Tray Menu
+<details>
+<summary><strong>System Tray Menu Details</strong> (click to expand all settings)</summary>
+
+<br />
 
 Right-click the EdgeWave blue wave badge in the notification area (UI copy is currently Simplified Chinese):
 
@@ -62,24 +98,27 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 - **Screen Side / Hidden Items** (submenus): Switch left/right edge, restore individual or all hidden items.
 - **Maintenance**: Rescan apps & icons, open config file, open logs folder, start with Windows, exit.
 
+</details>
+
 ---
 
-## Privacy & Data Transparency
+## Privacy and Data
 
 - **100% Local & Offline**: Zero telemetry, zero analytics, zero network requests. Configuration, icon cache, and logs stay strictly on your machine.
 - **Screen Refraction Sampling vs. Wallpaper Color Sampling**:
   - **Screen Background Refraction Sampling**: Only in `crystal` and `balanced` modes, EdgeWave briefly grabs a narrow edge strip in memory right before opening to compute GPU blur/refraction. It is **never written to disk, stored, or transmitted**. Switching to `minimal` **completely disables screen capture**.
   - **Wallpaper Layer Sampling**: Only when `theme = "auto"` or `follow_wallpaper_accent = true`, EdgeWave reads the desktop wallpaper layer to derive light/dark polarity and accent color. It **never captures foreground application windows**.
 - **Log Redaction & Rotation**: Logs default to `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log` with user paths redacted and automatic `1 MiB` rotation. Detailed diagnostic logging is opt-in via `diagnostic_logging = true` (or `EDGEWAVE_DIAGNOSTIC=1`).
-- **No Global Input Hooks**: Edge activation uses lightweight 30 Hz `GetCursorPos` polling — never `WH_MOUSE_LL` or keyboard hooks.
+- **No Global Input Hooks**: Edge activation uses lightweight 30 Hz `GetCursorPos` polling — never `WH_MOUSE_LL` or keyboard hooks, and never replaces `explorer.exe`.
 
 ---
 
 ## Measured Performance
 
-> Measured on an isolated `v1.0.0-rc.1` Release run (not claimed as "literally 0% CPU" — the hidden panel stops frame rendering completely and keeps only lightweight edge polling and low resident memory).
+> Built with pure Rust (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) using a `WS_EX_NOREDIRECTIONBITMAP` frameless window. Measured on an isolated `v1.0.0-rc.1` Release run (not claimed as "literally 0% CPU" — the hidden panel stops frame rendering completely and keeps only lightweight edge polling and low resident memory).
 
-- **Test Environment**: Windows 11 Home x64 (Build 26300) · 2560×1600 @ 192 DPI (200%) · AMD Ryzen 7 8845H (16 logical cores) · D3D11 hardware acceleration enabled (Radeon 780M / RTX 4070 Laptop GPU, live wallpaper active; baseline sample ran with `glass_density = "crystal"`, `glass_reflection = "crystal"`, `theme = "auto"`, and `follow_wallpaper_accent = true`. Current default out-of-the-box config is `glass_density = "crystal"`, `glass_reflection = "soft"`, `follow_wallpaper_accent = false`, all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu)
+- **Test Environment**: Windows 11 Home x64 (Build 26300) · 2560×1600 @ 192 DPI (200%) · AMD Ryzen 7 8845H (16 logical cores) · D3D11 hardware acceleration enabled (Radeon 780M / RTX 4070 Laptop GPU, live wallpaper active)
+- **Sampling Config**: Baseline sample ran with `glass_density = "crystal"`, `glass_reflection = "crystal"`, `theme = "auto"`, and `follow_wallpaper_accent = true`. Current default out-of-the-box config is `glass_density = "crystal"`, `glass_reflection = "soft"`, `follow_wallpaper_accent = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
 
 | Metric | Measured | Notes |
 | :--- | :--- | :--- |
@@ -97,11 +136,17 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 
 The `v1.0.0-rc.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
-You can verify the SHA-256 digest against `dist/SHA256SUMS.txt` on the Releases page, or build directly from source below.
+1. Verify the SHA-256 digest against `dist/SHA256SUMS.txt` on the Releases page.
+2. Or expand **Build from Source** below to audit and compile it yourself.
 
 ---
 
 ## Build from Source
+
+<details>
+<summary>Expand prerequisites, build commands, and release outputs</summary>
+
+<br />
 
 ### Prerequisites
 
@@ -127,9 +172,16 @@ Outputs in `dist/`:
 - `dist/EdgeWave-v1.0.0-rc.1-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
+</details>
+
 ---
 
 ## Clean Uninstall
+
+<details>
+<summary>Expand uninstall steps and data folder cleanup</summary>
+
+<br />
 
 EdgeWave never writes to `HKLM` and installs no services or drivers.
 
@@ -139,6 +191,8 @@ EdgeWave never writes to `HKLM` and installs no services or drivers.
    - `%APPDATA%\EdgeWave` (`config.toml`)
    - `%LOCALAPPDATA%\EdgeWave` (icon cache & logs)
 
+</details>
+
 ---
 
 ## Credits & License
@@ -147,3 +201,4 @@ EdgeWave never writes to `HKLM` and installs no services or drivers.
 - The native liquid-glass refraction and motion modules (`src/core/qyin_glass.rs`, `src/render/glass_renderer.rs`) are ported from [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0 (MIT License)** runtime sources. No GPL-3.0-only v1.0 samples, HTML previews, or third-party photography assets are included.
 - Full third-party notices: [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt).
 - Architecture and technical specs live in [`docs/`](./docs/).
+- The edge `A–Z` wave-scrubbing and pop-out folder interaction draws inspiration from Niagara Launcher on Android. EdgeWave is an independent pure-Rust implementation for Windows 11 containing no code or assets from it, and is not affiliated with or endorsed by Niagara Launcher or its developers.
