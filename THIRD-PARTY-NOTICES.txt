@@ -52,34 +52,66 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-2. Direct Rust Dependencies (Cargo.toml / Cargo.lock)
+2. Rust Crates (Cargo.toml / Cargo.lock)
 ------------------------------------------------------------------------------
 
-The following crates are declared directly in Cargo.toml (versions per
-Cargo.lock). Please consult each crate's upstream repository or Cargo cache
-for full license texts and transitive dependency notices (e.g., via
-`cargo metadata`).
+The table lists every direct and transitive third-party package in the
+dependency graph pinned by Cargo.lock (45 packages; the EdgeWave root package
+is omitted). It was generated from:
 
-- windows 0.58.0
-  License:    MIT OR Apache-2.0
-  Authors:    Microsoft
-  Repository: https://github.com/microsoft/windows-rs
+    cargo metadata --locked --format-version 1
 
-- serde 1.0.230
-  License:    MIT OR Apache-2.0
-  Authors:    Erick Tryzelaar, David Tolnay
-  Repository: https://github.com/serde-rs/serde
+using packages[].name, packages[].version, packages[].license and
+packages[].repository verbatim from the metadata (license strings are not
+normalized). The resolved graph also includes build-time proc-macro crates and
+multi-platform target shims, so it is a superset of the crates linked into a
+particular Windows x64 executable. Full license texts and copyright notices
+are available from each upstream repository or crates.io release listed below.
 
-- toml 0.8.23
-  License:    MIT OR Apache-2.0
-  Repository: https://github.com/toml-rs/toml
-
-- pinyin 0.11.0
-  License:    MIT
-  Authors:    mozillazg, Xidorn Quan
-  Repository: https://github.com/mozillazg/rust-pinyin
-
-- png 0.17.16
-  License:    MIT OR Apache-2.0
-  Authors:    The image-rs Developers
-  Repository: https://github.com/image-rs/image-png
+Crate                    Version  License (SPDX expression)            Upstream repository
+-----------------------  -------  -----------------------------------  -------------------
+adler2                   2.0.1    0BSD OR MIT OR Apache-2.0            https://github.com/oyvindln/adler2
+bitflags                 1.3.2    MIT/Apache-2.0                       https://github.com/bitflags/bitflags
+cfg-if                   1.0.5    MIT OR Apache-2.0                    https://github.com/rust-lang/cfg-if
+crc32fast                1.5.6    MIT OR Apache-2.0                    https://github.com/srijs/rust-crc32fast
+equivalent               1.0.3    Apache-2.0 OR MIT                    https://github.com/indexmap-rs/equivalent
+fdeflate                 0.3.7    MIT OR Apache-2.0                    https://github.com/image-rs/fdeflate
+flate2                   1.1.11   MIT OR Apache-2.0                    https://github.com/rust-lang/flate2-rs
+hashbrown                0.17.2   MIT OR Apache-2.0                    https://github.com/rust-lang/hashbrown
+indexmap                 2.15.0   Apache-2.0 OR MIT                    https://github.com/indexmap-rs/indexmap
+memchr                   2.8.4    Unlicense OR MIT                     https://github.com/BurntSushi/memchr
+miniz_oxide              0.8.9    MIT OR Zlib OR Apache-2.0            https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+miniz_oxide              0.9.1    MIT OR Zlib OR Apache-2.0            https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+pinyin                   0.11.0   MIT                                  https://github.com/mozillazg/rust-pinyin
+png                      0.17.16  MIT OR Apache-2.0                    https://github.com/image-rs/image-png
+proc-macro2              1.0.107  MIT OR Apache-2.0                    https://github.com/dtolnay/proc-macro2
+quote                    1.0.47   MIT OR Apache-2.0                    https://github.com/dtolnay/quote
+serde                    1.0.230  MIT OR Apache-2.0                    https://github.com/serde-rs/serde
+serde_core               1.0.230  MIT OR Apache-2.0                    https://github.com/serde-rs/serde
+serde_derive             1.0.230  MIT OR Apache-2.0                    https://github.com/serde-rs/serde
+serde_spanned            0.6.9    MIT OR Apache-2.0                    https://github.com/toml-rs/toml
+simd-adler32             0.3.10   MIT                                  https://github.com/mcountryman/simd-adler32
+syn                      2.0.119  MIT OR Apache-2.0                    https://github.com/dtolnay/syn
+syn                      3.0.10   MIT OR Apache-2.0                    https://github.com/dtolnay/syn
+toml                     0.8.23   MIT OR Apache-2.0                    https://github.com/toml-rs/toml
+toml_datetime            0.6.11   MIT OR Apache-2.0                    https://github.com/toml-rs/toml
+toml_edit                0.22.27  MIT OR Apache-2.0                    https://github.com/toml-rs/toml
+toml_write               0.1.2    MIT OR Apache-2.0                    https://github.com/toml-rs/toml
+unicode-ident            1.0.27   (MIT OR Apache-2.0) AND Unicode-3.0  https://github.com/dtolnay/unicode-ident
+windows                  0.58.0   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows-core             0.58.0   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows-implement        0.58.0   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows-interface        0.58.0   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows-result           0.2.0    MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows-strings          0.1.0    MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows-targets          0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_aarch64_gnullvm  0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_aarch64_msvc     0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_i686_gnu         0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_i686_gnullvm     0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_i686_msvc        0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_x86_64_gnu       0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_x86_64_gnullvm   0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+windows_x86_64_msvc      0.52.6   MIT OR Apache-2.0                    https://github.com/microsoft/windows-rs
+winnow                   0.7.15   MIT                                  https://github.com/winnow-rs/winnow
+zlib-rs                  0.6.10   Zlib                                 https://github.com/trifectatechfoundation/zlib-rs

@@ -6,12 +6,12 @@
 
 ## 一、极简依赖锁定（`Cargo.toml`）
 
-整套工程只依赖 **6 个核心 crate**，编译快、零前端构建链、Release 单 `.exe` 目标约 **2–4 MB**，静默内存目标约 **10–20 MB**：
+整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 实测约 **1.89 MiB**；静默内存原定目标约 **10–20 MB 未达成**——实测隐藏态工作集约 **57.04 MiB**（私有约 **61.67 MiB**），以 README「实测性能」为准：
 
 ```toml
 [package]
 name = "edgewave"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 edition = "2021"
 
 [dependencies]
@@ -60,14 +60,18 @@ strip = true
 
 ```text
 edgewave/
-├── AGENTS.md                        # DeepSeek 全局纪律与红线
+├── AGENTS.md                        # 角色分工、工程红线与协作流程
 ├── README.md                        # 中文公开说明
 ├── README.en.md                     # 英文公开说明
 ├── LICENSE                          # MIT 许可证
 ├── THIRD-PARTY-NOTICES.txt          # 第三方许可声明
-├── build.rs                         # 嵌入应用图标与 Windows 版本信息
-├── assets/                          # 图标与资源脚本
-├── scripts/                         # Release 构建与校验脚本
+├── build.rs                         # 从 Cargo.toml 版本派生并嵌入图标与 Windows 版本资源
+├── assets/                          # 图标与由 build.rs 填充的 .rc 模板
+├── .github/workflows/               # CI 与仅上传 artifact 的发版构建
+│   ├── ci.yml
+│   └── release-build.yml
+├── scripts/
+│   └── build-release.ps1            # 先校验后压缩的本地路径脱敏打包脚本
 ├── docs/                            # 架构与技术规范文档
 │   ├── 01-PRD-AND-UX.md
 │   ├── 02-ARCHITECTURE-AND-CONTRACTS.md
@@ -81,11 +85,16 @@ edgewave/
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
     │   ├── model.rs                 # AppEntry / FolderSpec / FolderItem / LauncherSnapshot / Rect
+    │   ├── app_dedup.rs             # 桌面、开始菜单、UWP 与自定义项的来源优先级去重
     │   ├── config.rs                # config.toml 读写、环境变量展开、默认配置生成、安全写回
+    │   ├── context_menu.rs          # 右键菜单模型、布局、命中测试与动作裁剪
     │   ├── logger.rs                # 轻量线程安全文件日志（%LOCALAPPDATA%\EdgeWave\logs\）
     │   ├── pinyin_index.rs          # 中英文首字母归类、多音字表、A–Z 分组、拼音过滤
     │   ├── icon_normalize.rs        # 图标光学归一化（幽灵Alpha修复、裁边、方底圆角、居中缩放、软影）
     │   ├── folder_reader.rs         # 读取真实目录前 N 个文件（按修改时间倒序，滤系统隐藏项）
+    │   ├── qyin_glass.rs            # 青音玻璃 2.0 纯逻辑：密度/反光档位、抓屏开关、动效与弹簧状态
+    │   ├── search.rs                # 全局热键解析与拼音/关键词实时搜索
+    │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
     │   └── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试 HitTarget）
     │
@@ -93,17 +102,21 @@ edgewave/
     │   ├── mod.rs
     │   ├── monitor.rs               # EnumDisplayMonitors 多屏物理坐标、DPI 与外边缘拓扑
     │   ├── fullscreen.rs            # SHQueryUserNotificationState + 全屏窗口/黑名单检测 + 桌面露出检测
-    │   ├── edge_watcher.rs          # 30Hz GetCursorPos 后台线程（唤醒/自动收起/外部点击/配置热重载）
+    │   ├── edge_watcher.rs          # 30 Hz GetCursorPos 后台线程（唤醒/自动收起/外部点击/配置热重载）
+    │   ├── desktop_watcher.rs       # 桌面目录变更通知监听，向重置扫描队列投递事件
     │   ├── app_scanner.rs           # 开始菜单 .lnk 扫描（M1）+ shell:AppsFolder UWP 扫描（M5）
-    │   ├── icon_cache.rs            # 独立 STA COM 线程 + IShellItemImageFactory + 归一化 + PNG 缓存
+    │   ├── icon_cache.rs            # IShellItemImageFactory 图标提取、归一化与 PNG 缓存
+    │   ├── worker.rs                # 后台 STA 工作线程、有界合并队列、应用扫描/文件夹/壁纸采样任务
     │   ├── launcher.rs              # ShellExecuteW 启动 / 管理员运行 / 资源管理器定位 / UWP 激活
+    │   ├── shell_menu.rs            # IContextMenu 系统右键菜单桥接与命令分发
     │   ├── tray.rs                  # 原生 Shell_NotifyIconW 托盘图标 + 纯中文 TrackPopupMenuEx
     │   ├── wallpaper.rs             # 读取当前壁纸边缘平均亮度（theme = "auto" 自适应明暗）
     │   └── autostart.rs             # HKCU\...\Run 开机自启读写
     │
-    └── render/                      # 【GPU 图形渲染层，隔离 Direct2D/DirectWrite/DirectComposition】
+    └── render/                      # 【GPU 图形渲染层，隔离 D3D11/Direct2D/DirectWrite/DirectComposition】
         ├── mod.rs
         ├── dcomp_device.rs          # D3D11 + DXGI SwapChain + DirectComposition + D2D1 DeviceContext
+        ├── glass_renderer.rs        # 青音玻璃 2.0 原生 D3D11/HLSL 真实折射、抓屏纹理生命周期
         ├── text_cache.rs            # DirectWrite Factory + 预创建 TextFormat（zh-cn，Grayscale）
         ├── bitmap_cache.rs          # PNG 解码 -> 预乘 BGRA -> ID2D1Bitmap GPU 缓存（自动重建）
         ├── palette.rs               # 深色/浅色无框羽化色板与阴影颜色定义

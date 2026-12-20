@@ -6,9 +6,9 @@
 
 **把桌面还给壁纸，把应用放在指尖。**
 
-Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
+Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MB-0F766E?style=flat-square" alt="Size: 1.89 MB" /> <img src="https://img.shields.io/badge/Release-v1.0.0--rc.1-1E40AF?style=flat-square" alt="Release: v1.0.0-rc.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0--rc.1-1E40AF?style=flat-square" alt="Release: v1.0.0-rc.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -56,7 +56,7 @@ Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 | :--- | :--- | :---: | :--- |
 | `crystal`（晶莹玻璃，默认） | 全部面板与行胶囊启用原生 D3D11 / HLSL 折射与高光 | 是（展开前抓取触发侧 620 DIP 宽 × 显示器全高，仅内存） | 追求完整液态玻璃质感、日常硬件加速 GPU 环境 |
 | `balanced`（轻盈玻璃） | 字母轨、搜索胶囊、弹出文件夹与右键菜单保留折射；普通行常态极弱底座，悬停/按压/聚焦时显现折射胶囊 | 是（展开前抓取触发侧 620 DIP 宽 × 显示器全高，仅内存） | 兼顾光学层次与克制阅读体验 |
-| `minimal`（极简羽化） | 关闭 D3D11 折射，仅保留羽化幕与轻量 D2D 半透明表面/悬停胶囊 | **否**（仅关闭折射抓屏） | 偏好不抓折射背景、轻量省电或极简桌面风格 |
+| `minimal`（极简羽化） | 关闭 D3D11 折射，仅保留羽化幕与精简的 D2D 半透明表面/悬停胶囊 | **否**（仅关闭折射抓屏） | 偏好不抓折射背景、较低 GPU 负载或极简桌面风格 |
 
 > 上表的「折射抓屏」仅指玻璃折射背景采样。壁纸主题取色是独立路径，由主题设置控制且默认开启，详见[隐私与数据](#隐私与数据)。
 
@@ -64,11 +64,23 @@ Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 快速开始
 
-1. 从 Release 页面下载 `EdgeWave-v1.0.0-rc.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\EdgeWave\`）。
-2. *(可选)* 核对校验值：将 `SHA256SUMS.txt` 与压缩包置于同目录，运行 `certutil -hashfile EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`。
-3. 双击运行 `EdgeWave.exe`。系统托盘会出现蓝色波浪徽章，首次展开显示一次轻量欢迎引导；默认不开启开机自启、不占用全局热键。
+1. 从 [Releases 页面](https://github.com/raj601822-debug/EdgeWave/releases) 下载 `EdgeWave-v1.0.0-rc.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
+3. 压缩包内已含一层顶层目录，解压后的实际结构为：
+
+   ```text
+   EdgeWave-v1.0.0-rc.1-windows-x64/
+   ├── EdgeWave.exe
+   ├── README.md
+   ├── LICENSE
+   └── THIRD-PARTY-NOTICES.txt
+   ```
+
+   双击运行 `D:\Apps\EdgeWave-v1.0.0-rc.1-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局热键。
 4. 如需开机自启，右键托盘图标勾选「登录 Windows 后自动启动」。
 
+> **首次运行提示（未签名）**：当前构建未做 Authenticode 签名，Windows SmartScreen 可能提示「Windows 已保护你的电脑」。确认已从上方 Release 链接下载并核对 `SHA256SUMS.txt` 后，点击 **「更多信息」→「仍要运行」** 即可；详细说明见「未签名说明」。
+>
 > **系统要求**：Windows 11（x64，推荐开启硬件加速 GPU）。
 
 ---
@@ -108,30 +120,32 @@ Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 - **100% 本地离线运行**：零遥测、零统计上报、零联网请求。所有配置、图标缓存与日志仅保存在本机。
 - **严格区分「屏幕背景折射采样」与「壁纸主题取色」**：
-  - **屏幕背景折射采样（受玻璃密度控制）**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，在面板展开前抓取触发侧 620 DIP 宽、显示器全高区域的一帧图像，仅在内存中交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**；面板隐藏（普通收起与壁纸欣赏模式隐藏）后立即释放该抓屏纹理，下次展开时再重新抓取。切至 `minimal`（极简羽化）关闭的是这条折射抓屏路径，仅保留羽化幕与轻量 D2D 半透明表面。
+  - **屏幕背景折射采样（受玻璃密度控制）**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，在面板展开前抓取触发侧 620 DIP 宽、显示器全高区域的一帧图像，仅在内存中交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**；面板隐藏（普通收起与壁纸欣赏模式隐藏）后立即释放该抓屏纹理，下次展开时再重新抓取。切至 `minimal`（极简羽化）关闭的是这条折射抓屏路径，仅保留羽化幕与精简的 D2D 半透明表面。
   - **壁纸主题取色（受主题设置控制，独立于玻璃密度）**：主题跟随壁纸（`theme = "auto"`）**默认为开**，`follow_wallpaper_accent = true` 也会启用取色。开启时，静态/幻灯片壁纸通过读取壁纸文件取色，动态壁纸会抓取壁纸宿主窗口帧取色；`minimal` 档不会关闭这条路径。将主题固定为 `light` 或 `dark` 并关闭「跟随壁纸主题色」后，不再进行壁纸取色采样。
 - **日志脱敏与轮转**：默认日志保存在 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，默认开启路径脱敏并对单文件做 `1 MiB` 自动轮转；排查故障时可在配置中主动开启 `diagnostic_logging = true`（或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）进入诊断模式。
 - **文件夹打开联动（Rust Explorer）**：若检测到本机安装了 Rust Explorer，打开文件夹与定位文件动作会转交 `rust-explorer.exe`（定位文件时附带 `--select`），仅在转交启动失败时回退系统打开方式。仅探测以下路径：`%ProgramFiles%\rust-explorer\rust-explorer.exe`、`C:\Program Files\rust-explorer\rust-explorer.exe`、`%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`。
-- **无全局键盘/鼠标钩子**：边缘唤醒采用轻量级 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子，不替换 `explorer.exe`。
+- **无全局键盘/鼠标钩子**：边缘唤醒采用 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子，不替换 `explorer.exe`。
 
 ---
 
 ## 实测性能
 
-> 底层采用 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下数据为 `v1.0.0-rc.1` Release 产物的实机隔离采样结果（隐藏态完全停帧休眠、仅维持轻量边缘位置检测与低常驻内存，不等同于“绝对 0% CPU”）。
+> 底层采用 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下数据为 `v1.0.0-rc.1` Release 产物的实机隔离采样结果：隐藏态完全停帧休眠，但独立边缘监控仍以约 30 Hz 轮询，因此不等同于“绝对 0% CPU/GPU”；常驻内存也不是 10–20 MB 级低占用，实测数字如下。
 
 - **测试环境**：Windows 11 家庭版 x64（Build 26300）· 2560×1600 @ 192 DPI（200%）· AMD Ryzen 7 8845H（16 逻辑核心）· D3D11 硬件加速已启用（Radeon 780M / RTX 4070 Laptop GPU，桌面存在动态壁纸实时帧）
 - **采样配置说明**：基准采样时启用了 `glass_density = "crystal"`、`glass_reflection = "crystal"`、`theme = "auto"`、`follow_wallpaper_accent = true`；当前默认开箱配置已定稿为 `glass_density = "crystal"`、`glass_reflection = "soft"`、`follow_wallpaper_accent = false`（均可在托盘「外观与玻璃」子菜单实时切换）。
 
+> **体积与常驻口径**：单文件体积约 `1.89 MiB`，属于小体积原生应用；这不代表低常驻内存。隐藏静置仍约 `57.04 MiB` 工作集（私有约 `61.67 MiB`），本页标题中的“小体积”只指磁盘体积，不替常驻数字背书。
+
 | 指标 | 实测值 | 说明 |
 | :--- | :--- | :--- |
-| `.exe` 单文件体积 | `1.89 MB`（`1,981,952` 字节） | `opt-level = "s"`, `lto = true`, `strip = true` |
-| 发布压缩包 `.zip` 体积 | 约 `0.84 MB` | 含 `EdgeWave.exe`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`；精确字节数与 SHA-256 见 Release 页与 `SHA256SUMS.txt` |
-| 展开冒烟工作集内存（`--smoke-ms 4000 --show`） | `90.85 MB`（Private `89.37 MB`） | 全新空配置启动（扫描 18 项桌面图标）并展开面板中段采样 |
-| 隐藏静置工作集内存 | `57.04 MB`（Private `61.67 MB`） | 隐藏态停帧休眠，12.0 秒采样前后无增长 |
-| 隐藏静置 CPU 时间增量 | `62.5 ms / 12.0 s` | 占单核约 `0.52%`（16 逻辑核心总计约 `0.033%`），仅维持轻量边缘轮询与默认壁纸监听 |
+| `.exe` 单文件体积 | `1.89 MiB`（`1,981,952` 字节） | `opt-level = "s"`, `lto = true`, `strip = true` |
+| 发布压缩包 `.zip` 体积 | 约 `0.84 MiB` | 含 `EdgeWave.exe`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`；精确字节数与 SHA-256 见 Release 附件中的 `SHA256SUMS.txt` |
+| 展开冒烟工作集内存（`--smoke-ms 4000 --show`） | `90.85 MiB`（Private `89.37 MiB`） | 全新空配置启动（扫描 18 项桌面图标）并展开面板中段采样 |
+| 隐藏静置工作集内存 | `57.04 MiB`（Private `61.67 MiB`） | 隐藏态停帧休眠，12.0 秒采样前后无增长 |
+| 隐藏静置 CPU 时间增量 | `62.5 ms / 12.0 s` | 占单核约 `0.52%`（16 逻辑核心总计约 `0.033%`），仅维持 30 Hz 边缘轮询与默认壁纸监听 |
 | GDI / USER 句柄数 | `49 / 11`（展开态 USER `15`） | 12.0 秒静置采样增量 `ΔGDI = 0, ΔUSER = 0` |
-| `WM_CLOSE` 退出残留 | `64 ms` 干净退出（`ExitCode = 0`） | 无残留新进程，默认日志脱敏检查 `0` 处个人路径泄露 |
+| `WM_CLOSE` 退出残留 | `64 ms` 干净退出（`ExitCode = 0`） | 无残留新进程，默认日志脱敏检查命中 `0` 条个人路径 |
 
 ---
 
@@ -139,7 +153,7 @@ Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 `v1.0.0-rc.1` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
-1. 可核对 Release 页面与 `dist/SHA256SUMS.txt` 中的 SHA-256 哈希；
+1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希；确认无误后点击「更多信息」→「仍要运行」继续启动；
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
 
 ---
@@ -153,7 +167,8 @@ Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ### 环境要求
 
-- Windows 10/11（x64）
+- **构建环境**：Windows 10/11（x64）；仅表示可在这些系统上编译，不表示成品支持 Windows 10。
+- **运行要求**：成品仅支持 Windows 11（x64，推荐硬件加速 GPU），与上方「快速开始」一致。
 - Rust 稳定版工具链（`x86_64-pc-windows-gnu` 或 `x86_64-pc-windows-msvc`）
 - PowerShell 5.1 或 PowerShell 7+
 
@@ -166,9 +181,13 @@ Windows 11 · 纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 cargo test
 cargo clippy --all-targets -- -D warnings
 
-# 可复现 Release 打包（自动映射构建路径、生成 zip / SHA256SUMS 并执行 VersionInfo 与零路径泄露扫描）
+# 路径脱敏的本地打包（--locked + 路径重映射；先对 staged exe 校验 VersionInfo、图标与已知构建根路径，再生成 zip / SHA256SUMS）
 pwsh -File .\scripts\build-release.ps1
 ```
+
+> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.0.0-rc.1`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
+>
+> **路径脱敏的本地打包，不承诺逐字节可复现**：脚本仅通过 `--locked` 固定依赖，并用 `--remap-path-prefix` 脱敏已知构建路径；压缩前对 staged exe 做 VersionInfo、图标与**已知构建根路径扫描**（只筛查已知构建根路径，并非对所有可能路径的穷尽保证）。当前未锁定 Rust 工具链版本，PE 时间戳与 zip 条目 mtime 不受控，`build.rs` 也存在资源编译器与纯 Rust COFF 双产物路径，因此第三方重新构建不保证得到相同 SHA-256。`SHA256SUMS.txt` 用于核对下载/传输完整性，不承诺可复现构建。
 
 产物输出至 `dist/`：
 - `dist/EdgeWave-v1.0.0-rc.1-windows-x64.zip`

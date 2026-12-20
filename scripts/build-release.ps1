@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0-rc.1",
+    [string]$Version,
     [string]$Arch = "windows-x64"
 )
 
@@ -10,15 +10,76 @@ $ErrorActionPreference = "Stop"
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptDir "..")).Path
-Push-Location $repoRoot
-
+$distRoot = Join-Path $repoRoot "dist"
+$sumsPath = Join-Path $distRoot "SHA256SUMS.txt"
 $origRustFlags = $env:RUSTFLAGS
+$packageName = $null
+$stageDir = $null
+$zipPath = $null
+$succeeded = $false
+
+function Remove-PathQuietly {
+    param([string]$PathValue)
+    if ([string]::IsNullOrWhiteSpace($PathValue)) { return }
+    try {
+        if ([System.IO.Directory]::Exists($PathValue)) {
+            [System.IO.Directory]::Delete($PathValue, $true)
+        } elseif ([System.IO.File]::Exists($PathValue)) {
+            [System.IO.File]::Delete($PathValue)
+        }
+    } catch {
+        Write-Warning "Could not remove stale artifact '$PathValue': $($_.Exception.Message)"
+    }
+}
+
+function Convert-ToFileVersion {
+    param([Parameter(Mandatory = $true)][string]$SemVer)
+    $core = ($SemVer -split '\+', 2)[0]
+    $core = ($core -split '-', 2)[0]
+    $parts = $core.Split('.')
+    if ($parts.Count -ne 3) {
+        throw "Cargo version '$SemVer' must have a major.minor.patch numeric core."
+    }
+    $numbers = New-Object System.Collections.Generic.List[string]
+    foreach ($part in $parts) {
+        [UInt16]$value = 0
+        if (($part -notmatch '^[0-9]+$') -or (-not [UInt16]::TryParse($part, [ref]$value))) {
+            throw "Cargo version '$SemVer' has a non-numeric or out-of-range core component '$part'."
+        }
+        $numbers.Add([string]$value)
+    }
+    return "$($numbers[0]).$($numbers[1]).$($numbers[2]).0"
+}
+
+Push-Location $repoRoot
 try {
-    $packageName = "EdgeWave-v$Version-$Arch"
-    $distRoot = Join-Path $repoRoot "dist"
+    # Cargo.toml is the single version source. Both the package name and every
+    # VersionInfo expectation below derive from this value (or fail before packaging).
+    $metaJson = & cargo metadata --locked --no-deps --format-version 1
+    if ($LASTEXITCODE -ne 0) {
+        throw "cargo metadata --locked --no-deps failed with exit code $LASTEXITCODE"
+    }
+    $meta = $metaJson | ConvertFrom-Json
+    $rootPackage = @($meta.packages) | Where-Object { $_.name -eq "edgewave" } | Select-Object -First 1
+    if (($null -eq $rootPackage) -or [string]::IsNullOrWhiteSpace([string]$rootPackage.version)) {
+        throw "Unable to read package edgewave version from cargo metadata."
+    }
+    $cargoVersion = [string]$rootPackage.version
+    $packageName = "EdgeWave-v$cargoVersion-$Arch"
     $stageDir = Join-Path $distRoot $packageName
     $zipPath = Join-Path $distRoot "$packageName.zip"
-    $sumsPath = Join-Path $distRoot "SHA256SUMS.txt"
+
+    if ($PSBoundParameters.ContainsKey("Version") -and ([string]$Version -cne $cargoVersion)) {
+        throw "Version mismatch: -Version '$Version' does not match Cargo.toml package.version '$cargoVersion'. Aborting before building or packaging."
+    }
+    $Version = $cargoVersion
+    $expectedFileVersion = Convert-ToFileVersion -SemVer $cargoVersion
+    Write-Host "==> Cargo package version: $Version (FileVersion $expectedFileVersion)"
+
+    # Never leave a previous or partial archive/sums file around while this run is in flight.
+    Remove-PathQuietly $stageDir
+    Remove-PathQuietly $zipPath
+    Remove-PathQuietly $sumsPath
 
     # Build --remap-path-prefix mappings dynamically from environment (no hardcoded paths/usernames).
     $remapEntries = New-Object System.Collections.Generic.List[object]
@@ -74,48 +135,34 @@ try {
         throw "cargo build --release --locked failed with exit code $LASTEXITCODE"
     }
 
-    $metaJson = & cargo metadata --no-deps --format-version 1
-    if ($LASTEXITCODE -ne 0) {
-        throw "cargo metadata failed with exit code $LASTEXITCODE"
-    }
-    $meta = $metaJson | ConvertFrom-Json
     $targetDir = [string]$meta.target_directory
     $builtExe = Join-Path $targetDir "release\edgewave.exe"
-    if (-not (Test-Path $builtExe)) {
+    if (-not (Test-Path -LiteralPath $builtExe)) {
         throw "Built binary not found: $builtExe"
     }
 
     Write-Host "==> Assembling release package at dist/$packageName ..."
-    if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
-    if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
     New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
     $stagedExe = Join-Path $stageDir "EdgeWave.exe"
     Copy-Item -Path $builtExe -Destination $stagedExe -Force
     foreach ($doc in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
         $srcDoc = Join-Path $repoRoot $doc
-        if (-not (Test-Path $srcDoc)) {
+        if (-not (Test-Path -LiteralPath $srcDoc)) {
             throw "Required release document missing: $doc"
         }
         Copy-Item -Path $srcDoc -Destination (Join-Path $stageDir $doc) -Force
     }
 
-    Write-Host "==> Creating zip archive dist/$packageName.zip ..."
-    Compress-Archive -Path $stageDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
-
-    $exeHash = (Get-FileHash -Path $stagedExe -Algorithm SHA256).Hash.ToLowerInvariant()
-    $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    $sumsContent = "$zipHash  $packageName.zip`n$exeHash  $packageName/EdgeWave.exe`n"
-    [IO.File]::WriteAllText($sumsPath, $sumsContent, [Text.UTF8Encoding]::new($false))
-
+    # All gates below run against the staged executable BEFORE any archive or checksum file exists.
     Write-Host "==> Verifying PE VersionInfo..."
     $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($stagedExe)
     $dash = [char]0x2014
     $expected = @{
         ProductName      = "EdgeWave"
-        FileDescription  = "EdgeWave $dash Lightweight Native Edge Launcher for Windows 11"
-        FileVersion      = "1.0.0.0"
-        ProductVersion   = "1.0.0-rc.1"
+        FileDescription  = "EdgeWave $dash Small-footprint Pure-Rust Native Edge Launcher for Windows 11"
+        FileVersion      = $expectedFileVersion
+        ProductVersion   = $Version
         OriginalFilename = "EdgeWave.exe"
         LegalCopyright   = "Copyright (c) 2026 EdgeWave Contributors (MIT)"
     }
@@ -128,6 +175,13 @@ try {
             throw "VersionInfo field '$key' mismatch: expected '$($expected[$key])', got '$actual'"
         }
     }
+    $expectedParts = $expectedFileVersion.Split('.')
+    $actualParts = @($vi.FileMajorPart, $vi.FileMinorPart, $vi.FileBuildPart, $vi.FilePrivatePart)
+    for ($i = 0; $i -lt 4; $i++) {
+        if ([int]$actualParts[$i] -ne [int]$expectedParts[$i]) {
+            throw "VersionInfo numeric FileVersion mismatch at part ${i}: expected '$expectedFileVersion', got '$($vi.FileVersion)'"
+        }
+    }
 
     Write-Host "==> Verifying embedded icon extraction..."
     Add-Type -AssemblyName System.Drawing
@@ -138,7 +192,7 @@ try {
     $iconSize = "$($icon.Width)x$($icon.Height)"
     $icon.Dispose()
 
-    Write-Host "==> Scanning EdgeWave.exe bytes for local user paths (ASCII/UTF-8 & UTF-16LE)..."
+    Write-Host "==> Scanning EdgeWave.exe bytes for known build-root user paths (ASCII/UTF-8 & UTF-16LE)..."
     $bytes = [IO.File]::ReadAllBytes($stagedExe)
     $asciiText = [Text.Encoding]::GetEncoding(28591).GetString($bytes)
     $utf16Text = [Text.Encoding]::Unicode.GetString($bytes)
@@ -191,17 +245,26 @@ try {
 
     if ($leaks.Count -gt 0) {
         $leaks | ForEach-Object { Write-Error $_ }
-        throw "Binary path leak check FAILED ($($leaks.Count) hits)."
+        throw "Binary known build-root path scan FAILED ($($leaks.Count) hits)."
     }
 
-    $exeSize = (Get-Item $stagedExe).Length
-    $zipSize = (Get-Item $zipPath).Length
+    # Only after every staged-exe gate passes do we create delivery artifacts.
+    Write-Host "==> Creating zip archive dist/$packageName.zip ..."
+    Compress-Archive -Path $stageDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
+
+    $exeHash = (Get-FileHash -Path $stagedExe -Algorithm SHA256).Hash.ToLowerInvariant()
+    $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sumsContent = "$zipHash  $packageName.zip`n$exeHash  $packageName/EdgeWave.exe`n"
+    [IO.File]::WriteAllText($sumsPath, $sumsContent, [Text.UTF8Encoding]::new($false))
+
+    $exeSize = (Get-Item -LiteralPath $stagedExe).Length
+    $zipSize = (Get-Item -LiteralPath $zipPath).Length
 
     Write-Host ""
     Write-Host "=== EdgeWave Release Verification Summary ==="
     Write-Host "Package      : $packageName"
-    Write-Host "EXE Size     : $exeSize bytes ($([math]::Round($exeSize / 1MB, 2)) MB)"
-    Write-Host "ZIP Size     : $zipSize bytes ($([math]::Round($zipSize / 1MB, 2)) MB)"
+    Write-Host "EXE Size     : $exeSize bytes ($([math]::Round($exeSize / 1MB, 2)) MiB)"
+    Write-Host "ZIP Size     : $zipSize bytes ($([math]::Round($zipSize / 1MB, 2)) MiB)"
     Write-Host "EXE SHA-256  : $exeHash"
     Write-Host "ZIP SHA-256  : $zipHash"
     Write-Host "Icon Check   : OK (extracted $iconSize)"
@@ -211,10 +274,16 @@ try {
     Write-Host "ProdVersion  : $($vi.ProductVersion)"
     Write-Host "OrigFilename : $($vi.OriginalFilename)"
     Write-Host "Copyright    : $($vi.LegalCopyright)"
-    Write-Host "Path Leaks   : 0 leaks"
+    Write-Host "Known-root scan : 0 hits"
     Write-Host "SHA256SUMS   : dist/SHA256SUMS.txt"
+    $succeeded = $true
 }
 finally {
+    if (-not $succeeded) {
+        Remove-PathQuietly $zipPath
+        Remove-PathQuietly $sumsPath
+        Remove-PathQuietly $stageDir
+    }
     $env:RUSTFLAGS = $origRustFlags
     Pop-Location
 }

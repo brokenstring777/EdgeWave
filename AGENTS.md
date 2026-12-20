@@ -1,15 +1,18 @@
-# EdgeWave — DeepSeek / AI 开发全局准则（AGENTS.md）
+# EdgeWave — AI 协作开发全局准则（AGENTS.md）
 
-> **致 DeepSeek 与任何参与本项目开发的 AI 编程助手**：  
-> **EdgeWave** 是一个 **100% 纯 Rust 原生（Direct2D 1.1 + DirectWrite + DirectComposition）** 构建的 Windows 11 无框羽化边缘波浪启动器——单 `.exe`、零 WebView2、零 Electron、兼容 WinRust、极致展示桌面壁纸与美学细节。  
+> **致任何参与本项目开发的 AI 编程助手**：
+> **EdgeWave** 是一个 **100% 纯 Rust 原生（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）** 构建的 Windows 11 无框羽化边缘波浪启动器——单 `.exe`、零 WebView2、零 Electron、兼容 WinRust、极致展示桌面壁纸与美学细节。
 > 开始任何编码任务前，**必须先阅读本文件与当前里程碑对应的规格文档**，严格遵守以下架构边界与红线。
+
+**视觉与隐私定位**：玻璃质感由青音液态玻璃 2.0 的原生 D3D11 / HLSL 真实折射与 Direct2D / DirectComposition 透明合成实现。抓屏只存在两条独立路径：`crystal` / `balanced` 档在面板展开前抓取触发侧 620 DIP 宽、显示器全高的单帧折射背景，仅驻留内存并在面板隐藏时释放，`minimal` 关闭这条折射抓屏路径；壁纸主题取色则由主题设置独立控制（`theme = "auto"` 默认开启，`minimal` 不关闭）。未知或非法玻璃密度必须 fail-closed 回退 `minimal`，全局热键仅在显式 `hotkey_enabled = true` 且键位有效时启用；完整说明以中英文 README 的「隐私与数据 / Privacy and Data」为准。
 
 ---
 
 ## 一、角色分工与文档导航
 
-本项目采用 **“架构师把关（Gemini）+ 主力执行（DeepSeek）”** 的双模型协作模式：
-- **所有架构边界、视觉模型、数据结构、Win32/D2D 管线规范已由架构师锁定在以下文档中**；DeepSeek 负责按规格高精度实现代码、补全单元测试与修复编译报错。
+本项目采用**与具体模型、供应商和版本无关的角色分工**；不同角色可由不同模型、同一模型的不同会话，或人类工程师承担：
+- **架构 / 审查角色**：维护架构边界、视觉模型、数据结构与 Win32/D2D 管线规范，直接读取本地代码审查 `unsafe`、资源生命周期、渲染画质、隐私默认值、交互手感与发布信任链，并给出最小返工指令。
+- **编码 / 验证角色**：按锁定规格实现代码、补全单元测试、修复编译错误，并在本地运行测试、静态检查与相关打包验证；不得只在回复中声称通过。
 - **未经明确指令，禁止擅自更换技术栈、引入 GUI 框架（如 Tauri / egui / iced / GPUI / Slint）或擅自修改模块分层。**
 
 | 文档 | 权威范围 | 何时必读 |
@@ -22,13 +25,13 @@
 
 ## 二、不可违背的 10 条工程红线
 
-1. **100% 纯 Rust 原生，零前端/WebView 依赖**：严禁引入 Node.js、Tauri、WebView2、Electron 或任何第三方重型 GUI 框架。全部图形渲染统一走 `windows` crate 的 **Direct3D11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite**。
+1. **100% 纯 Rust 原生，零前端/WebView 依赖**：严禁引入 Node.js、Tauri、WebView2、Electron 或任何第三方重型 GUI 框架。全部图形渲染统一走 `windows` crate 的 **Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite**；真实折射走 D3D11 / HLSL，纯逻辑与 `unsafe` 的边界不得打破。
 2. **绝不触碰系统外壳**：不修改 `HKLM`、不替换 `explorer.exe`、不与 WinRust 争抢任务栏。窗口必须设置 `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`（绝不混用 `WS_EX_LAYERED`）。
 3. **严禁使用全局低级鼠标钩子（`WH_MOUSE_LL`）**：边缘唤醒、自动收起与外部点击检测统一由 `platform/edge_watcher.rs` 的 30Hz `GetCursorPos` 轮询线程通过 `PostMessageW` 驱动，保证零杀软误报、零鼠标卡顿。
 4. **纯逻辑与 `unsafe` 彻底物理隔离**：
-   - `src/core/` 目录下**禁止出现任何 `unsafe` 代码或 `windows` crate 导入**！波浪物理、斜向移出锁、布局坐标与命中测试、拼音分组、图标视觉归一化、配置读写全部位于 `core/`，必须可脱离 Windows GUI 直接通过 `cargo test` 完整测试。
-   - 全部 `unsafe` Win32/COM/D2D 调用严格收口在 `src/platform/` 与 `src/render/` 内。
-5. **按需渲染，静默 0% CPU/GPU**：面板收起态（`Collapsed`）必须 `SW_HIDE` 且停止渲染定时器；展开态仅在波浪/入场动画未收敛时以帧循环驱动，所有弹簧/阻尼进入误差阈值（`0.05px`）后**立刻停帧休眠**，禁止后台空转 `Present`。
+   - `src/core/` 目录下**禁止出现任何 `unsafe` 代码或 `windows` crate 导入**！波浪物理、斜向移出锁、布局坐标与命中测试、拼音分组、图标视觉归一化、玻璃档位与配置读写全部位于 `core/`，必须可脱离 Windows GUI 直接通过 `cargo test` 完整测试。
+   - 全部 `unsafe` Win32/COM/D2D/D3D11 调用严格收口在 `src/platform/` 与 `src/render/` 内。
+5. **按需渲染：隐藏停帧 + 30Hz 边缘轮询**：面板收起态（`Collapsed`）必须 `SW_HIDE` 且停止渲染定时器；展开态仅在波浪/入场动画未收敛时以帧循环驱动，所有弹簧/阻尼进入误差阈值（`0.05px`）后**立刻停帧休眠**，禁止后台空转 `Present`。隐藏停帧不等于整进程“静默 0% CPU/GPU”：独立边缘监控线程仍以约 30 Hz 轮询 `GetCursorPos` 并检查全屏/配置状态；实测口径见 README「实测性能」，不得再宣称绝对 0% CPU/GPU，也不得把常驻内存描述为 10–20 MB 级低占用。
 6. **GDI / COM / DXGI 资源零泄漏与安全 Resize**：
    - `IShellItemImageFactory::GetImage` 返回的 `HBITMAP` 必须立即用 RAII `HBitmapGuard` 包装并在 `Drop` 时 `DeleteObject`。
    - 调用 `IDXGISwapChain::ResizeBuffers` 前**必须**先 `d2d_ctx.SetTarget(None)` 并释放旧目标 `ID2D1Bitmap1`。
@@ -39,21 +42,22 @@
    - 上传 PNG 图标至 `ID2D1Bitmap` 前**必须**完成 Premultiplied Alpha 预乘且通道顺序为 BGRA。
 8. **中文优先与合规原创**：界面文案、右键菜单、托盘菜单全部使用简体中文；软件索引兼容英文首字母与汉字拼音首字母。对外名称统一为 **EdgeWave**，严禁在代码、注释、文案或资源中出现任何抄袭/冒用其他启动器商标或复用第三方素材的行为。
 9. **失败优雅降级，绝不静默崩溃**：单个 `.lnk` 损坏、某个图标提取失败、配置目录缺失、甚至显卡重置（`D2DERR_RECREATE_TARGET`）都必须安全跳过或自动重建，并记录日志到 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，绝不允许 `unwrap()` 击穿主循环。
-10. **严格按里程碑单步推进**：一次只做一个里程碑（M0 → M6），禁止偷跑后续功能。每完成一个里程碑，必须通过 `cargo test` 与 `cargo check`，再提交给架构师（Gemini）Code Review 放行。
+10. **严格按任务边界单步推进**：一次只做当前明确授权的里程碑或修复范围，禁止顺手夹带未批准的功能、重构或格式化。每项改动必须运行对应验收命令，再把结果交给审查角色复核放行。
 
 ---
 
 ## 三、代码体量与风格约束
 
-- **单文件上限 350 行**（超过即拆分，保持上下文短小清晰、便于 Review 和返工）。
-- **控制依赖数量**：`Cargo.toml` 保持极致精简（核心仅 `windows`、`serde`、`toml`、`pinyin`、`png`），未经架构师批准不得私自新增 crate。
+- **文件体量：新文件尽量小；既有大文件只做局部修改，不整文件重写。** 当前 `src/render/painter.rs` 约 2700 行、`src/render/window.rs` 约 2600 行，已远超早期 350 行建议；禁止以“拆分为名”顺手重排或重写这些大文件，也禁止借局部修复把整文件换行符/格式全部翻新。新增功能优先落在职责单一的新小模块中，对既有大文件保持最小、可审查的改动 hunk。
+- **格式约束尊重历史现状**：仓库存在已知历史 `rustfmt` 漂移，格式化另行决策；局部修复只处理自己改动的必要区域，不顺手全仓格式化。
+- **控制依赖数量**：`Cargo.toml` 保持极致精简（直接依赖仅 `serde`、`toml`、`pinyin`、`png`、`windows` 五个 crate），未经架构审查角色批准不得私自新增依赖；传递依赖清单以 `Cargo.lock` 与 `THIRD-PARTY-NOTICES.txt` 为准。
 - **不猜 API 签名**：写 `windows` crate 调用时若不确定 0.58.x 具体参数类型（如 `Option` / `PCWSTR` / `BOOL`），以本地 `cargo check` 编译器反馈为准小步验证，禁止盲写大段未编译代码。
 
 ---
 
-## 四、双模型协作标准循环
+## 四、角色协作标准循环
 
-1. **派工（DeepSeek）**：按本地里程碑规格与当前阶段需求派发任务给 DeepSeek（编码用 **DeepSeek-V3**，解疑难 Win32/D2D 报错用 **DeepSeek-R1**）。
-2. **自检**：本地运行 `cargo test`、`cargo check` 与 `cargo run` 验证基本运行效果。
-3. **审查（Gemini 架构师）**：告诉架构师“Mx 写完了，帮我 Review”，架构师直接读取本地代码审计 `unsafe`、资源泄漏、渲染画质与交互手感，必要时产出最小返工指令交回 DeepSeek 修改。
-4. **锁版**：验收通过后 `git commit`，新开会话推进下一个里程碑。
+1. **派工（架构 / 审查角色 → 编码 / 验证角色）**：交付当前任务的范围、禁止事项、验收标准与对应规格文档；角色不绑定任何具体模型型号或供应商。
+2. **实现与自检（编码 / 验证角色）**：按规格做最小改动，本地运行相关测试、静态检查与验证命令，并如实报告结果与未验证项。
+3. **审查（架构 / 审查角色）**：直接读取本地代码与验证证据，审计 `unsafe`、资源生命周期、隐私默认值、渲染画质、交互手感与发布产物，必要时产出最小返工指令。
+4. **验收与锁版**：仅在明确授权的提交范围内 `git commit`；未经明确指令不推送、不发布 Release、不打新 tag。

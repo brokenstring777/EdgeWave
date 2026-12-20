@@ -5,15 +5,11 @@ use std::process::Command;
 
 const PRODUCT_NAME: &str = "EdgeWave";
 const COMPANY_NAME: &str = "EdgeWave Contributors";
-const FILE_DESCRIPTION: &str = "EdgeWave — Lightweight Native Edge Launcher for Windows 11";
-const FILE_VERSION: &str = "1.0.0.0";
-const PRODUCT_VERSION: &str = "1.0.0-rc.1";
+const FILE_DESCRIPTION: &str = "EdgeWave — Small-footprint Pure-Rust Native Edge Launcher for Windows 11";
 const INTERNAL_NAME: &str = "EdgeWave";
 const ORIGINAL_FILENAME: &str = "EdgeWave.exe";
 const LEGAL_COPYRIGHT: &str = "Copyright (c) 2026 EdgeWave Contributors (MIT)";
 
-const FILE_VER_PARTS: [u16; 4] = [1, 0, 0, 0];
-const PROD_VER_PARTS: [u16; 4] = [1, 0, 0, 0];
 const VS_FF_PRERELEASE: u32 = 0x0000_0002;
 
 const RT_ICON: u32 = 3;
@@ -21,28 +17,96 @@ const RT_GROUP_ICON: u32 = 14;
 const RT_VERSION: u32 = 16;
 const LANG_EN_US: u32 = 0x0409;
 
+#[derive(Debug, PartialEq, Eq)]
+struct PackageVersion {
+    product: String,
+    file: String,
+    numeric: [u16; 4],
+    prerelease: bool,
+}
+
+impl PackageVersion {
+    fn parse(raw: &str) -> Result<Self, String> {
+        if raw.is_empty() {
+            return Err("CARGO_PKG_VERSION is empty".to_string());
+        }
+        let without_build = match raw.split_once('+') {
+            Some((left, build)) => {
+                if build.is_empty() {
+                    return Err(format!("invalid build metadata in version {raw:?}"));
+                }
+                left
+            }
+            None => raw,
+        };
+        let (core, prerelease) = match without_build.split_once('-') {
+            Some((core, pre)) => {
+                if pre.is_empty() || pre.split('.').any(|part| part.is_empty()) {
+                    return Err(format!("invalid prerelease suffix in version {raw:?}"));
+                }
+                (core, true)
+            }
+            None => (without_build, false),
+        };
+        let parts: Vec<&str> = core.split('.').collect();
+        if parts.len() != 3 {
+            return Err(format!("version {raw:?} must start with major.minor.patch"));
+        }
+        let mut numeric = [0u16; 4];
+        for (index, part) in parts.iter().enumerate() {
+            if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(format!("version component {part:?} is not numeric"));
+            }
+            numeric[index] = part
+                .parse::<u16>()
+                .map_err(|_| format!("version component {part:?} exceeds u16"))?;
+        }
+        Ok(Self {
+            product: raw.to_string(),
+            file: format!("{}.{}.{}.{}", numeric[0], numeric[1], numeric[2], numeric[3]),
+            numeric,
+            prerelease,
+        })
+    }
+
+    fn file_flags(&self) -> u32 {
+        if self.prerelease {
+            VS_FF_PRERELEASE
+        } else {
+            0
+        }
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/edgewave.ico");
     println!("cargo:rerun-if-changed=assets/edgewave.rc");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
 
+    let raw_version = env::var("CARGO_PKG_VERSION")
+        .unwrap_or_else(|err| panic!("CARGO_PKG_VERSION is unavailable: {err}"));
+    let package_version = PackageVersion::parse(&raw_version)
+        .unwrap_or_else(|err| panic!("invalid CARGO_PKG_VERSION: {err}"));
+
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap_or_default());
     let ico_path = manifest_dir.join("assets").join("edgewave.ico");
-    let rc_path = manifest_dir.join("assets").join("edgewave.rc");
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    let generated_rc = prepare_generated_rc(&manifest_dir, &out_dir, &package_version)
+        .unwrap_or_else(|err| panic!("failed to generate Windows resource script: {err}"));
 
     if target_env == "msvc" {
-        if let Some(res_path) = try_compile_with_msvc_rc(&rc_path, &out_dir) {
+        if let Some(res_path) = try_compile_with_msvc_rc(&generated_rc, &out_dir) {
             println!("cargo:rustc-link-arg-bins={}", res_path.display());
             return;
         }
-    } else if let Some(obj_path) = try_compile_with_windres(&rc_path, &out_dir) {
+    } else if let Some(obj_path) = try_compile_with_windres(&generated_rc, &out_dir) {
         println!("cargo:rustc-link-arg-bins={}", obj_path.display());
         return;
     }
@@ -54,10 +118,43 @@ fn main() {
         return;
     }
 
-    match emit_coff_resource(&ico_path, &out_dir) {
+    match emit_coff_resource(&ico_path, &out_dir, &package_version) {
         Ok(obj_path) => println!("cargo:rustc-link-arg-bins={}", obj_path.display()),
         Err(err) => panic!("failed to embed Windows icon/version resource: {err}"),
     }
+}
+
+fn prepare_generated_rc(
+    manifest_dir: &Path,
+    out_dir: &Path,
+    version: &PackageVersion,
+) -> Result<PathBuf, String> {
+    let rc_path = manifest_dir.join("assets").join("edgewave.rc");
+    let template = fs::read_to_string(&rc_path)
+        .map_err(|err| format!("read RC template {} failed: {err}", rc_path.display()))?;
+    let ico_src = manifest_dir.join("assets").join("edgewave.ico");
+    let ico_dst = out_dir.join("edgewave.ico");
+    fs::copy(&ico_src, &ico_dst).map_err(|err| {
+        format!(
+            "copy icon {} to {} failed: {err}",
+            ico_src.display(),
+            ico_dst.display()
+        )
+    })?;
+    let comma_version = format!(
+        "{},{},{},{}",
+        version.numeric[0], version.numeric[1], version.numeric[2], version.numeric[3]
+    );
+    let flags = if version.prerelease { "0x2L" } else { "0x0L" };
+    let generated = template
+        .replace("@FILEVERSION_COMMA@", &comma_version)
+        .replace("@FILEFLAGS@", flags)
+        .replace("@FILEVERSION@", &version.file)
+        .replace("@PRODUCTVERSION@", &version.product);
+    let generated_path = out_dir.join("edgewave.generated.rc");
+    fs::write(&generated_path, generated)
+        .map_err(|err| format!("write generated RC {} failed: {err}", generated_path.display()))?;
+    Ok(generated_path)
 }
 
 fn try_compile_with_windres(rc_path: &Path, out_dir: &Path) -> Option<PathBuf> {
@@ -193,12 +290,13 @@ fn build_version_block(key: &str, value_bytes: &[u8], value_len_field: u16, kind
     buf
 }
 
-fn build_version_info() -> Vec<u8> {
+fn build_version_info(version: &PackageVersion) -> Vec<u8> {
     let mut fixed = Vec::with_capacity(52);
-    let fms = ((FILE_VER_PARTS[0] as u32) << 16) | FILE_VER_PARTS[1] as u32;
-    let fls = ((FILE_VER_PARTS[2] as u32) << 16) | FILE_VER_PARTS[3] as u32;
-    let pms = ((PROD_VER_PARTS[0] as u32) << 16) | PROD_VER_PARTS[1] as u32;
-    let pls = ((PROD_VER_PARTS[2] as u32) << 16) | PROD_VER_PARTS[3] as u32;
+    let numeric = version.numeric;
+    let fms = ((numeric[0] as u32) << 16) | numeric[1] as u32;
+    let fls = ((numeric[2] as u32) << 16) | numeric[3] as u32;
+    let pms = ((numeric[0] as u32) << 16) | numeric[1] as u32;
+    let pls = ((numeric[2] as u32) << 16) | numeric[3] as u32;
     for word in [
         0xFEEF_04BDu32,
         0x0001_0000,
@@ -207,7 +305,7 @@ fn build_version_info() -> Vec<u8> {
         pms,
         pls,
         0x0000_003F,
-        VS_FF_PRERELEASE,
+        version.file_flags(),
         0x0004_0004,
         0x0000_0001,
         0,
@@ -220,12 +318,12 @@ fn build_version_info() -> Vec<u8> {
     let entries = [
         ("CompanyName", COMPANY_NAME),
         ("FileDescription", FILE_DESCRIPTION),
-        ("FileVersion", FILE_VERSION),
+        ("FileVersion", version.file.as_str()),
         ("InternalName", INTERNAL_NAME),
         ("LegalCopyright", LEGAL_COPYRIGHT),
         ("OriginalFilename", ORIGINAL_FILENAME),
         ("ProductName", PRODUCT_NAME),
-        ("ProductVersion", PRODUCT_VERSION),
+        ("ProductVersion", version.product.as_str()),
     ];
     let str_children: Vec<Vec<u8>> = entries
         .iter()
@@ -261,11 +359,15 @@ fn push_dir_header(buf: &mut Vec<u8>, id_entries: u16) {
     buf.extend_from_slice(&id_entries.to_le_bytes());
 }
 
-fn emit_coff_resource(ico_path: &Path, out_dir: &Path) -> Result<PathBuf, String> {
+fn emit_coff_resource(
+    ico_path: &Path,
+    out_dir: &Path,
+    version: &PackageVersion,
+) -> Result<PathBuf, String> {
     let ico_bytes = fs::read(ico_path).map_err(|e| format!("read ico failed: {e}"))?;
     let frames = parse_ico(&ico_bytes)?;
     let group_icon = build_group_icon(&frames);
-    let version_info = build_version_info();
+    let version_info = build_version_info(version);
 
     let icon_items: Vec<(u32, &[u8])> = frames
         .iter()
