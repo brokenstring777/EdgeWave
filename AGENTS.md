@@ -48,7 +48,8 @@
 
 ## 三、代码体量与风格约束
 
-- **文件体量：新文件尽量小；既有大文件只做局部修改，不整文件重写。** 当前 `src/render/painter.rs` 约 2700 行、`src/render/window.rs` 约 2600 行，已远超早期 350 行建议；禁止以“拆分为名”顺手重排或重写这些大文件，也禁止借局部修复把整文件换行符/格式全部翻新。新增功能优先落在职责单一的新小模块中，对既有大文件保持最小、可审查的改动 hunk。
+- **文件体量：500 行软上限，入口与历史大文件例外。** 新增或重构的生产代码模块以 **500 行**为软上限，优先按职责拆成内聚子模块；超过时须在评审中说明原因。以下情况可超过：只保留公共类型、模块接线与薄编排的入口/公共门面（如 `src/main.rs`、`src/render/window.rs`、`src/app.rs`、`src/core/config.rs`），独立测试模块（如 `src/core/config/tests.rs`，只放测试、不承载生产逻辑），以及尚未获得拆分授权的历史大文件（如 `src/core/layout.rs`、`src/core/icon_normalize.rs`、`src/platform/tray.rs` 等）。入口文件不得借例外回填已拆出的实现，历史大文件只做局部修改。
+- **局部修改优先，不整文件重写。** V1.1-A/B/C 后，`src/render/painter.rs` 约 200 行、`src/render/window.rs` 约 180 行、`src/app.rs` 约 85 行、`src/core/config.rs` 约 240 行；具体实现位于 `src/render/painter/`、`src/render/window/`、`src/app/`、`src/core/config/` 子模块，玻璃渲染位于 `src/render/glass/`。对既有大文件与已拆分入口均只改当前任务必要的最小 hunk，禁止以“拆分为名”顺手重排、重命名或重写整个文件，也禁止借局部修复翻新整文件换行符或格式；新增功能优先落在职责单一的新小模块中。
 - **格式约束尊重历史现状**：仓库存在已知历史 `rustfmt` 漂移，格式化另行决策；局部修复只处理自己改动的必要区域，不顺手全仓格式化。
 - **控制依赖数量**：`Cargo.toml` 保持极致精简（直接依赖仅 `serde`、`toml`、`pinyin`、`png`、`windows` 五个 crate），未经架构审查角色批准不得私自新增依赖；传递依赖清单以 `Cargo.lock` 与 `THIRD-PARTY-NOTICES.txt` 为准。
 - **不猜 API 签名**：写 `windows` crate 调用时若不确定 0.58.x 具体参数类型（如 `Option` / `PCWSTR` / `BOOL`），以本地 `cargo check` 编译器反馈为准小步验证，禁止盲写大段未编译代码。

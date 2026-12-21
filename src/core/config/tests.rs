@@ -1,0 +1,543 @@
+use super::*;
+use crate::core::icon_normalize::IconStyle;
+use crate::core::qyin_glass::{GlassDensity, GlassReflection};
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+
+struct TempDirGuard(PathBuf);
+
+impl TempDirGuard {
+    fn new(tag: &str) -> Self {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "edgewave_cfg_test_{tag}_{}_{stamp}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).expect("创建临时配置测试目录失败");
+        Self(dir)
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn default_toml_parses_cleanly() {
+    let cfg: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置必须可解析");
+    assert_eq!(cfg.config_version, CURRENT_CONFIG_VERSION);
+    assert!(!cfg.onboarding_completed);
+    assert!(!cfg.diagnostic_logging);
+    assert!(cfg.favorites.apps.is_empty());
+    assert_eq!(cfg.edge.side, "left");
+    assert_eq!(cfg.filters.source, "desktop");
+    assert_eq!(cfg.source_preset(), Some(SourcePreset::Desktop));
+    assert!(cfg.should_scan_desktop());
+    assert!(!cfg.should_scan_uwp());
+    assert!(cfg.appearance.normalize_icons);
+    assert_eq!(cfg.appearance.glass_density, "crystal");
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
+    assert_eq!(cfg.appearance.glass_reflection, "soft");
+    assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
+    assert!(!cfg.appearance.follow_wallpaper_accent);
+    assert_eq!(cfg.resolved_icon_style(), IconStyle::LiquidGlass);
+    assert!((cfg.appearance.wave_max_offset_px - 6.0).abs() < 0.001);
+    assert_eq!(cfg.folders.len(), 3);
+    assert!(cfg.folders.iter().all(|f| f.name != "桌面"));
+    assert!(!cfg.filters.exclude_keywords.is_empty());
+}
+
+#[test]
+fn partial_toml_fills_defaults() {
+    let raw = r#"
+[edge]
+side = "right"
+"#;
+    let cfg: AppConfig = toml::from_str(raw).expect("缺省配置应自动补齐");
+    assert_eq!(cfg.config_version, CURRENT_CONFIG_VERSION);
+    assert!(cfg.onboarding_completed);
+    assert!(cfg.favorites.apps.is_empty());
+    assert!(!cfg.diagnostic_logging);
+    assert_eq!(cfg.edge.side, "right");
+    assert_eq!(cfg.edge.hover_delay_ms, 100);
+    assert_eq!(cfg.filters.source, "desktop");
+    assert_eq!(cfg.appearance.glass_density, "crystal");
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
+    assert_eq!(cfg.appearance.glass_reflection, "soft");
+    assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
+    assert!(!cfg.appearance.follow_wallpaper_accent);
+    assert!((cfg.appearance.scrim_max_opacity - 0.56).abs() < 0.001);
+    assert!(cfg.filters.include_uwp);
+}
+
+#[test]
+fn hotkey_defaults_closed_for_empty_partial_and_missing_field() {
+    let empty: AppConfig = toml::from_str("").expect("空配置应可解析");
+    assert!(!empty.is_hotkey_enabled());
+    assert!(empty.effective_hotkey().is_none());
+
+    let only_edge: AppConfig =
+        toml::from_str("[edge]\nside = \"right\"\n").expect("只有 [edge] 的部分配置应可解析");
+    assert!(!only_edge.is_hotkey_enabled());
+    assert!(only_edge.effective_hotkey().is_none());
+
+    let missing_field: AppConfig = toml::from_str(
+        r#"
+[edge]
+side = "left"
+hotkey = "Alt+Z"
+"#,
+    )
+    .expect("缺 hotkey_enabled 的旧配置应可解析");
+    assert_eq!(missing_field.edge.hotkey_enabled, None);
+    assert!(!missing_field.is_hotkey_enabled());
+    assert!(missing_field.effective_hotkey().is_none());
+
+    let explicit_true: AppConfig =
+        toml::from_str("[edge]\nhotkey = \"Alt+Z\"\nhotkey_enabled = true\n")
+            .expect("显式启用配置应可解析");
+    assert!(explicit_true.is_hotkey_enabled());
+    assert!(explicit_true.effective_hotkey().is_some());
+
+    let explicit_false: AppConfig =
+        toml::from_str("[edge]\nhotkey = \"Alt+Z\"\nhotkey_enabled = false\n")
+            .expect("显式关闭配置应可解析");
+    assert!(!explicit_false.is_hotkey_enabled());
+    assert!(explicit_false.effective_hotkey().is_none());
+}
+
+#[test]
+fn hotkey_tray_toggle_treats_none_as_off_and_requires_valid_spec() {
+    let mut cfg: AppConfig =
+        toml::from_str("[edge]\nhotkey = \"Alt+Z\"\n").expect("缺字段配置应可解析");
+    assert!(!cfg.is_hotkey_enabled());
+
+    assert!(cfg.toggle_hotkey_enabled());
+    assert_eq!(cfg.edge.hotkey_enabled, Some(true));
+    assert!(cfg.is_hotkey_enabled());
+    assert!(!cfg.toggle_hotkey_enabled());
+    assert_eq!(cfg.edge.hotkey_enabled, Some(false));
+    assert!(!cfg.is_hotkey_enabled());
+
+    let invalid_enabled: AppConfig =
+        toml::from_str("[edge]\nhotkey = \"Invalid\"\nhotkey_enabled = true\n")
+            .expect("非法键位仍应可解析");
+    assert!(!invalid_enabled.is_hotkey_enabled());
+    assert!(invalid_enabled.effective_hotkey().is_none());
+}
+
+#[test]
+fn glass_density_defaults_for_legacy_and_decouples_from_reflection() {
+    let legacy = r#"
+[appearance]
+glass_reflection = "soft"
+"#;
+    let mut cfg: AppConfig = toml::from_str(legacy).expect("缺省密度字段的旧配置必须兼容");
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
+    assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
+
+    for (raw, expected) in [
+        ("minimal", GlassDensity::Minimal),
+        ("BALANCED", GlassDensity::Balanced),
+        ("crystal", GlassDensity::Crystal),
+        ("invalid", GlassDensity::Minimal),
+        ("minmal", GlassDensity::Minimal),
+        ("", GlassDensity::Minimal),
+    ] {
+        cfg.appearance.glass_density = raw.to_string();
+        assert_eq!(cfg.resolved_glass_density(), expected);
+    }
+
+    cfg.set_glass_density(GlassDensity::Minimal);
+    assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
+    cfg.set_glass_reflection(GlassReflection::Subtle);
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Minimal);
+
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
+    assert_eq!(reparsed.appearance.glass_density, "minimal");
+    assert_eq!(reparsed.resolved_glass_density(), GlassDensity::Minimal);
+    assert_eq!(reparsed.appearance.glass_reflection, "subtle");
+    assert_eq!(reparsed.resolved_glass_reflection(), GlassReflection::Subtle);
+
+    cfg.set_glass_density(GlassDensity::Balanced);
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Balanced);
+    assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Subtle);
+}
+
+#[test]
+fn invalid_glass_values_in_toml_fall_back_to_privacy_safe_defaults() {
+    for raw_density in ["minmal", "", "   ", "Cristal"] {
+        let raw = format!("[appearance]\nglass_density = \"{raw_density}\"\n");
+        let cfg: AppConfig = toml::from_str(&raw).expect("非法密度值不应阻止配置解析");
+        let density = cfg.resolved_glass_density();
+        assert_eq!(density, GlassDensity::Minimal, "raw={raw_density:?}");
+        assert!(!density.allows_backdrop_capture(), "raw={raw_density:?}");
+    }
+
+    let valid_case: AppConfig = toml::from_str("[appearance]\nglass_density = \"Minimal\"\n")
+        .expect("大小写不同的合法档位应可解析");
+    assert_eq!(valid_case.resolved_glass_density(), GlassDensity::Minimal);
+    let valid_balanced: AppConfig =
+        toml::from_str("[appearance]\nglass_density = \"BALANCED\"\n").unwrap();
+    assert_eq!(valid_balanced.resolved_glass_density(), GlassDensity::Balanced);
+
+    let bad_reflection: AppConfig =
+        toml::from_str("[appearance]\nglass_reflection = \"shiny\"\n")
+            .expect("非法反光值不应阻止配置解析");
+    assert_eq!(bad_reflection.resolved_glass_reflection(), GlassReflection::Soft);
+    assert_eq!(invalid_glass_config_warnings(&bad_reflection).len(), 1);
+
+    let both_bad: AppConfig = toml::from_str(
+        "[appearance]\nglass_density = \"minmal\"\nglass_reflection = \"shiny\"\n",
+    )
+    .expect("两项非法玻璃配置仍应可解析");
+    let warns = invalid_glass_config_warnings(&both_bad);
+    assert_eq!(warns.len(), 2, "每次加载每项最多生成一条告警");
+    assert!(warns[0].contains("glass_density") && !warns[0].contains("minmal"));
+    assert!(warns[1].contains("glass_reflection") && !warns[1].contains("shiny"));
+
+    assert!(invalid_glass_config_warnings(&AppConfig::default()).is_empty());
+}
+
+#[test]
+fn unknown_config_keys_are_reported_by_name_only() {
+    assert_eq!(
+        find_unknown_config_keys(DEFAULT_CONFIG_TOML).expect("默认模板应可解析"),
+        Vec::<String>::new()
+    );
+
+    let raw = r#"
+[appearance]
+theme = "dark"
+glass_density = "crystal"
+glass_densit = "minimal"
+
+[favourite]
+apps = []
+
+[[folders]]
+name = "文档"
+path = 'C:\Users\Alice\Private'
+max_item = 3
+"#;
+    let unknown = find_unknown_config_keys(raw).expect("原始 TOML 键名应可遍历");
+    assert_eq!(
+        unknown,
+        vec![
+            "favourite".to_string(),
+            "appearance.glass_densit".to_string(),
+            "folders[].max_item".to_string(),
+        ]
+    );
+    assert!(unknown
+        .iter()
+        .all(|key| !key.contains("Alice") && !key.contains("Private") && !key.contains("minimal")));
+
+    assert!(find_unknown_config_keys("[appearance\nbroken").is_none());
+}
+
+#[test]
+fn startup_unknown_key_warns_without_blocking_or_rewriting_config() {
+    let dir = TempDirGuard::new("unknown_key");
+    let path = dir.0.join("config.toml");
+    let body = r#"
+[appearance]
+theme = "dark"
+glass_densit = "minimal"
+"#;
+    fs::write(&path, body).unwrap();
+
+    let cfg = load_or_create_at_with_stamp(&path, 1_700_000_000);
+    // 不启用 deny_unknown_fields：其余设置照常生效，写错的键被忽略（密度仍为默认 crystal），
+    // 由启动校验逐个写 WARN 提示用户；配置文件保持原样且不产生备份/临时文件。
+    assert_eq!(cfg.appearance.theme, "dark");
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
+    assert_eq!(fs::read_to_string(&path).unwrap(), body);
+    assert_eq!(
+        find_unknown_config_keys(body).unwrap(),
+        vec!["appearance.glass_densit".to_string()]
+    );
+    assert!(!dir.0.join("config.toml.bak").exists());
+    assert!(!dir.0.join("config.toml.tmp").exists());
+    assert!(!dir.0.join("config.toml.broken.1700000000").exists());
+}
+
+#[test]
+fn set_theme_normalizes_and_toggle_ignore_fullscreen_flips() {
+    let mut cfg = AppConfig::default();
+    assert_eq!(cfg.appearance.theme, "auto");
+    assert!(cfg.edge.ignore_fullscreen);
+
+    for (raw, expected) in [
+        ("LIGHT", "light"),
+        ("  dark ", "dark"),
+        ("auto", "auto"),
+        ("unknown", "auto"),
+        ("", "auto"),
+    ] {
+        cfg.set_theme(raw);
+        assert_eq!(cfg.appearance.theme, expected, "raw={raw:?}");
+    }
+
+    assert!(!cfg.toggle_ignore_fullscreen());
+    assert!(!cfg.edge.ignore_fullscreen);
+    assert!(cfg.toggle_ignore_fullscreen());
+    assert!(cfg.edge.ignore_fullscreen);
+}
+
+#[test]
+fn move_favorite_up_and_down_respect_bounds() {
+    let mut cfg = AppConfig::default();
+    assert!(cfg.favorites.apps.is_empty());
+    cfg.favorites.apps = vec!["甲".to_string(), "乙".to_string(), "丙".to_string()];
+
+    assert!(!cfg.move_favorite_up("甲"));
+    assert!(!cfg.move_favorite_down("丙"));
+    assert!(!cfg.move_favorite_up("不存在"));
+    assert!(cfg.move_favorite_up("乙"));
+    assert_eq!(cfg.favorites.apps, vec!["乙", "甲", "丙"]);
+    assert!(cfg.move_favorite_down("乙"));
+    assert_eq!(cfg.favorites.apps, vec!["甲", "乙", "丙"]);
+    assert!(cfg.move_favorite_down("乙"));
+    assert_eq!(cfg.favorites.apps, vec!["甲", "丙", "乙"]);
+}
+
+#[test]
+fn source_presets_and_legacy_values_are_compatible() {
+    let mut cfg = AppConfig::default();
+    assert_eq!(cfg.source_preset(), Some(SourcePreset::Desktop));
+    assert!(cfg.should_scan_desktop());
+    assert!(!cfg.should_scan_start_menu());
+    assert!(!cfg.should_scan_uwp());
+
+    cfg.set_source_preset(SourcePreset::Apps);
+    assert_eq!(cfg.source_preset(), Some(SourcePreset::Apps));
+    assert!(cfg.should_scan_desktop());
+    assert!(cfg.should_scan_start_menu());
+    assert!(cfg.should_scan_uwp());
+
+    cfg.filters.source = "all".to_string();
+    assert_eq!(cfg.source_preset(), Some(SourcePreset::Apps));
+    assert!(cfg.should_scan_desktop());
+    assert!(cfg.should_scan_start_menu());
+    assert!(cfg.should_scan_uwp());
+
+    for legacy in ["desktop+uwp", "desktop_uwp", "start_menu", "both", "uwp"] {
+        cfg.filters.source = legacy.to_string();
+        cfg.filters.include_uwp = true;
+        assert!(cfg.should_scan_uwp(), "legacy source={legacy}");
+    }
+    cfg.filters.source = "both".to_string();
+    assert!(cfg.should_scan_desktop());
+    assert!(cfg.should_scan_start_menu());
+    cfg.filters.source = "start_menu".to_string();
+    assert!(!cfg.should_scan_desktop());
+    assert!(cfg.should_scan_start_menu());
+}
+
+#[test]
+fn hide_unhide_and_clear_hidden_apps_roundtrip() {
+    let mut cfg = AppConfig::default();
+    assert_eq!(cfg.config_version, CURRENT_CONFIG_VERSION);
+    assert!(!cfg.hide_app("   "));
+    assert!(cfg.hide_app("微信"));
+    assert!(!cfg.hide_app("微信"));
+    assert!(cfg.hide_app("Steam"));
+    assert!(!cfg.hide_app("steam"));
+    assert!(cfg.is_hidden("STEAM"));
+    assert_eq!(cfg.hidden_apps().len(), 2);
+
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
+    assert_eq!(reparsed.config_version, CURRENT_CONFIG_VERSION);
+    assert_eq!(reparsed.hidden_apps(), &["微信", "Steam"]);
+
+    assert!(cfg.unhide_app("steam"));
+    assert!(!cfg.is_hidden("Steam"));
+    assert_eq!(cfg.hidden_apps(), &["微信"]);
+    assert_eq!(cfg.clear_hidden_apps(), 1);
+    assert!(cfg.hidden_apps().is_empty());
+}
+
+#[test]
+fn broken_config_is_backed_up_and_not_overwritten() {
+    let dir = TempDirGuard::new("broken");
+    let path = dir.0.join("config.toml");
+    let broken_body = "[edge\nside = broken";
+    fs::write(&path, broken_body).unwrap();
+
+    let cfg = load_or_create_at_with_stamp(&path, 1_700_000_000);
+    assert_eq!(cfg.config_version, CURRENT_CONFIG_VERSION);
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken_body);
+
+    let bak1 = dir.0.join("config.toml.broken.1700000000");
+    assert_eq!(fs::read_to_string(&bak1).unwrap(), broken_body);
+
+    // 同时间戳二次恢复不应覆盖已存在的损坏备份
+    let _ = load_or_create_at_with_stamp(&path, 1_700_000_000);
+    let bak2 = dir.0.join("config.toml.broken.1700000000.1");
+    assert_eq!(fs::read_to_string(&bak2).unwrap(), broken_body);
+}
+
+#[test]
+fn try_load_at_fails_without_modifying_broken_file() {
+    let dir = TempDirGuard::new("reload");
+    let path = dir.0.join("config.toml");
+    let broken_body = "[edge\nside = \"left\"";
+    fs::write(&path, broken_body).unwrap();
+
+    assert!(try_load_at(&path).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken_body);
+    assert!(!dir.0.join("config.toml.bak").exists());
+}
+
+#[test]
+fn save_config_creates_bak_and_preserves_original_on_replace_failure() {
+    let dir = TempDirGuard::new("save");
+    let path = dir.0.join("config.toml");
+    let mut original = AppConfig::default();
+    original.edge.side = "left".to_string();
+    save_config_at(&path, &original).unwrap();
+    let original_text = fs::read_to_string(&path).unwrap();
+
+    let mut next = original.clone();
+    next.edge.side = "right".to_string();
+    let res = save_config_with_replace(&path, &next, |_tmp, _dst| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "simulated lock",
+        ))
+    });
+    assert!(res.is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), original_text);
+    assert_eq!(
+        fs::read_to_string(dir.0.join("config.toml.bak")).unwrap(),
+        original_text
+    );
+    assert!(!dir.0.join("config.toml.tmp").exists());
+
+    save_config_at(&path, &next).unwrap();
+    let reloaded = try_load_at(&path).unwrap();
+    assert_eq!(reloaded.edge.side, "right");
+    assert_eq!(
+        fs::read_to_string(dir.0.join("config.toml.bak")).unwrap(),
+        original_text
+    );
+}
+
+#[test]
+fn uwp_source_toggle_preserves_desktop_cleanliness() {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.should_scan_uwp());
+    assert!(cfg.toggle_uwp_source());
+    assert_eq!(cfg.filters.source, "desktop+uwp");
+    assert!(cfg.should_scan_desktop());
+    assert!(cfg.should_scan_uwp());
+    assert!(!cfg.toggle_uwp_source());
+    assert_eq!(cfg.filters.source, "desktop");
+    assert!(!cfg.should_scan_uwp());
+}
+
+#[test]
+fn expand_env_vars_replaces_known_and_keeps_unknown() {
+    let out = expand_env_vars_with(r"%USERPROFILE%\Desktop\%UNKNOWN%\a%b", |k| {
+        if k.eq_ignore_ascii_case("USERPROFILE") {
+            Some(r"C:\Users\Test".to_string())
+        } else {
+            None
+        }
+    });
+    assert_eq!(out, r"C:\Users\Test\Desktop\%UNKNOWN%\a%b");
+}
+
+#[test]
+fn exclude_keyword_match_is_case_insensitive() {
+    let cfg: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).unwrap();
+    assert!(cfg.is_excluded("卸载 微信"));
+    assert!(cfg.is_excluded("Foo UNINSTALL Tool"));
+    assert!(!cfg.is_excluded("Visual Studio Code"));
+}
+
+#[test]
+fn custom_app_and_favorite_roundtrip_works() {
+    let mut cfg = AppConfig::default();
+    cfg.add_custom_app("笔记工具".to_string(), r"D:\Tools\note.exe".to_string(), true);
+    assert_eq!(cfg.custom_apps.len(), 1);
+    assert!(cfg.favorites.apps.iter().any(|f| f == "笔记工具"));
+    assert!(!cfg.toggle_favorite("笔记工具"));
+    assert!(cfg.toggle_favorite("笔记工具"));
+    assert!(cfg.remove_custom_app(r"D:\Tools\note.exe", "笔记工具"));
+    assert!(cfg.custom_apps.is_empty());
+    assert!(!cfg.favorites.apps.iter().any(|f| f == "笔记工具"));
+}
+
+#[test]
+fn remove_custom_app_at_handles_favorites_duplicates_and_bounds() {
+    let mut cfg = AppConfig::default();
+    assert_eq!(cfg.remove_custom_app_at(0), None);
+
+    cfg.add_custom_app("甲工具".to_string(), r"D:\Tools\a.exe".to_string(), true);
+    cfg.add_custom_app("同名工具".to_string(), r"D:\Tools\one.exe".to_string(), true);
+    cfg.add_custom_app("同名工具".to_string(), r"D:\Tools\two.exe".to_string(), false);
+    cfg.add_custom_app("   ".to_string(), r"C:\Users\Demo\App\only_stem.exe".to_string(), false);
+    cfg.favorites.apps.push("only_stem".to_string());
+    cfg.favorites.apps.push("未命名快捷方式".to_string());
+
+    assert_eq!(cfg.remove_custom_app_at(99), None);
+
+    // 移除唯一同名项：同步清理 favorites.apps。
+    assert_eq!(cfg.remove_custom_app_at(0).as_deref(), Some("甲工具"));
+    assert!(!cfg.favorites.apps.iter().any(|f| f == "甲工具"));
+
+    // 同名不同路径：按索引移除第一条，不误删第二条，且保留 favorites.apps 中的同名项。
+    assert_eq!(cfg.remove_custom_app_at(0).as_deref(), Some("同名工具"));
+    assert_eq!(cfg.custom_apps.len(), 2);
+    assert_eq!(cfg.custom_apps[0].path, r"D:\Tools\two.exe");
+    assert!(cfg.favorites.apps.iter().any(|f| f == "同名工具"));
+
+    // 移除最后一条同名项：此时同步清理 favorites.apps。
+    assert_eq!(cfg.remove_custom_app_at(0).as_deref(), Some("同名工具"));
+    assert!(!cfg.favorites.apps.iter().any(|f| f == "同名工具"));
+
+    // 空名称项：仅返回文件名 stem（不返回完整路径），且不按空名误删 favorites.apps。
+    assert_eq!(cfg.remove_custom_app_at(0).as_deref(), Some("only_stem"));
+    assert!(cfg.custom_apps.is_empty());
+    assert!(cfg.favorites.apps.iter().any(|f| f == "only_stem"));
+    assert!(cfg.favorites.apps.iter().any(|f| f == "未命名快捷方式"));
+    assert_eq!(
+        custom_app_display_name(&CustomAppConfig {
+            name: String::new(),
+            path: String::new(),
+        }),
+        "未命名快捷方式"
+    );
+}
+
+#[test]
+fn custom_folder_add_move_remove_roundtrip() {
+    let mut cfg: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).unwrap();
+    assert!(cfg.add_custom_folder("项目".to_string(), r"D:\Projects".to_string()));
+    assert!(!cfg.add_custom_folder("项目重复".to_string(), r"d:\projects".to_string()));
+    assert_eq!(cfg.folders.len(), 4);
+
+    let proj_id = cfg
+        .resolved_folders()
+        .into_iter()
+        .find(|f| f.name == "项目")
+        .unwrap()
+        .id;
+    assert!(cfg.move_folder_by_id(&proj_id, -1));
+    assert_eq!(cfg.folders[2].name, "项目");
+    assert!(cfg.move_folder_by_id(&proj_id, 1));
+    assert_eq!(cfg.folders[3].name, "项目");
+    assert!(cfg.remove_folder_by_id(&proj_id));
+    assert_eq!(cfg.folders.len(), 3);
+}
