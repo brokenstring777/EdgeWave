@@ -8,7 +8,7 @@
 
 Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0-1E40AF?style=flat-square" alt="Release: v1.0.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.10%20MiB-0F766E?style=flat-square" alt="Size: 2.10 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -39,7 +39,7 @@ Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / 
 
 | Feature | Highlight |
 | :--- | :--- |
-| **Edge Wave Scrubbing** | Hover the left or right screen edge to glide open a frameless feathered panel; scrub `★` / `A–Z` / `#` with a Gaussian wave supporting English and Chinese pinyin initials. |
+| **Edge Wave Scrubbing** | Hover the left or right screen edge to glide open a dual-layer frameless feathered click-through panel that leaves top-right window buttons, blank desktop areas, and the system tray unobstructed; scrub `★` / `A–Z` / `#` with a Gaussian wave supporting English and Chinese pinyin initials. |
 | **Pop-Out Folders** | Downloads, Documents, and Pictures (resolved via Windows Known Folders for OneDrive compatibility) preview on hover with diagonal exit-locking to prevent accidental dismissal. |
 | **Hybrid Search** | Click the magnifying-glass icon in the top-right corner of the expanded panel, or enable and press the global search hotkey (`Alt+Z` by default, off out of the box) for live pinyin/keyword search. |
 | **Liquid Glass 2.0** | Native D3D11 / HLSL optical refraction and crisp highlights, with three visual densities and `crystal` / `soft` / `subtle` reflection levels. |
@@ -50,7 +50,7 @@ Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / 
 
 ## Visual Density
 
-Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "soft"`, and `follow_wallpaper_accent = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
+Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "soft"`, `follow_wallpaper_accent = false`, and `live_backdrop_refresh = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
 
 | Mode | Refraction Scope | Refraction Screen Capture | Best For |
 | :--- | :--- | :---: | :--- |
@@ -58,25 +58,25 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 | `balanced` | Real refraction on the letter rail, search pill, pop-out folders, and menus; regular rows stay minimal at rest and refract on hover, press, or focus | Yes (trigger-side 620 DIP wide × full display height, captured before opening, memory only) | Balanced depth with calmer everyday readability |
 | `minimal` | Disables D3D11 refraction; uses only the feathered scrim and minimal D2D semi-transparent surfaces / hover pills | **No** (disables refraction capture only) | Preferences against refraction backdrop capture, lower GPU load, or minimalist styling |
 
-> The "Refraction Screen Capture" column covers glass refraction backdrop sampling only. Wallpaper theme color sampling is a separate path controlled by theme settings and enabled by default; see [Privacy and Data](#privacy-and-data).
+> The "Refraction Screen Capture" column covers glass refraction backdrop sampling only; in `crystal` / `balanced` modes, the visible expanded panel also refreshes refraction on demand (governed by density and the `live_backdrop_refresh` toggle). Wallpaper theme color sampling is a separate path controlled by theme settings and enabled by default; see [Privacy and Data](#privacy-and-data).
 
 ---
 
 ## Quick Start
 
-1. Download `EdgeWave-v1.0.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.0.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt`.
+1. Download `EdgeWave-v1.0.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.0.1-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt`.
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.0.0-windows-x64/
+   EdgeWave-v1.0.1-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.0.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
+   Launch `D:\Apps\EdgeWave-v1.0.1-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"登录 Windows 后自动启动" (Start with Windows)**.
 
 > **First-run notice (unsigned)**: This build is not Authenticode-signed, so Windows SmartScreen may show "Windows protected your PC". After confirming you used the Release link above and verified `SHA256SUMS.txt`, click **More info → Run anyway**. See "Unsigned Binary Notice" for details.
@@ -108,7 +108,7 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 - **Quick Controls**: Expand immediately, pause edge wake, fullscreen do-not-disturb, toggle/change search hotkey.
 - **Content**: Add shortcut to `★ Favorites`, add shortcut to panel, add folder, remove custom shortcut (shown when manually added items exist, supports cleaning up missing paths).
 - **App Sources** (submenu): Desktop mode, Apps mode, include Microsoft Store (UWP) apps.
-- **Appearance & Glass** (submenu): Visual density (`minimal` no refraction capture / `balanced` / `crystal`), reflection strength (`crystal` / `soft` / `subtle`), theme (`auto` / `light` / `dark`), liquid-glass icon plate, follow wallpaper accent, ambient mode.
+- **Appearance & Glass** (submenu): Visual density (`minimal` no refraction capture / `balanced` / `crystal`), reflection strength (`crystal` / `soft` / `subtle`), theme (`auto` / `light` / `dark`), liquid-glass icon plate, follow wallpaper accent, ambient mode, live wallpaper follow (`live_backdrop_refresh`, off by default).
 - **Screen Side / Hidden Items** (submenus): Switch left/right edge, restore individual or all hidden items.
 - **Maintenance**: Rescan apps & icons, open config file, open logs folder, start with Windows, exit.
 
@@ -120,8 +120,8 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 
 - **100% Local & Offline**: Zero telemetry, zero analytics, zero network requests. Configuration, icon cache, and logs stay strictly on your machine.
 - **Screen Refraction Sampling vs. Wallpaper Theme Sampling**:
-  - **Screen Background Refraction Sampling (controlled by glass density)**: Only in `crystal` and `balanced` modes, right before the panel opens EdgeWave captures one frame of the trigger side's 620 DIP-wide, full-display-height region and passes it to the GPU in memory for Gaussian blur and optical refraction compositing. It is **never written to disk, transmitted, or persisted**. The captured backdrop texture is released as soon as the panel is hidden (both normal collapse and Ambient Mode hide) and is captured afresh on the next open. Switching to `minimal` disables this refraction capture path only; the glass visuals retain the feathered scrim and minimal D2D translucent surfaces.
-  - **Wallpaper Theme Sampling (controlled by theme settings, independent of glass density)**: Following the wallpaper (`theme = "auto"`) is **on by default**, and `follow_wallpaper_accent = true` also enables sampling. When enabled, static/slideshow wallpaper colors are sampled by reading the wallpaper file, while dynamic wallpapers are sampled by capturing frames of the wallpaper host window. `minimal` does not disable this path. Setting the theme to fixed `light` or `dark` and turning off "follow wallpaper accent" stops wallpaper sampling.
+  - **Screen Background Refraction Sampling (controlled by glass density)**: Only in `crystal` and `balanced` modes, in addition to capturing one frame of the trigger side's 620 DIP-wide, full-display-height region right before opening, while expanded EdgeWave refreshes the in-memory refraction texture on underlying window switches/minimizes, wallpaper changes, or when "live wallpaper follow" (`live_backdrop_refresh = true`, off by default, ~850 ms cadence) is enabled. Refresh prefers temporary `WDA_EXCLUDEFROMCAPTURE` for zero-flicker capture (falling back to a brief hide only on event-driven paths when unsupported), and passes the image to the GPU in memory for Gaussian blur and optical refraction compositing. It is **never written to disk, transmitted, or persisted**. The captured backdrop texture is released as soon as the panel is hidden (both normal collapse and Ambient Mode hide) and is captured afresh on the next open. Switching to `minimal` disables this refraction capture path only (even when `live_backdrop_refresh` is enabled); the glass visuals retain the feathered scrim and minimal D2D translucent surfaces.
+  - **Wallpaper Theme Sampling (controlled by theme settings, independent of glass density)**: Following the wallpaper (`theme = "auto"`) is **on by default**, and `follow_wallpaper_accent = true` also enables sampling. When enabled, static/slideshow wallpaper colors are sampled by reading the wallpaper file, while dynamic wallpapers are sampled by capturing frames of the wallpaper host window. When `live_backdrop_refresh` is enabled and the panel exposes pure wallpaper, EdgeWave reuses a low-resolution sample of that frame to update theme tone and accent color (still independently gated by the theme and accent toggles). `minimal` does not disable this path. Setting the theme to fixed `light` or `dark` and turning off "follow wallpaper accent" stops wallpaper sampling.
 - **Log Redaction & Rotation**: Logs default to `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log` with user paths redacted and automatic `1 MiB` rotation. Detailed diagnostic logging is opt-in via `diagnostic_logging = true` (or `EDGEWAVE_DIAGNOSTIC=1`).
 - **Folder Opening Handoff (Rust Explorer)**: If Rust Explorer is detected on this machine, opening a folder or revealing a file is handed off to `rust-explorer.exe` (with `--select` when revealing a file) instead of the system Explorer; it falls back to the system method only if launching the handoff fails. Detection checks only `%ProgramFiles%\rust-explorer\rust-explorer.exe`, `C:\Program Files\rust-explorer\rust-explorer.exe`, and `%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`.
 - **No Global Input Hooks**: Edge activation uses 30 Hz `GetCursorPos` polling — never `WH_MOUSE_LL` or keyboard hooks, and never replaces `explorer.exe`.
@@ -151,7 +151,7 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 
 ## Unsigned Binary Notice
 
-The `v1.0.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.0.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets; once it matches, click **More info → Run anyway** to continue.
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -185,13 +185,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.0.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.0.1`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.0.0-windows-x64.zip`
-- `dist/EdgeWave-v1.0.0-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.0.1-windows-x64.zip`
+- `dist/EdgeWave-v1.0.1-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>
@@ -220,7 +220,7 @@ EdgeWave never writes to `HKLM` and installs no services or drivers.
 ## Credits & License
 
 - Licensed under the **MIT License** — see [LICENSE](./LICENSE).
-- The native liquid-glass refraction and motion modules (`src/core/qyin_glass.rs`, `src/render/glass_renderer.rs`) are ported from [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0 (MIT License)** runtime sources. No GPL-3.0-only v1.0 samples, HTML previews, or third-party photography assets are included.
+- The native liquid-glass refraction and motion modules (`src/core/qyin_glass.rs`, `src/render/glass_renderer.rs`, and `src/render/glass/`) are ported from [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0 (MIT License)** runtime sources. No GPL-3.0-only v1.0 samples, HTML previews, or third-party photography assets are included.
 - Full third-party notices: [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt).
 - Architecture and technical specs live in [`docs/`](./docs/).
 - The edge `A–Z` wave-scrubbing and pop-out folder interaction draws inspiration from Niagara Launcher on Android. EdgeWave is an independent pure-Rust implementation for Windows 11 containing no code or assets from it, and is not affiliated with or endorsed by Niagara Launcher or its developers.

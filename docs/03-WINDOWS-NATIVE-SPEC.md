@@ -109,7 +109,7 @@
 
 ### 3.3 `platform/fullscreen.rs` — 全屏静默 + 桌面露出检测
 - **全屏静默**：
-  1. `SHQueryUserNotificationState` 返回 `QUNS_RUNNING_D3D_FULL_SCREEN` / `QUNS_BUSY` / `QUNS_PRESENTATION_MODE` → 屏蔽。
+  1. `SHQueryUserNotificationState` 仅在返回 `QUNS_RUNNING_D3D_FULL_SCREEN` / `QUNS_PRESENTATION_MODE` 时屏蔽；**明确不拦截 `QUNS_BUSY`**（任务栏自动隐藏时 Windows 会对所有普通最大化窗口返回 `QUNS_BUSY`，无边框全屏/视频由下方的 `!has_caption` 精确识别）。
   2. `GetForegroundWindow` 排除桌面壳类名（`Progman`, `WorkerW`, `Shell_TrayWnd`）与本程序自身 `HWND` 后，若其窗口矩形覆盖整个显示器且（无 `WS_CAPTION` 标题栏 或 进程名命中 `fullscreen_blacklist`）→ 屏蔽。
 - **桌面露出检测（M6 壁纸欣赏态）**：当前台窗口类名为 `Progman` 或 `WorkerW`，且枚举可见顶层普通窗口无未最小化窗口遮挡触发侧条带时，判定 `desktop_exposed = true`。
 

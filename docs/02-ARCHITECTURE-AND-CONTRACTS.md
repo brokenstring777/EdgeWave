@@ -6,12 +6,12 @@
 
 ## 一、极简依赖锁定（`Cargo.toml`）
 
-整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 实测约 **1.89 MiB**；静默内存原定目标约 **10–20 MB 未达成**——实测隐藏态工作集约 **57.04 MiB**（私有约 **61.67 MiB**），以 README「实测性能」为准：
+整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 实测约 **2.10 MiB**（参考 `v1.0.0` 正式包 `2,197,504` 字节）；静默内存原定目标约 **10–20 MB 未达成**——实测隐藏态工作集约 **57.04 MiB**（私有约 **61.67 MiB**），以 README「实测性能」为准：
 
 ```toml
 [package]
 name = "edgewave"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 
 [dependencies]

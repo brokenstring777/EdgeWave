@@ -8,7 +8,7 @@
 
 Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0-1E40AF?style=flat-square" alt="Release: v1.0.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.10%20MiB-0F766E?style=flat-square" alt="Size: 2.10 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -39,7 +39,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 | 特性 | 体验亮点 |
 | :--- | :--- |
-| **贴边波浪滑选** | 鼠标轻触屏幕左/右边缘即无框羽化展开；沿 `★` / `A–Z` / `#` 字母轨滑动触发高斯波浪，支持英文与汉字拼音首字母。 |
+| **贴边波浪滑选** | 鼠标轻触屏幕左/右边缘即无框羽化展开，采用双层无框羽化穿透，不遮挡右上角窗口按钮、空桌面空白区与系统托盘点击；沿 `★` / `A–Z` / `#` 字母轨滑动触发高斯波浪，支持英文与汉字拼音首字母。 |
 | **弹出文件夹** | 默认集成下载、文档、图片（自动兼容 OneDrive 重定向），悬停即展开预览，并带斜向移出防误收锁定。 |
 | **键鼠两栖搜索** | 点击展开面板右上角放大镜图标，或启用并按下全局搜索热键（默认 `Alt+Z`，初始关闭），实时搜索拼音首字母与关键词。 |
 | **液态玻璃 2.0** | 原生 D3D11 / HLSL 光学折射与通透高光，提供三档视觉密度与柔和/晶莹/微光三档反光强度。 |
@@ -50,7 +50,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 视觉密度
 
-开箱默认配置为 `glass_density = "crystal"`、`glass_reflection = "soft"`（柔和反光）、`follow_wallpaper_accent = false`，均可在系统托盘「外观与玻璃」子菜单实时切换。
+开箱默认配置为 `glass_density = "crystal"`、`glass_reflection = "soft"`（柔和反光）、`follow_wallpaper_accent = false`、`live_backdrop_refresh = false`，均可在系统托盘「外观与玻璃」子菜单实时切换。
 
 | 档位 | 折射范围 | 折射抓屏 | 适用场景 |
 | :--- | :--- | :---: | :--- |
@@ -58,25 +58,25 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 | `balanced`（轻盈玻璃） | 字母轨、搜索胶囊、弹出文件夹与右键菜单保留折射；普通行常态极弱底座，悬停/按压/聚焦时显现折射胶囊 | 是（展开前抓取触发侧 620 DIP 宽 × 显示器全高，仅内存） | 兼顾光学层次与克制阅读体验 |
 | `minimal`（极简羽化） | 关闭 D3D11 折射，仅保留羽化幕与精简的 D2D 半透明表面/悬停胶囊 | **否**（仅关闭折射抓屏） | 偏好不抓折射背景、较低 GPU 负载或极简桌面风格 |
 
-> 上表的「折射抓屏」仅指玻璃折射背景采样。壁纸主题取色是独立路径，由主题设置控制且默认开启，详见[隐私与数据](#隐私与数据)。
+> 上表的「折射抓屏」仅指玻璃折射背景采样；在 `crystal` / `balanced` 档下，展开期间可见态也会按需刷新折射（受密度与 `live_backdrop_refresh` 开关控制）。壁纸主题取色是独立路径，由主题设置控制且默认开启，详见[隐私与数据](#隐私与数据)。
 
 ---
 
 ## 快速开始
 
-1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.0.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
-2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.0.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
+1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.0.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.0.1-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
 3. 压缩包内已含一层顶层目录，解压后的实际结构为：
 
    ```text
-   EdgeWave-v1.0.0-windows-x64/
+   EdgeWave-v1.0.1-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   双击运行 `D:\Apps\EdgeWave-v1.0.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局热键。
+   双击运行 `D:\Apps\EdgeWave-v1.0.1-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局热键。
 4. 如需开机自启，右键托盘图标勾选「登录 Windows 后自动启动」。
 
 > **首次运行提示（未签名）**：当前构建未做 Authenticode 签名，Windows SmartScreen 可能提示「Windows 已保护你的电脑」。确认已从上方 Release 链接下载并核对 `SHA256SUMS.txt` 后，点击 **「更多信息」→「仍要运行」** 即可；详细说明见「未签名说明」。
@@ -108,7 +108,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 - **快捷控制**：立即展开面板、暂停边缘唤醒、全屏免打扰、启用/更改搜索热键。
 - **内容管理**：添加快捷方式到 `★ 常用`、添加到面板、添加常用文件夹、移除自定义快捷方式（存在手动添加项时显示，支持清理已失效项）。
 - **应用来源**（二级子菜单）：桌面模式、应用模式、是否包含微软商店应用（UWP）。
-- **外观与玻璃**（二级子菜单）：视觉密度（极简羽化 / 轻盈玻璃 / 晶莹玻璃）、反光强度（晶莹 / 柔和 / 微光）、主题模式（跟随壁纸自动 / 浅色 / 深色）、图标液态玻璃底座、跟随壁纸主题色、壁纸欣赏模式。
+- **外观与玻璃**（二级子菜单）：视觉密度（极简羽化 / 轻盈玻璃 / 晶莹玻璃）、反光强度（晶莹 / 柔和 / 微光）、主题模式（跟随壁纸自动 / 浅色 / 深色）、图标液态玻璃底座、跟随壁纸主题色、壁纸欣赏模式、动态壁纸实时跟随（`live_backdrop_refresh`，默认关闭）。
 - **屏幕侧边 / 恢复已隐藏项目**（二级子菜单）：切换左/右侧贴边，逐项或一键恢复隐藏项目。
 - **维护与退出**：刷新应用与图标、打开配置文件、打开日志目录、登录 Windows 后自动启动、退出 EdgeWave。
 
@@ -120,8 +120,8 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 - **100% 本地离线运行**：零遥测、零统计上报、零联网请求。所有配置、图标缓存与日志仅保存在本机。
 - **严格区分「屏幕背景折射采样」与「壁纸主题取色」**：
-  - **屏幕背景折射采样（受玻璃密度控制）**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，在面板展开前抓取触发侧 620 DIP 宽、显示器全高区域的一帧图像，仅在内存中交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**；面板隐藏（普通收起与壁纸欣赏模式隐藏）后立即释放该抓屏纹理，下次展开时再重新抓取。切至 `minimal`（极简羽化）关闭的是这条折射抓屏路径，仅保留羽化幕与精简的 D2D 半透明表面。
-  - **壁纸主题取色（受主题设置控制，独立于玻璃密度）**：主题跟随壁纸（`theme = "auto"`）**默认为开**，`follow_wallpaper_accent = true` 也会启用取色。开启时，静态/幻灯片壁纸通过读取壁纸文件取色，动态壁纸会抓取壁纸宿主窗口帧取色；`minimal` 档不会关闭这条路径。将主题固定为 `light` 或 `dark` 并关闭「跟随壁纸主题色」后，不再进行壁纸取色采样。
+  - **屏幕背景折射采样（受玻璃密度控制）**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，除在面板展开前抓取触发侧 620 DIP 宽、显示器全高区域的一帧图像外，展开期间若底层窗口切换/最小化、切换壁纸或显式开启「动态壁纸实时跟随」（`live_backdrop_refresh = true`，默认关闭，约 850ms 节拍），会优先通过临时 `WDA_EXCLUDEFROMCAPTURE`（不支持时仅事件触发路径回退临时隐藏）零闪烁更新内存中的折射纹理，仅交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**；面板隐藏（普通收起与壁纸欣赏模式隐藏）后立即释放该抓屏纹理，下次展开时再重新抓取。切至 `minimal`（极简羽化）关闭的是这条折射抓屏路径（即使开启 `live_backdrop_refresh` 也不抓屏），仅保留羽化幕与精简的 D2D 半透明表面。
+  - **壁纸主题取色（受主题设置控制，独立于玻璃密度）**：主题跟随壁纸（`theme = "auto"`）**默认为开**，`follow_wallpaper_accent = true` 也会启用取色。开启时，静态/幻灯片壁纸通过读取壁纸文件取色，动态壁纸会抓取壁纸宿主窗口帧取色；开启「动态壁纸实时跟随」且面板露出纯壁纸时，会复用该帧低分辨率采样更新主题明暗与强调色（仍独立受主题与强调色开关控制）。`minimal` 档不会关闭这条路径。将主题固定为 `light` 或 `dark` 并关闭「跟随壁纸主题色」后，不再进行壁纸取色采样。
 - **日志脱敏与轮转**：默认日志保存在 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，默认开启路径脱敏并对单文件做 `1 MiB` 自动轮转；排查故障时可在配置中主动开启 `diagnostic_logging = true`（或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）进入诊断模式。
 - **文件夹打开联动（Rust Explorer）**：若检测到本机安装了 Rust Explorer，打开文件夹与定位文件动作会转交 `rust-explorer.exe`（定位文件时附带 `--select`），仅在转交启动失败时回退系统打开方式。仅探测以下路径：`%ProgramFiles%\rust-explorer\rust-explorer.exe`、`C:\Program Files\rust-explorer\rust-explorer.exe`、`%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`。
 - **无全局键盘/鼠标钩子**：边缘唤醒采用 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子，不替换 `explorer.exe`。
@@ -151,7 +151,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 未签名说明
 
-`v1.0.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
+`v1.0.1` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
 1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希；确认无误后点击「更多信息」→「仍要运行」继续启动；
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
@@ -185,13 +185,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.0.0`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
+> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.0.1`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
 >
 > **路径脱敏的本地打包，不承诺逐字节可复现**：脚本仅通过 `--locked` 固定依赖，并用 `--remap-path-prefix` 脱敏已知构建路径；压缩前对 staged exe 做 VersionInfo、图标与**已知构建根路径扫描**（只筛查已知构建根路径，并非对所有可能路径的穷尽保证）。当前未锁定 Rust 工具链版本，PE 时间戳与 zip 条目 mtime 不受控，`build.rs` 也存在资源编译器与纯 Rust COFF 双产物路径，因此第三方重新构建不保证得到相同 SHA-256。`SHA256SUMS.txt` 用于核对下载/传输完整性，不承诺可复现构建。
 
 产物输出至 `dist/`：
-- `dist/EdgeWave-v1.0.0-windows-x64.zip`
-- `dist/EdgeWave-v1.0.0-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.0.1-windows-x64.zip`
+- `dist/EdgeWave-v1.0.1-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>
@@ -220,7 +220,7 @@ EdgeWave 不修改 `HKLM` 注册表，不安装系统服务或驱动程序。卸
 ## 致谢与许可证
 
 - 本项目以 **MIT License** 开源，完整条款见 [LICENSE](./LICENSE)。
-- 液态玻璃原生光学折射与动效模块（`src/core/qyin_glass.rs`、`src/render/glass_renderer.rs`）移植自 [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0（MIT License）** 运行库源码；不含该仓库中任何 GPL-3.0-only v1.0 示例、HTML 预览页或第三方摄影素材。
+- 液态玻璃原生光学折射与动效模块（`src/core/qyin_glass.rs`、`src/render/glass_renderer.rs` 及 `src/render/glass/`）移植自 [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0（MIT License）** 运行库源码；不含该仓库中任何 GPL-3.0-only v1.0 示例、HTML 预览页或第三方摄影素材。
 - 完整第三方依赖与许可声明见 [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt)。
 - 架构与技术规范文档归档于 [`docs/`](./docs/)。
 - 边缘 `A–Z` 波浪滑选与弹出文件夹的交互灵感参考了 Android 端的 Niagara Launcher；EdgeWave 为面向 Windows 11 的纯 Rust 独立实现，不包含对方任何代码或资源，与 Niagara Launcher 及其开发团队无隶属、合作或背书关系。
