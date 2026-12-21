@@ -43,6 +43,7 @@ pub fn render_launcher_frame(
     palette: Palette,
     text: &TextCache,
     bitmaps: &mut BitmapCache,
+    draw_scrim: bool,
 ) -> windows::core::Result<usize> {
     if !dev.has_bound_targets() {
         return Err(windows::core::Error::from(
@@ -59,7 +60,17 @@ pub fn render_launcher_frame(
     let sb = SharedBrush { solid, as_brush };
 
     if !use_d3d_glass {
-        return draw_launcher_single_pass(ctx, &sb, app, palette, text, bitmaps, panel_alpha, scrim_w);
+        return draw_launcher_single_pass(
+            ctx,
+            &sb,
+            app,
+            palette,
+            text,
+            bitmaps,
+            panel_alpha,
+            scrim_w,
+            draw_scrim,
+        );
     }
 
     let glass = glass.unwrap();
@@ -77,7 +88,7 @@ pub fn render_launcher_frame(
             b: 0.0,
             a: 0.0,
         }));
-        if app.layout.ambient.is_none() {
+        if draw_scrim && app.layout.ambient.is_none() {
             draw_edge_scrim(ctx, app, palette, panel_alpha, scrim_w)?;
         }
         for lens in &base_lenses {
@@ -145,6 +156,7 @@ fn draw_launcher_single_pass(
     bitmaps: &mut BitmapCache,
     panel_alpha: f32,
     scrim_w: f32,
+    draw_scrim: bool,
 ) -> windows::core::Result<usize> {
     let mut drawn_bitmaps = 0usize;
     let density = app.glass_style.density;
@@ -171,7 +183,9 @@ fn draw_launcher_single_pass(
             return Ok(drawn_bitmaps);
         }
 
-        draw_edge_scrim(ctx, app, palette, panel_alpha, scrim_w)?;
+        if draw_scrim {
+            draw_edge_scrim(ctx, app, palette, panel_alpha, scrim_w)?;
+        }
         draw_rail(ctx, sb, app, palette, text, eff_alpha, false);
 
         if let Some(bar_rect) = app.layout.top_bar_rect {

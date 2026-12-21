@@ -104,7 +104,7 @@ pub fn current_wallpaper_fingerprint() -> Option<(u64, u64)> {
                 .modified()
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
+                .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
             return Some((mtime, meta.len()));
         }
@@ -115,7 +115,7 @@ pub fn current_wallpaper_fingerprint() -> Option<(u64, u64)> {
                 .modified()
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
+                .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
             return Some((mtime, meta.len()));
         }

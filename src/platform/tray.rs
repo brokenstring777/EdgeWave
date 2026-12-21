@@ -54,6 +54,7 @@ const CMD_THEME_LIGHT: usize = 1046;
 const CMD_THEME_DARK: usize = 1047;
 const CMD_TOGGLE_FULLSCREEN: usize = 1048;
 const CMD_OPEN_LOGS_DIR: usize = 1049;
+const CMD_TOGGLE_LIVE_BACKDROP: usize = 1050;
 const CMD_UNHIDE_BASE: usize = 2000;
 const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -70,6 +71,7 @@ pub struct TrayMenuState<'a> {
     pub glass_reflection: GlassReflection,
     pub desktop_ambient: bool,
     pub wallpaper_accent: bool,
+    pub live_backdrop_refresh: bool,
     pub liquid_glass_icons: bool,
     pub source_preset: Option<SourcePreset>,
     pub uwp_enabled: bool,
@@ -95,6 +97,7 @@ pub enum TrayAction {
     ToggleLiquidGlassIcons,
     ToggleDesktopAmbient,
     ToggleWallpaperAccent,
+    ToggleLiveBackdrop,
     SetDesktopMode,
     SetAppsMode,
     ToggleUwp,
@@ -380,6 +383,12 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     );
     append_check(
         sub,
+        CMD_TOGGLE_LIVE_BACKDROP,
+        "动态壁纸实时跟随",
+        state.live_backdrop_refresh,
+    );
+    append_check(
+        sub,
         CMD_TOGGLE_AMBIENT,
         "壁纸欣赏模式",
         state.desktop_ambient,
@@ -448,6 +457,7 @@ fn map_command(
         CMD_TOGGLE_GLASS => Some(TrayAction::ToggleLiquidGlassIcons),
         CMD_TOGGLE_AMBIENT => Some(TrayAction::ToggleDesktopAmbient),
         CMD_TOGGLE_ACCENT => Some(TrayAction::ToggleWallpaperAccent),
+        CMD_TOGGLE_LIVE_BACKDROP => Some(TrayAction::ToggleLiveBackdrop),
         CMD_MODE_DESKTOP => Some(TrayAction::SetDesktopMode),
         CMD_MODE_APPS => Some(TrayAction::SetAppsMode),
         CMD_TOGGLE_UWP => Some(TrayAction::ToggleUwp),
@@ -642,6 +652,10 @@ mod tests {
         assert_eq!(
             map_command(CMD_OPEN_LOGS_DIR, 0, 0),
             Some(TrayAction::OpenLogsDir)
+        );
+        assert_eq!(
+            map_command(CMD_TOGGLE_LIVE_BACKDROP, 0, 0),
+            Some(TrayAction::ToggleLiveBackdrop)
         );
         assert_eq!(
             map_command(CMD_UNHIDE_BASE, 2, 0),

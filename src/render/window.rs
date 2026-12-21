@@ -5,6 +5,7 @@ mod host_actions;
 mod host_lifecycle;
 mod msg_handlers;
 mod panel_lifecycle;
+mod scrim_layer;
 mod tray_hotkey;
 
 pub use self::host_lifecycle::run_app;
@@ -14,6 +15,7 @@ use self::host_lifecycle::{
     classify_get_message_result, GetMessageOutcome, HostSlot, DEFERRED_REPAINT, DEFERRED_WAKE,
 };
 
+use self::scrim_layer::ScrimOverlay;
 use crate::app::AppState;
 use crate::core::layout::PanelSide;
 use crate::core::model::AppEvent;
@@ -42,7 +44,9 @@ const TIMER_FOLDER_HOVER: usize = 3;
 const TIMER_RECORD_DONE_HIDE: usize = 4;
 const TIMER_AMBIENT_CLOCK: usize = 5;
 const TIMER_WALLPAPER_POLL: usize = 6;
-const PALETTE_TRANSITION_SEC: f32 = 0.30;
+const TIMER_WALLPAPER_BACKDROP: usize = 7;
+const TIMER_LIVE_BACKDROP: usize = 8;
+const PALETTE_TRANSITION_SEC: f32 = 0.18;
 const HOTKEY_ID_SEARCH: i32 = 1;
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const WM_APP_TRAY: u32 = WM_APP + 2;
@@ -54,6 +58,8 @@ struct WindowHost {
     app: AppState,
     device: DCompDevice,
     glass: Option<QyinGlassRenderer>,
+    scrim: Option<ScrimOverlay>,
+    last_region_rects: Vec<(i32, i32, i32, i32)>,
     text: TextCache,
     bitmaps: BitmapCache,
     palette: Palette,
@@ -66,6 +72,7 @@ struct WindowHost {
     desktop_exposed: bool,
     ambient_clock_running: bool,
     wallpaper_poll_running: bool,
+    live_backdrop_running: bool,
     tray: TrayIcon,
     monitors: Vec<MonitorInfo>,
     active_monitor: usize,

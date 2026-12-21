@@ -13,6 +13,10 @@ pub struct MonitorInfo {
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
+    pub work_left: i32,
+    pub work_top: i32,
+    pub work_right: i32,
+    pub work_bottom: i32,
     pub dpi: f32,
     pub is_primary: bool,
 }
@@ -25,6 +29,19 @@ impl MonitorInfo {
 
     pub fn height_px(self) -> i32 {
         (self.bottom - self.top).max(1)
+    }
+
+    /// 返回相对于 `(self.left, self.top)` 的工作区局部像素矩形；无效时回退整屏。
+    pub fn work_rect_local_px(self) -> (i32, i32, i32, i32) {
+        if self.work_right <= self.work_left || self.work_bottom <= self.work_top {
+            return (0, 0, self.width_px(), self.height_px());
+        }
+        (
+            self.work_left - self.left,
+            self.work_top - self.top,
+            self.work_right - self.left,
+            self.work_bottom - self.top,
+        )
     }
 
     pub fn trigger_y_bounds(self, vertical_range: [f32; 2]) -> (i32, i32) {
@@ -51,6 +68,10 @@ pub fn enumerate_monitors() -> Vec<MonitorInfo> {
             top: 0,
             right: 1920,
             bottom: 1080,
+            work_left: 0,
+            work_top: 0,
+            work_right: 1920,
+            work_bottom: 1080,
             dpi: 96.0,
             is_primary: true,
         });
@@ -106,11 +127,16 @@ unsafe extern "system" fn enum_proc(
         let mut dpi_y = 96u32;
         let _ = GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
         let rc = info.rcMonitor;
+        let work = info.rcWork;
         list.push(MonitorInfo {
             left: rc.left,
             top: rc.top,
             right: rc.right,
             bottom: rc.bottom,
+            work_left: work.left,
+            work_top: work.top,
+            work_right: work.right,
+            work_bottom: work.bottom,
             dpi: (dpi_x as f32).max(96.0),
             is_primary: (info.dwFlags & MONITORINFOF_PRIMARY) != 0,
         });
@@ -130,6 +156,10 @@ mod tests {
                 top: 0,
                 right: 1920,
                 bottom: 1080,
+                work_left: 0,
+                work_top: 0,
+                work_right: 1920,
+                work_bottom: 1032,
                 dpi: 96.0,
                 is_primary: true,
             },
@@ -138,6 +168,10 @@ mod tests {
                 top: 0,
                 right: 3840,
                 bottom: 1080,
+                work_left: 1920,
+                work_top: 0,
+                work_right: 3840,
+                work_bottom: 1032,
                 dpi: 96.0,
                 is_primary: false,
             },
@@ -156,6 +190,10 @@ mod tests {
                 top: 0,
                 right: 2560,
                 bottom: 1440,
+                work_left: 0,
+                work_top: 0,
+                work_right: 2560,
+                work_bottom: 1392,
                 dpi: 144.0,
                 is_primary: true,
             },
@@ -164,6 +202,10 @@ mod tests {
                 top: -1080,
                 right: 1920,
                 bottom: 0,
+                work_left: 0,
+                work_top: -1080,
+                work_right: 1920,
+                work_bottom: -48,
                 dpi: 96.0,
                 is_primary: false,
             },
@@ -183,6 +225,10 @@ mod tests {
                 top: 120,
                 right: 0,
                 bottom: 1200,
+                work_left: -1920,
+                work_top: 120,
+                work_right: 0,
+                work_bottom: 1152,
                 dpi: 96.0,
                 is_primary: false,
             },
@@ -191,6 +237,10 @@ mod tests {
                 top: 0,
                 right: 2560,
                 bottom: 1600,
+                work_left: 0,
+                work_top: 0,
+                work_right: 2560,
+                work_bottom: 1552,
                 dpi: 192.0,
                 is_primary: true,
             },
@@ -199,6 +249,10 @@ mod tests {
                 top: 200,
                 right: 4480,
                 bottom: 1280,
+                work_left: 2560,
+                work_top: 200,
+                work_right: 4480,
+                work_bottom: 1232,
                 dpi: 120.0,
                 is_primary: false,
             },
@@ -210,5 +264,36 @@ mod tests {
         assert!(!is_outer_edge(&mons, 2, false));
         assert!(is_outer_edge(&mons, 2, true));
         assert_eq!(primary_index(&mons), 1);
+    }
+
+    #[test]
+    fn work_rect_local_px_offsets_and_falls_back_when_invalid() {
+        let mon = MonitorInfo {
+            left: -1920,
+            top: 100,
+            right: 0,
+            bottom: 1180,
+            work_left: -1920,
+            work_top: 140,
+            work_right: -48,
+            work_bottom: 1132,
+            dpi: 96.0,
+            is_primary: false,
+        };
+        assert_eq!(mon.work_rect_local_px(), (0, 40, 1872, 1032));
+
+        let invalid = MonitorInfo {
+            left: 100,
+            top: 200,
+            right: 2020,
+            bottom: 1280,
+            work_left: 500,
+            work_top: 200,
+            work_right: 500,
+            work_bottom: 1280,
+            dpi: 96.0,
+            is_primary: true,
+        };
+        assert_eq!(invalid.work_rect_local_px(), (0, 0, 1920, 1080));
     }
 }

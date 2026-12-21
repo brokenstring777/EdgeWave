@@ -152,6 +152,7 @@ pub enum AppEvent {
     DesktopChanged,
     WallpaperChanged,
     DesktopAmbientChanged(bool),
+    BackdropSceneChanged,
     SnapshotReady(LauncherSnapshot),
     FolderItemsReady {
         folder_id: String,

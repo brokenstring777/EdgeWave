@@ -54,6 +54,11 @@ impl AppConfig {
         self.appearance.follow_wallpaper_accent
     }
 
+    pub fn toggle_live_backdrop_refresh(&mut self) -> bool {
+        self.appearance.live_backdrop_refresh = !self.appearance.live_backdrop_refresh;
+        self.appearance.live_backdrop_refresh
+    }
+
     pub fn set_theme(&mut self, theme: &str) {
         let normalized = match theme.trim().to_ascii_lowercase().as_str() {
             "light" => "light",

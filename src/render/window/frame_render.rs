@@ -1,4 +1,6 @@
-use super::{WindowHost, PALETTE_TRANSITION_SEC, TIMER_ANIM};
+use super::scrim_layer::{apply_window_region, compute_interactive_rects_px};
+use super::{anchor_x, WindowHost, PALETTE_TRANSITION_SEC, TIMER_ANIM};
+use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::logger;
 use crate::platform::monitor;
 use crate::render::dcomp_device::DCompDevice;
@@ -9,7 +11,7 @@ use std::mem::size_of;
 use std::time::Instant;
 use windows::Win32::Foundation::LPARAM;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, KillTimer, SetTimer};
 
 impl WindowHost {
     pub(super) fn refresh_monitors(&mut self) {
@@ -44,7 +46,64 @@ impl WindowHost {
         }
     }
 
+    pub(super) fn sync_interactive_region(&mut self) {
+        if self.scrim.is_none() || !self.app.is_expanded || self.app.layout.ambient.is_some() {
+            return;
+        }
+        let mon = self.current_monitor();
+        let dpi = self.device.dpi().max(96.0);
+        let scale = dpi / 96.0;
+        let win_w_px = (self.app.width_dip * scale).round().max(1.0) as i32;
+        let win_h_px = (self.app.height_dip * scale).round().max(1.0) as i32;
+        let pos_x = anchor_x(mon, self.app.side, win_w_px);
+        let (wl, wt, wr, wb) = mon.work_rect_local_px();
+        let offset_x = pos_x - mon.left;
+        let win_work_clip = (wl - offset_x, wt, wr - offset_x, wb);
+        let rects = compute_interactive_rects_px(&self.app, dpi, win_w_px, win_h_px, win_work_clip);
+        if rects != self.last_region_rects {
+            apply_window_region(self.hwnd, &rects);
+            self.last_region_rects = rects;
+        }
+    }
+
+    pub(super) fn sync_scrim_overlay(&mut self) {
+        if self.scrim.is_none() {
+            return;
+        }
+        let panel_alpha = self.app.entrance.panel_alpha();
+        if !self.app.is_expanded || self.app.layout.ambient.is_some() || panel_alpha <= 0.002 {
+            if let Some(scrim) = &mut self.scrim {
+                scrim.hide();
+            }
+            return;
+        }
+        let mon = self.current_monitor();
+        let dpi = self.device.dpi().max(96.0);
+        let scrim_w_dip = BASE_PANEL_WIDTH_DIP.min(self.app.width_dip);
+        let scrim_w_px = (scrim_w_dip * (dpi / 96.0)).round().max(1.0) as u32;
+        let scrim_h_px = mon.height_px() as u32;
+        let scrim_x = anchor_x(mon, self.app.side, scrim_w_px as i32);
+        let hwnd = self.hwnd;
+        let side = self.app.side;
+        let scrim_rgb = self.palette.scrim_rgb;
+        let max_opacity = self.app.config.appearance.scrim_max_opacity;
+        if let Some(scrim) = &mut self.scrim {
+            scrim.sync(
+                hwnd,
+                scrim_x,
+                mon.top,
+                scrim_w_px,
+                scrim_h_px,
+                side,
+                scrim_rgb,
+                max_opacity,
+                panel_alpha,
+            );
+        }
+    }
+
     pub(super) fn render(&mut self) {
+        let draw_scrim = self.scrim.is_none();
         let res = render_launcher_frame(
             &self.device,
             self.glass.as_ref(),
@@ -52,6 +111,7 @@ impl WindowHost {
             self.palette,
             &self.text,
             &mut self.bitmaps,
+            draw_scrim,
         )
         .and_then(|_| self.device.present());
 
@@ -73,11 +133,24 @@ impl WindowHost {
                     self.palette,
                     &self.text,
                     &mut self.bitmaps,
+                    draw_scrim,
                 )
                 .and_then(|_| self.device.present());
             } else {
                 logger::error(&format!("Direct2D/D3D11 渲染失败: {err}"));
+                return;
             }
+        }
+
+        if self.scrim.is_some() && self.app.is_expanded && self.app.layout.ambient.is_none() {
+            self.sync_interactive_region();
+        }
+        // SAFETY: 仅在主窗口已可见时同步底层羽化幕，防止显示前抢跑或隐藏刷新期间闪烁。
+        let host_visible = unsafe { IsWindowVisible(self.hwnd).as_bool() };
+        if host_visible {
+            self.sync_scrim_overlay();
+        } else if let Some(scrim) = &mut self.scrim {
+            scrim.hide();
         }
     }
 

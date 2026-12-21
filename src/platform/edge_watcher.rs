@@ -8,15 +8,23 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::core::w;
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, GetAncestor, GetClassNameW, GetCursorPos, GetWindowRect, PostMessageW,
+    WindowFromPoint, GA_ROOT,
+};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(33);
 const CONFIG_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const WALLPAPER_CHECK_INTERVAL_EXPANDED: Duration = Duration::from_millis(400);
+const WALLPAPER_CHECK_INTERVAL_HIDDEN: Duration = Duration::from_secs(2);
 const AMBIENT_CHECK_INTERVAL: Duration = Duration::from_millis(300);
+const SCENE_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+const SCENE_SETTLE_DELAY: Duration = Duration::from_millis(320);
 const INTERACTIVE_PAD_PX: i32 = 12;
 
 #[derive(Debug, Clone)]
@@ -32,6 +40,7 @@ pub struct WatcherShared {
     pub ignore_outside_click_until: Option<Instant>,
     pub interactive_rect_px: (i32, i32, i32, i32),
     pub cooldown_until: Option<Instant>,
+    pub self_saved_cfg_mtime: Option<SystemTime>,
     pub config: AppConfig,
     pub monitors: Vec<MonitorInfo>,
     pub stop: bool,
@@ -59,6 +68,7 @@ impl EdgeWatcherHandle {
             ignore_outside_click_until: None,
             interactive_rect_px: (0, 0, 0, 0),
             cooldown_until: None,
+            self_saved_cfg_mtime: None,
             config,
             monitors,
             stop: false,
@@ -122,6 +132,23 @@ impl EdgeWatcherHandle {
         }
     }
 
+    pub fn extend_outside_click_grace(&self, dur: Duration) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.ignore_outside_click_until = Some(extend_deadline(
+                g.ignore_outside_click_until,
+                Instant::now(),
+                dur,
+            ));
+        }
+    }
+
+    pub fn note_config_saved(&self) {
+        let mtime = read_mtime(&config_path());
+        if let Ok(mut g) = self.shared.lock() {
+            g.self_saved_cfg_mtime = mtime;
+        }
+    }
+
     pub fn update_config_and_monitors(&self, config: AppConfig, monitors: Vec<MonitorInfo>) {
         if let Ok(mut g) = self.shared.lock() {
             g.config = config;
@@ -156,9 +183,12 @@ fn watcher_loop(
     let cfg_path = config_path();
     let mut last_cfg_check = Instant::now();
     let mut last_cfg_mtime: Option<SystemTime> = read_mtime(&cfg_path);
+    let mut last_wp_check = Instant::now();
     let mut last_wp_fp: Option<(u64, u64)> = wallpaper::current_wallpaper_fingerprint();
     let mut last_ambient_check = Instant::now();
     let mut last_ambient_exposed = false;
+    let mut last_scene_check = Instant::now();
+    let mut scene_tracker = fullscreen::BackdropSceneTracker::new();
 
     loop {
         thread::sleep(POLL_INTERVAL);
@@ -176,18 +206,35 @@ fn watcher_loop(
         if now.duration_since(last_cfg_check) >= CONFIG_CHECK_INTERVAL {
             last_cfg_check = now;
             let cur_mtime = read_mtime(&cfg_path);
-            if cur_mtime != last_cfg_mtime {
-                last_cfg_mtime = cur_mtime;
+            let should_emit = if let Ok(mut g) = shared.lock() {
+                should_emit_config_change(
+                    cur_mtime,
+                    &mut last_cfg_mtime,
+                    &mut g.self_saved_cfg_mtime,
+                )
+            } else {
+                false
+            };
+            if should_emit {
                 emit_event(hwnd_raw, wake_msg, &tx, AppEvent::ConfigFileChanged);
             }
-            if snap.config.appearance.theme.eq_ignore_ascii_case("auto")
-                || snap.config.appearance.follow_wallpaper_accent
-            {
-                let cur_wp_fp = wallpaper::current_wallpaper_fingerprint();
-                if cur_wp_fp != last_wp_fp && cur_wp_fp.is_some() {
-                    last_wp_fp = cur_wp_fp;
-                    emit_event(hwnd_raw, wake_msg, &tx, AppEvent::WallpaperChanged);
-                }
+        }
+
+        let should_watch_wp = snap.config.appearance.theme.eq_ignore_ascii_case("auto")
+            || snap.config.appearance.follow_wallpaper_accent
+            || (snap.is_expanded
+                && snap
+                    .config
+                    .resolved_glass_density()
+                    .allows_backdrop_capture());
+        if should_watch_wp
+            && now.duration_since(last_wp_check) >= wallpaper_check_interval(snap.is_expanded)
+        {
+            last_wp_check = now;
+            let cur_wp_fp = wallpaper::current_wallpaper_fingerprint();
+            if cur_wp_fp != last_wp_fp && cur_wp_fp.is_some() {
+                last_wp_fp = cur_wp_fp;
+                emit_event(hwnd_raw, wake_msg, &tx, AppEvent::WallpaperChanged);
             }
         }
 
@@ -209,6 +256,20 @@ fn watcher_loop(
                     &tx,
                     AppEvent::DesktopAmbientChanged(exposed),
                 );
+            }
+        }
+
+        if !snap.is_expanded
+            || !snap.config.resolved_glass_density().allows_backdrop_capture()
+        {
+            scene_tracker.reset();
+        } else if !snap.pause_auto_hide
+            && now.duration_since(last_scene_check) >= SCENE_CHECK_INTERVAL
+        {
+            last_scene_check = now;
+            let fp = fullscreen::backdrop_scene_fingerprint(snap.interactive_rect_px);
+            if scene_tracker.observe(now, snap.interactive_rect_px, fp, SCENE_SETTLE_DELAY) {
+                emit_event(hwnd_raw, wake_msg, &tx, AppEvent::BackdropSceneChanged);
             }
         }
 
@@ -292,11 +353,12 @@ fn watcher_loop(
                 && pt.x <= r + INTERACTIVE_PAD_PX
                 && pt.y >= t - INTERACTIVE_PAD_PX
                 && pt.y <= b + INTERACTIVE_PAD_PX;
+            let in_tray_zone = !inside && is_point_in_system_tray(pt);
 
-            if inside {
+            if inside || in_tray_zone {
                 leave_start = None;
                 hide_sent_for_leave = false;
-                if snap.wait_for_entry {
+                if inside && snap.wait_for_entry {
                     if let Ok(mut g) = shared.lock() {
                         g.wait_for_entry = false;
                     }
@@ -310,7 +372,7 @@ fn watcher_loop(
                     emit_event(hwnd_raw, wake_msg, &tx, AppEvent::OutsideClickTriggered);
                     continue;
                 }
-                if snap.wait_for_entry || snap.pause_leave_timer {
+                if snap.wait_for_entry || snap.pause_leave_timer || click_grace {
                     leave_start = None;
                     continue;
                 }
@@ -360,6 +422,72 @@ fn emit_event(hwnd_raw: isize, wake_msg: u32, tx: &Sender<AppEvent>, ev: AppEven
     }
 }
 
+fn is_overflow_tray_class(class_name: &str) -> bool {
+    class_name == "TopLevelWindowForOverflowXamlIsland"
+        || class_name == "NotifyIconOverflowWindow"
+}
+
+fn point_in_taskbar_tray_zone(
+    pt: (i32, i32),
+    root_rc: (i32, i32, i32, i32),
+    tray_rc: Option<(i32, i32, i32, i32)>,
+) -> bool {
+    let (px, py) = pt;
+    if let Some((tl, tt, tr, tb)) = tray_rc {
+        let root_h = (root_rc.3 - root_rc.1).max(0);
+        let left_pad = (root_h * 3 / 2).clamp(48, 120);
+        px >= tl - left_pad && px <= tr && py >= tt - 4 && py <= tb + 4
+    } else {
+        let root_w = (root_rc.2 - root_rc.0).max(0);
+        let zone_w = (root_w / 4).clamp(240, 480);
+        px >= root_rc.2 - zone_w && px <= root_rc.2 && py >= root_rc.1 && py <= root_rc.3
+    }
+}
+
+fn is_point_in_system_tray(pt: POINT) -> bool {
+    // SAFETY: 只读查询光标下顶层窗口类名与托盘区域矩形，不修改任何外部窗口状态。
+    unsafe {
+        let hwnd = WindowFromPoint(pt);
+        if hwnd.0.is_null() {
+            return false;
+        }
+        let root = GetAncestor(hwnd, GA_ROOT);
+        if root.0.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 128];
+        let len = GetClassNameW(root, &mut buf) as usize;
+        if len == 0 {
+            return false;
+        }
+        let cls = String::from_utf16_lossy(&buf[..len]);
+        if is_overflow_tray_class(&cls) {
+            return true;
+        }
+        if cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd" {
+            return false;
+        }
+        let mut root_rc = RECT::default();
+        if GetWindowRect(root, &mut root_rc).is_err() {
+            return false;
+        }
+        let tray_rc = FindWindowExW(root, None, w!("TrayNotifyWnd"), None)
+            .ok()
+            .filter(|h| !h.0.is_null())
+            .and_then(|tray_hwnd| {
+                let mut rc = RECT::default();
+                GetWindowRect(tray_hwnd, &mut rc)
+                    .ok()
+                    .map(|_| (rc.left, rc.top, rc.right, rc.bottom))
+            });
+        point_in_taskbar_tray_zone(
+            (pt.x, pt.y),
+            (root_rc.left, root_rc.top, root_rc.right, root_rc.bottom),
+            tray_rc,
+        )
+    }
+}
+
 fn query_cursor_pos() -> Option<POINT> {
     let mut pt = POINT::default();
     // SAFETY: 只读查询全局光标物理坐标，不使用全局鼠标钩子。
@@ -377,4 +505,124 @@ fn is_any_mouse_button_down() -> bool {
 
 fn read_mtime(path: &std::path::Path) -> Option<SystemTime> {
     fs::metadata(path).ok().and_then(|m| m.modified().ok())
+}
+
+fn extend_deadline(current: Option<Instant>, now: Instant, dur: Duration) -> Instant {
+    let target = now + dur;
+    match current {
+        Some(existing) if existing > target => existing,
+        _ => target,
+    }
+}
+
+fn wallpaper_check_interval(is_expanded: bool) -> Duration {
+    if is_expanded {
+        WALLPAPER_CHECK_INTERVAL_EXPANDED
+    } else {
+        WALLPAPER_CHECK_INTERVAL_HIDDEN
+    }
+}
+
+fn should_emit_config_change(
+    cur_mtime: Option<SystemTime>,
+    last_cfg_mtime: &mut Option<SystemTime>,
+    self_saved_mtime: &mut Option<SystemTime>,
+) -> bool {
+    if cur_mtime == *last_cfg_mtime {
+        if *self_saved_mtime == cur_mtime {
+            *self_saved_mtime = None;
+        }
+        return false;
+    }
+    *last_cfg_mtime = cur_mtime;
+    let saved = self_saved_mtime.take();
+    !(saved.is_some() && saved == cur_mtime)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn self_saved_mtime_is_suppressed_once_then_external_change_emits() {
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let t1 = t0 + Duration::from_secs(5);
+        let t2 = t1 + Duration::from_secs(5);
+        let (mut last, mut self_saved) = (Some(t0), Some(t1));
+
+        // 自写 mtime 相同：更新 last、清除 self_saved、不发 ConfigFileChanged
+        assert!(!should_emit_config_change(Some(t1), &mut last, &mut self_saved));
+        assert_eq!((last, self_saved), (Some(t1), None));
+        // 随后 mtime 未再变化：不触发
+        assert!(!should_emit_config_change(Some(t1), &mut last, &mut self_saved));
+        // 外部修改产生不同 mtime：正常触发
+        assert!(should_emit_config_change(Some(t2), &mut last, &mut self_saved));
+        assert_eq!((last, self_saved), (Some(t2), None));
+    }
+
+    #[test]
+    fn external_edit_with_different_mtime_beats_stale_self_saved_marker() {
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let t1 = t0 + Duration::from_secs(5);
+        let t2 = t1 + Duration::from_secs(2);
+        let (mut last, mut self_saved) = (Some(t0), Some(t1));
+
+        // 轮询前用户外部改写导致 mtime != self_saved：必须放行并清掉旧标记
+        assert!(should_emit_config_change(Some(t2), &mut last, &mut self_saved));
+        assert_eq!((last, self_saved), (Some(t2), None));
+    }
+
+    #[test]
+    fn deleting_config_file_with_no_self_save_emits_change() {
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let (mut last, mut self_saved) = (Some(t0), None);
+        assert!(should_emit_config_change(None, &mut last, &mut self_saved));
+        assert_eq!((last, self_saved), (None, None));
+    }
+
+    #[test]
+    fn same_mtime_clears_matching_self_saved_marker() {
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let (mut last, mut self_saved) = (Some(t0), Some(t0));
+        assert!(!should_emit_config_change(Some(t0), &mut last, &mut self_saved));
+        assert_eq!(self_saved, None);
+    }
+
+    #[test]
+    fn extend_deadline_never_shortens_existing_longer_grace() {
+        let now = Instant::now();
+        let short = now + Duration::from_millis(200);
+        let long = now + Duration::from_millis(900);
+        assert_eq!(extend_deadline(None, now, Duration::from_millis(500)), now + Duration::from_millis(500));
+        assert_eq!(extend_deadline(Some(short), now, Duration::from_millis(500)), now + Duration::from_millis(500));
+        assert_eq!(extend_deadline(Some(long), now, Duration::from_millis(500)), long);
+    }
+
+    #[test]
+    fn overflow_tray_class_matches_win10_and_win11() {
+        assert!(is_overflow_tray_class("TopLevelWindowForOverflowXamlIsland"));
+        assert!(is_overflow_tray_class("NotifyIconOverflowWindow"));
+        assert!(!is_overflow_tray_class("Shell_TrayWnd"));
+        assert!(!is_overflow_tray_class("CabinetWClass"));
+    }
+
+    #[test]
+    fn taskbar_tray_zone_covers_chevron_and_falls_back_to_right_quarter() {
+        let root = (0, 1032, 1920, 1080); // height = 48 -> left_pad = 72
+        let tray = Some((1720, 1032, 1920, 1080));
+        assert!(point_in_taskbar_tray_zone((1800, 1055), root, tray));
+        assert!(point_in_taskbar_tray_zone((1650, 1055), root, tray));
+        assert!(!point_in_taskbar_tray_zone((1640, 1055), root, tray));
+        assert!(point_in_taskbar_tray_zone((1800, 1029), root, tray));
+        assert!(!point_in_taskbar_tray_zone((1800, 1020), root, tray));
+        // 未找到 TrayNotifyWnd 时回退最右侧 (1920/4).clamp(240, 480) = 480px
+        assert!(point_in_taskbar_tray_zone((1440, 1050), root, None));
+        assert!(!point_in_taskbar_tray_zone((1439, 1050), root, None));
+    }
+
+    #[test]
+    fn wallpaper_check_interval_is_faster_when_expanded() {
+        assert_eq!(wallpaper_check_interval(true), Duration::from_millis(400));
+        assert_eq!(wallpaper_check_interval(false), Duration::from_secs(2));
+    }
 }

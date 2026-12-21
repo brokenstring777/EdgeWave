@@ -106,6 +106,7 @@ pub struct AppearanceConfig {
     pub reduce_motion: Option<bool>,
     pub desktop_ambient: bool,
     pub follow_wallpaper_accent: bool,
+    pub live_backdrop_refresh: bool,
     pub wave_max_offset_px: f32,
     pub wave_sigma_px: f32,
     pub folder_hover_delay_ms: u64,
@@ -124,6 +125,7 @@ impl Default for AppearanceConfig {
             reduce_motion: None,
             desktop_ambient: false,
             follow_wallpaper_accent: false,
+            live_backdrop_refresh: false,
             wave_max_offset_px: 6.0,
             wave_sigma_px: 46.0,
             folder_hover_delay_ms: 150,
@@ -223,6 +225,7 @@ glass_density = "crystal"       # 视觉密度："crystal"（晶莹全常驻）|
 glass_reflection = "soft"       # 青音液态玻璃 2.0 反光："crystal"（晶莹）| "soft"（默认，柔和）| "subtle"（微光）
 desktop_ambient = false         # 壁纸欣赏模式（纯桌面露出时以无暗幕极简时钟+★常用浮现，托盘可一键开关）
 follow_wallpaper_accent = false # 跟随静态/幻灯片/动态壁纸主题色（默认关闭，托盘可一键开启）
+live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭，开启后展开态按 850ms 零闪烁同步折射与取色）
 wave_max_offset_px = 6.0        # 波浪最大水平弹出距离 (DIP，收敛在字母轨玻璃滑块内)
 wave_sigma_px = 46.0            # 波浪高斯扩散半宽 (DIP)
 folder_hover_delay_ms = 150     # 悬停文件夹展开延迟 (ms)
@@ -304,6 +307,7 @@ const APPEARANCE_KEYS: &[&str] = &[
     "reduce_motion",
     "desktop_ambient",
     "follow_wallpaper_accent",
+    "live_backdrop_refresh",
     "wave_max_offset_px",
     "wave_sigma_px",
     "folder_hover_delay_ms",

@@ -85,15 +85,15 @@ impl QyinGlassRenderer {
         height_px: u32,
         dpi: f32,
         anchor_right: bool,
-    ) {
+    ) -> Option<(u32, u32, Vec<u8>)> {
         let w = width_px.clamp(1, 2048);
         let h = height_px.clamp(1, 2560);
-        let Some(bgra) = grab_screen_strip_bgra(screen_x_px, screen_y_px, w, h) else {
-            return;
-        };
+        let bgra = grab_screen_strip_bgra(screen_x_px, screen_y_px, w, h)?;
         if let Err(err) = self.upload_and_blur_backdrop(dev, w, h, dpi, anchor_right, &bgra) {
             logger::warn(&format!("更新青音折射背景纹理失败: {err}"));
+            return None;
         }
+        Some((w, h, bgra))
     }
 
     fn upload_and_blur_backdrop(
@@ -275,5 +275,72 @@ fn grab_screen_strip_bgra(x: i32, y: i32, w: u32, h: u32) -> Option<Vec<u8>> {
             px[3] = 255;
         }
         Some(buf)
+    }
+}
+
+/// 将 32-bit BGRA 图像最近邻步进采样为 `64×36` 缩略图，供壁纸取色与明暗判断复用。
+pub fn downsample_bgra_64x36(w: u32, h: u32, bgra: &[u8]) -> Option<Vec<u8>> {
+    const DST_W: usize = 64;
+    const DST_H: usize = 36;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let expected = (w as usize).checked_mul(h as usize)?.checked_mul(4)?;
+    if bgra.len() < expected {
+        return None;
+    }
+    let sw = w as usize;
+    let sh = h as usize;
+    let mut out = vec![0u8; DST_W * DST_H * 4];
+    for dy in 0..DST_H {
+        let sy = (dy * sh + sh / 2) / DST_H;
+        let sy = sy.min(sh - 1);
+        for dx in 0..DST_W {
+            let sx = (dx * sw + sw / 2) / DST_W;
+            let sx = sx.min(sw - 1);
+            let src_idx = (sy * sw + sx) * 4;
+            let dst_idx = (dy * DST_W + dx) * 4;
+            out[dst_idx..dst_idx + 4].copy_from_slice(&bgra[src_idx..src_idx + 4]);
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn downsample_bgra_64x36_samples_quadrants_and_rejects_invalid_input() {
+        assert!(downsample_bgra_64x36(0, 10, &[]).is_none());
+        assert!(downsample_bgra_64x36(10, 0, &[]).is_none());
+        assert!(downsample_bgra_64x36(4, 4, &[0u8; 63]).is_none());
+
+        let (w, h) = (128u32, 72u32);
+        let mut src = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = ((y * w + x) * 4) as usize;
+                let px = if x < w / 2 && y < h / 2 {
+                    [10, 20, 30, 255]
+                } else if x >= w / 2 && y < h / 2 {
+                    [40, 50, 60, 255]
+                } else if x < w / 2 {
+                    [70, 80, 90, 255]
+                } else {
+                    [100, 110, 120, 255]
+                };
+                src[idx..idx + 4].copy_from_slice(&px);
+            }
+        }
+        let thumb = downsample_bgra_64x36(w, h, &src).expect("有效缓冲应返回 64x36 缩略图");
+        assert_eq!(thumb.len(), 64 * 36 * 4);
+        assert_eq!(&thumb[0..4], &[10, 20, 30, 255]);
+        let tr = (63) * 4;
+        assert_eq!(&thumb[tr..tr + 4], &[40, 50, 60, 255]);
+        let bl = (35 * 64) * 4;
+        assert_eq!(&thumb[bl..bl + 4], &[70, 80, 90, 255]);
+        let br = (35 * 64 + 63) * 4;
+        assert_eq!(&thumb[br..br + 4], &[100, 110, 120, 255]);
     }
 }

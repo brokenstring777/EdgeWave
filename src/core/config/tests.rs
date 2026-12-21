@@ -47,6 +47,7 @@ fn default_toml_parses_cleanly() {
     assert_eq!(cfg.appearance.glass_reflection, "soft");
     assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
     assert!(!cfg.appearance.follow_wallpaper_accent);
+    assert!(!cfg.appearance.live_backdrop_refresh);
     assert_eq!(cfg.resolved_icon_style(), IconStyle::LiquidGlass);
     assert!((cfg.appearance.wave_max_offset_px - 6.0).abs() < 0.001);
     assert_eq!(cfg.folders.len(), 3);
@@ -73,6 +74,7 @@ side = "right"
     assert_eq!(cfg.appearance.glass_reflection, "soft");
     assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
     assert!(!cfg.appearance.follow_wallpaper_accent);
+    assert!(!cfg.appearance.live_backdrop_refresh);
     assert!((cfg.appearance.scrim_max_opacity - 0.56).abs() < 0.001);
     assert!(cfg.filters.include_uwp);
 }
@@ -540,4 +542,23 @@ fn custom_folder_add_move_remove_roundtrip() {
     assert_eq!(cfg.folders[3].name, "项目");
     assert!(cfg.remove_folder_by_id(&proj_id));
     assert_eq!(cfg.folders.len(), 3);
+}
+
+#[test]
+fn live_backdrop_refresh_defaults_false_and_toggles_roundtrip() {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.appearance.live_backdrop_refresh);
+
+    assert!(cfg.toggle_live_backdrop_refresh());
+    assert!(cfg.appearance.live_backdrop_refresh);
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
+    assert!(reparsed.appearance.live_backdrop_refresh);
+
+    let mut off = reparsed;
+    assert!(!off.toggle_live_backdrop_refresh());
+    assert!(!off.appearance.live_backdrop_refresh);
+    let serialized_off = toml::to_string_pretty(&off).expect("序列化必须成功");
+    let reparsed_off: AppConfig = toml::from_str(&serialized_off).expect("反序列化必须成功");
+    assert!(!reparsed_off.appearance.live_backdrop_refresh);
 }

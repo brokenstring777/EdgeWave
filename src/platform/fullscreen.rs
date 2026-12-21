@@ -1,5 +1,6 @@
 use std::mem::size_of;
 use std::path::Path;
+use std::time::{Duration, Instant};
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{BOOL, CloseHandle, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -213,4 +214,241 @@ unsafe extern "system" fn enum_expose_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
     probe.has_blocking_window = true;
     BOOL(0)
+}
+
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+fn fnv_mix_bytes(mut hash: u64, bytes: &[u8]) -> u64 {
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
+}
+
+fn rects_intersect(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+    a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+}
+
+fn mix_window_rect(hash: u64, hwnd_id: usize, rc: (i32, i32, i32, i32)) -> u64 {
+    let h = fnv_mix_bytes(hash, &(hwnd_id as u64).to_le_bytes());
+    let h = fnv_mix_bytes(h, &rc.0.to_le_bytes());
+    let h = fnv_mix_bytes(h, &rc.1.to_le_bytes());
+    let h = fnv_mix_bytes(h, &rc.2.to_le_bytes());
+    fnv_mix_bytes(h, &rc.3.to_le_bytes())
+}
+
+/// 跟踪面板后方窗口 Z 序与几何指纹，带变化防抖与矩形基线重置。
+#[derive(Debug, Default)]
+pub struct BackdropSceneTracker {
+    last_rect: Option<(i32, i32, i32, i32)>,
+    last_fp: Option<u64>,
+    pending_emit_at: Option<Instant>,
+}
+
+impl BackdropSceneTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.last_rect = None;
+        self.last_fp = None;
+        self.pending_emit_at = None;
+    }
+
+    pub fn observe(
+        &mut self,
+        now: Instant,
+        rect_px: (i32, i32, i32, i32),
+        fp: u64,
+        settle_delay: Duration,
+    ) -> bool {
+        if self.last_rect != Some(rect_px) {
+            self.last_rect = Some(rect_px);
+            self.last_fp = Some(fp);
+            self.pending_emit_at = None;
+            return false;
+        }
+        if self.last_fp != Some(fp) {
+            self.last_fp = Some(fp);
+            self.pending_emit_at = Some(now + settle_delay);
+            return false;
+        }
+        if self.pending_emit_at.is_some_and(|due| now >= due) {
+            self.pending_emit_at = None;
+            return true;
+        }
+        false
+    }
+}
+
+struct SceneProbe {
+    rect_px: (i32, i32, i32, i32),
+    self_pid: u32,
+    hash: u64,
+}
+
+/// 计算与 `rect_px` 相交的外部可见顶层窗口 Z 序与矩形指纹，用于识别背后窗口切换/最小化/关闭。
+pub fn backdrop_scene_fingerprint(rect_px: (i32, i32, i32, i32)) -> u64 {
+    if rect_px.2 <= rect_px.0 || rect_px.3 <= rect_px.1 {
+        return FNV_OFFSET_BASIS;
+    }
+    let mut probe = SceneProbe {
+        rect_px,
+        self_pid: std::process::id(),
+        hash: FNV_OFFSET_BASIS,
+    };
+    // SAFETY: EnumWindows 同步回调，probe 在调用期间保持有效。
+    unsafe {
+        let ptr = &mut probe as *mut SceneProbe as isize;
+        let _ = EnumWindows(Some(enum_scene_proc), LPARAM(ptr));
+    }
+    probe.hash
+}
+
+struct IntersectProbe {
+    rect_px: (i32, i32, i32, i32),
+    self_pid: u32,
+    found: bool,
+}
+
+/// 判断 `rect_px` 区域下是否存在非本进程、可见、非最小化、非隐匿的外部普通窗口。
+pub fn has_external_window_intersecting(rect_px: (i32, i32, i32, i32)) -> bool {
+    if rect_px.2 <= rect_px.0 || rect_px.3 <= rect_px.1 {
+        return false;
+    }
+    let mut probe = IntersectProbe {
+        rect_px,
+        self_pid: std::process::id(),
+        found: false,
+    };
+    // SAFETY: EnumWindows 同步回调，probe 在调用期间保持有效。
+    unsafe {
+        let ptr = &mut probe as *mut IntersectProbe as isize;
+        let _ = EnumWindows(Some(enum_intersect_proc), LPARAM(ptr));
+    }
+    probe.found
+}
+
+unsafe fn external_normal_window_rect(hwnd: HWND, self_pid: u32) -> Option<(i32, i32, i32, i32)> {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == self_pid {
+        return None;
+    }
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return None;
+    }
+    let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+    if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
+        return None;
+    }
+    let mut cloaked = 0u32;
+    if DwmGetWindowAttribute(
+        hwnd,
+        DWMWA_CLOAKED,
+        (&mut cloaked as *mut u32).cast(),
+        size_of::<u32>() as u32,
+    )
+    .is_ok()
+        && cloaked != 0
+    {
+        return None;
+    }
+    let mut buf = [0u16; 64];
+    let len = GetClassNameW(hwnd, &mut buf);
+    if len > 0 {
+        let cname = String::from_utf16_lossy(&buf[..len as usize]);
+        if matches!(
+            cname.as_str(),
+            "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "Shell_InputSwitchTopLevelWindow"
+        ) {
+            return None;
+        }
+    }
+    let mut rc = RECT::default();
+    if GetWindowRect(hwnd, &mut rc).is_err() {
+        return None;
+    }
+    Some((rc.left, rc.top, rc.right, rc.bottom))
+}
+
+unsafe extern "system" fn enum_intersect_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let probe = &mut *(lparam.0 as *mut IntersectProbe);
+    if let Some(win_rc) = external_normal_window_rect(hwnd, probe.self_pid) {
+        if rects_intersect(win_rc, probe.rect_px) {
+            probe.found = true;
+            return BOOL(0);
+        }
+    }
+    BOOL(1)
+}
+
+unsafe extern "system" fn enum_scene_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let probe = &mut *(lparam.0 as *mut SceneProbe);
+    if let Some(win_rc) = external_normal_window_rect(hwnd, probe.self_pid) {
+        if rects_intersect(win_rc, probe.rect_px) {
+            probe.hash = mix_window_rect(probe.hash, hwnd.0 as usize, win_rc);
+        }
+    }
+    BOOL(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rects_intersect_handles_overlap_touch_and_disjoint() {
+        let panel = (1560, 0, 1920, 1080);
+        assert!(rects_intersect((0, 0, 1600, 900), panel));
+        assert!(!rects_intersect((0, 0, 1560, 900), panel));
+        assert!(!rects_intersect((0, 0, 1200, 900), panel));
+        assert!(!rects_intersect((1560, 1080, 1920, 1120), panel));
+        assert!(rects_intersect((1560, 1079, 1920, 1120), panel));
+    }
+
+    #[test]
+    fn backdrop_scene_tracker_debounces_resets_baseline_and_fires_once() {
+        let t0 = Instant::now();
+        let delay = Duration::from_millis(320);
+        let rect_base = (1560, 0, 1920, 1080);
+        let rect_wide = (1300, 0, 1920, 1080);
+        let mut tracker = BackdropSceneTracker::new();
+
+        // 初始基线不触发
+        assert!(!tracker.observe(t0, rect_base, 100, delay));
+        assert!(!tracker.observe(t0 + Duration::from_millis(50), rect_base, 100, delay));
+
+        // 指纹变化后 settle_delay 前不触发
+        let t1 = t0 + Duration::from_millis(100);
+        assert!(!tracker.observe(t1, rect_base, 200, delay));
+        assert!(!tracker.observe(t1 + Duration::from_millis(200), rect_base, 200, delay));
+
+        // 连续变化重置防抖
+        let t2 = t1 + Duration::from_millis(250);
+        assert!(!tracker.observe(t2, rect_base, 300, delay));
+        assert!(!tracker.observe(t2 + Duration::from_millis(319), rect_base, 300, delay));
+
+        // 到期触发一次，随后不重复触发
+        assert!(tracker.observe(t2 + Duration::from_millis(320), rect_base, 300, delay));
+        assert!(!tracker.observe(t2 + Duration::from_millis(500), rect_base, 300, delay));
+
+        // rect_px 变化（如 360↔620 扩宽）重设基线不误触发
+        assert!(!tracker.observe(t2 + Duration::from_millis(600), rect_wide, 999, delay));
+        assert!(!tracker.observe(t2 + Duration::from_millis(1000), rect_wide, 999, delay));
+
+        // reset() 清空状态后再次观察视为新基线
+        let t3 = t2 + Duration::from_millis(1100);
+        assert!(!tracker.observe(t3, rect_wide, 1000, delay));
+        tracker.reset();
+        assert!(!tracker.observe(t3 + Duration::from_millis(400), rect_wide, 1000, delay));
+        assert!(!tracker.observe(t3 + Duration::from_millis(800), rect_wide, 1000, delay));
+    }
 }

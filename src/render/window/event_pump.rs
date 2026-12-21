@@ -29,11 +29,21 @@ impl WindowHost {
                     };
                     logger::set_diagnostic_enabled(new_cfg.diagnostic_logging);
                     let prev_side = self.app.side;
-                    let new_side = PanelSide::from_config(&new_cfg.edge.side);
-                    let should_clear_backdrop = !new_cfg
+                    let prev_width_dip = self.app.desired_panel_width_dip();
+                    let prev_allows_capture = self
+                        .app
+                        .config
                         .resolved_glass_density()
-                        .allows_backdrop_capture()
-                        || prev_side != new_side;
+                        .allows_backdrop_capture();
+                    let new_side = PanelSide::from_config(&new_cfg.edge.side);
+                    let new_allows_capture = new_cfg
+                        .resolved_glass_density()
+                        .allows_backdrop_capture();
+                    let side_changed = prev_side != new_side;
+                    let should_clear_backdrop = !new_allows_capture || side_changed;
+                    let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
+                    let need_refresh_backdrop =
+                        new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
                     if should_clear_backdrop {
@@ -48,15 +58,23 @@ impl WindowHost {
                     self.watcher.set_pause_leave_timer(false);
                     self.watcher
                         .update_config_and_monitors(new_cfg.clone(), self.monitors.clone());
+                    self.update_live_backdrop_timer();
                     self.worker.send(WorkerTask::ScanApps(Box::new(new_cfg)));
                     if !ambient_on && self.app.is_ambient {
                         self.hide_ambient();
                     }
-                    if self.app.is_expanded
-                        && !self.app.is_search_active()
-                        && !self.app.is_recording_hotkey()
-                    {
-                        self.show_panel_on_monitor(self.active_monitor, false);
+                    if self.app.is_visible() {
+                        let width_changed =
+                            (self.app.desired_panel_width_dip() - prev_width_dip).abs() > 1.0;
+                        if side_changed || width_changed {
+                            self.sync_panel_geometry(false, None);
+                        }
+                        if need_refresh_backdrop {
+                            self.refresh_backdrop_if_visible();
+                        } else {
+                            self.dirty = true;
+                            self.request_frame();
+                        }
                     }
                 }
                 AppEvent::DesktopChanged => {
@@ -72,6 +90,7 @@ impl WindowHost {
                 AppEvent::WallpaperChanged => {
                     logger::info("检测到壁纸文件更新（幻灯片/换图），重新采样主题色与明暗");
                     self.request_wallpaper_sample();
+                    self.schedule_wallpaper_backdrop_refresh();
                 }
                 AppEvent::DesktopAmbientChanged(exposed) => {
                     self.desktop_exposed = exposed;
@@ -81,6 +100,19 @@ impl WindowHost {
                         }
                     } else if self.app.is_ambient {
                         self.hide_ambient();
+                    }
+                }
+                AppEvent::BackdropSceneChanged => {
+                    if self.app.is_expanded
+                        && self.app.context_menu.is_none()
+                        && self
+                            .app
+                            .config
+                            .resolved_glass_density()
+                            .allows_backdrop_capture()
+                        && self.glass.is_some()
+                    {
+                        let _ = self.refresh_backdrop_if_visible_ex(true, true);
                     }
                 }
                 AppEvent::SnapshotReady(mut snap) => {

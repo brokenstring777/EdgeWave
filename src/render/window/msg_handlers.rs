@@ -4,8 +4,9 @@ use super::host_lifecycle::{
 };
 use super::{
     format_local_clock_date, query_system_reduce_motion, WindowHost, HOTKEY_ID_SEARCH,
-    TIMER_AMBIENT_CLOCK, TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT,
-    TIMER_WALLPAPER_POLL, WM_APP_SHOW_EXISTING, WM_APP_TRAY, WM_APP_WAKE, WM_MOUSELEAVE,
+    TIMER_AMBIENT_CLOCK, TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIVE_BACKDROP,
+    TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT, TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_POLL,
+    WM_APP_SHOW_EXISTING, WM_APP_TRAY, WM_APP_WAKE, WM_MOUSELEAVE,
 };
 use crate::app::ClickOutcome;
 use crate::core::layout::{HitTarget, PanelSide};
@@ -23,7 +24,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SWP_NOACTIVATE,
+    SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SPI_SETDESKWALLPAPER,
+    SPI_SETWORKAREA, SWP_NOACTIVATE,
     WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
     WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP,
@@ -112,9 +114,17 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 host.stop_ambient_clock_timer();
                 host.cancel_folder_hover_timer();
                 host.cancel_record_done_timer();
+                host.cancel_wallpaper_backdrop_timer();
                 if host.wallpaper_poll_running {
                     let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
                     host.wallpaper_poll_running = false;
+                }
+                if host.live_backdrop_running {
+                    let _ = KillTimer(hwnd, TIMER_LIVE_BACKDROP);
+                    host.live_backdrop_running = false;
+                }
+                if let Some(scrim) = &mut host.scrim {
+                    scrim.hide();
                 }
             }
             PostQuitMessage(0);
@@ -178,11 +188,39 @@ pub(super) unsafe extern "system" fn wnd_proc(
         WM_DISPLAYCHANGE => {
             if let Some(mut host) = try_borrow_host(hwnd) {
                 host.refresh_monitors();
+                if host.app.is_visible() {
+                    host.last_region_rects.clear();
+                    if let Some(glass) = &mut host.glass {
+                        glass.clear_backdrop();
+                    }
+                    host.sync_panel_geometry(false, None);
+                    if host
+                        .app
+                        .config
+                        .resolved_glass_density()
+                        .allows_backdrop_capture()
+                    {
+                        host.refresh_backdrop_if_visible();
+                    } else {
+                        host.dirty = true;
+                        host.request_frame();
+                    }
+                }
             }
             LRESULT(0)
         }
         WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
             if let Some(mut host) = try_borrow_host(hwnd) {
+                if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETWORKAREA.0 as usize {
+                    host.refresh_monitors();
+                    if host.app.is_visible() {
+                        host.last_region_rects.clear();
+                        host.sync_panel_geometry(false, None);
+                        host.refresh_backdrop_if_visible();
+                    }
+                } else if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETDESKWALLPAPER.0 as usize {
+                    host.schedule_wallpaper_backdrop_refresh();
+                }
                 let reduced = query_system_reduce_motion();
                 if reduced != host.app.system_reduce_motion {
                     host.app.set_system_reduce_motion(reduced);
@@ -614,6 +652,25 @@ pub(super) unsafe extern "system" fn wnd_proc(
                     if host.app.is_visible() {
                         host.request_wallpaper_sample();
                     }
+                }
+            } else if wparam.0 == TIMER_WALLPAPER_BACKDROP {
+                let _ = KillTimer(hwnd, TIMER_WALLPAPER_BACKDROP);
+                if let Some(mut host) = try_borrow_host(hwnd) {
+                    if host.app.is_visible()
+                        && host.app.context_menu.is_none()
+                        && host
+                            .app
+                            .config
+                            .resolved_glass_density()
+                            .allows_backdrop_capture()
+                        && host.glass.is_some()
+                    {
+                        let _ = host.refresh_backdrop_if_visible_ex(true, true);
+                    }
+                }
+            } else if wparam.0 == TIMER_LIVE_BACKDROP {
+                if let Some(mut host) = try_borrow_host(hwnd) {
+                    host.on_live_backdrop_tick();
                 }
             } else if wparam.0 == TIMER_SMOKE_EXIT {
                 let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);

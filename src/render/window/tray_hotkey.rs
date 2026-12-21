@@ -6,6 +6,7 @@ use crate::core::model::WorkerTask;
 use crate::core::search::HotkeySpec;
 use crate::platform::{autostart, launcher, monitor};
 use crate::platform::tray::{TrayAction, TrayMenuState};
+use std::time::Duration;
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -14,10 +15,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, MessageBoxW, PostMessageW, MB_ICONWARNING, MB_OK, MB_TOPMOST,
-    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
+    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 
 impl WindowHost {
+    pub(super) fn save_config_noted(&self, cfg: &config::AppConfig, label: &str) {
+        match config::save_config(cfg) {
+            Ok(()) => self.watcher.note_config_saved(),
+            Err(err) => logger::error(&format!("保存{label}失败: {err}")),
+        }
+    }
     pub(super) fn hotkey_modifiers(spec: &HotkeySpec) -> HOT_KEY_MODIFIERS {
         let mut mods = MOD_NOREPEAT;
         if spec.ctrl {
@@ -86,9 +93,7 @@ impl WindowHost {
         if ok {
             let mut cfg = self.app.config.clone();
             cfg.set_hotkey(spec);
-            if let Err(err) = config::save_config(&cfg) {
-                logger::error(&format!("保存热键配置失败: {err}"));
-            }
+            self.save_config_noted(&cfg, "热键配置");
             self.app.apply_config(cfg.clone());
             self.hotkey_conflict = false;
             self.watcher
@@ -125,6 +130,10 @@ impl WindowHost {
                     self.show_panel_on_monitor(primary, true);
                 }
             }
+            WM_RBUTTONDOWN => {
+                self.watcher
+                    .extend_outside_click_grace(Duration::from_millis(500));
+            }
             WM_RBUTTONUP => {
                 let paused = self.watcher.is_paused();
                 let hotkey_label = self.app.config.hotkey_display_label();
@@ -156,6 +165,7 @@ impl WindowHost {
                     glass_reflection: self.app.config.resolved_glass_reflection(),
                     desktop_ambient: self.app.config.appearance.desktop_ambient,
                     wallpaper_accent: self.app.config.appearance.follow_wallpaper_accent,
+                    live_backdrop_refresh: self.app.config.appearance.live_backdrop_refresh,
                     liquid_glass_icons: self.app.config.resolved_icon_style()
                         == IconStyle::LiquidGlass,
                     source_preset: self.app.config.source_preset(),
@@ -186,9 +196,7 @@ impl WindowHost {
                         TrayAction::ToggleIgnoreFullscreen => {
                             let mut cfg = self.app.config.clone();
                             let enabled = cfg.toggle_ignore_fullscreen();
-                            if let Err(err) = config::save_config(&cfg) {
-                                logger::error(&format!("保存全屏免打扰开关失败: {err}"));
-                            }
+                            self.save_config_noted(&cfg, "全屏免打扰开关");
                             self.app.apply_config(cfg.clone());
                             self.watcher
                                 .update_config_and_monitors(cfg, self.monitors.clone());
@@ -197,9 +205,7 @@ impl WindowHost {
                         TrayAction::ToggleHotkey => {
                             let mut cfg = self.app.config.clone();
                             let enabled = cfg.toggle_hotkey_enabled();
-                            if let Err(err) = config::save_config(&cfg) {
-                                logger::error(&format!("保存热键开关失败: {err}"));
-                            }
+                            self.save_config_noted(&cfg, "热键开关");
                             self.app.apply_config(cfg.clone());
                             self.watcher
                                 .update_config_and_monitors(cfg, self.monitors.clone());
@@ -239,9 +245,7 @@ impl WindowHost {
                             if cur != theme {
                                 let mut cfg = self.app.config.clone();
                                 cfg.set_theme(theme);
-                                if let Err(err) = config::save_config(&cfg) {
-                                    logger::error(&format!("保存主题模式失败: {err}"));
-                                }
+                                self.save_config_noted(&cfg, "主题模式");
                                 self.app.apply_config(cfg.clone());
                                 self.watcher
                                     .update_config_and_monitors(cfg, self.monitors.clone());
@@ -256,20 +260,23 @@ impl WindowHost {
                             if self.app.config.resolved_glass_density() != density {
                                 let mut cfg = self.app.config.clone();
                                 cfg.set_glass_density(density);
-                                if let Err(err) = config::save_config(&cfg) {
-                                    logger::error(&format!("保存视觉密度档位失败: {err}"));
-                                }
+                                self.save_config_noted(&cfg, "视觉密度档位");
                                 self.app.apply_config(cfg.clone());
                                 self.watcher
                                     .update_config_and_monitors(cfg, self.monitors.clone());
-                                if !density.allows_backdrop_capture() {
+                                self.update_live_backdrop_timer();
+                                if density.allows_backdrop_capture() {
+                                    if self.app.is_visible() {
+                                        self.refresh_backdrop_if_visible();
+                                    }
+                                } else {
                                     if let Some(glass) = &mut self.glass {
                                         glass.clear_backdrop();
                                     }
-                                }
-                                if self.app.is_visible() {
-                                    self.dirty = true;
-                                    self.request_frame();
+                                    if self.app.is_visible() {
+                                        self.dirty = true;
+                                        self.request_frame();
+                                    }
                                 }
                                 logger::info(&format!(
                                     "托盘切换视觉密度档位: {} ({})",
@@ -282,9 +289,7 @@ impl WindowHost {
                             if self.app.config.resolved_glass_reflection() != next {
                                 let mut cfg = self.app.config.clone();
                                 cfg.set_glass_reflection(next);
-                                if let Err(err) = config::save_config(&cfg) {
-                                    logger::error(&format!("保存液态玻璃反光档位失败: {err}"));
-                                }
+                                self.save_config_noted(&cfg, "液态玻璃反光档位");
                                 self.app.apply_config(cfg.clone());
                                 self.watcher
                                     .update_config_and_monitors(cfg, self.monitors.clone());
@@ -303,9 +308,7 @@ impl WindowHost {
                             if self.app.side != side {
                                 let mut cfg = self.app.config.clone();
                                 cfg.edge.side = side.as_config_str().to_string();
-                                if let Err(err) = config::save_config(&cfg) {
-                                    logger::error(&format!("保存屏幕侧边设置失败: {err}"));
-                                }
+                                self.save_config_noted(&cfg, "屏幕侧边设置");
                                 self.app.apply_config(cfg.clone());
                                 self.watcher
                                     .update_config_and_monitors(cfg, self.monitors.clone());
@@ -315,8 +318,12 @@ impl WindowHost {
                                 self.request_wallpaper_sample();
                                 if self.app.is_visible() {
                                     self.sync_panel_geometry(false, None);
-                                    self.dirty = true;
-                                    self.request_frame();
+                                    if self.app.config.resolved_glass_density().allows_backdrop_capture() {
+                                        self.refresh_backdrop_if_visible();
+                                    } else {
+                                        self.dirty = true;
+                                        self.request_frame();
+                                    }
                                 }
                                 logger::info(&format!(
                                     "托盘切换屏幕侧边: {}",
@@ -327,9 +334,7 @@ impl WindowHost {
                         TrayAction::ToggleDesktopAmbient => {
                             let mut cfg = self.app.config.clone();
                             let enabled = cfg.toggle_desktop_ambient();
-                            if let Err(err) = config::save_config(&cfg) {
-                                logger::error(&format!("保存壁纸欣赏模式开关失败: {err}"));
-                            }
+                            self.save_config_noted(&cfg, "壁纸欣赏模式开关");
                             self.app.apply_config(cfg.clone());
                             self.watcher
                                 .update_config_and_monitors(cfg, self.monitors.clone());
@@ -341,9 +346,7 @@ impl WindowHost {
                         TrayAction::ToggleWallpaperAccent => {
                             let mut cfg = self.app.config.clone();
                             let enabled = cfg.toggle_wallpaper_accent();
-                            if let Err(err) = config::save_config(&cfg) {
-                                logger::error(&format!("保存跟随壁纸主题色开关失败: {err}"));
-                            }
+                            self.save_config_noted(&cfg, "跟随壁纸主题色开关");
                             self.app.apply_config(cfg.clone());
                             self.watcher
                                 .update_config_and_monitors(cfg, self.monitors.clone());
@@ -354,6 +357,18 @@ impl WindowHost {
                             }
                             self.update_wallpaper_poll_timer();
                             logger::info(&format!("托盘切换跟随壁纸主题色: enabled={enabled}"));
+                        }
+                        TrayAction::ToggleLiveBackdrop => {
+                            let mut cfg = self.app.config.clone();
+                            let enabled = cfg.toggle_live_backdrop_refresh();
+                            self.save_config_noted(&cfg, "动态壁纸实时跟随开关");
+                            self.app.apply_config(cfg.clone());
+                            self.watcher.update_config_and_monitors(cfg, self.monitors.clone());
+                            self.update_live_backdrop_timer();
+                            if enabled && self.app.is_visible() && self.app.config.resolved_glass_density().allows_backdrop_capture() {
+                                let _ = self.refresh_backdrop_if_visible_ex(true, true);
+                            }
+                            logger::info(&format!("托盘切换动态壁纸实时跟随: enabled={enabled}"));
                         }
                         TrayAction::ToggleLiquidGlassIcons => {
                             let mut cfg = self.app.config.clone();

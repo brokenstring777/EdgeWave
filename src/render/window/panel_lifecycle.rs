@@ -1,9 +1,10 @@
+use super::scrim_layer::ScrimOverlay;
 use super::{
     anchor_x, query_system_reduce_motion, WindowHost, TIMER_RECORD_DONE_HIDE, WM_APP_TRAY,
     WM_APP_WAKE,
 };
 use crate::app::AppState;
-use crate::core::config::{self, AppConfig};
+use crate::core::config::AppConfig;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::platform::app_scanner;
@@ -42,6 +43,13 @@ impl WindowHost {
             Ok(g) => Some(g),
             Err(err) => {
                 logger::warn(&format!("青音 D3D11 折射着色器初始化失败，自动降级为分层玻璃: {err}"));
+                None
+            }
+        };
+        let scrim = match ScrimOverlay::new() {
+            Ok(s) => Some(s),
+            Err(err) => {
+                logger::warn(&format!("底层羽化幕窗口初始化失败，自动回退单窗口绘制羽化幕: {err}"));
                 None
             }
         };
@@ -85,6 +93,8 @@ impl WindowHost {
             app,
             device,
             glass,
+            scrim,
+            last_region_rects: Vec::new(),
             text,
             bitmaps: BitmapCache::new(),
             palette,
@@ -97,6 +107,7 @@ impl WindowHost {
             desktop_exposed: false,
             ambient_clock_running: false,
             wallpaper_poll_running: false,
+            live_backdrop_running: false,
             tray,
             monitors,
             active_monitor,
@@ -197,9 +208,7 @@ impl WindowHost {
         }
         let mut cfg = self.app.config.clone();
         cfg.onboarding_completed = true;
-        if let Err(err) = config::save_config(&cfg) {
-            logger::error(&format!("保存欢迎引导状态失败: {err}"));
-        }
+        self.save_config_noted(&cfg, "欢迎引导状态");
         self.app.config.onboarding_completed = true;
         logger::info("用户已完成首次运行欢迎引导");
     }
@@ -214,6 +223,9 @@ impl WindowHost {
         } else {
             monitor::primary_index(&self.monitors)
         };
+        if let Some(scrim) = &mut self.scrim {
+            scrim.hide();
+        }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
         self.watcher.set_pause_leave_timer(false);
@@ -225,10 +237,12 @@ impl WindowHost {
             let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
         }
         self.sync_panel_geometry(true, Some(wait_for_entry));
+        self.sync_scrim_overlay();
         if self.wallpaper_is_dynamic {
             self.request_wallpaper_sample();
         }
         self.update_wallpaper_poll_timer();
+        self.update_live_backdrop_timer();
         self.request_frame();
     }
 
@@ -245,6 +259,9 @@ impl WindowHost {
         } else {
             monitor::primary_index(&self.monitors)
         };
+        if let Some(scrim) = &mut self.scrim {
+            scrim.hide();
+        }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
         if for_hotkey_record {
@@ -264,7 +281,9 @@ impl WindowHost {
             let _ = SetFocus(self.hwnd);
         }
         self.sync_panel_geometry(true, Some(true));
+        self.sync_scrim_overlay();
         self.update_wallpaper_poll_timer();
+        self.update_live_backdrop_timer();
         self.request_frame();
     }
 
@@ -281,6 +300,7 @@ impl WindowHost {
         self.stop_ambient_clock_timer();
         self.cancel_folder_hover_timer();
         self.cancel_record_done_timer();
+        self.cancel_wallpaper_backdrop_timer();
         self.dirty = false;
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;
@@ -289,6 +309,11 @@ impl WindowHost {
         let was_activatable = self.activatable_mode;
         self.app.on_hide();
         self.update_wallpaper_poll_timer();
+        self.update_live_backdrop_timer();
+        if let Some(scrim) = &mut self.scrim {
+            scrim.hide();
+        }
+        self.last_region_rects.clear();
         // SAFETY: 收起态立即 SW_HIDE 休眠并恢复无焦点标志；若按 Esc 退出则归还焦点给原前台窗口。
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);

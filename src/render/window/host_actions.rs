@@ -8,9 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 impl WindowHost {
     pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
-        if let Err(err) = config::save_config(&cfg) {
-            logger::error(&format!("保存 config.toml 失败: {err}"));
-        }
+        self.save_config_noted(&cfg, "config.toml");
         logger::set_diagnostic_enabled(cfg.diagnostic_logging);
         self.app.apply_config(cfg.clone());
         let target_pal = self.resolve_palette();
