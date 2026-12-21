@@ -1,5 +1,6 @@
 pub mod bitmap_cache;
 pub mod dcomp_device;
+mod glass;
 pub mod glass_renderer;
 pub mod painter;
 pub mod palette;

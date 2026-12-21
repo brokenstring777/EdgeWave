@@ -1,0 +1,247 @@
+use super::helpers::{
+    inset_rect_f, popover_row_kinematics, row_spring_kinematics, shift_rect_xy, to_d2d_rect,
+    SharedBrush,
+};
+use crate::app::AppState;
+use crate::core::context_menu::ContextMenuState;
+use crate::core::layout::HitTarget;
+use crate::core::qyin_glass::GlassDensity;
+use crate::render::glass_renderer::GlassLensDraw;
+use crate::render::palette::{with_alpha, Palette};
+use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use windows::Win32::Graphics::Direct2D::{
+    ID2D1DeviceContext, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ROUNDED_RECT,
+};
+
+pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
+    let density = app.glass_style.density;
+    if density == GlassDensity::Minimal {
+        return Vec::new();
+    }
+    let only_active_rows = density == GlassDensity::Balanced;
+    let mut lenses = Vec::with_capacity(28);
+    let dir = app.side.dir();
+    let reduced = app.glass_style.reduce_motion;
+
+    // 壁纸欣赏模式：晶莹模式常驻置顶行玻璃胶囊；轻盈模式仅悬停/焦点或按压回弹期间显完整胶囊
+    if let Some(amb) = &app.layout.ambient {
+        for (idx, row) in amb.rows.iter().enumerate() {
+            let (row_a, slide) = app.entrance.row_motion(idx, dir);
+            if row_a <= 0.01 {
+                continue;
+            }
+            let hovered = matches!(&app.hover, HitTarget::AppRow(id) if id == &row.id)
+                || matches!(&app.keyboard_focus, Some(HitTarget::AppRow(id)) if id == &row.id);
+            let k = row_spring_kinematics(app, &row.id, hovered);
+            if only_active_rows && !(hovered || k.power > 0.02) {
+                continue;
+            }
+            let pill_rect = shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.5), slide + k.tx, k.ty);
+            let mut lens = GlassLensDraw::button(pill_rect, 13.0);
+            lens.stretch = k.stretch;
+            lens.power = k.power;
+            lens.pulse = k.pulse;
+            lens.light = k.light;
+            lens.opacity = row_a;
+            lenses.push(lens);
+        }
+        return lenses;
+    }
+
+    // 1. 连续字母切换轨底座（常驻晶莹玻璃）
+    let rail_base_rect = inset_rect_f(app.layout.rail_rect, 4.0, 2.0);
+    let tab_cy = app.rail_tab_center_y();
+    let mut rail_base = GlassLensDraw::base(rail_base_rect, 18.0);
+    rail_base.focus_y = tab_cy;
+    rail_base.power = app.rail_tab_motion.pressure;
+    lenses.push(rail_base);
+
+    // 2. 连续字母切换轨选中指示滑块（青音 Tabs 弹簧物理 + 常驻晶莹玻璃，水平中心与激活字母严格同步）
+    let tab_cy = app.rail_tab_center_y();
+    let tab_rect = app.rail_tab_rect();
+    let mut rail_tab = GlassLensDraw::tab(tab_rect, 0.0);
+    rail_tab.stretch = (app.rail_tab_motion.sx, app.rail_tab_motion.sy);
+    rail_tab.power = app.rail_tab_motion.pressure.max(if app.wave.is_scrubbing { 0.35 } else { 0.08 });
+    rail_tab.pulse = app.rail_tab_motion.pulse;
+    rail_tab.focus_y = tab_cy;
+    lenses.push(rail_tab);
+
+    // 3. 顶部搜索 / 热键录制胶囊，或常规展开态极简放大镜图标按钮
+    if let Some(bar_rect) = app.layout.top_bar_rect {
+        let mut bar_lens = GlassLensDraw::base(bar_rect, 13.0);
+        bar_lens.power = 0.14;
+        if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
+            bar_lens.light = (
+                ((cx - (bar_rect.x + bar_rect.w * 0.5)) / (bar_rect.w * 0.5).max(1.0)).clamp(-1.0, 1.0),
+                ((cy - (bar_rect.y + bar_rect.h * 0.5)) / (bar_rect.h * 0.5).max(1.0)).clamp(-1.0, 1.0),
+            );
+        }
+        lenses.push(bar_lens);
+    } else if let Some(btn_rect) = app.layout.search_icon_rect {
+        let hovered = app.hover == HitTarget::SearchButton;
+        if !only_active_rows || hovered {
+            let mut icon_lens = GlassLensDraw::button(btn_rect, 0.0);
+            icon_lens.power = if hovered { 0.28 } else { 0.06 };
+            icon_lens.opacity = if hovered { 0.96 } else { 0.68 };
+            lenses.push(icon_lens);
+        }
+    }
+
+    // 4. 主列表应用与文件夹行（常驻晶莹液态玻璃胶囊，裁剪在安全视口内）
+    let clip = app.layout.list_clip_rect;
+    for (idx, row) in app.layout.rows.iter().enumerate() {
+        let (row_a, slide) = app.entrance.row_motion(idx, dir);
+        if row_a <= 0.01 {
+            continue;
+        }
+        if row.rect.y + row.rect.h < clip.y || row.rect.y > clip.y + clip.h {
+            continue;
+        }
+        let is_active_folder =
+            row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
+        let is_kb_selected = (app.is_search_active() && !row.is_folder && idx == app.search_selected)
+            || match &app.keyboard_focus {
+                Some(HitTarget::AppRow(id)) => !row.is_folder && id == &row.id,
+                Some(HitTarget::FolderRow(id)) => row.is_folder && id == &row.id,
+                _ => false,
+            };
+        let is_hovered = is_active_folder
+            || is_kb_selected
+            || match &app.hover {
+                HitTarget::AppRow(id) => !row.is_folder && id == &row.id,
+                HitTarget::FolderRow(id) => row.is_folder && id == &row.id,
+                _ => false,
+            };
+        let k = row_spring_kinematics(app, &row.id, is_hovered);
+        if only_active_rows && !(is_hovered || k.power > 0.02) {
+            continue;
+        }
+        let pill_rect = shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.5), slide + k.tx, k.ty);
+        let mut lens = GlassLensDraw::button(pill_rect, 13.0);
+        lens.stretch = k.stretch;
+        lens.power = k.power;
+        lens.pulse = k.pulse;
+        lens.light = k.light;
+        lens.opacity = row_a;
+        lens.clip_rect = Some(clip);
+        lenses.push(lens);
+    }
+
+    // 5. 弹出文件夹浮层卡片 + “打开文件夹”主操作按钮 + 文件夹内文件行
+    if let Some(pop) = &app.layout.popover {
+        let mut card = GlassLensDraw::base(pop.panel_rect, 14.0);
+        if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
+            card.light = (
+                ((cx - (pop.panel_rect.x + pop.panel_rect.w * 0.5)) / (pop.panel_rect.w * 0.5).max(1.0)).clamp(-1.0, 1.0),
+                ((cy - (pop.panel_rect.y + pop.panel_rect.h * 0.5)) / (pop.panel_rect.h * 0.5).max(1.0)).clamp(-1.0, 1.0),
+            );
+        }
+        lenses.push(card);
+
+        if let Some(btn) = pop.open_dir_btn {
+            let hovered = app.hover == HitTarget::PopoverOpenDirButton
+                || app.keyboard_focus == Some(HitTarget::PopoverOpenDirButton);
+            let m = &app.popover_btn_motion;
+            if !only_active_rows || hovered || m.pressure > 0.02 {
+                let tx = if reduced { 0.0 } else { m.dx * 12.0 };
+                let ty = if reduced { 0.0 } else { m.dy * 8.0 };
+                let mut btn_lens = GlassLensDraw::button(shift_rect_xy(btn, tx, ty), 10.0);
+                btn_lens.stretch = (m.sx, m.sy);
+                btn_lens.power = m.pressure.max(if hovered { 0.22 } else { 0.04 });
+                btn_lens.pulse = m.pulse;
+                btn_lens.light = if reduced { (0.0, 0.0) } else { m.light };
+                lenses.push(btn_lens);
+            }
+        }
+
+        for row in &pop.rows {
+            let hovered = app.hover == HitTarget::PopoverFileRow(row.index)
+                || app.keyboard_focus == Some(HitTarget::PopoverFileRow(row.index));
+            let k = popover_row_kinematics(app, row.index, hovered);
+            if only_active_rows && !(hovered || k.power > 0.02) {
+                continue;
+            }
+            let mut rl = GlassLensDraw::button(shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.0), k.tx, k.ty), 10.0);
+            rl.stretch = k.stretch;
+            rl.power = k.power;
+            rl.pulse = k.pulse;
+            rl.light = k.light;
+            lenses.push(rl);
+        }
+    }
+
+    lenses
+}
+
+pub(super) fn collect_context_menu_lenses(app: &AppState, menu: &ContextMenuState) -> Vec<GlassLensDraw> {
+    let mut lenses = Vec::with_capacity(2);
+    let reduced = app.glass_style.reduce_motion;
+    let mut card = GlassLensDraw::base(menu.panel_rect, 13.0);
+    if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
+        card.light = (
+            ((cx - (menu.panel_rect.x + menu.panel_rect.w * 0.5)) / (menu.panel_rect.w * 0.5).max(1.0)).clamp(-1.0, 1.0),
+            ((cy - (menu.panel_rect.y + menu.panel_rect.h * 0.5)) / (menu.panel_rect.h * 0.5).max(1.0)).clamp(-1.0, 1.0),
+        );
+    }
+    lenses.push(card);
+
+    if let Some(idx) = menu.hovered_index {
+        if let Some(&r) = menu.item_rects.get(idx) {
+            let mut item_lens = GlassLensDraw::tab(r, 8.0);
+            item_lens.power = 0.28;
+            lenses.push(item_lens);
+        }
+    }
+    lenses
+}
+
+pub(super) unsafe fn draw_glass_shadow(
+    ctx: &ID2D1DeviceContext,
+    sb: &SharedBrush,
+    lens: &GlassLensDraw,
+    palette: Palette,
+    panel_alpha: f32,
+) {
+    let a = (panel_alpha * lens.opacity).clamp(0.0, 1.0);
+    if a <= 0.01 {
+        return;
+    }
+    if let Some(clip) = lens.clip_rect {
+        ctx.PushAxisAlignedClip(&to_d2d_rect(clip), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    }
+    let radius = if lens.corner_override > 0.5 {
+        lens.corner_override.min(lens.rect.w.min(lens.rect.h) * 0.5)
+    } else {
+        lens.rect.w.min(lens.rect.h) * 0.5
+    };
+    let r = to_d2d_rect(lens.rect);
+    let soft_shadow = D2D1_ROUNDED_RECT {
+        rect: D2D_RECT_F {
+            left: r.left - 1.5,
+            top: r.top + 2.5,
+            right: r.right + 1.5,
+            bottom: r.bottom + 5.5,
+        },
+        radiusX: radius + 1.5,
+        radiusY: radius + 1.5,
+    };
+    sb.set(with_alpha(palette.menu_shadow, 0.30 * a));
+    ctx.FillRoundedRectangle(&soft_shadow, &sb.as_brush);
+
+    let tight_shadow = D2D1_ROUNDED_RECT {
+        rect: D2D_RECT_F {
+            left: r.left,
+            top: r.top + 1.0,
+            right: r.right,
+            bottom: r.bottom + 2.0,
+        },
+        radiusX: radius,
+        radiusY: radius,
+    };
+    sb.set(with_alpha(palette.menu_shadow, 0.36 * a));
+    ctx.FillRoundedRectangle(&tight_shadow, &sb.as_brush);
+
+    if lens.clip_rect.is_some() {
+        ctx.PopAxisAlignedClip();
+    }
+}

@@ -1,0 +1,300 @@
+use super::helpers::{
+    draw_focus_ring, draw_text_with_shadow, identity_matrix, inset_rect_f, rect_center,
+    row_spring_kinematics, scale_around, shift_rect, shift_rect_xy, to_d2d_rect, SharedBrush,
+};
+use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
+use super::surfaces::draw_row_glass_by_density;
+use crate::app::AppState;
+use crate::core::layout::{HitTarget, PanelSide};
+use crate::render::bitmap_cache::BitmapCache;
+use crate::render::palette::{with_alpha, Palette};
+use crate::render::text_cache::TextCache;
+use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
+use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, D2D1_ROUNDED_RECT};
+
+#[allow(clippy::too_many_arguments)]
+pub(super) unsafe fn draw_list_area(
+    ctx: &ID2D1DeviceContext,
+    sb: &SharedBrush,
+    app: &AppState,
+    palette: Palette,
+    text: &TextCache,
+    bitmaps: &mut BitmapCache,
+    panel_alpha: f32,
+    use_d3d_glass: bool,
+) -> usize {
+    let mut drawn_bitmaps = 0usize;
+    let apps = app.visible_apps();
+    let folders = app.visible_folders();
+    let dir = app.side.dir();
+
+    if app.scanning && apps.is_empty() {
+        let msg_rect = D2D_RECT_F {
+            left: app.layout.list_clip_rect.x + 20.0,
+            top: app.height_dip * 0.46,
+            right: app.layout.list_clip_rect.x + 240.0,
+            bottom: app.height_dip * 0.46 + 28.0,
+        };
+        draw_text_with_shadow(
+            ctx,
+            sb,
+            "正在加载桌面图标...",
+            &text.subtitle,
+            msg_rect,
+            with_alpha(palette.text_secondary, panel_alpha),
+            with_alpha(palette.text_shadow, panel_alpha),
+        );
+        return 0;
+    }
+
+    if let Some(hdr) = app.layout.header_rect {
+        let (row_a, slide) = app.entrance.row_motion(0, dir);
+        let a = (row_a * panel_alpha).clamp(0.0, 1.0);
+        let r = shift_rect(to_d2d_rect(hdr), slide);
+        let is_preview = app.active_slot == 0 && !app.is_search_active() && app.snapshot.favorites.is_empty();
+        let hdr_color = if is_preview {
+            palette.text_secondary
+        } else {
+            palette.accent
+        };
+        draw_text_with_shadow(
+            ctx,
+            sb,
+            app.home_header_label(),
+            &text.group_header,
+            r,
+            with_alpha(hdr_color, a),
+            with_alpha(palette.text_shadow, a),
+        );
+    }
+
+    if let Some(div_y) = app.layout.divider_y {
+        sb.set(with_alpha(palette.divider, panel_alpha));
+        let line_x = app.layout.list_clip_rect.x + 24.0;
+        ctx.FillRectangle(
+            &D2D_RECT_F {
+                left: line_x,
+                top: div_y,
+                right: line_x + 180.0,
+                bottom: div_y + 1.0,
+            },
+            &sb.as_brush,
+        );
+    }
+
+    if app.is_search_active() && apps.is_empty() && !app.search_query.is_empty() {
+        let msg_rect = D2D_RECT_F {
+            left: app.layout.list_clip_rect.x + 24.0,
+            top: app.layout.list_clip_rect.y + 18.0,
+            right: app.layout.list_clip_rect.x + 250.0,
+            bottom: app.layout.list_clip_rect.y + 46.0,
+        };
+        draw_text_with_shadow(
+            ctx,
+            sb,
+            "未找到匹配的应用",
+            &text.subtitle,
+            msg_rect,
+            with_alpha(palette.text_secondary, panel_alpha),
+            with_alpha(palette.text_shadow, panel_alpha),
+        );
+        return 0;
+    }
+
+    if !app.scanning && !app.is_search_active() && apps.is_empty() {
+        let msg_x = app.layout.list_clip_rect.x + 24.0;
+        let msg_r = msg_x + 240.0;
+        let base_y = if let Some(first_row) = app.layout.rows.first() {
+            (first_row.rect.y - 68.0).max(app.layout.list_clip_rect.y + 10.0)
+        } else {
+            app.height_dip * 0.44
+        };
+        draw_text_with_shadow(
+            ctx,
+            sb,
+            "暂无可显示的应用",
+            &text.row_name,
+            D2D_RECT_F {
+                left: msg_x,
+                top: base_y,
+                right: msg_r,
+                bottom: base_y + 24.0,
+            },
+            with_alpha(palette.text_primary, panel_alpha * 0.90),
+            with_alpha(palette.text_shadow, panel_alpha),
+        );
+        draw_text_with_shadow(
+            ctx,
+            sb,
+            "右键托盘可切换为「应用模式」",
+            &text.subtitle,
+            D2D_RECT_F {
+                left: msg_x,
+                top: base_y + 26.0,
+                right: msg_r,
+                bottom: base_y + 46.0,
+            },
+            with_alpha(palette.text_secondary, panel_alpha),
+            with_alpha(palette.text_shadow, panel_alpha),
+        );
+        draw_text_with_shadow(
+            ctx,
+            sb,
+            "或右键此处手动添加快捷方式",
+            &text.subtitle,
+            D2D_RECT_F {
+                left: msg_x,
+                top: base_y + 46.0,
+                right: msg_r,
+                bottom: base_y + 66.0,
+            },
+            with_alpha(palette.text_secondary, panel_alpha),
+            with_alpha(palette.text_shadow, panel_alpha),
+        );
+        if app.layout.rows.is_empty() {
+            return 0;
+        }
+    }
+
+    let reduced = app.glass_style.reduce_motion;
+    for (idx, row) in app.layout.rows.iter().enumerate() {
+        let (row_a, slide) = app.entrance.row_motion(idx, dir);
+        let alpha = (row_a * panel_alpha).clamp(0.0, 1.0);
+        if alpha <= 0.01 {
+            continue;
+        }
+
+        let is_active_folder =
+            row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
+        let is_search_sel = app.is_search_active() && !row.is_folder && idx == app.search_selected;
+        let is_kb_focused = match &app.keyboard_focus {
+            Some(HitTarget::AppRow(id)) => !row.is_folder && id == &row.id,
+            Some(HitTarget::FolderRow(id)) => row.is_folder && id == &row.id,
+            _ => false,
+        };
+        let is_hovered = is_active_folder
+            || is_search_sel
+            || is_kb_focused
+            || match &app.hover {
+                HitTarget::AppRow(id) => !row.is_folder && id == &row.id,
+                HitTarget::FolderRow(id) => row.is_folder && id == &row.id,
+                _ => false,
+            };
+
+        let k = row_spring_kinematics(app, &row.id, is_hovered);
+        let pill_rect = to_d2d_rect(shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.5), slide + k.tx, k.ty));
+        let row_rect = to_d2d_rect(shift_rect_xy(row.rect, slide + k.tx, k.ty));
+        let icon_rect = to_d2d_rect(shift_rect_xy(row.icon_rect, slide + k.tx, k.ty));
+        let text_rect = to_d2d_rect(shift_rect_xy(row.text_rect, slide + k.tx, k.ty));
+
+        let show_full = is_hovered || k.power > 0.02;
+        draw_row_glass_by_density(
+            ctx,
+            sb,
+            app.glass_style.density,
+            use_d3d_glass,
+            pill_rect,
+            13.0,
+            show_full,
+            palette,
+            alpha,
+            app.cursor_dip,
+        );
+        if is_search_sel {
+            let bar = D2D1_ROUNDED_RECT {
+                rect: D2D_RECT_F {
+                    left: pill_rect.left + 3.0,
+                    top: pill_rect.top + 8.0,
+                    right: pill_rect.left + 6.0,
+                    bottom: pill_rect.bottom - 8.0,
+                },
+                radiusX: 1.5,
+                radiusY: 1.5,
+            };
+            sb.set(with_alpha(palette.accent, alpha));
+            ctx.FillRoundedRectangle(&bar, &sb.as_brush);
+        }
+        if is_kb_focused {
+            draw_focus_ring(ctx, sb, pill_rect, 13.0, palette, alpha);
+        }
+
+        let icon_scale = if reduced {
+            1.0
+        } else {
+            k.glyph * if is_hovered { 1.04 } else { 1.0 }
+        };
+
+        if row.is_folder {
+            if let Some(folder) = folders.iter().find(|f| f.id == row.id) {
+                if (icon_scale - 1.0).abs() > 0.002 {
+                    let (icx, icy) = rect_center(icon_rect);
+                    let xform = scale_around(icx, icy, icon_scale);
+                    ctx.SetTransform(&xform);
+                }
+                draw_liquid_glass_folder_icon(ctx, sb, icon_rect, &folder.name, palette, alpha);
+                if (icon_scale - 1.0).abs() > 0.002 {
+                    let id = identity_matrix();
+                    ctx.SetTransform(&id);
+                }
+                draw_text_with_shadow(
+                    ctx,
+                    sb,
+                    &folder.name,
+                    &text.row_name,
+                    text_rect,
+                    with_alpha(palette.text_primary, alpha),
+                    with_alpha(palette.text_shadow, alpha),
+                );
+                let chevron_rect = D2D_RECT_F {
+                    left: row_rect.right - 22.0,
+                    top: row_rect.top,
+                    right: row_rect.right - 6.0,
+                    bottom: row_rect.bottom,
+                };
+                draw_text_with_shadow(
+                    ctx,
+                    sb,
+                    if app.side == PanelSide::Right { "◂" } else { "▸" },
+                    &text.badge,
+                    chevron_rect,
+                    with_alpha(palette.text_secondary, alpha),
+                    with_alpha(palette.text_shadow, alpha),
+                );
+            }
+        } else if let Some(entry) = apps.iter().find(|a| a.id == row.id) {
+            if (icon_scale - 1.0).abs() > 0.002 {
+                let (icx, icy) = rect_center(icon_rect);
+                let xform = scale_around(icx, icy, icon_scale);
+                ctx.SetTransform(&xform);
+            }
+            if draw_icon_or_badge(
+                ctx,
+                sb,
+                bitmaps,
+                entry.icon_path.as_deref(),
+                &entry.letter,
+                icon_rect,
+                alpha,
+                palette,
+                text,
+            ) {
+                drawn_bitmaps += 1;
+            }
+            if (icon_scale - 1.0).abs() > 0.002 {
+                let id = identity_matrix();
+                ctx.SetTransform(&id);
+            }
+            draw_text_with_shadow(
+                ctx,
+                sb,
+                &entry.name,
+                &text.row_name,
+                text_rect,
+                with_alpha(palette.text_primary, alpha),
+                with_alpha(palette.text_shadow, alpha),
+            );
+        }
+    }
+
+    drawn_bitmaps
+}
