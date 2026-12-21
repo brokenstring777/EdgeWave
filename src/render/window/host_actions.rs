@@ -1,0 +1,328 @@
+use super::{WindowHost, TIMER_FOLDER_HOVER};
+use crate::core::config::{self, AppConfig};
+use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
+use crate::core::logger;
+use crate::core::model::WorkerTask;
+use crate::platform::{app_scanner, launcher, monitor, shell_menu};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+
+impl WindowHost {
+    pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
+        if let Err(err) = config::save_config(&cfg) {
+            logger::error(&format!("保存 config.toml 失败: {err}"));
+        }
+        logger::set_diagnostic_enabled(cfg.diagnostic_logging);
+        self.app.apply_config(cfg.clone());
+        let target_pal = self.resolve_palette();
+        self.transition_palette_to(target_pal, true);
+        self.sync_global_hotkey();
+        self.request_wallpaper_sample();
+        self.watcher.set_pause_leave_timer(false);
+        self.watcher
+            .update_config_and_monitors(cfg.clone(), self.monitors.clone());
+        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+    }
+
+    pub(super) fn pick_and_add_shortcut(&mut self, pin_to_favorites: bool) {
+        self.watcher.set_pause_auto_hide(true);
+        let picked = shell_menu::pick_shortcut_file(self.hwnd);
+        self.watcher.set_pause_auto_hide(false);
+
+        if let Some((name, path)) = picked {
+            let mut cfg = self.app.config.clone();
+            cfg.add_custom_app(name.clone(), path.clone(), pin_to_favorites);
+            logger::info(&format!(
+                "用户手动添加快捷方式: {} -> {} (置顶★={})",
+                name,
+                logger::redact_path(&path),
+                pin_to_favorites
+            ));
+            self.persist_and_rescan(cfg);
+            if !self.app.is_expanded {
+                let primary = monitor::primary_index(&self.monitors);
+                self.show_panel_on_monitor(primary, true);
+            }
+        }
+    }
+
+    pub(super) fn pick_and_add_folder(&mut self) {
+        self.watcher.set_pause_auto_hide(true);
+        let picked = shell_menu::pick_folder(self.hwnd);
+        self.watcher.set_pause_auto_hide(false);
+
+        if let Some((name, path)) = picked {
+            let mut cfg = self.app.config.clone();
+            if cfg.add_custom_folder(name.clone(), path.clone()) {
+                logger::info(&format!(
+                    "用户添加常用文件夹: {name} -> {}",
+                    logger::redact_path(&path)
+                ));
+                self.persist_and_rescan(cfg);
+            } else {
+                logger::info(&format!(
+                    "常用文件夹已存在，跳过重复添加: {}",
+                    logger::redact_path(&path)
+                ));
+            }
+            if !self.app.is_expanded {
+                let primary = monitor::primary_index(&self.monitors);
+                self.show_panel_on_monitor(primary, true);
+            }
+        }
+    }
+
+    pub(super) fn handle_right_click(&mut self, x: f32, y: f32) {
+        if !self.app.is_expanded {
+            return;
+        }
+        self.cancel_folder_hover_timer();
+        if self.app.open_context_menu_at(x, y) {
+            self.watcher.set_pause_leave_timer(true);
+            self.dirty = true;
+            self.request_frame();
+        }
+    }
+
+    pub(super) fn execute_context_menu_action(
+        &mut self,
+        target: ContextMenuTarget,
+        action: ContextMenuAction,
+    ) {
+        self.watcher.set_pause_leave_timer(false);
+        let cooldown = self.app.config.edge.cooldown_after_launch_ms;
+
+        match action {
+            ContextMenuAction::Open => {
+                if let Some(path) = target.file_path() {
+                    let _ = launcher::launch_path(path, false);
+                    self.hide_panel(cooldown);
+                }
+            }
+            ContextMenuAction::RunAsAdmin => {
+                if let Some(path) = target.file_path() {
+                    let _ = launcher::launch_path(path, true);
+                    self.hide_panel(cooldown);
+                }
+            }
+            ContextMenuAction::OpenFolder => {
+                if let Some(path) = target.file_path() {
+                    let _ = launcher::open_folder(path);
+                    self.hide_panel(cooldown);
+                }
+            }
+            ContextMenuAction::RevealInExplorer => {
+                if let Some(path) = target.file_path() {
+                    let _ = launcher::reveal_in_explorer(path);
+                    self.hide_panel(cooldown);
+                }
+            }
+            ContextMenuAction::CopyPath => {
+                if let Some(path) = target.file_path() {
+                    if let Err(err) = launcher::copy_to_clipboard(self.hwnd, path) {
+                        logger::warn(&err);
+                    } else {
+                        logger::info(&format!(
+                            "已复制路径到剪贴板: {}",
+                            logger::redact_path(path)
+                        ));
+                    }
+                }
+                self.dirty = true;
+                self.request_frame();
+            }
+            ContextMenuAction::ToggleFavorite => match target {
+                ContextMenuTarget::App { name, .. } => {
+                    let mut cfg = self.app.config.clone();
+                    let pinned = cfg.toggle_favorite(&name);
+                    logger::info(&format!("切换 ★ 常用: {name} -> {pinned}"));
+                    self.persist_and_rescan(cfg);
+                }
+                ContextMenuTarget::PopoverFile {
+                    name,
+                    path,
+                    is_favorite,
+                    ..
+                } => {
+                    let mut cfg = self.app.config.clone();
+                    if is_favorite {
+                        cfg.toggle_favorite(&name);
+                    } else {
+                        cfg.add_custom_app(name, path, true);
+                    }
+                    self.persist_and_rescan(cfg);
+                }
+                _ => {}
+            },
+            ContextMenuAction::MoveFavoriteUp => {
+                if let ContextMenuTarget::App { name, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.move_favorite_up(&name) {
+                        logger::info(&format!("上移 ★ 常用顺序: {name}"));
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::MoveFavoriteDown => {
+                if let ContextMenuTarget::App { name, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.move_favorite_down(&name) {
+                        logger::info(&format!("下移 ★ 常用顺序: {name}"));
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::PinSubfolder => {
+                if let ContextMenuTarget::PopoverFile { name, path, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.add_custom_folder(name.clone(), path.clone()) {
+                        logger::info(&format!(
+                            "已将子目录固定为常用文件夹: {name} -> {}",
+                            logger::redact_path(&path)
+                        ));
+                        self.persist_and_rescan(cfg);
+                    } else {
+                        self.dirty = true;
+                        self.request_frame();
+                    }
+                }
+            }
+            ContextMenuAction::AddFolder => self.pick_and_add_folder(),
+            ContextMenuAction::RemoveFolder => {
+                if let ContextMenuTarget::Folder { id, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.remove_folder_by_id(&id) {
+                        logger::info(&format!("已从 ★ 移除常用文件夹 (id={id})"));
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::MoveFolderUp => {
+                if let ContextMenuTarget::Folder { id, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.move_folder_by_id(&id, -1) {
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::MoveFolderDown => {
+                if let ContextMenuTarget::Folder { id, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.move_folder_by_id(&id, 1) {
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::HideApp => {
+                if let ContextMenuTarget::App { name, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.hide_app(&name) {
+                        logger::info(&format!("已从 EdgeWave 隐藏应用: {name}"));
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::RemoveCustom => {
+                if let ContextMenuTarget::App { name, target, .. } = target {
+                    let mut cfg = self.app.config.clone();
+                    if cfg.remove_custom_app(&target, &name) {
+                        logger::info(&format!("移除自定义快捷方式: {name}"));
+                        self.persist_and_rescan(cfg);
+                    }
+                }
+            }
+            ContextMenuAction::Properties => {
+                if let Some(path) = target.file_path() {
+                    self.watcher.set_pause_auto_hide(true);
+                    let _ = launcher::open_properties(self.hwnd, path);
+                    self.watcher.set_pause_auto_hide(false);
+                    self.hide_panel(cooldown);
+                }
+            }
+            ContextMenuAction::MoveToRecycleBin => {
+                if let Some(path) = target.file_path() {
+                    let path_owned = path.to_string();
+                    self.watcher.set_pause_auto_hide(true);
+                    let deleted = launcher::move_to_recycle_bin(self.hwnd, &path_owned);
+                    self.watcher.set_pause_auto_hide(false);
+                    if deleted {
+                        if let Some(fid) = self.app.open_folder_id.clone() {
+                            self.open_folder_popover(&fid);
+                        }
+                        let cfg = self.app.config.clone();
+                        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                    } else {
+                        self.dirty = true;
+                        self.request_frame();
+                    }
+                }
+            }
+            ContextMenuAction::MoreSystemOptions => {
+                self.render();
+                if let Some(path) = target.file_path() {
+                    self.watcher.set_pause_auto_hide(true);
+                    let invoked = shell_menu::show_native_shell_menu(self.hwnd, path);
+                    self.watcher.set_pause_auto_hide(false);
+                    if invoked {
+                        if let Some(fid) = self.app.open_folder_id.clone() {
+                            self.open_folder_popover(&fid);
+                        }
+                        let cfg = self.app.config.clone();
+                        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                    }
+                }
+                self.dirty = true;
+                self.request_frame();
+            }
+            ContextMenuAction::AddShortcutToFavorites => self.pick_and_add_shortcut(true),
+            ContextMenuAction::AddShortcutToPanel => self.pick_and_add_shortcut(false),
+            ContextMenuAction::Rescan => {
+                let cfg = match config::try_load() {
+                    Ok(loaded) => {
+                        logger::set_diagnostic_enabled(loaded.diagnostic_logging);
+                        loaded
+                    }
+                    Err(err) => {
+                        logger::warn(&format!("刷新时读取配置失败，保留当前内存配置: {err}"));
+                        self.app.config.clone()
+                    }
+                };
+                self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                self.request_wallpaper_sample();
+                self.dirty = true;
+                self.request_frame();
+            }
+            ContextMenuAction::OpenDesktopDir => {
+                if let Some(dir) = app_scanner::user_desktop_dir() {
+                    let _ = launcher::open_folder(&dir.to_string_lossy());
+                    self.hide_panel(cooldown);
+                }
+            }
+            ContextMenuAction::HidePanel => self.hide_panel(0),
+        }
+    }
+
+    pub(super) fn open_folder_popover(&mut self, folder_id: &str) {
+        self.cancel_folder_hover_timer();
+        if let Some(task) = self.app.open_folder(folder_id) {
+            self.worker.send(task);
+        }
+        self.sync_panel_geometry(false, None);
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    pub(super) fn arm_folder_hover_timer(&self) {
+        let delay = self.app.config.appearance.folder_hover_delay_ms.clamp(50, 1000) as u32;
+        // SAFETY: 悬停文件夹延迟定时器。
+        unsafe {
+            let _ = SetTimer(self.hwnd, TIMER_FOLDER_HOVER, delay, None);
+        }
+    }
+
+    pub(super) fn cancel_folder_hover_timer(&self) {
+        // SAFETY: 取消悬停文件夹延迟定时器。
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_FOLDER_HOVER);
+        }
+    }
+}

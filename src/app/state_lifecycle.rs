@@ -1,0 +1,270 @@
+use super::{AppState, TopBarMode};
+use crate::core::config::AppConfig;
+use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
+use crate::core::model::LauncherSnapshot;
+use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
+use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
+use std::collections::HashMap;
+
+impl AppState {
+    pub fn new(config: AppConfig, width_dip: f32, height_dip: f32) -> Self {
+        let side = PanelSide::from_config(&config.edge.side);
+        let wave = WavePhysics::new(
+            config.appearance.wave_max_offset_px,
+            config.appearance.wave_sigma_px,
+            config.appearance.exit_lock_ms,
+            side == PanelSide::Right,
+        );
+        let glass_style = GlassStyle {
+            density: config.resolved_glass_density(),
+            reflection: config.resolved_glass_reflection(),
+            reduce_motion: config.appearance.reduce_motion.unwrap_or(false),
+            ..GlassStyle::default()
+        };
+        let mut rail_tab_motion = GlassMotion::new(MotionKind::Tabs);
+        rail_tab_motion.snap_position(0.0, 1.0);
+        let mut state = Self {
+            config,
+            snapshot: LauncherSnapshot::default(),
+            home_apps: Vec::new(),
+            all_apps_cache: Vec::new(),
+            top_bar: TopBarMode::Hidden,
+            search_query: String::new(),
+            search_selected: 0,
+            search_results: Vec::new(),
+            wave,
+            entrance: EntranceAnim::new(),
+            side,
+            is_expanded: false,
+            is_ambient: false,
+            ambient_time: String::new(),
+            ambient_date: String::new(),
+            active_slot: 0,
+            hover: HitTarget::None,
+            cursor_dip: None,
+            scroll_offset: 0.0,
+            scanning: true,
+            width_dip,
+            height_dip,
+            open_folder_id: None,
+            popover_items: Vec::new(),
+            popover_loading: false,
+            pending_hover_folder: None,
+            context_menu: None,
+            onboarding_active: false,
+            onboarding_layout: None,
+            onboarding_btn_hovered: false,
+            layout: LayoutFrame::compute(
+                width_dip,
+                height_dip,
+                side,
+                0,
+                false,
+                0.0,
+                &[],
+                &[],
+                0.0,
+                None,
+                false,
+                false,
+            ),
+            glass_style,
+            system_reduce_motion: false,
+            rail_tab_motion,
+            row_motions: HashMap::new(),
+            popover_btn_motion: GlassMotion::new(MotionKind::Button),
+            popover_row_motions: HashMap::new(),
+            pressed_target: None,
+            press_origin_dip: None,
+            press_dragged_out: false,
+            keyboard_focus: None,
+        };
+        state.rebuild_layout();
+        state
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.is_expanded || self.is_ambient
+    }
+
+    pub fn show_onboarding(&mut self) {
+        self.onboarding_active = true;
+        self.onboarding_btn_hovered = false;
+        self.rebuild_layout();
+    }
+
+    pub fn dismiss_onboarding(&mut self) -> bool {
+        if !self.onboarding_active {
+            return false;
+        }
+        self.onboarding_active = false;
+        self.onboarding_btn_hovered = false;
+        self.onboarding_layout = None;
+        true
+    }
+
+    pub fn sync_glass_style(&mut self) {
+        self.glass_style.density = self.config.resolved_glass_density();
+        self.glass_style.reflection = self.config.resolved_glass_reflection();
+        self.glass_style.reduce_motion = self
+            .config
+            .appearance
+            .reduce_motion
+            .unwrap_or(self.system_reduce_motion);
+    }
+
+    pub fn set_system_reduce_motion(&mut self, reduced: bool) {
+        self.system_reduce_motion = reduced;
+        self.sync_glass_style();
+    }
+
+    pub fn apply_config(&mut self, config: AppConfig) {
+        self.side = PanelSide::from_config(&config.edge.side);
+        self.wave.set_params(
+            config.appearance.wave_max_offset_px,
+            config.appearance.wave_sigma_px,
+            config.appearance.exit_lock_ms,
+            self.side == PanelSide::Right,
+        );
+        self.config = config;
+        self.sync_glass_style();
+        self.close_context_menu();
+        self.close_folder();
+        self.rebuild_layout();
+    }
+
+    pub fn on_resize(&mut self, width_dip: f32, height_dip: f32) {
+        self.width_dip = width_dip;
+        self.height_dip = height_dip;
+        self.rebuild_layout();
+    }
+
+    pub fn on_snapshot(&mut self, snap: LauncherSnapshot) {
+        self.home_apps = if !snap.favorites.is_empty() {
+            snap.favorites.clone()
+        } else {
+            snap.preview_apps(6)
+        };
+        self.all_apps_cache = snap.all_apps_flat();
+        self.snapshot = snap;
+        self.scanning = false;
+        self.hover = HitTarget::None;
+
+        if self.is_search_active() {
+            self.refresh_search_results();
+        }
+
+        let mut non_empty = [false; RAIL_COUNT];
+        non_empty[0] = true;
+        for (idx, label) in RAIL_LABELS.iter().enumerate().skip(1) {
+            if let Some(list) = self.snapshot.groups.get(*label) {
+                non_empty[idx] = !list.is_empty();
+            }
+        }
+        self.wave.set_non_empty_slots(non_empty);
+        if self.active_slot > 0 && !non_empty[self.active_slot.min(RAIL_COUNT - 1)] {
+            self.active_slot = 0;
+        }
+        if let Some(fid) = self.open_folder_id.clone() {
+            if !self.snapshot.folders.iter().any(|f| f.id == fid) {
+                self.close_folder();
+            }
+        }
+        self.entrance.restart_list();
+        self.rebuild_layout();
+    }
+
+    pub fn on_show(&mut self) {
+        self.is_expanded = true;
+        self.is_ambient = false;
+        self.active_slot = 0;
+        self.scroll_offset = 0.0;
+        self.hover = HitTarget::None;
+        self.cursor_dip = None;
+        self.context_menu = None;
+        self.top_bar = TopBarMode::Hidden;
+        self.search_query.clear();
+        self.search_selected = 0;
+        self.search_results.clear();
+        self.pressed_target = None;
+        self.press_origin_dip = None;
+        self.press_dragged_out = false;
+        self.keyboard_focus = None;
+        self.rail_tab_motion.snap_position(0.0, 1.0);
+        self.close_folder();
+        self.wave.reset_immediate();
+        self.entrance.restart_panel();
+        if self.glass_style.reduce_motion {
+            self.entrance.step_with_reduced(0.0, true);
+        }
+        self.rebuild_layout();
+    }
+
+    pub fn on_hide(&mut self) {
+        self.is_expanded = false;
+        self.is_ambient = false;
+        self.active_slot = 0;
+        self.scroll_offset = 0.0;
+        self.hover = HitTarget::None;
+        self.cursor_dip = None;
+        self.context_menu = None;
+        self.onboarding_btn_hovered = false;
+        self.top_bar = TopBarMode::Hidden;
+        self.search_query.clear();
+        self.search_selected = 0;
+        self.search_results.clear();
+        self.pressed_target = None;
+        self.press_origin_dip = None;
+        self.press_dragged_out = false;
+        self.keyboard_focus = None;
+        self.rail_tab_motion.snap_position(0.0, 1.0);
+        self.row_motions.clear();
+        self.popover_row_motions.clear();
+        self.close_folder();
+        self.wave.reset_immediate();
+        self.rebuild_layout();
+    }
+
+    pub fn enter_ambient(&mut self, time_str: String, date_str: String) {
+        self.is_expanded = false;
+        self.is_ambient = true;
+        self.ambient_time = time_str;
+        self.ambient_date = date_str;
+        self.active_slot = 0;
+        self.scroll_offset = 0.0;
+        self.hover = HitTarget::None;
+        self.cursor_dip = None;
+        self.context_menu = None;
+        self.top_bar = TopBarMode::Hidden;
+        self.close_folder();
+        self.wave.reset_immediate();
+        self.entrance.restart_panel();
+        self.rebuild_layout();
+    }
+
+    pub fn update_ambient_clock(&mut self, time_str: String, date_str: String) -> bool {
+        if self.ambient_time == time_str && self.ambient_date == date_str {
+            return false;
+        }
+        self.ambient_time = time_str;
+        self.ambient_date = date_str;
+        true
+    }
+
+    pub fn tick(&mut self, dt_sec: f32) -> bool {
+        let reduced = self.glass_style.reduce_motion;
+        let wave_done = self.wave.step_with_reduced(dt_sec, reduced);
+        self.entrance.step_with_reduced(dt_sec, reduced);
+
+        let style = self.glass_style;
+        let mut glass_moving = self.rail_tab_motion.tick(dt_sec, style);
+        for m in self.row_motions.values_mut() {
+            glass_moving |= m.tick(dt_sec, style);
+        }
+        glass_moving |= self.popover_btn_motion.tick(dt_sec, style);
+        for m in self.popover_row_motions.values_mut() {
+            glass_moving |= m.tick(dt_sec, style);
+        }
+        glass_moving || !(wave_done && self.entrance.is_settled())
+    }
+}

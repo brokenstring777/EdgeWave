@@ -1,0 +1,218 @@
+use super::{AppState, ClickOutcome};
+use crate::core::layout::{HitTarget, ROW_HEIGHT_DIP};
+use crate::core::wave_physics::RAIL_COUNT;
+
+impl AppState {
+    /// 键盘方向键 / Home / End 移动当前焦点行（支持主列表、弹出文件夹与壁纸欣赏态）。
+    pub fn on_keyboard_move_vertical(&mut self, delta: isize) -> bool {
+        if self.is_search_active() {
+            return self.on_search_move_selection(delta);
+        }
+        // 若焦点在字母轨，上下键直接在有效字母槽间连续切换
+        if matches!(self.keyboard_focus, Some(HitTarget::RailSlot(_))) {
+            return self.step_active_rail_slot(delta);
+        }
+        // 若焦点在弹出文件夹，先在打开按钮与文件行间切换
+        if let Some(pop) = &self.layout.popover {
+            let mut targets: Vec<HitTarget> = Vec::new();
+            if pop.open_dir_btn.is_some() {
+                targets.push(HitTarget::PopoverOpenDirButton);
+            }
+            for r in &pop.rows {
+                targets.push(HitTarget::PopoverFileRow(r.index));
+            }
+            if !targets.is_empty()
+                && matches!(
+                    self.keyboard_focus,
+                    Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_))
+                )
+            {
+                let cur = self
+                    .keyboard_focus
+                    .as_ref()
+                    .and_then(|f| targets.iter().position(|t| t == f))
+                    .unwrap_or(0);
+                let next = (cur as isize + delta).rem_euclid(targets.len() as isize) as usize;
+                self.keyboard_focus = Some(targets[next].clone());
+                return true;
+            }
+        }
+
+        let rows = if let Some(amb) = &self.layout.ambient {
+            &amb.rows
+        } else {
+            &self.layout.rows
+        };
+        if rows.is_empty() {
+            return false;
+        }
+        let targets: Vec<HitTarget> = rows
+            .iter()
+            .map(|r| {
+                if r.is_folder {
+                    HitTarget::FolderRow(r.id.clone())
+                } else {
+                    HitTarget::AppRow(r.id.clone())
+                }
+            })
+            .collect();
+        let next_idx = match self
+            .keyboard_focus
+            .as_ref()
+            .and_then(|f| targets.iter().position(|t| t == f))
+        {
+            Some(cur) => (cur as isize + delta).rem_euclid(targets.len() as isize) as usize,
+            None => {
+                if delta >= 0 {
+                    0
+                } else {
+                    targets.len() - 1
+                }
+            }
+        };
+        self.keyboard_focus = Some(targets[next_idx].clone());
+        self.ensure_list_row_visible(next_idx);
+        self.rebuild_layout();
+        true
+    }
+
+    pub fn on_keyboard_home_end(&mut self, to_end: bool) -> bool {
+        if self.is_search_active() {
+            if self.search_results.is_empty() {
+                return false;
+            }
+            self.search_selected = if to_end {
+                self.search_results.len() - 1
+            } else {
+                0
+            };
+            self.ensure_search_selection_visible();
+            self.rebuild_layout();
+            return true;
+        }
+        let rows = if let Some(amb) = &self.layout.ambient {
+            &amb.rows
+        } else {
+            &self.layout.rows
+        };
+        if rows.is_empty() {
+            return false;
+        }
+        let idx = if to_end { rows.len() - 1 } else { 0 };
+        let r = &rows[idx];
+        self.keyboard_focus = Some(if r.is_folder {
+            HitTarget::FolderRow(r.id.clone())
+        } else {
+            HitTarget::AppRow(r.id.clone())
+        });
+        self.ensure_list_row_visible(idx);
+        self.rebuild_layout();
+        true
+    }
+
+    /// 键盘 Tab / Shift+Tab 在主要区域间切换焦点（字母切换轨 ↔ 主列表 ↔ 弹出文件夹）。
+    pub fn on_keyboard_tab(&mut self, reverse: bool) -> bool {
+        if self.is_ambient && !self.is_expanded {
+            return self.on_keyboard_move_vertical(if reverse { -1 } else { 1 });
+        }
+        let mut zones: Vec<HitTarget> = vec![HitTarget::RailSlot(self.active_slot)];
+        if let Some(first) = self.layout.rows.first() {
+            zones.push(if first.is_folder {
+                HitTarget::FolderRow(first.id.clone())
+            } else {
+                HitTarget::AppRow(first.id.clone())
+            });
+        }
+        if let Some(pop) = &self.layout.popover {
+            if pop.open_dir_btn.is_some() {
+                zones.push(HitTarget::PopoverOpenDirButton);
+            } else if let Some(r0) = pop.rows.first() {
+                zones.push(HitTarget::PopoverFileRow(r0.index));
+            }
+        }
+        if zones.is_empty() {
+            return false;
+        }
+        let cur_zone = match &self.keyboard_focus {
+            Some(HitTarget::RailSlot(_)) => Some(0),
+            Some(HitTarget::AppRow(_) | HitTarget::FolderRow(_)) => Some(1),
+            Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_)) => Some(2),
+            _ => None,
+        };
+        let next_zone = match cur_zone {
+            Some(i) => {
+                let step = if reverse { -1 } else { 1 };
+                (i as isize + step).rem_euclid(zones.len() as isize) as usize
+            }
+            None => 0,
+        };
+        self.keyboard_focus = Some(zones[next_zone.min(zones.len() - 1)].clone());
+        true
+    }
+
+    /// 在非空字母轨槽位间前后切换并同步青音连续切换弹簧。
+    pub fn step_active_rail_slot(&mut self, delta: isize) -> bool {
+        let non_empty: Vec<usize> = (0..RAIL_COUNT)
+            .filter(|&i| self.wave.slot_has_items(i))
+            .collect();
+        if non_empty.is_empty() {
+            return false;
+        }
+        let cur_pos = non_empty
+            .iter()
+            .position(|&s| s == self.active_slot)
+            .unwrap_or(0);
+        let next_pos = (cur_pos as isize + delta).rem_euclid(non_empty.len() as isize) as usize;
+        let next_slot = non_empty[next_pos];
+        if next_slot == self.active_slot && matches!(self.keyboard_focus, Some(HitTarget::RailSlot(_))) {
+            return false;
+        }
+        self.active_slot = next_slot;
+        self.keyboard_focus = Some(HitTarget::RailSlot(next_slot));
+        self.scroll_offset = 0.0;
+        if next_slot != 0 {
+            self.close_folder();
+        }
+        self.rail_tab_motion
+            .set_position_target(next_slot as f64, 1.0, self.glass_style.reduce_motion);
+        if !self.glass_style.reduce_motion {
+            self.rail_tab_motion.begin(false);
+            self.rail_tab_motion.end(true, false, self.glass_style);
+        }
+        self.entrance.restart_list();
+        self.rebuild_layout();
+        true
+    }
+
+    /// 回车 / 空格激活当前键盘焦点项并触发青音标准轻点脉冲。
+    pub fn on_keyboard_activate(&mut self) -> ClickOutcome {
+        if self.is_search_active() {
+            if let Some(target) = self.selected_search_target() {
+                return ClickOutcome::LaunchAndHide(target);
+            }
+            return ClickOutcome::None;
+        }
+        let Some(focus) = self.keyboard_focus.clone() else {
+            return ClickOutcome::None;
+        };
+        let style = self.glass_style;
+        if let Some(m) = self.motion_for_target_mut(&focus) {
+            m.trigger_keyboard_tap(style);
+        }
+        self.activate_target(focus)
+    }
+
+    fn ensure_list_row_visible(&mut self, row_idx: usize) {
+        if self.layout.max_scroll <= 0.0 {
+            return;
+        }
+        let safe_h = (self.layout.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP);
+        let item_top = row_idx as f32 * ROW_HEIGHT_DIP;
+        let item_bot = item_top + ROW_HEIGHT_DIP;
+        if item_top < self.scroll_offset {
+            self.scroll_offset = item_top;
+        } else if item_bot > self.scroll_offset + safe_h {
+            self.scroll_offset = (item_bot - safe_h).clamp(0.0, self.layout.max_scroll);
+        }
+    }
+}

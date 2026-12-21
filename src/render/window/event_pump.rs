@@ -1,0 +1,147 @@
+use super::WindowHost;
+use crate::core::config;
+use crate::core::layout::PanelSide;
+use crate::core::logger;
+use crate::core::model::{AppEvent, WorkerTask};
+
+impl WindowHost {
+    pub(super) fn drain_events(&mut self) {
+        while let Ok(ev) = self.event_rx.try_recv() {
+            match ev {
+                AppEvent::EdgeHoverTriggered { monitor_index, .. } => {
+                    if !self.app.is_expanded {
+                        self.show_panel_on_monitor(monitor_index, false);
+                    }
+                }
+                AppEvent::AutoHideTriggered | AppEvent::OutsideClickTriggered => {
+                    self.hide_panel(0);
+                }
+                AppEvent::ConfigFileChanged => {
+                    logger::info("检测到 config.toml 变化，执行热重载");
+                    let new_cfg = match config::try_load() {
+                        Ok(cfg) => cfg,
+                        Err(err) => {
+                            logger::error(&format!(
+                                "热重载 config.toml 失败，保留当前内存中的有效配置继续运行: {err}"
+                            ));
+                            continue;
+                        }
+                    };
+                    logger::set_diagnostic_enabled(new_cfg.diagnostic_logging);
+                    let prev_side = self.app.side;
+                    let new_side = PanelSide::from_config(&new_cfg.edge.side);
+                    let should_clear_backdrop = !new_cfg
+                        .resolved_glass_density()
+                        .allows_backdrop_capture()
+                        || prev_side != new_side;
+                    let ambient_on = new_cfg.appearance.desktop_ambient;
+                    self.app.apply_config(new_cfg.clone());
+                    if should_clear_backdrop {
+                        if let Some(glass) = &mut self.glass {
+                            glass.clear_backdrop();
+                        }
+                    }
+                    let target_pal = self.resolve_palette();
+                    self.transition_palette_to(target_pal, true);
+                    self.sync_global_hotkey();
+                    self.request_wallpaper_sample();
+                    self.watcher.set_pause_leave_timer(false);
+                    self.watcher
+                        .update_config_and_monitors(new_cfg.clone(), self.monitors.clone());
+                    self.worker.send(WorkerTask::ScanApps(Box::new(new_cfg)));
+                    if !ambient_on && self.app.is_ambient {
+                        self.hide_ambient();
+                    }
+                    if self.app.is_expanded
+                        && !self.app.is_search_active()
+                        && !self.app.is_recording_hotkey()
+                    {
+                        self.show_panel_on_monitor(self.active_monitor, false);
+                    }
+                }
+                AppEvent::DesktopChanged => {
+                    logger::info("检测到桌面目录变化，后台自动同步图标");
+                    if self.app.config.should_scan_desktop() {
+                        let cfg = self.app.config.clone();
+                        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                    }
+                    if let Some(fid) = self.app.open_folder_id.clone() {
+                        self.open_folder_popover(&fid);
+                    }
+                }
+                AppEvent::WallpaperChanged => {
+                    logger::info("检测到壁纸文件更新（幻灯片/换图），重新采样主题色与明暗");
+                    self.request_wallpaper_sample();
+                }
+                AppEvent::DesktopAmbientChanged(exposed) => {
+                    self.desktop_exposed = exposed;
+                    if exposed {
+                        if !self.app.is_expanded && self.app.config.appearance.desktop_ambient {
+                            self.show_ambient_on_primary();
+                        }
+                    } else if self.app.is_ambient {
+                        self.hide_ambient();
+                    }
+                }
+                AppEvent::SnapshotReady(mut snap) => {
+                    let predecoded = std::mem::take(&mut snap.predecoded_icons);
+                    self.bitmaps.upload_predecoded(self.device.context(), &predecoded);
+                    self.app.on_snapshot(snap);
+                    if self.app.is_visible() {
+                        self.sync_panel_geometry(false, None);
+                        self.dirty = true;
+                        self.request_frame();
+                    }
+                }
+                AppEvent::FolderItemsReady {
+                    folder_id,
+                    items,
+                    predecoded_icons,
+                } => {
+                    self.bitmaps
+                        .upload_predecoded(self.device.context(), &predecoded_icons);
+                    if self.app.on_folder_items_ready(&folder_id, items) && self.app.is_expanded {
+                        self.dirty = true;
+                        self.request_frame();
+                    }
+                }
+                AppEvent::WallpaperThemeReady {
+                    is_light,
+                    luminance,
+                    accent_rgb,
+                    is_dynamic,
+                    source,
+                } => {
+                    let prev_light = self.auto_is_light;
+                    let prev_accent = self.wallpaper_accent;
+                    self.auto_is_light = Some(is_light);
+                    self.wallpaper_accent = accent_rgb;
+                    self.wallpaper_is_dynamic = is_dynamic;
+                    self.update_wallpaper_poll_timer();
+
+                    let changed = prev_light != self.auto_is_light || prev_accent != self.wallpaper_accent;
+                    if changed || prev_light.is_none() {
+                        let mode_label = if is_light { "浅色(light)" } else { "深色(dark)" };
+                        let accent_desc = accent_rgb
+                            .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+                            .unwrap_or_else(|| "默认".to_string());
+                        let source_shown = logger::redact_path(&source);
+                        match luminance {
+                            Some(l) => logger::info(&format!(
+                                "壁纸自适应主题: {mode_label}, 主题色={accent_desc} (触发侧亮度={l:.3}, 动态={is_dynamic}, 来源={source_shown})"
+                            )),
+                            None => logger::info(&format!(
+                                "壁纸自适应主题: {mode_label}, 主题色={accent_desc} (系统/DWM回退, 动态={is_dynamic}, 来源={source_shown})"
+                            )),
+                        }
+                    }
+
+                    if changed {
+                        let next_pal = self.resolve_palette();
+                        self.transition_palette_to(next_pal, true);
+                    }
+                }
+            }
+        }
+    }
+}

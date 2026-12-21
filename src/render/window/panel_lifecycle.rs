@@ -1,0 +1,329 @@
+use super::{
+    anchor_x, query_system_reduce_motion, WindowHost, TIMER_RECORD_DONE_HIDE, WM_APP_TRAY,
+    WM_APP_WAKE,
+};
+use crate::app::AppState;
+use crate::core::config::{self, AppConfig};
+use crate::core::logger;
+use crate::core::model::WorkerTask;
+use crate::platform::app_scanner;
+use crate::platform::desktop_watcher::DesktopWatcherHandle;
+use crate::platform::edge_watcher::EdgeWatcherHandle;
+use crate::platform::monitor::{self, MonitorInfo};
+use crate::platform::tray::TrayIcon;
+use crate::platform::worker::StaWorker;
+use crate::render::bitmap_cache::BitmapCache;
+use crate::render::dcomp_device::DCompDevice;
+use crate::render::glass_renderer::QyinGlassRenderer;
+use crate::render::palette::Palette;
+use crate::render::text_cache::TextCache;
+use std::sync::mpsc;
+use std::time::Instant;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowLongPtrW, IsWindow, KillTimer, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE,
+};
+
+impl WindowHost {
+    pub(super) fn new(
+        hwnd: HWND,
+        config: AppConfig,
+        monitors: Vec<MonitorInfo>,
+        active_monitor: usize,
+        width_px: u32,
+        height_px: u32,
+        dpi: f32,
+    ) -> Result<Self, String> {
+        let device = DCompDevice::new(hwnd, width_px, height_px, dpi)?;
+        let glass = match QyinGlassRenderer::new(device.d3d_device()) {
+            Ok(g) => Some(g),
+            Err(err) => {
+                logger::warn(&format!("青音 D3D11 折射着色器初始化失败，自动降级为分层玻璃: {err}"));
+                None
+            }
+        };
+        let text = TextCache::new()?;
+        let palette = Palette::from_theme_name(&config.appearance.theme);
+        let tray = TrayIcon::new(hwnd, WM_APP_TRAY);
+        let (w_dip, h_dip) = device.size_dip();
+        let (event_tx, event_rx) = mpsc::channel();
+        let hwnd_raw = hwnd.0 as isize;
+
+        let worker = StaWorker::spawn(hwnd_raw, WM_APP_WAKE, event_tx.clone());
+        let desktop_watcher = DesktopWatcherHandle::spawn(
+            hwnd_raw,
+            WM_APP_WAKE,
+            event_tx.clone(),
+            app_scanner::collect_desktop_dirs(),
+        );
+        let watcher = EdgeWatcherHandle::spawn(
+            hwnd_raw,
+            WM_APP_WAKE,
+            event_tx,
+            config.clone(),
+            monitors.clone(),
+        );
+        let need_wallpaper_sample = config.appearance.theme.eq_ignore_ascii_case("auto")
+            || config.appearance.follow_wallpaper_accent;
+        let is_right = config.edge.side.eq_ignore_ascii_case("right");
+        worker.send(WorkerTask::ScanApps(Box::new(config.clone())));
+        if need_wallpaper_sample {
+            worker.send(WorkerTask::SampleWallpaper {
+                is_right,
+                prev_is_light: None,
+            });
+        }
+
+        let now = Instant::now();
+        let mut app = AppState::new(config, w_dip, h_dip);
+        app.set_system_reduce_motion(query_system_reduce_motion());
+        let mut host = Self {
+            hwnd,
+            app,
+            device,
+            glass,
+            text,
+            bitmaps: BitmapCache::new(),
+            palette,
+            palette_from: palette,
+            palette_target: palette,
+            palette_blend_t: 1.0,
+            auto_is_light: None,
+            wallpaper_accent: None,
+            wallpaper_is_dynamic: false,
+            desktop_exposed: false,
+            ambient_clock_running: false,
+            wallpaper_poll_running: false,
+            tray,
+            monitors,
+            active_monitor,
+            anim_running: false,
+            dirty: false,
+            tracking_mouse: false,
+            activatable_mode: false,
+            hotkey_conflict: false,
+            exit_requested: false,
+            prev_foreground_hwnd: HWND::default(),
+            pending_high_surrogate: None,
+            start_instant: now,
+            last_tick: now,
+            event_rx,
+            worker,
+            watcher,
+            _desktop_watcher: desktop_watcher,
+        };
+        host.sync_global_hotkey();
+        Ok(host)
+    }
+
+    pub(super) fn now_ms(&self) -> u64 {
+        self.start_instant.elapsed().as_millis() as u64
+    }
+
+    pub(super) fn current_monitor(&self) -> MonitorInfo {
+        let idx = if self.active_monitor < self.monitors.len() {
+            self.active_monitor
+        } else {
+            monitor::primary_index(&self.monitors)
+        };
+        self.monitors[idx]
+    }
+
+    pub(super) fn sync_panel_geometry(&mut self, force_show: bool, wait_for_entry: Option<bool>) {
+        let mon = self.current_monitor();
+        let dpi = mon.dpi.max(96.0);
+        let target_w_dip = self.app.desired_panel_width_dip();
+        let width_px = (target_w_dip * (dpi / 96.0)).round().max(1.0) as i32;
+        let height_px = mon.height_px();
+        let pos_x = anchor_x(mon, self.app.side, width_px);
+
+        // SAFETY: 使用 SWP_NOACTIVATE 调整位置与宽/高；完整面板用 HWND_TOPMOST，壁纸欣赏态用 HWND_NOTOPMOST。
+        let z_insert = if self.app.is_ambient && !self.app.is_expanded {
+            HWND_NOTOPMOST
+        } else {
+            HWND_TOPMOST
+        };
+        unsafe {
+            let flags = if force_show {
+                SWP_NOACTIVATE | SWP_SHOWWINDOW
+            } else {
+                SWP_NOACTIVATE
+            };
+            let _ = SetWindowPos(self.hwnd, z_insert, pos_x, mon.top, width_px, height_px, flags);
+        }
+
+        if let Err(err) = self.device.resize(width_px as u32, height_px as u32, dpi) {
+            logger::error(&format!("安全 Resize 失败: {err}"));
+        }
+        let (wd, hd) = self.device.size_dip();
+        self.app.on_resize(wd, hd);
+
+        if self.app.is_expanded {
+            let rect_px = (pos_x, mon.top, pos_x + width_px, mon.top + height_px);
+            self.watcher
+                .update_expanded(true, rect_px, 0, wait_for_entry);
+        }
+    }
+
+    pub(super) fn set_window_activatable(&mut self, activatable: bool) {
+        if self.activatable_mode == activatable {
+            return;
+        }
+        // SAFETY: 按需在搜索/改键录制态临时移除 WS_EX_NOACTIVATE 以接收键盘与中文输入法，隐藏后立即恢复零抢焦点。
+        unsafe {
+            let cur = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let next = if activatable {
+                cur & !(WS_EX_NOACTIVATE.0 as isize)
+            } else {
+                cur | (WS_EX_NOACTIVATE.0 as isize)
+            };
+            let _ = SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, next);
+        }
+        self.activatable_mode = activatable;
+    }
+
+    pub(super) fn show_onboarding_on_start(&mut self) {
+        let primary = monitor::primary_index(&self.monitors);
+        self.app.show_onboarding();
+        self.show_panel_on_monitor(primary, true);
+    }
+
+    pub(super) fn complete_onboarding(&mut self) {
+        if !self.app.dismiss_onboarding() {
+            return;
+        }
+        let mut cfg = self.app.config.clone();
+        cfg.onboarding_completed = true;
+        if let Err(err) = config::save_config(&cfg) {
+            logger::error(&format!("保存欢迎引导状态失败: {err}"));
+        }
+        self.app.config.onboarding_completed = true;
+        logger::info("用户已完成首次运行欢迎引导");
+    }
+
+    pub(super) fn show_panel_on_monitor(&mut self, monitor_idx: usize, wait_for_entry: bool) {
+        self.stop_ambient_clock_timer();
+        self.cancel_record_done_timer();
+        self.set_window_activatable(false);
+        self.prev_foreground_hwnd = HWND::default();
+        self.active_monitor = if monitor_idx < self.monitors.len() {
+            monitor_idx
+        } else {
+            monitor::primary_index(&self.monitors)
+        };
+        self.capture_backdrop_if_hidden();
+        self.app.on_show();
+        self.watcher.set_pause_leave_timer(false);
+        self.sync_panel_geometry(false, Some(wait_for_entry));
+        self.render();
+
+        // SAFETY: SW_SHOWNOACTIVATE 展开面板且不抢占前台键盘焦点。
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+        }
+        self.sync_panel_geometry(true, Some(wait_for_entry));
+        if self.wallpaper_is_dynamic {
+            self.request_wallpaper_sample();
+        }
+        self.update_wallpaper_poll_timer();
+        self.request_frame();
+    }
+
+    pub(super) fn show_panel_interactive(&mut self, monitor_idx: usize, for_hotkey_record: bool) {
+        self.stop_ambient_clock_timer();
+        self.cancel_record_done_timer();
+        // SAFETY: 记录原前台窗口，Esc 收起时精准归还焦点。
+        let fg = unsafe { GetForegroundWindow() };
+        if fg != self.hwnd && !fg.0.is_null() {
+            self.prev_foreground_hwnd = fg;
+        }
+        self.active_monitor = if monitor_idx < self.monitors.len() {
+            monitor_idx
+        } else {
+            monitor::primary_index(&self.monitors)
+        };
+        self.capture_backdrop_if_hidden();
+        self.app.on_show();
+        if for_hotkey_record {
+            self.app.enter_hotkey_recording();
+        } else {
+            self.app.enter_search_mode();
+        }
+        self.set_window_activatable(true);
+        self.watcher.set_pause_leave_timer(true);
+        self.sync_panel_geometry(false, Some(true));
+        self.render();
+
+        // SAFETY: 仅热键搜索或改键录制时激活窗口以接收按键与中文输入法。
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOW);
+            let _ = SetForegroundWindow(self.hwnd);
+            let _ = SetFocus(self.hwnd);
+        }
+        self.sync_panel_geometry(true, Some(true));
+        self.update_wallpaper_poll_timer();
+        self.request_frame();
+    }
+
+    pub(super) fn hide_panel(&mut self, cooldown_ms: u64) {
+        self.hide_panel_ex(cooldown_ms, false);
+    }
+
+    pub(super) fn hide_panel_ex(&mut self, cooldown_ms: u64, restore_focus: bool) {
+        if !self.app.is_visible() {
+            return;
+        }
+        let was_expanded = self.app.is_expanded;
+        self.stop_anim_timer();
+        self.stop_ambient_clock_timer();
+        self.cancel_folder_hover_timer();
+        self.cancel_record_done_timer();
+        self.dirty = false;
+        self.tracking_mouse = false;
+        self.pending_high_surrogate = None;
+        let prev_fg = self.prev_foreground_hwnd;
+        self.prev_foreground_hwnd = HWND::default();
+        let was_activatable = self.activatable_mode;
+        self.app.on_hide();
+        self.update_wallpaper_poll_timer();
+        // SAFETY: 收起态立即 SW_HIDE 休眠并恢复无焦点标志；若按 Esc 退出则归还焦点给原前台窗口。
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+        // 收起隐藏后立即释放抓屏纹理；若下方随即进入壁纸欣赏态，会再由展开前抓取重新生成。
+        if let Some(glass) = &mut self.glass {
+            glass.clear_backdrop();
+        }
+        self.set_window_activatable(false);
+        if restore_focus && was_activatable && !prev_fg.0.is_null() {
+            // SAFETY: 仅在目标窗口句柄仍有效时归还前台焦点。
+            unsafe {
+                if IsWindow(prev_fg).as_bool() {
+                    let _ = SetForegroundWindow(prev_fg);
+                }
+            }
+        }
+        if was_expanded {
+            self.watcher
+                .update_expanded(false, (0, 0, 0, 0), cooldown_ms, Some(false));
+        }
+        // 若用户开启了壁纸欣赏模式且当前仍停留在纯桌面（非启动应用跳转场景），安静切回壁纸欣赏态
+        if cooldown_ms == 0
+            && self.app.config.appearance.desktop_ambient
+            && self.desktop_exposed
+            && !self.watcher.is_paused()
+        {
+            self.show_ambient_on_primary();
+        }
+    }
+
+    pub(super) fn cancel_record_done_timer(&self) {
+        // SAFETY: 取消改键成功后的短延迟自动收起定时器。
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_RECORD_DONE_HIDE);
+        }
+    }
+}
