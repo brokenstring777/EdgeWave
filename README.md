@@ -8,7 +8,7 @@
 
 Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0--rc.1-1E40AF?style=flat-square" alt="Release: v1.0.0-rc.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0-1E40AF?style=flat-square" alt="Release: v1.0.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -64,19 +64,19 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 快速开始
 
-1. 从 [Releases 页面](https://github.com/raj601822-debug/EdgeWave/releases) 下载 `EdgeWave-v1.0.0-rc.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
-2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
+1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.0.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.0.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
 3. 压缩包内已含一层顶层目录，解压后的实际结构为：
 
    ```text
-   EdgeWave-v1.0.0-rc.1-windows-x64/
+   EdgeWave-v1.0.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   双击运行 `D:\Apps\EdgeWave-v1.0.0-rc.1-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局热键。
+   双击运行 `D:\Apps\EdgeWave-v1.0.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局热键。
 4. 如需开机自启，右键托盘图标勾选「登录 Windows 后自动启动」。
 
 > **首次运行提示（未签名）**：当前构建未做 Authenticode 签名，Windows SmartScreen 可能提示「Windows 已保护你的电脑」。确认已从上方 Release 链接下载并核对 `SHA256SUMS.txt` 后，点击 **「更多信息」→「仍要运行」** 即可；详细说明见「未签名说明」。
@@ -151,7 +151,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 未签名说明
 
-`v1.0.0-rc.1` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
+`v1.0.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
 1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希；确认无误后点击「更多信息」→「仍要运行」继续启动；
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
@@ -185,13 +185,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.0.0-rc.1`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
+> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.0.0`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
 >
 > **路径脱敏的本地打包，不承诺逐字节可复现**：脚本仅通过 `--locked` 固定依赖，并用 `--remap-path-prefix` 脱敏已知构建路径；压缩前对 staged exe 做 VersionInfo、图标与**已知构建根路径扫描**（只筛查已知构建根路径，并非对所有可能路径的穷尽保证）。当前未锁定 Rust 工具链版本，PE 时间戳与 zip 条目 mtime 不受控，`build.rs` 也存在资源编译器与纯 Rust COFF 双产物路径，因此第三方重新构建不保证得到相同 SHA-256。`SHA256SUMS.txt` 用于核对下载/传输完整性，不承诺可复现构建。
 
 产物输出至 `dist/`：
-- `dist/EdgeWave-v1.0.0-rc.1-windows-x64.zip`
-- `dist/EdgeWave-v1.0.0-rc.1-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.0.0-windows-x64.zip`
+- `dist/EdgeWave-v1.0.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>

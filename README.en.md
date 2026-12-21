@@ -8,7 +8,7 @@
 
 Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0--rc.1-1E40AF?style=flat-square" alt="Release: v1.0.0-rc.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-1.89%20MiB-0F766E?style=flat-square" alt="Size: 1.89 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.0-1E40AF?style=flat-square" alt="Release: v1.0.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -64,19 +64,19 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 
 ## Quick Start
 
-1. Download `EdgeWave-v1.0.0-rc.1-windows-x64.zip` from the [Releases page](https://github.com/raj601822-debug/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.0.0-rc.1-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt`.
+1. Download `EdgeWave-v1.0.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.0.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt`.
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.0.0-rc.1-windows-x64/
+   EdgeWave-v1.0.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.0.0-rc.1-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
+   Launch `D:\Apps\EdgeWave-v1.0.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"登录 Windows 后自动启动" (Start with Windows)**.
 
 > **First-run notice (unsigned)**: This build is not Authenticode-signed, so Windows SmartScreen may show "Windows protected your PC". After confirming you used the Release link above and verified `SHA256SUMS.txt`, click **More info → Run anyway**. See "Unsigned Binary Notice" for details.
@@ -151,7 +151,7 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 
 ## Unsigned Binary Notice
 
-The `v1.0.0-rc.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.0.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets; once it matches, click **More info → Run anyway** to continue.
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -185,13 +185,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.0.0-rc.1`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.0.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.0.0-rc.1-windows-x64.zip`
-- `dist/EdgeWave-v1.0.0-rc.1-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.0.0-windows-x64.zip`
+- `dist/EdgeWave-v1.0.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>
