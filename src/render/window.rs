@@ -1486,7 +1486,7 @@ impl WindowHost {
                             }
                         }
                         TrayAction::Exit => {
-                            // 不在持 &mut WindowHost 借用期间同步调 DestroyWindow，置退出标志交由消息循环层销毁。
+                            // 不在持 &mut WindowHost 借用期间同步调 DestroyWindow，交由 WM_APP_TRAY 后的 slot.request_exit() 触发。
                             self.exit_requested = true;
                             // SAFETY: 异步投递空消息确保消息循环立即醒来执行销毁流程。
                             unsafe {
@@ -1983,6 +1983,7 @@ unsafe fn handle_reentrant_message(
             LRESULT(0)
         }
         WM_DPICHANGED => {
+            // 重入期间原 lparam 指针在返回后可能失效，延后刷新显示器/DPI 并在下次渲染时对齐。
             (*slot).mark_deferred(DEFERRED_DISPLAY_CHANGE);
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
@@ -2077,7 +2078,7 @@ unsafe extern "system" fn wnd_proc(
         WM_APP_TRAY => {
             let should_exit = if let Some(mut host) = try_borrow_host(hwnd) {
                 host.handle_tray_message((lparam.0 & 0xFFFF) as u32);
-                host.exit_requested
+                std::mem::take(&mut host.exit_requested)
             } else {
                 false
             };
@@ -2143,7 +2144,9 @@ unsafe extern "system" fn wnd_proc(
             if w > 0 && h > 0 {
                 if let Some(mut host) = try_borrow_host(hwnd) {
                     let dpi = (GetDpiForWindow(hwnd) as f32).max(96.0);
-                    if host.device.resize(w, h, dpi).is_ok() {
+                    if let Err(err) = host.device.resize(w, h, dpi) {
+                        logger::warn(&format!("WM_SIZE 调整后台缓冲失败 ({w}x{h}): {err}"));
+                    } else {
                         let (wd, hd) = host.device.size_dip();
                         host.app.on_resize(wd, hd);
                         if host.app.is_expanded {

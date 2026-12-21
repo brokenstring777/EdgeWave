@@ -245,7 +245,7 @@ impl StaWorker {
             // SAFETY: 为后台工作线程初始化独立 STA COM 套间，退出前配对反初始化。
             let com_ok = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
             if !com_ok {
-                logger::error("后台 STA 工作线程 CoInitializeEx 失败");
+                logger::error("后台 STA 工作线程 CoInitializeEx 失败，STA 能力不可用，后续任务将降级继续");
             }
 
             while let Some(task) = worker_sync.recv() {
