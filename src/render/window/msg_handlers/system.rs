@@ -1,0 +1,181 @@
+use super::super::host_lifecycle::{try_borrow_host, HostSlot};
+use super::super::{
+    format_local_clock_date, query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK,
+    TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIVE_BACKDROP, TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT,
+    TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_POLL,
+};
+use crate::core::logger;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::WindowsAndMessaging::{
+    KillTimer, PostMessageW, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WM_NULL, WM_SETTINGCHANGE,
+};
+
+pub(super) unsafe fn handle_display_change(hwnd: HWND) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        host.refresh_monitors();
+        if host.app.is_visible() {
+            host.last_region_rects.clear();
+            host.last_region_origin = None;
+            if let Some(glass) = &mut host.glass {
+                glass.clear_backdrop();
+            }
+            host.sync_panel_geometry(false, None);
+            if host
+                .app
+                .config
+                .resolved_glass_density()
+                .allows_backdrop_capture()
+            {
+                host.refresh_backdrop_if_visible();
+            } else {
+                host.dirty = true;
+                host.request_frame();
+            }
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETWORKAREA.0 as usize {
+            host.refresh_monitors();
+            if host.app.is_visible() {
+                host.last_region_rects.clear();
+                host.last_region_origin = None;
+                host.sync_panel_geometry(false, None);
+                host.refresh_backdrop_if_visible();
+            }
+        } else if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETDESKWALLPAPER.0 as usize {
+            host.schedule_wallpaper_backdrop_refresh();
+        }
+        let reduced = query_system_reduce_motion();
+        if reduced != host.app.system_reduce_motion {
+            host.app.set_system_reduce_motion(reduced);
+            logger::info(&format!(
+                "检测到系统减少动态效果变化: reduce_motion={reduced}"
+            ));
+            if host.app.is_visible() {
+                host.dirty = true;
+                host.request_frame();
+            }
+        }
+        host.request_wallpaper_sample();
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_size(hwnd: HWND, lparam: LPARAM) -> LRESULT {
+    let (w, h) = (
+        (lparam.0 & 0xFFFF) as u32,
+        ((lparam.0 >> 16) & 0xFFFF) as u32,
+    );
+    if w > 0 && h > 0 {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            if !host.app.is_visible() {
+                return LRESULT(0);
+            }
+            let dpi = (GetDpiForWindow(hwnd) as f32).max(96.0);
+            if let Err(err) = host.device.resize(w, h, dpi) {
+                logger::warn(&format!("WM_SIZE 调整后台缓冲失败 ({w}x{h}): {err}"));
+            } else {
+                let (wd, hd) = host.device.size_dip();
+                host.app.on_resize(wd, hd);
+                if host.app.is_expanded {
+                    host.dirty = true;
+                    host.request_frame();
+                }
+            }
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_dpi_changed(hwnd: HWND) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        host.refresh_monitors();
+        if host.app.is_visible() {
+            host.last_region_rects.clear();
+            host.last_region_origin = None;
+            if let Some(glass) = &mut host.glass {
+                glass.clear_backdrop();
+            }
+            host.sync_panel_geometry(false, None);
+            if host
+                .app
+                .config
+                .resolved_glass_density()
+                .allows_backdrop_capture()
+            {
+                host.refresh_backdrop_if_visible();
+            } else {
+                host.dirty = true;
+                host.request_frame();
+            }
+            host.sync_scrim_overlay();
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_timer(
+    hwnd: HWND,
+    slot: *const HostSlot<WindowHost>,
+    wparam: WPARAM,
+) -> LRESULT {
+    if wparam.0 == TIMER_ANIM {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.on_anim_tick();
+        }
+    } else if wparam.0 == TIMER_FOLDER_HOVER {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.cancel_folder_hover_timer();
+            if host.app.context_menu.is_none() {
+                if let Some(fid) = host.app.pending_hover_folder.clone() {
+                    host.open_folder_popover(&fid);
+                }
+            }
+        }
+    } else if wparam.0 == TIMER_RECORD_DONE_HIDE {
+        let _ = KillTimer(hwnd, TIMER_RECORD_DONE_HIDE);
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.hide_panel_ex(0, true);
+        }
+    } else if wparam.0 == TIMER_AMBIENT_CLOCK {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            if host.app.is_ambient {
+                let (t_str, d_str) = format_local_clock_date(host.app.ui_lang);
+                if host.app.update_ambient_clock(t_str, d_str) {
+                    host.dirty = true;
+                    host.request_frame();
+                }
+            }
+        }
+    } else if wparam.0 == TIMER_WALLPAPER_POLL {
+        if let Some(host) = try_borrow_host(hwnd) {
+            if host.app.is_visible() {
+                host.request_wallpaper_sample();
+            }
+        }
+    } else if wparam.0 == TIMER_WALLPAPER_BACKDROP {
+        let _ = KillTimer(hwnd, TIMER_WALLPAPER_BACKDROP);
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            if host.app.is_visible()
+                && host.app.context_menu.is_none()
+                && host.ensure_glass_ready()
+            {
+                let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
+            }
+        }
+    } else if wparam.0 == TIMER_LIVE_BACKDROP {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.on_live_backdrop_tick();
+        }
+    } else if wparam.0 == TIMER_SMOKE_EXIT {
+        let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);
+        (*slot).request_exit();
+        let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+    }
+    LRESULT(0)
+}

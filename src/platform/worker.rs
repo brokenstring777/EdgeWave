@@ -8,6 +8,7 @@ use crate::platform::icon_cache::{extract_or_load_icon, IconCacheStats};
 use crate::platform::wallpaper;
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -161,6 +162,7 @@ struct WorkerSync {
     queue: Mutex<CoalescingQueue>,
     task_cv: Condvar,
     exit_cv: Condvar,
+    shutdown: AtomicBool,
 }
 
 impl WorkerSync {
@@ -169,10 +171,18 @@ impl WorkerSync {
             queue: Mutex::new(CoalescingQueue::default()),
             task_cv: Condvar::new(),
             exit_cv: Condvar::new(),
+            shutdown: AtomicBool::new(false),
         }
     }
 
+    fn is_shutting_down(&self) -> bool {
+        self.shutdown.load(Ordering::Acquire)
+    }
+
     fn push(&self, task: WorkerTask) {
+        if matches!(task, WorkerTask::Shutdown) {
+            self.shutdown.store(true, Ordering::Release);
+        }
         let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
         q.push(task);
         drop(q);
@@ -200,6 +210,7 @@ impl WorkerSync {
     }
 
     fn close_and_wait_exit(&self, timeout: Duration) -> bool {
+        self.shutdown.store(true, Ordering::Release);
         let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
         q.push(WorkerTask::Shutdown);
         self.task_cv.notify_all();
@@ -255,7 +266,12 @@ impl StaWorker {
             while let Some(task) = worker_sync.recv() {
                 match task {
                     WorkerTask::ScanApps(cfg) => {
-                        let snap = app_scanner::scan_apps_in_current_sta(&cfg);
+                        let Some(snap) = app_scanner::scan_apps_in_current_sta_cancellable(
+                            &cfg,
+                            &worker_sync.shutdown,
+                        ) else {
+                            break;
+                        };
                         let _ = event_tx.send(AppEvent::SnapshotReady(snap));
                         wake_ui(hwnd_raw, wake_msg);
                     }
@@ -266,6 +282,9 @@ impl StaWorker {
                         sort_by,
                         icon_style,
                     } => {
+                        if worker_sync.is_shutting_down() {
+                            break;
+                        }
                         let mut items = folder_reader::read_directory_items_sorted(
                             Path::new(&path),
                             max_items,
@@ -273,9 +292,18 @@ impl StaWorker {
                         );
                         let mut stats = IconCacheStats::default();
                         let mut predecoded_icons = HashMap::new();
+                        let mut cancelled = false;
                         for item in &mut items {
+                            if worker_sync.is_shutting_down() {
+                                cancelled = true;
+                                break;
+                            }
                             item.icon_path =
                                 extract_or_load_icon(&item.path, icon_style, &mut stats);
+                            if worker_sync.is_shutting_down() {
+                                cancelled = true;
+                                break;
+                            }
                             if let Some(ref p) = item.icon_path {
                                 if !predecoded_icons.contains_key(p) {
                                     if let Ok((width, height, premul_bgra)) =
@@ -293,6 +321,9 @@ impl StaWorker {
                                 }
                             }
                         }
+                        if cancelled || worker_sync.is_shutting_down() {
+                            break;
+                        }
                         let _ = event_tx.send(AppEvent::FolderItemsReady {
                             folder_id,
                             items,
@@ -304,7 +335,13 @@ impl StaWorker {
                         is_right,
                         prev_is_light,
                     } => {
-                        let sample = wallpaper::sample_auto_theme_in_sta(is_right, prev_is_light);
+                        let Some(sample) = wallpaper::sample_auto_theme_in_sta_cancellable(
+                            is_right,
+                            prev_is_light,
+                            &worker_sync.shutdown,
+                        ) else {
+                            break;
+                        };
                         let _ = event_tx.send(AppEvent::WallpaperThemeReady {
                             is_light: sample.is_light,
                             luminance: sample.luminance,
@@ -465,6 +502,23 @@ mod tests {
         let stuck = Arc::new(WorkerSync::new());
         let started = Instant::now();
         assert!(!stuck.close_and_wait_exit(Duration::from_millis(40)));
+        assert!(stuck.is_shutting_down());
         assert!(started.elapsed() < Duration::from_millis(500));
+    }
+
+    #[test]
+    fn worker_sync_shutdown_flag_cancels_in_progress_work_quickly() {
+        let sync = Arc::new(WorkerSync::new());
+        let bg = Arc::clone(&sync);
+        let handle = thread::spawn(move || {
+            let _guard = ExitSignalGuard(Arc::clone(&bg));
+            while !bg.is_shutting_down() {
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let started = Instant::now();
+        assert!(sync.close_and_wait_exit(Duration::from_millis(500)));
+        assert!(started.elapsed() < Duration::from_millis(200));
+        handle.join().expect("协作取消线程应快速 join");
     }
 }

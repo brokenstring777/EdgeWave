@@ -5,9 +5,12 @@ use crate::core::theme_luminance::{
 use std::fs;
 use std::mem::size_of;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{BOOL, ERROR_SUCCESS, GENERIC_READ, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{BOOL, ERROR_SUCCESS, GENERIC_READ, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmGetColorizationColor;
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
@@ -27,12 +30,94 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetWindowRect, IsWindowVisible,
-    SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SendMessageTimeoutW, SystemParametersInfoW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SPI_GETDESKWALLPAPER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_NULL,
 };
 
 const SAMPLE_W: u32 = 64;
 const SAMPLE_H: u32 = 36;
 const PW_RENDERFULLCONTENT_RAW: u32 = 2;
+/// 动态壁纸窗口 `WM_NULL` 探活超时（毫秒）。
+const DYNAMIC_PROBE_TIMEOUT_MS: u32 = 120;
+/// `PrintWindow` 隔离执行上限；超时即回退 DWM/系统主题，避免挂死 StaWorker。
+const PRINT_WINDOW_TIMEOUT: Duration = Duration::from_millis(400);
+/// 等待 `PrintWindow` 期间响应退出取消的轮询片长。
+const PRINT_WINDOW_CANCEL_SLICE: Duration = Duration::from_millis(20);
+
+static PRINT_WINDOW_TIMEOUT_LOGGED: AtomicBool = AtomicBool::new(false);
+
+fn print_window_in_flight() -> &'static Arc<AtomicBool> {
+    static GATE: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+    GATE.get_or_init(|| Arc::new(AtomicBool::new(false)))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum BoundedOutcome<T> {
+    Completed(Option<T>),
+    Cancelled,
+    TimedOut,
+    Busy,
+}
+
+struct InFlightResetGuard(Arc<AtomicBool>);
+
+impl Drop for InFlightResetGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// 在独立短命线程中执行可能阻塞的跨进程抓取，并支持有界超时、退出快速取消与单次在途熔断。
+fn run_bounded_with_cancel<T: Send + 'static>(
+    in_flight: &Arc<AtomicBool>,
+    timeout: Duration,
+    poll_slice: Duration,
+    shutdown: &AtomicBool,
+    work: impl FnOnce() -> Option<T> + Send + 'static,
+) -> BoundedOutcome<T> {
+    if shutdown.load(Ordering::Acquire) {
+        return BoundedOutcome::Cancelled;
+    }
+    if in_flight
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return BoundedOutcome::Busy;
+    }
+    let flag = Arc::clone(in_flight);
+    let (tx, rx) = mpsc::sync_channel::<Option<T>>(1);
+    if thread::Builder::new()
+        .name("ew-wp-capture".to_string())
+        .spawn(move || {
+            let _guard = InFlightResetGuard(flag);
+            let res = work();
+            let _ = tx.send(res);
+        })
+        .is_err()
+    {
+        in_flight.store(false, Ordering::Release);
+        return BoundedOutcome::Completed(None);
+    }
+
+    let deadline = Instant::now() + timeout;
+    let slice = poll_slice.max(Duration::from_millis(1));
+    loop {
+        if shutdown.load(Ordering::Acquire) {
+            return BoundedOutcome::Cancelled;
+        }
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return BoundedOutcome::TimedOut;
+        };
+        if remaining.is_zero() {
+            return BoundedOutcome::TimedOut;
+        }
+        match rx.recv_timeout(remaining.min(slice)) {
+            Ok(val) => return BoundedOutcome::Completed(val),
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return BoundedOutcome::Completed(None),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct WallpaperThemeSample {
@@ -123,57 +208,98 @@ pub fn current_wallpaper_fingerprint() -> Option<(u64, u64)> {
     None
 }
 
-/// 在已初始化 STA COM 的后台线程中采样壁纸亮度与主题色。
+/// 在已初始化 STA COM 的后台线程中采样壁纸亮度与主题色；若进程正在退出则尽快取消返回 `None`。
 /// 分级策略：
-/// 1. 若检测到 WorkerW 下的动态壁纸子窗口，直接对动态壁纸帧低成本缩略采样；
+/// 1. 若检测到 WorkerW 下的动态壁纸子窗口，先做非阻塞探活并在有界超时内缩略采样；
 /// 2. 否则解码当前静态/幻灯片壁纸（优先最新 TranscodedWallpaper / SPI 路径）；
-/// 3. 若动态壁纸为硬件保护黑帧或静态图不可读，自动回退 DWM 主题色 + SystemUsesLightTheme。
-pub fn sample_auto_theme_in_sta(
+/// 3. 若动态壁纸卡顿/黑帧或静态图不可读，自动回退 DWM 主题色 + SystemUsesLightTheme。
+pub fn sample_auto_theme_in_sta_cancellable(
     is_right: bool,
     prev_is_light: Option<bool>,
-) -> WallpaperThemeSample {
+    shutdown: &AtomicBool,
+) -> Option<WallpaperThemeSample> {
+    if shutdown.load(Ordering::Acquire) {
+        return None;
+    }
+
     // 通道 1：检测动态壁纸引擎宿主窗口（Wallpaper Engine / Lively / WinRust 视频层）
     if let Some(dyn_hwnd) = find_dynamic_wallpaper_hwnd() {
-        if let Some(bgra) = capture_window_thumbnail_bgra(dyn_hwnd) {
-            if !is_likely_black_frame_bgra(&bgra) {
-                if let Some(metrics) = sample_edge_theme_bgra(SAMPLE_W, SAMPLE_H, &bgra, is_right) {
-                    let is_light = decide_light_theme(metrics.luminance, prev_is_light);
-                    let accent = metrics.accent_rgb.or_else(query_dwm_accent_rgb);
-                    return WallpaperThemeSample {
-                        is_light,
-                        luminance: Some(metrics.luminance),
-                        accent_rgb: accent,
-                        is_dynamic: true,
-                        source: "WorkerW(动态壁纸实时帧)".to_string(),
-                    };
-                }
-            }
+        if shutdown.load(Ordering::Acquire) {
+            return None;
         }
-        // 动态壁纸处于硬件保护/独占 DXGI 返回黑帧时，回退 DWM 主题色 + 系统明暗
+        if is_dynamic_wallpaper_tree_responsive(dyn_hwnd, DYNAMIC_PROBE_TIMEOUT_MS) {
+            let target_raw = dyn_hwnd.0 as isize;
+            match run_bounded_with_cancel(
+                print_window_in_flight(),
+                PRINT_WINDOW_TIMEOUT,
+                PRINT_WINDOW_CANCEL_SLICE,
+                shutdown,
+                move || capture_window_thumbnail_bgra(HWND(target_raw as *mut _)),
+            ) {
+                BoundedOutcome::Cancelled => return None,
+                BoundedOutcome::Completed(Some(bgra)) => {
+                    PRINT_WINDOW_TIMEOUT_LOGGED.store(false, Ordering::Release);
+                    if !is_likely_black_frame_bgra(&bgra) {
+                        if let Some(metrics) =
+                            sample_edge_theme_bgra(SAMPLE_W, SAMPLE_H, &bgra, is_right)
+                        {
+                            let is_light = decide_light_theme(metrics.luminance, prev_is_light);
+                            let accent = metrics.accent_rgb.or_else(query_dwm_accent_rgb);
+                            return Some(WallpaperThemeSample {
+                                is_light,
+                                luminance: Some(metrics.luminance),
+                                accent_rgb: accent,
+                                is_dynamic: true,
+                                source: "WorkerW(动态壁纸实时帧)".to_string(),
+                            });
+                        }
+                    }
+                }
+                BoundedOutcome::TimedOut => {
+                    if !PRINT_WINDOW_TIMEOUT_LOGGED.swap(true, Ordering::AcqRel) {
+                        logger::warn("动态壁纸缩略抓帧超时，已回退系统/DWM 主题色");
+                    }
+                }
+                BoundedOutcome::Busy | BoundedOutcome::Completed(None) => {}
+            }
+        } else if !PRINT_WINDOW_TIMEOUT_LOGGED.swap(true, Ordering::AcqRel) {
+            logger::warn("检测到动态壁纸窗口暂未响应，已回退系统/DWM 主题色");
+        }
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
+        // 动态壁纸处于硬件保护/独占 DXGI 返回黑帧或暂未响应时，回退 DWM 主题色 + 系统明暗
         let sys_light = query_system_uses_light_theme().unwrap_or(false);
-        return WallpaperThemeSample {
+        return Some(WallpaperThemeSample {
             is_light: sys_light,
             luminance: None,
             accent_rgb: query_dwm_accent_rgb(),
             is_dynamic: true,
             source: "DWM主题色(动态壁纸硬件层回退)".to_string(),
-        };
+        });
+    }
+
+    if shutdown.load(Ordering::Acquire) {
+        return None;
     }
 
     // 通道 2：静态壁纸或 Windows 幻灯片循环壁纸（WIC 64x36 缩略解码）
     if let Some(wp_path) = resolve_wallpaper_path() {
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
         match decode_wallpaper_thumbnail_bgra(&wp_path) {
             Ok(bgra) => {
                 if let Some(metrics) = sample_edge_theme_bgra(SAMPLE_W, SAMPLE_H, &bgra, is_right) {
                     let is_light = decide_light_theme(metrics.luminance, prev_is_light);
                     let accent = metrics.accent_rgb.or_else(query_dwm_accent_rgb);
-                    return WallpaperThemeSample {
+                    return Some(WallpaperThemeSample {
                         is_light,
                         luminance: Some(metrics.luminance),
                         accent_rgb: accent,
                         is_dynamic: false,
                         source: wp_path.to_string_lossy().into_owned(),
-                    };
+                    });
                 }
             }
             Err(err) => {
@@ -185,15 +311,60 @@ pub fn sample_auto_theme_in_sta(
         }
     }
 
+    if shutdown.load(Ordering::Acquire) {
+        return None;
+    }
+
     // 通道 3：系统明暗 + DWM 强调色回退
     let sys_light = query_system_uses_light_theme().unwrap_or(false);
-    WallpaperThemeSample {
+    Some(WallpaperThemeSample {
         is_light: sys_light,
         luminance: None,
         accent_rgb: query_dwm_accent_rgb(),
         is_dynamic: false,
         source: "SystemUsesLightTheme+DWM".to_string(),
+    })
+}
+
+fn is_hwnd_responsive(hwnd: HWND, timeout_ms: u32) -> bool {
+    let mut _res: usize = 0;
+    // SAFETY: WM_NULL 无副作用，SMTO_ABORTIFHUNG | SMTO_BLOCK 在目标卡死时按 timeout_ms 有界返回。
+    let ret = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_NULL,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            timeout_ms,
+            Some(&mut _res),
+        )
+    };
+    ret.0 != 0
+}
+
+/// 探测动态壁纸宿主及其直接可见渲染子窗口（例如 WorkerW -> WinRustWallpaper）是否及时响应消息。
+fn is_dynamic_wallpaper_tree_responsive(target: HWND, timeout_ms: u32) -> bool {
+    if !is_hwnd_responsive(target, timeout_ms) {
+        return false;
     }
+    // SAFETY: 只读遍历直接子窗口句柄并发送无副作用 WM_NULL。
+    unsafe {
+        let mut child = match FindWindowExW(target, None, None, None) {
+            Ok(c) if !c.0.is_null() => c,
+            _ => return true,
+        };
+        for _ in 0..8 {
+            if IsWindowVisible(child).as_bool() && !is_hwnd_responsive(child, timeout_ms) {
+                return false;
+            }
+            child = match FindWindowExW(target, child, None, None) {
+                Ok(next) if !next.0.is_null() => next,
+                _ => break,
+            };
+        }
+    }
+    true
 }
 
 /// 查找承载动态壁纸的 WorkerW/Progman 渲染子窗口（排除系统 SHELLDLL_DefView 图标层）。
@@ -523,5 +694,105 @@ fn query_system_uses_light_theme() -> Option<bool> {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_capture_completes_fast_and_resets_gate() {
+        let gate = Arc::new(AtomicBool::new(false));
+        let shutdown = AtomicBool::new(false);
+        let res = run_bounded_with_cancel(
+            &gate,
+            Duration::from_millis(300),
+            Duration::from_millis(10),
+            &shutdown,
+            || Some(42usize),
+        );
+        assert_eq!(res, BoundedOutcome::Completed(Some(42)));
+        assert!(!gate.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn bounded_capture_cancels_promptly_on_shutdown() {
+        let gate = Arc::new(AtomicBool::new(false));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+
+        let shutdown_trigger = Arc::clone(&shutdown);
+        let trigger = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(30));
+            shutdown_trigger.store(true, Ordering::Release);
+        });
+
+        let started = Instant::now();
+        let res = run_bounded_with_cancel(
+            &gate,
+            Duration::from_millis(1000),
+            Duration::from_millis(10),
+            &shutdown,
+            move || {
+                let _ = release_rx.recv_timeout(Duration::from_millis(500));
+                Some(1usize)
+            },
+        );
+        let elapsed = started.elapsed();
+        let _ = release_tx.send(());
+        let _ = trigger.join();
+
+        assert_eq!(res, BoundedOutcome::Cancelled);
+        assert!(
+            elapsed < Duration::from_millis(250),
+            "退出取消应在远小于超时值内返回，实际 {:?}",
+            elapsed
+        );
+    }
+
+    #[test]
+    fn bounded_capture_times_out_and_circuit_breaks_while_in_flight() {
+        let gate = Arc::new(AtomicBool::new(false));
+        let shutdown = AtomicBool::new(false);
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+
+        let first = run_bounded_with_cancel(
+            &gate,
+            Duration::from_millis(45),
+            Duration::from_millis(10),
+            &shutdown,
+            move || {
+                let _ = release_rx.recv_timeout(Duration::from_millis(600));
+                Some(7usize)
+            },
+        );
+        assert_eq!(first, BoundedOutcome::TimedOut);
+        assert!(gate.load(Ordering::Acquire));
+
+        let second = run_bounded_with_cancel(
+            &gate,
+            Duration::from_millis(200),
+            Duration::from_millis(10),
+            &shutdown,
+            || Some(9usize),
+        );
+        assert_eq!(second, BoundedOutcome::Busy);
+
+        let _ = release_tx.send(());
+        let wait_deadline = Instant::now() + Duration::from_millis(500);
+        while gate.load(Ordering::Acquire) && Instant::now() < wait_deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!gate.load(Ordering::Acquire));
+
+        let third = run_bounded_with_cancel(
+            &gate,
+            Duration::from_millis(200),
+            Duration::from_millis(10),
+            &shutdown,
+            || Some(99usize),
+        );
+        assert_eq!(third, BoundedOutcome::Completed(Some(99)));
     }
 }

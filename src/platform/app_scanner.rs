@@ -9,6 +9,7 @@ use crate::platform::icon_cache::{extract_or_load_icon, IconCacheStats};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::{GUID, HSTRING, Interface};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Com::{
@@ -35,9 +36,15 @@ struct RawItem {
     is_custom: bool,
 }
 
-/// 在已初始化 STA COM 套间的后台线程中扫描应用并预解码图标像素。
+/// 在已初始化 STA COM 套间的后台线程中扫描应用并预解码图标像素；支持退出期协作式取消。
 /// 默认 `source = "desktop"`（桌面模式）；也支持 `"apps"` / `"all"`（应用模式）与兼容旧值 `"desktop+uwp"` / `"start_menu"` / `"both"` / `"uwp"`。
-pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
+pub fn scan_apps_in_current_sta_cancellable(
+    config: &AppConfig,
+    shutdown: &AtomicBool,
+) -> Option<LauncherSnapshot> {
+    if shutdown.load(Ordering::Acquire) {
+        return None;
+    }
     let scan_desktop = config.should_scan_desktop();
     let scan_start_menu = config.should_scan_start_menu();
     let scan_uwp = config.should_scan_uwp();
@@ -46,15 +53,24 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
 
     if scan_desktop {
         for root in collect_desktop_dirs() {
-            collect_desktop_items(&root, &mut raw_entries);
+            if shutdown.load(Ordering::Acquire) {
+                return None;
+            }
+            collect_desktop_items(&root, &mut raw_entries, shutdown);
         }
     }
 
     if scan_start_menu {
         for root in collect_start_menu_dirs() {
+            if shutdown.load(Ordering::Acquire) {
+                return None;
+            }
             let mut lnks = Vec::new();
             walk_lnk_files(&root, &mut lnks, 0);
             for lnk in lnks {
+                if shutdown.load(Ordering::Acquire) {
+                    return None;
+                }
                 let target = lnk.to_string_lossy().into_owned();
                 let raw_stem = lnk
                     .file_stem()
@@ -80,7 +96,10 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
     }
 
     if scan_uwp {
-        collect_uwp_items(config, &mut raw_entries);
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
+        collect_uwp_items(config, &mut raw_entries, shutdown);
     }
 
     for custom in &config.custom_apps {
@@ -118,6 +137,9 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
 
     let mut candidates: Vec<DedupEntry<RawItem>> = Vec::with_capacity(raw_entries.len());
     for raw in raw_entries {
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
         let ov = config.overrides.get(&raw.name);
         let display_name = ov
             .and_then(|o| o.display_name.clone())
@@ -156,6 +178,9 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
     let mut uwp_count = 0usize;
 
     for entry in deduped {
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
         let display_name = entry.display_name;
         let raw = entry.payload;
         let ov = config.overrides.get(&raw.name);
@@ -233,6 +258,9 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
     };
     let mut predecoded_icons: HashMap<String, DecodedIcon> = HashMap::new();
     for app in home_items {
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
         if predecoded_icons.len() >= 16 {
             break;
         }
@@ -268,11 +296,11 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
         snapshot.predecoded_icons.len()
     ));
 
-    snapshot
+    Some(snapshot)
 }
 
 /// 枚举 `FOLDERID_AppsFolder` 中的 Microsoft Store / UWP 应用（仅保留真实 AUMID，不混入传统开始菜单项）。
-fn collect_uwp_items(config: &AppConfig, out: &mut Vec<RawItem>) {
+fn collect_uwp_items(config: &AppConfig, out: &mut Vec<RawItem>, shutdown: &AtomicBool) {
     // SAFETY: 在 STA 线程调用 Shell KnownFolder 与 IEnumShellItems，所有 PWSTR 均通过 CoTaskMemFree 释放。
     unsafe {
         let Ok(folder): windows::core::Result<IShellItem> =
@@ -291,12 +319,18 @@ fn collect_uwp_items(config: &AppConfig, out: &mut Vec<RawItem>) {
 
         let mut batch: [Option<IShellItem>; 16] = Default::default();
         loop {
+            if shutdown.load(Ordering::Acquire) {
+                return;
+            }
             let mut fetched = 0u32;
             let _ = enum_items.Next(&mut batch, Some(&mut fetched));
             if fetched == 0 {
                 break;
             }
             for slot in batch.iter_mut().take(fetched as usize) {
+                if shutdown.load(Ordering::Acquire) {
+                    return;
+                }
                 let Some(item) = slot.take() else {
                     continue;
                 };
@@ -433,11 +467,14 @@ pub fn collect_desktop_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn collect_desktop_items(dir: &Path, out: &mut Vec<RawItem>) {
+fn collect_desktop_items(dir: &Path, out: &mut Vec<RawItem>, shutdown: &AtomicBool) {
     let Ok(read_dir) = fs::read_dir(dir) else {
         return;
     };
     for entry in read_dir.flatten() {
+        if shutdown.load(Ordering::Acquire) {
+            return;
+        }
         let file_name = entry.file_name().to_string_lossy().into_owned();
         if is_ignored_desktop_name(&file_name) {
             continue;

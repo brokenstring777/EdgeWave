@@ -1,0 +1,173 @@
+use super::super::host_lifecycle::try_borrow_host;
+use crate::app::ClickOutcome;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+
+pub(super) unsafe fn handle_mouse_move(hwnd: HWND, lparam: LPARAM) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.is_visible() {
+            host.ensure_mouse_track();
+            let prev_width = host.app.desired_panel_width_dip();
+            let (x, y) = host.cursor_dip(lparam);
+            let now_ms = host.now_ms();
+            let (changed, arm_folder) = host.app.on_pointer_move(x, y, now_ms);
+            if arm_folder {
+                host.arm_folder_hover_timer();
+            } else if host.app.pending_hover_folder.is_none() {
+                host.cancel_folder_hover_timer();
+            }
+            if (host.app.desired_panel_width_dip() - prev_width).abs() > 1.0 {
+                host.sync_panel_geometry(false, None);
+            }
+            if changed {
+                host.dirty = true;
+                host.request_frame();
+            }
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_mouse_leave(hwnd: HWND) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        host.tracking_mouse = false;
+        host.cancel_folder_hover_timer();
+        if host.app.is_visible() && host.app.on_pointer_leave() {
+            host.dirty = true;
+            host.request_frame();
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_mouse_wheel(hwnd: HWND, wparam: WPARAM) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.is_expanded {
+            let delta = ((wparam.0 >> 16) as i16) as f32 / 120.0;
+            if host.app.on_wheel(delta) {
+                host.dirty = true;
+                host.request_frame();
+            }
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_lbutton_down(hwnd: HWND, lparam: LPARAM) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.is_visible() {
+            let (x, y) = host.cursor_dip(lparam);
+            if host.app.on_pointer_down(x, y) {
+                let _ = SetCapture(hwnd);
+                host.dirty = true;
+                host.request_frame();
+            }
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_capture_changed(hwnd: HWND) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.on_pointer_cancel() {
+            host.dirty = true;
+            host.request_frame();
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
+    let _ = ReleaseCapture();
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.is_visible() {
+            let prev_width = host.app.desired_panel_width_dip();
+            let (x, y) = host.cursor_dip(lparam);
+            match host.app.on_left_click(x, y) {
+                ClickOutcome::DismissOnboarding => {
+                    host.complete_onboarding();
+                    host.dirty = true;
+                    host.request_frame();
+                }
+                ClickOutcome::EnterSearch => {
+                    if host.app.onboarding_active {
+                        host.complete_onboarding();
+                    }
+                    let mon_idx = host.active_monitor;
+                    host.show_panel_interactive(mon_idx, false);
+                }
+                ClickOutcome::FocusTopBar(click_x_dip) => {
+                    host.handle_top_bar_click(click_x_dip);
+                }
+                ClickOutcome::TopBarAction => {
+                    if host.app.is_search_active() {
+                        if !host.app.search_editor.is_empty_visual() {
+                            if host.app.clear_search_query() {
+                                host.sync_ime_anchor();
+                                host.dirty = true;
+                                host.request_frame();
+                            }
+                        } else if host.app.search_entered_from_peek {
+                            host.app.exit_top_bar_mode();
+                            host.exit_interactive_focus(true);
+                            host.dirty = true;
+                            host.request_frame();
+                        } else {
+                            host.hide_panel_ex(0, true);
+                        }
+                    } else if host.app.is_renaming_folder() {
+                        host.commit_folder_rename();
+                    } else if host.app.is_recording_hotkey() {
+                        host.hide_panel_ex(0, true);
+                    }
+                }
+                ClickOutcome::SwitchToAppsMode => {
+                    host.switch_to_apps_mode();
+                }
+                ClickOutcome::LaunchAndHide(target) => {
+                    if host.app.onboarding_active {
+                        host.complete_onboarding();
+                    }
+                    host.launch_and_record(&target, false);
+                    let cooldown = host.app.config.edge.cooldown_after_launch_ms;
+                    host.hide_panel(cooldown);
+                }
+                ClickOutcome::OpenFolder(fid) => {
+                    if host.app.onboarding_active {
+                        host.complete_onboarding();
+                    }
+                    host.open_folder_popover(&fid);
+                }
+                ClickOutcome::ContextMenuExecuted { target, action } => {
+                    host.execute_context_menu_action(target, action);
+                }
+                ClickOutcome::ContextMenuDismissed => {
+                    host.watcher
+                        .set_pause_leave_timer(host.app.needs_interactive_top_bar());
+                    host.dirty = true;
+                    host.request_frame();
+                }
+                ClickOutcome::NeedFrame => {
+                    if host.activatable_mode && !host.app.needs_interactive_top_bar() {
+                        host.exit_interactive_focus(true);
+                    }
+                    if (host.app.desired_panel_width_dip() - prev_width).abs() > 1.0 {
+                        host.sync_panel_geometry(false, None);
+                    }
+                    host.dirty = true;
+                    host.request_frame();
+                }
+                ClickOutcome::None => {}
+            }
+        }
+    }
+    LRESULT(0)
+}
+
+pub(super) unsafe fn handle_rbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        let (x, y) = host.cursor_dip(lparam);
+        host.handle_right_click(x, y);
+    }
+    LRESULT(0)
+}
