@@ -62,6 +62,7 @@ struct WindowHost {
     glass: Option<QyinGlassRenderer>,
     scrim: Option<ScrimOverlay>,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
+    last_region_origin: Option<(i32, i32)>,
     text: TextCache,
     bitmaps: BitmapCache,
     palette: Palette,

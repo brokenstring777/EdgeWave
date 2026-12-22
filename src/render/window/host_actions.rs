@@ -1,12 +1,11 @@
 use super::{WindowHost, TIMER_FOLDER_HOVER};
-use crate::core::config::{self, AppConfig, SensitivityPreset};
+use crate::core::config::{self, AppConfig, SensitivityPreset, SourcePreset};
 use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::platform::{app_scanner, launcher, monitor, shell_menu};
 use std::time::{SystemTime, UNIX_EPOCH};
-use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetForegroundWindow, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 impl WindowHost {
     pub(super) fn launch_and_record(&mut self, target: &str, as_admin: bool) {
@@ -203,14 +202,9 @@ impl WindowHost {
             ContextMenuAction::RenameFolder => {
                 if let ContextMenuTarget::Folder { id, name, .. } = target {
                     self.app.enter_folder_rename(id, name);
-                    self.set_window_activatable(true);
-                    self.watcher.set_pause_leave_timer(true);
-                    // SAFETY: 重命名态临时激活窗口以接收键盘输入与中文输入法。
-                    unsafe {
-                        let _ = SetForegroundWindow(self.hwnd);
-                        let _ = SetFocus(self.hwnd);
-                    }
-                    self.dirty = true;
+                    self.enter_interactive_focus();
+                    self.dirty = false;
+                    self.render();
                     self.request_frame();
                 }
             }
@@ -344,6 +338,41 @@ impl WindowHost {
             }
             ContextMenuAction::HidePanel => self.hide_panel(0),
         }
+    }
+
+    pub(super) fn commit_folder_rename(&mut self) {
+        let Some((fid, new_name)) = self.app.take_rename_submission() else {
+            return;
+        };
+        let mut cfg = self.app.config.clone();
+        if let Some(new_id) = cfg.rename_folder_by_id(&fid, &new_name) {
+            logger::info(&format!(
+                "重命名常用文件夹 (id={fid} -> {new_id}): {new_name}"
+            ));
+            // 轻量原位保存：不调用会关闭弹出层/全量重扫的 persist_and_rescan。
+            self.save_config_noted(&cfg, "文件夹重命名");
+            self.app.config = cfg.clone();
+            self.watcher
+                .update_config_and_monitors(cfg, self.monitors.clone());
+            if let Some(spec) = self.app.snapshot.folders.iter_mut().find(|f| f.id == fid) {
+                spec.id = new_id.clone();
+                spec.name = new_name;
+            }
+            if self.app.open_folder_id.as_deref() == Some(fid.as_str()) {
+                self.app.open_folder_id = Some(new_id);
+            }
+            self.app.rebuild_layout();
+        }
+        self.exit_interactive_focus(true);
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    pub(super) fn switch_to_apps_mode(&mut self) {
+        let mut cfg = self.app.config.clone();
+        cfg.set_source_preset(SourcePreset::Apps);
+        logger::info("切换应用来源预设: apps (应用模式)");
+        self.persist_and_rescan(cfg);
     }
 
     pub(super) fn open_folder_popover(&mut self, folder_id: &str) {

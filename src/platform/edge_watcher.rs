@@ -35,6 +35,7 @@ pub struct WatcherShared {
     pub wait_for_entry: bool,
     pub ignore_outside_click_until: Option<Instant>,
     pub interactive_rect_px: (i32, i32, i32, i32),
+    pub interactive_hit_rects_px: Vec<(i32, i32, i32, i32)>,
     pub cooldown_until: Option<Instant>,
     pub self_saved_cfg_mtime: Option<SystemTime>,
     pub config: AppConfig,
@@ -64,6 +65,7 @@ impl EdgeWatcherHandle {
             wait_for_entry: false,
             ignore_outside_click_until: None,
             interactive_rect_px: (0, 0, 0, 0),
+            interactive_hit_rects_px: Vec::new(),
             cooldown_until: None,
             self_saved_cfg_mtime: None,
             config,
@@ -101,10 +103,17 @@ impl EdgeWatcherHandle {
                 g.wait_for_entry = false;
                 g.pause_leave_timer = false;
                 g.ignore_outside_click_until = None;
+                g.interactive_hit_rects_px.clear();
                 if cooldown_ms > 0 {
                     g.cooldown_until = Some(Instant::now() + Duration::from_millis(cooldown_ms));
                 }
             }
+        }
+    }
+
+    pub fn update_interactive_hit_rects(&self, rects_px: Vec<(i32, i32, i32, i32)>) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.interactive_hit_rects_px = rects_px;
         }
     }
 
@@ -129,6 +138,10 @@ impl EdgeWatcherHandle {
         if let Ok(mut g) = self.shared.lock() {
             g.pause_auto_hide = pause;
         }
+    }
+
+    pub fn is_pause_auto_hide(&self) -> bool {
+        self.shared.lock().map(|g| g.pause_auto_hide).unwrap_or(false)
     }
 
     pub fn set_pause_leave_timer(&self, pause: bool) {
@@ -364,30 +377,37 @@ fn watcher_loop(
                 continue;
             }
 
-            let (l, t, r, b) = snap.interactive_rect_px;
-            let inside = pt.x >= l - INTERACTIVE_PAD_PX
-                && pt.x <= r + INTERACTIVE_PAD_PX
-                && pt.y >= t - INTERACTIVE_PAD_PX
-                && pt.y <= b + INTERACTIVE_PAD_PX;
-            let in_tray_zone = !inside && is_point_in_system_tray(pt);
+            let hit = classify_expanded_pointer(
+                pt,
+                snap.interactive_rect_px,
+                &snap.interactive_hit_rects_px,
+            );
+            let in_tray_zone = !hit.in_hit_region && is_point_in_system_tray(pt);
+            let click_grace = snap
+                .ignore_outside_click_until
+                .is_some_and(|until| now < until);
 
-            if inside || in_tray_zone {
+            if should_trigger_outside_click(
+                just_pressed,
+                hit.in_hit_region,
+                in_tray_zone,
+                click_grace,
+                hide_sent_for_leave,
+            ) {
+                hide_sent_for_leave = true;
+                emit_event(hwnd_raw, wake_msg, &tx, AppEvent::OutsideClickTriggered);
+                continue;
+            }
+
+            if hit.in_panel_bounds || in_tray_zone {
                 leave_start = None;
                 hide_sent_for_leave = false;
-                if inside && snap.wait_for_entry {
+                if hit.in_hit_region && snap.wait_for_entry {
                     if let Ok(mut g) = shared.lock() {
                         g.wait_for_entry = false;
                     }
                 }
             } else {
-                let click_grace = snap
-                    .ignore_outside_click_until
-                    .is_some_and(|until| now < until);
-                if just_pressed && !click_grace && !hide_sent_for_leave {
-                    hide_sent_for_leave = true;
-                    emit_event(hwnd_raw, wake_msg, &tx, AppEvent::OutsideClickTriggered);
-                    continue;
-                }
                 if snap.wait_for_entry || snap.pause_leave_timer || click_grace {
                     leave_start = None;
                     continue;
@@ -401,6 +421,45 @@ fn watcher_loop(
             }
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ExpandedPointerHit {
+    in_panel_bounds: bool,
+    in_hit_region: bool,
+}
+
+fn classify_expanded_pointer(
+    pt: POINT,
+    interactive_rect_px: (i32, i32, i32, i32),
+    interactive_hit_rects_px: &[(i32, i32, i32, i32)],
+) -> ExpandedPointerHit {
+    let (l, t, r, b) = interactive_rect_px;
+    let in_panel_bounds = pt.x >= l - INTERACTIVE_PAD_PX
+        && pt.x <= r + INTERACTIVE_PAD_PX
+        && pt.y >= t - INTERACTIVE_PAD_PX
+        && pt.y <= b + INTERACTIVE_PAD_PX;
+    let in_hit_region = if interactive_hit_rects_px.is_empty() {
+        in_panel_bounds
+    } else {
+        interactive_hit_rects_px
+            .iter()
+            .any(|&(hl, ht, hr, hb)| pt.x >= hl && pt.x < hr && pt.y >= ht && pt.y < hb)
+    };
+    ExpandedPointerHit {
+        in_panel_bounds,
+        in_hit_region,
+    }
+}
+
+fn should_trigger_outside_click(
+    just_pressed: bool,
+    in_hit_region: bool,
+    in_tray_zone: bool,
+    click_grace: bool,
+    hide_sent_for_leave: bool,
+) -> bool {
+    just_pressed && !in_hit_region && !in_tray_zone && !click_grace && !hide_sent_for_leave
 }
 
 fn find_triggered_monitor(
@@ -613,5 +672,65 @@ mod tests {
             find_triggered_monitor(&monitors, POINT { x: 1919, y: 500 }, true, 2, vrange, true),
             Some(1)
         );
+    }
+
+    #[test]
+    fn expanded_pointer_hit_splits_hover_bounds_from_pass_through_clicks() {
+        let panel = (0, 0, 360, 800);
+        let hit_rects = vec![(0, 100, 48, 700), (56, 200, 312, 242)];
+
+        // 落在整窗 360x800 内部但不在精确控件矩形内：
+        // 悬停不误触发离开倒计时（in_panel_bounds=true），但点击必须触发外部收起（in_hit_region=false）
+        let blank_hit = classify_expanded_pointer(POINT { x: 180, y: 50 }, panel, &hit_rects);
+        assert!(blank_hit.in_panel_bounds);
+        assert!(!blank_hit.in_hit_region);
+        assert!(should_trigger_outside_click(
+            true,
+            blank_hit.in_hit_region,
+            false,
+            false,
+            false
+        ));
+        assert!(!should_trigger_outside_click(
+            false,
+            blank_hit.in_hit_region,
+            false,
+            false,
+            false
+        ));
+
+        // 落在控件矩形内：点击不得触发外部收起
+        let ctrl_hit = classify_expanded_pointer(POINT { x: 100, y: 220 }, panel, &hit_rects);
+        assert!(ctrl_hit.in_panel_bounds);
+        assert!(ctrl_hit.in_hit_region);
+        assert!(!should_trigger_outside_click(
+            true,
+            ctrl_hit.in_hit_region,
+            false,
+            false,
+            false
+        ));
+
+        // 精确矩形为空时（如单窗回退）：安全回退整窗包围盒
+        let fallback_in = classify_expanded_pointer(POINT { x: 180, y: 50 }, panel, &[]);
+        assert!(fallback_in.in_panel_bounds);
+        assert!(fallback_in.in_hit_region);
+        assert!(!should_trigger_outside_click(
+            true,
+            fallback_in.in_hit_region,
+            false,
+            false,
+            false
+        ));
+        let fallback_out = classify_expanded_pointer(POINT { x: 500, y: 50 }, panel, &[]);
+        assert!(!fallback_out.in_panel_bounds);
+        assert!(!fallback_out.in_hit_region);
+        assert!(should_trigger_outside_click(
+            true,
+            fallback_out.in_hit_region,
+            false,
+            false,
+            false
+        ));
     }
 }

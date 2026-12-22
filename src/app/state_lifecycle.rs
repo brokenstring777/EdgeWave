@@ -34,6 +34,7 @@ impl AppState {
             home_apps: Vec::new(),
             all_apps_cache: Vec::new(),
             top_bar: TopBarMode::Hidden,
+            search_entered_from_peek: false,
             search_query: String::new(),
             search_selected: 0,
             search_results: Vec::new(),
@@ -56,6 +57,7 @@ impl AppState {
             popover_items: Vec::new(),
             popover_loading: false,
             pending_hover_folder: None,
+            suppressed_hover_folder: None,
             context_menu: None,
             onboarding_active: false,
             onboarding_layout: None,
@@ -194,9 +196,11 @@ impl AppState {
         self.cursor_dip = None;
         self.context_menu = None;
         self.top_bar = TopBarMode::Hidden;
+        self.search_entered_from_peek = false;
         self.search_query.clear();
         self.search_selected = 0;
         self.search_results.clear();
+        self.suppressed_hover_folder = None;
         self.pressed_target = None;
         self.press_origin_dip = None;
         self.press_dragged_out = false;
@@ -221,9 +225,11 @@ impl AppState {
         self.context_menu = None;
         self.onboarding_btn_hovered = false;
         self.top_bar = TopBarMode::Hidden;
+        self.search_entered_from_peek = false;
         self.search_query.clear();
         self.search_selected = 0;
         self.search_results.clear();
+        self.suppressed_hover_folder = None;
         self.pressed_target = None;
         self.press_origin_dip = None;
         self.press_dragged_out = false;

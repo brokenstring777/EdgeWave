@@ -99,6 +99,7 @@ impl WindowHost {
             glass,
             scrim,
             last_region_rects: Vec::new(),
+            last_region_origin: None,
             text,
             bitmaps: BitmapCache::new(),
             palette,
@@ -250,19 +251,72 @@ impl WindowHost {
         self.request_frame();
     }
 
-    pub(super) fn show_panel_interactive(&mut self, monitor_idx: usize, for_hotkey_record: bool) {
-        self.stop_ambient_clock_timer();
-        self.cancel_record_done_timer();
-        // SAFETY: 记录原前台窗口，Esc 收起时精准归还焦点。
+    pub(super) fn remember_foreground_window(&mut self) {
+        // SAFETY: 记录原前台窗口，Esc 收起或退出交互输入态时精准归还焦点。
         let fg = unsafe { GetForegroundWindow() };
         if fg != self.hwnd && !fg.0.is_null() {
             self.prev_foreground_hwnd = fg;
         }
-        self.active_monitor = if monitor_idx < self.monitors.len() {
+    }
+
+    pub(super) fn restore_previous_foreground(&mut self) {
+        let prev_fg = self.prev_foreground_hwnd;
+        self.prev_foreground_hwnd = HWND::default();
+        if !prev_fg.0.is_null() {
+            // SAFETY: 仅在目标窗口句柄仍有效时归还前台焦点。
+            unsafe {
+                if IsWindow(prev_fg).as_bool() {
+                    let _ = SetForegroundWindow(prev_fg);
+                }
+            }
+        }
+    }
+
+    pub(super) fn enter_interactive_focus(&mut self) {
+        self.remember_foreground_window();
+        self.set_window_activatable(true);
+        self.watcher.set_pause_leave_timer(true);
+        // SAFETY: 仅在搜索、重命名或改键录制态激活窗口以接收键盘输入与中文输入法。
+        unsafe {
+            let _ = SetForegroundWindow(self.hwnd);
+            let _ = SetFocus(self.hwnd);
+        }
+    }
+
+    pub(super) fn exit_interactive_focus(&mut self, restore_focus: bool) {
+        // 先恢复无焦点标志与防收起状态，避免 SetForegroundWindow 触发的 WM_ACTIVATE 重入误判隐藏。
+        self.set_window_activatable(false);
+        self.watcher
+            .set_pause_leave_timer(self.app.context_menu.is_some());
+        if restore_focus {
+            self.restore_previous_foreground();
+        } else {
+            self.prev_foreground_hwnd = HWND::default();
+        }
+    }
+
+    pub(super) fn show_panel_interactive(&mut self, monitor_idx: usize, for_hotkey_record: bool) {
+        self.stop_ambient_clock_timer();
+        self.cancel_record_done_timer();
+        let target_monitor = if monitor_idx < self.monitors.len() {
             monitor_idx
         } else {
             monitor::primary_index(&self.monitors)
         };
+        let was_already_expanded = self.app.is_expanded && self.active_monitor == target_monitor;
+        if was_already_expanded && !for_hotkey_record {
+            self.app.enter_search_mode();
+            self.app.search_entered_from_peek = true;
+            self.enter_interactive_focus();
+            self.sync_panel_geometry(false, Some(true));
+            self.dirty = false;
+            self.render();
+            self.request_frame();
+            return;
+        }
+
+        self.remember_foreground_window();
+        self.active_monitor = target_monitor;
         if let Some(scrim) = &mut self.scrim {
             scrim.hide();
         }
@@ -273,6 +327,7 @@ impl WindowHost {
         } else {
             self.app.enter_search_mode();
         }
+        self.app.search_entered_from_peek = false;
         self.set_window_activatable(true);
         self.watcher.set_pause_leave_timer(true);
         self.sync_panel_geometry(false, Some(true));
@@ -308,8 +363,6 @@ impl WindowHost {
         self.dirty = false;
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;
-        let prev_fg = self.prev_foreground_hwnd;
-        self.prev_foreground_hwnd = HWND::default();
         let was_activatable = self.activatable_mode;
         self.app.on_hide();
         self.update_wallpaper_poll_timer();
@@ -318,6 +371,7 @@ impl WindowHost {
             scrim.hide();
         }
         self.last_region_rects.clear();
+        self.last_region_origin = None;
         // SAFETY: 收起态立即 SW_HIDE 休眠并恢复无焦点标志；若按 Esc 退出则归还焦点给原前台窗口。
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
@@ -327,13 +381,10 @@ impl WindowHost {
             glass.clear_backdrop();
         }
         self.set_window_activatable(false);
-        if restore_focus && was_activatable && !prev_fg.0.is_null() {
-            // SAFETY: 仅在目标窗口句柄仍有效时归还前台焦点。
-            unsafe {
-                if IsWindow(prev_fg).as_bool() {
-                    let _ = SetForegroundWindow(prev_fg);
-                }
-            }
+        if restore_focus && was_activatable {
+            self.restore_previous_foreground();
+        } else {
+            self.prev_foreground_hwnd = HWND::default();
         }
         if was_expanded {
             self.watcher

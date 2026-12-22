@@ -18,7 +18,14 @@ impl AppState {
             }
         }
         let hit = self.layout.hit_test(x, y);
-        if matches!(hit, HitTarget::None | HitTarget::SearchButton) {
+        if matches!(
+            hit,
+            HitTarget::None
+                | HitTarget::SearchButton
+                | HitTarget::TopBarField
+                | HitTarget::TopBarAction
+                | HitTarget::EmptySwitchAppsMode
+        ) {
             self.pressed_target = None;
             self.press_origin_dip = None;
             self.press_dragged_out = false;
@@ -180,6 +187,7 @@ impl AppState {
                 need_layout = true;
             }
             self.pending_hover_folder = None;
+            self.suppressed_hover_folder = None;
             if self.hover != HitTarget::RailSlot(slot) {
                 self.hover = HitTarget::RailSlot(slot);
                 need_layout = true;
@@ -198,7 +206,9 @@ impl AppState {
             let new_hover = self.layout.hit_test(x, y);
             match &new_hover {
                 HitTarget::FolderRow(fid) => {
-                    if self.open_folder_id.as_deref() != Some(fid.as_str())
+                    if self.suppressed_hover_folder.as_deref() == Some(fid.as_str()) {
+                        self.pending_hover_folder = None;
+                    } else if self.open_folder_id.as_deref() != Some(fid.as_str())
                         && self.pending_hover_folder.as_deref() != Some(fid.as_str())
                     {
                         self.pending_hover_folder = Some(fid.clone());
@@ -207,6 +217,7 @@ impl AppState {
                 }
                 _ => {
                     self.pending_hover_folder = None;
+                    self.suppressed_hover_folder = None;
                 }
             }
             self.update_hover_light(&new_hover, x, y);
@@ -264,6 +275,7 @@ impl AppState {
         }
         let mut changed = had_cursor;
         self.pending_hover_folder = None;
+        self.suppressed_hover_folder = None;
         if self.wave.is_scrubbing {
             self.wave.on_leave_rail();
             changed = true;
@@ -404,11 +416,11 @@ impl AppState {
             }
             HitTarget::FolderRow(id) => {
                 if self.open_folder_id.as_deref() == Some(id.as_str()) {
-                    if let Some(path) = self.open_folder_spec().and_then(|f| f.path.clone()) {
-                        return ClickOutcome::LaunchAndHide(path);
-                    }
-                    return ClickOutcome::None;
+                    self.close_folder();
+                    self.suppressed_hover_folder = Some(id);
+                    return ClickOutcome::NeedFrame;
                 }
+                self.suppressed_hover_folder = None;
                 ClickOutcome::OpenFolder(id)
             }
             HitTarget::PopoverOpenDirButton => {
@@ -426,7 +438,132 @@ impl AppState {
                 }
             }
             HitTarget::SearchButton => ClickOutcome::EnterSearch,
+            HitTarget::TopBarField => ClickOutcome::FocusTopBar,
+            HitTarget::TopBarAction => ClickOutcome::TopBarAction,
+            HitTarget::EmptySwitchAppsMode => ClickOutcome::SwitchToAppsMode,
             _ => ClickOutcome::None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::config::AppConfig;
+    use crate::core::i18n::UiLang;
+    use crate::core::model::{AppEntry, AppKind, FolderKind, FolderSort, FolderSpec, LauncherSnapshot};
+
+    fn make_app_state() -> AppState {
+        let mut app = AppState::new(AppConfig::default(), 360.0, 800.0, UiLang::ZhCn);
+        let snap = LauncherSnapshot {
+            favorites: vec![AppEntry {
+                id: "app1".to_string(),
+                name: "Alpha".to_string(),
+                target: r"C:\Apps\Alpha.exe".to_string(),
+                kind: AppKind::Exe,
+                letter: "A".to_string(),
+                pinyin_initials: "a".to_string(),
+                pinyin_full: "alpha".to_string(),
+                icon_path: None,
+                is_favorite: true,
+                is_custom: false,
+            }],
+            folders: vec![FolderSpec {
+                id: "dir1".to_string(),
+                name: "Docs".to_string(),
+                kind: FolderKind::Directory,
+                path: Some(r"C:\Docs".to_string()),
+                app_names: Vec::new(),
+                max_items: 15,
+                sort_by: FolderSort::Name,
+            }],
+            ..LauncherSnapshot::default()
+        };
+        app.on_snapshot(snap);
+        app.on_show();
+        app
+    }
+
+    #[test]
+    fn clicking_top_bar_field_preserves_search_query_and_action_splits_cleanly() {
+        let mut app = make_app_state();
+        app.enter_search_mode();
+        assert!(app.on_search_char('a'));
+        assert!(app.on_search_char('l'));
+
+        let bar = app.layout.top_bar_rect.expect("top bar rect");
+        let action = app.layout.top_bar_action_rect.expect("top bar action rect");
+
+        assert!(!app.on_pointer_down(bar.x + 12.0, bar.y + 12.0));
+        assert!(matches!(
+            app.on_left_click(bar.x + 12.0, bar.y + 12.0),
+            ClickOutcome::FocusTopBar
+        ));
+        assert!(app.is_search_active());
+        assert_eq!(app.search_query, "al");
+
+        assert!(!app.on_pointer_down(action.x + 12.0, action.y + 12.0));
+        assert!(matches!(
+            app.on_left_click(action.x + 12.0, action.y + 12.0),
+            ClickOutcome::TopBarAction
+        ));
+        assert!(app.clear_search_query());
+        assert!(app.is_search_active());
+        assert!(app.search_query.is_empty());
+        assert!(!app.clear_search_query());
+    }
+
+    #[test]
+    fn clicking_top_bar_field_preserves_folder_rename_draft() {
+        let mut app = make_app_state();
+        app.enter_folder_rename("dir1".to_string(), "Docs".to_string());
+        assert!(app.on_rename_char('2'));
+
+        let bar = app.layout.top_bar_rect.expect("top bar rect");
+        assert!(!app.on_pointer_down(bar.x + 20.0, bar.y + 16.0));
+        assert!(matches!(
+            app.on_left_click(bar.x + 20.0, bar.y + 16.0),
+            ClickOutcome::FocusTopBar
+        ));
+        match &app.top_bar {
+            TopBarMode::RenameFolder { folder_id, draft } => {
+                assert_eq!(folder_id, "dir1");
+                assert_eq!(draft, "Docs2");
+            }
+            other => panic!("unexpected top bar mode: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn clicking_open_folder_collapses_and_suppresses_immediate_hover_reopen() {
+        let mut app = make_app_state();
+        let _ = app.open_folder("dir1");
+        assert_eq!(app.open_folder_id.as_deref(), Some("dir1"));
+
+        let folder_row = app
+            .layout
+            .rows
+            .iter()
+            .find(|r| r.is_folder && r.id == "dir1")
+            .expect("folder row")
+            .rect;
+        let fx = folder_row.x + 20.0;
+        let fy = folder_row.y + 16.0;
+
+        assert!(app.on_pointer_down(fx, fy));
+        assert!(matches!(app.on_left_click(fx, fy), ClickOutcome::NeedFrame));
+        assert!(app.open_folder_id.is_none());
+
+        // 同位置移动不得立即重新挂起悬停定时器
+        let (_, arm_same) = app.on_pointer_move(fx + 2.0, fy + 1.0, 100);
+        assert!(!arm_same);
+        assert!(app.pending_hover_folder.is_none());
+
+        // 移出到空白区后再移回该文件夹行，才允许重新挂起
+        let (_, arm_out) = app.on_pointer_move(fx + 10.0, 20.0, 150);
+        assert!(!arm_out);
+        let (_, arm_back) = app.on_pointer_move(fx, fy, 200);
+        assert!(arm_back);
+        assert_eq!(app.pending_hover_folder.as_deref(), Some("dir1"));
     }
 }

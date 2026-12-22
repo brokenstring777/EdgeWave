@@ -1,4 +1,5 @@
 use super::{AppState, TopBarMode};
+use crate::core::config::SourcePreset;
 use crate::core::i18n;
 use crate::core::layout::{
     rail_tab_rect, HitTarget, LayoutFrame, OnboardingLayout, PopoverInput, BASE_PANEL_WIDTH_DIP,
@@ -86,7 +87,7 @@ impl AppState {
                     h,
                 })
             }
-            HitTarget::SearchButton => self.layout.top_bar_rect,
+            HitTarget::SearchButton => self.layout.search_icon_rect,
             _ => None,
         }
     }
@@ -201,6 +202,10 @@ impl AppState {
             top_bar_active,
             pin_list_to_top,
         );
+        if !self.scanning && !self.is_search_active() && self.visible_apps().is_empty() {
+            let can_switch_apps = self.config.source_preset() == Some(SourcePreset::Desktop);
+            self.layout.apply_empty_state(can_switch_apps);
+        }
         self.onboarding_layout = self
             .onboarding_active
             .then(|| OnboardingLayout::compute(self.width_dip, self.height_dip, self.side));

@@ -445,6 +445,9 @@ pub(super) fn compute_interactive_rects_px(
             push(&mut out, row.rect, 12.0, 8.0, list_clip);
         }
     }
+    if let Some(empty) = app.layout.empty_state_rect {
+        push(&mut out, empty, 10.0, 10.0, global_clip);
+    }
 
     if let Some(pop) = &app.layout.popover {
         push(&mut out, pop.panel_rect, 14.0, 14.0, global_clip);
@@ -589,5 +592,30 @@ mod tests {
         let mr = app.context_menu.as_ref().unwrap().panel_rect;
         assert!(point_in_any(&rects, (mr.x + 20.0) as i32, (mr.y + 20.0) as i32));
         assert!(rects.iter().all(|&(_, _, _, b)| b <= 1032));
+    }
+
+    #[test]
+    fn interactive_rects_include_empty_state_and_switch_apps_button() {
+        let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
+        app.layout = LayoutFrame::compute(
+            360.0,
+            1080.0,
+            PanelSide::Left,
+            0,
+            false,
+            0.0,
+            &[],
+            &[],
+            0.0,
+            None,
+            false,
+            false,
+        );
+        app.layout.apply_empty_state(true);
+        let rects = compute_interactive_rects_px(&app, 96.0, 360, 1080, (0, 0, 360, 1032));
+        let empty = app.layout.empty_state_rect.expect("empty state rect");
+        let btn = app.layout.empty_switch_apps_btn.expect("switch apps button");
+        assert!(point_in_any(&rects, (empty.x + 12.0) as i32, (empty.y + 12.0) as i32));
+        assert!(point_in_any(&rects, (btn.x + 20.0) as i32, (btn.y + 15.0) as i32));
     }
 }

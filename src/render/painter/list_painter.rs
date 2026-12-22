@@ -1,6 +1,7 @@
 use super::helpers::{
-    draw_focus_ring, draw_text_with_shadow, identity_matrix, inset_rect_f, rect_center,
-    row_spring_kinematics, scale_around, shift_rect, shift_rect_xy, to_d2d_rect, SharedBrush,
+    draw_focus_ring, draw_pill, draw_text_plain, draw_text_with_shadow, identity_matrix,
+    inset_rect_f, rect_center, row_spring_kinematics, scale_around, shift_rect, shift_rect_xy,
+    to_d2d_rect, SharedBrush,
 };
 use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
 use super::surfaces::draw_row_glass_by_density;
@@ -104,55 +105,81 @@ pub(super) unsafe fn draw_list_area(
     }
 
     if !app.scanning && !app.is_search_active() && apps.is_empty() {
-        let msg_x = app.layout.list_clip_rect.x + 24.0;
-        let msg_r = msg_x + 240.0;
-        let base_y = if let Some(first_row) = app.layout.rows.first() {
-            (first_row.rect.y - 68.0).max(app.layout.list_clip_rect.y + 10.0)
-        } else {
-            app.height_dip * 0.44
-        };
-        draw_text_with_shadow(
-            ctx,
-            sb,
-            t.list_empty_title,
-            &text.row_name,
-            D2D_RECT_F {
-                left: msg_x,
-                top: base_y,
-                right: msg_r,
-                bottom: base_y + 24.0,
-            },
-            with_alpha(palette.text_primary, panel_alpha * 0.90),
-            with_alpha(palette.text_shadow, panel_alpha),
-        );
-        draw_text_with_shadow(
-            ctx,
-            sb,
-            t.list_empty_hint_mode,
-            &text.subtitle,
-            D2D_RECT_F {
-                left: msg_x,
-                top: base_y + 26.0,
-                right: msg_r,
-                bottom: base_y + 46.0,
-            },
-            with_alpha(palette.text_secondary, panel_alpha),
-            with_alpha(palette.text_shadow, panel_alpha),
-        );
-        draw_text_with_shadow(
-            ctx,
-            sb,
-            t.list_empty_hint_add,
-            &text.subtitle,
-            D2D_RECT_F {
-                left: msg_x,
-                top: base_y + 46.0,
-                right: msg_r,
-                bottom: base_y + 66.0,
-            },
-            with_alpha(palette.text_secondary, panel_alpha),
-            with_alpha(palette.text_shadow, panel_alpha),
-        );
+        if let Some(block) = app.layout.empty_state_rect {
+            let msg_x = block.x;
+            let msg_r = block.x + block.w;
+            let base_y = block.y;
+            draw_text_with_shadow(
+                ctx,
+                sb,
+                t.list_empty_title,
+                &text.row_name,
+                D2D_RECT_F {
+                    left: msg_x,
+                    top: base_y,
+                    right: msg_r,
+                    bottom: base_y + 24.0,
+                },
+                with_alpha(palette.text_primary, panel_alpha * 0.90),
+                with_alpha(palette.text_shadow, panel_alpha),
+            );
+            draw_text_with_shadow(
+                ctx,
+                sb,
+                t.list_empty_hint_mode,
+                &text.subtitle,
+                D2D_RECT_F {
+                    left: msg_x,
+                    top: base_y + 26.0,
+                    right: msg_r,
+                    bottom: base_y + 46.0,
+                },
+                with_alpha(palette.text_secondary, panel_alpha),
+                with_alpha(palette.text_shadow, panel_alpha),
+            );
+            draw_text_with_shadow(
+                ctx,
+                sb,
+                t.list_empty_hint_add,
+                &text.subtitle,
+                D2D_RECT_F {
+                    left: msg_x,
+                    top: base_y + 46.0,
+                    right: msg_r,
+                    bottom: base_y + 66.0,
+                },
+                with_alpha(palette.text_secondary, panel_alpha),
+                with_alpha(palette.text_shadow, panel_alpha),
+            );
+            if let Some(btn) = app.layout.empty_switch_apps_btn {
+                let hovered = app.hover == HitTarget::EmptySwitchAppsMode;
+                let btn_d2d = to_d2d_rect(btn);
+                let fill = if hovered {
+                    with_alpha(palette.pill_fill_hover, panel_alpha * 0.96)
+                } else {
+                    with_alpha(palette.pill_fill, panel_alpha * 0.78)
+                };
+                let border = if hovered {
+                    with_alpha(palette.accent, panel_alpha * 0.85)
+                } else {
+                    with_alpha(palette.pill_border, panel_alpha * 0.55)
+                };
+                draw_pill(ctx, sb, btn_d2d, 11.0, fill, Some(border));
+                let fg = if hovered {
+                    palette.accent
+                } else {
+                    palette.text_primary
+                };
+                draw_text_plain(
+                    ctx,
+                    sb,
+                    t.list_empty_btn_apps,
+                    &text.badge,
+                    btn_d2d,
+                    with_alpha(fg, panel_alpha),
+                );
+            }
+        }
         if app.layout.rows.is_empty() {
             return 0;
         }

@@ -29,6 +29,7 @@ impl AppState {
 
     pub fn exit_top_bar_mode(&mut self) {
         self.top_bar = TopBarMode::Hidden;
+        self.search_entered_from_peek = false;
         self.rebuild_layout();
     }
 
@@ -84,6 +85,7 @@ impl AppState {
             status_msg: None,
             is_error: false,
         };
+        self.search_entered_from_peek = false;
         self.search_query.clear();
         self.search_selected = 0;
         self.hover = HitTarget::None;
@@ -120,6 +122,18 @@ impl AppState {
             return false;
         }
         self.search_query.push(ch);
+        self.search_selected = 0;
+        self.scroll_offset = 0.0;
+        self.refresh_search_results();
+        self.rebuild_layout();
+        true
+    }
+
+    pub fn clear_search_query(&mut self) -> bool {
+        if !self.is_search_active() || self.search_query.is_empty() {
+            return false;
+        }
+        self.search_query.clear();
         self.search_selected = 0;
         self.scroll_offset = 0.0;
         self.refresh_search_results();

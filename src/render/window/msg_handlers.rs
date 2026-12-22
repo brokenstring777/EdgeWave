@@ -17,18 +17,18 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, VK_BACK, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE,
-    VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
-    VK_UP, UnregisterHotKey,
+    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_BACK, VK_CONTROL, VK_DOWN, VK_END,
+    VK_ESCAPE, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT,
+    VK_SPACE, VK_TAB, VK_UP, UnregisterHotKey,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SPI_SETDESKWALLPAPER,
-    SPI_SETWORKAREA, SWP_NOACTIVATE,
-    WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
+    DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetForegroundWindow,
+    SetTimer, SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SPI_SETDESKWALLPAPER,
+    SPI_SETWORKAREA, SWP_NOACTIVATE, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR,
+    WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED,
+    WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE,
+    WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
 unsafe fn handle_reentrant_message(
@@ -94,6 +94,7 @@ unsafe fn handle_reentrant_message(
         | WM_CHAR
         | WM_SYSCHAR
         | WM_SYSKEYDOWN => LRESULT(0),
+        WM_ACTIVATE => DefWindowProcW(hwnd, msg, wparam, lparam),
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
@@ -184,11 +185,26 @@ pub(super) unsafe extern "system" fn wnd_proc(
             }
             LRESULT(0)
         }
+        WM_ACTIVATE => {
+            let state = (wparam.0 & 0xFFFF) as u32;
+            if state == WA_INACTIVE {
+                if let Some(mut host) = try_borrow_host(hwnd) {
+                    if host.activatable_mode
+                        && host.app.is_expanded
+                        && !host.watcher.is_pause_auto_hide()
+                    {
+                        host.hide_panel_ex(0, false);
+                    }
+                }
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_DISPLAYCHANGE => {
             if let Some(mut host) = try_borrow_host(hwnd) {
                 host.refresh_monitors();
                 if host.app.is_visible() {
                     host.last_region_rects.clear();
+                    host.last_region_origin = None;
                     if let Some(glass) = &mut host.glass {
                         glass.clear_backdrop();
                     }
@@ -214,6 +230,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                     host.refresh_monitors();
                     if host.app.is_visible() {
                         host.last_region_rects.clear();
+                        host.last_region_origin = None;
                         host.sync_panel_geometry(false, None);
                         host.refresh_backdrop_if_visible();
                     }
@@ -371,6 +388,39 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             let mon_idx = host.active_monitor;
                             host.show_panel_interactive(mon_idx, false);
                         }
+                        ClickOutcome::FocusTopBar => {
+                            if host.activatable_mode {
+                                // SAFETY: 仅恢复键盘与 IME 焦点到当前顶栏输入框，不清空草稿。
+                                unsafe {
+                                    let _ = SetForegroundWindow(hwnd);
+                                    let _ = SetFocus(hwnd);
+                                }
+                            }
+                        }
+                        ClickOutcome::TopBarAction => {
+                            if host.app.is_search_active() {
+                                if !host.app.search_query.is_empty() {
+                                    if host.app.clear_search_query() {
+                                        host.dirty = true;
+                                        host.request_frame();
+                                    }
+                                } else if host.app.search_entered_from_peek {
+                                    host.app.exit_top_bar_mode();
+                                    host.exit_interactive_focus(true);
+                                    host.dirty = true;
+                                    host.request_frame();
+                                } else {
+                                    host.hide_panel_ex(0, true);
+                                }
+                            } else if host.app.is_renaming_folder() {
+                                host.commit_folder_rename();
+                            } else if host.app.is_recording_hotkey() {
+                                host.hide_panel_ex(0, true);
+                            }
+                        }
+                        ClickOutcome::SwitchToAppsMode => {
+                            host.switch_to_apps_mode();
+                        }
                         ClickOutcome::LaunchAndHide(target) => {
                             if host.app.onboarding_active {
                                 host.complete_onboarding();
@@ -395,6 +445,9 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             host.request_frame();
                         }
                         ClickOutcome::NeedFrame => {
+                            if host.activatable_mode && !host.app.needs_interactive_top_bar() {
+                                host.exit_interactive_focus(true);
+                            }
                             if (host.app.desired_panel_width_dip() - prev_width).abs() > 1.0 {
                                 host.sync_panel_geometry(false, None);
                             }
@@ -462,8 +515,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 if host.app.is_renaming_folder() {
                     if vk == u32::from(VK_ESCAPE.0) {
                         host.app.exit_top_bar_mode();
-                        host.set_window_activatable(false);
-                        host.watcher.set_pause_leave_timer(false);
+                        host.exit_interactive_focus(true);
                         host.dirty = true;
                         host.request_frame();
                     } else if vk == u32::from(VK_BACK.0) {
@@ -472,34 +524,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             host.request_frame();
                         }
                     } else if vk == u32::from(VK_RETURN.0) {
-                        if let Some((fid, new_name)) = host.app.take_rename_submission() {
-                            let was_open = host.app.open_folder_id.as_deref() == Some(fid.as_str());
-                            let mut cfg = host.app.config.clone();
-                            if let Some(new_id) = cfg.rename_folder_by_id(&fid, &new_name) {
-                                logger::info(&format!(
-                                    "重命名常用文件夹 (id={fid} -> {new_id}): {new_name}"
-                                ));
-                                host.persist_and_rescan(cfg);
-                                if was_open {
-                                    if let Some(spec) = host
-                                        .app
-                                        .snapshot
-                                        .folders
-                                        .iter_mut()
-                                        .find(|f| f.id == fid)
-                                    {
-                                        spec.id = new_id.clone();
-                                        spec.name = new_name;
-                                    }
-                                    host.app.open_folder_id = Some(new_id.clone());
-                                    host.open_folder_popover(&new_id);
-                                }
-                            }
-                            host.set_window_activatable(false);
-                            host.watcher.set_pause_leave_timer(false);
-                            host.dirty = true;
-                            host.request_frame();
-                        }
+                        host.commit_folder_rename();
                     }
                     return LRESULT(0);
                 }
@@ -510,6 +535,15 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             .set_pause_leave_timer(host.app.needs_interactive_top_bar());
                         host.dirty = true;
                         host.request_frame();
+                    } else if host.app.is_search_active() {
+                        if host.app.search_entered_from_peek {
+                            host.app.exit_top_bar_mode();
+                            host.exit_interactive_focus(true);
+                            host.dirty = true;
+                            host.request_frame();
+                        } else {
+                            host.hide_panel_ex(0, true);
+                        }
                     } else if host.app.open_folder_id.is_some()
                         && matches!(
                             host.app.keyboard_focus,

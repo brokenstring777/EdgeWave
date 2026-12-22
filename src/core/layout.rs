@@ -21,6 +21,7 @@ pub const POPOVER_ROW_H_DIP: f32 = 36.0;
 pub const POPOVER_ICON_SIZE_DIP: f32 = 22.0;
 pub const TOP_BAR_HEIGHT_DIP: f32 = 40.0;
 pub const TOP_BAR_GAP_DIP: f32 = 10.0;
+pub const TOP_BAR_ACTION_WIDTH_DIP: f32 = 44.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelSide {
@@ -63,6 +64,9 @@ pub enum HitTarget {
     PopoverFileRow(usize),
     ContextMenuItem(usize),
     SearchButton,
+    TopBarField,
+    TopBarAction,
+    EmptySwitchAppsMode,
     OnboardingDismiss,
 }
 
@@ -226,7 +230,10 @@ pub struct LayoutFrame {
     pub rail_slot_height: f32,
     pub list_clip_rect: RectF,
     pub top_bar_rect: Option<RectF>,
+    pub top_bar_action_rect: Option<RectF>,
     pub search_icon_rect: Option<RectF>,
+    pub empty_state_rect: Option<RectF>,
+    pub empty_switch_apps_btn: Option<RectF>,
     pub header_rect: Option<RectF>,
     pub divider_y: Option<f32>,
     pub rows: Vec<RowLayout>,
@@ -283,6 +290,12 @@ impl LayoutFrame {
             y: top_safe,
             w: LIST_WIDTH_DIP,
             h: TOP_BAR_HEIGHT_DIP,
+        });
+        let top_bar_action_rect = top_bar_rect.map(|bar| RectF {
+            x: bar.x + bar.w - TOP_BAR_ACTION_WIDTH_DIP,
+            y: bar.y,
+            w: TOP_BAR_ACTION_WIDTH_DIP,
+            h: bar.h,
         });
         let search_icon_rect = (!top_bar_active && !pin_list_to_top).then_some({
             let sx = match side {
@@ -396,7 +409,10 @@ impl LayoutFrame {
             rail_slot_height: slot_h,
             list_clip_rect,
             top_bar_rect,
+            top_bar_action_rect,
             search_icon_rect,
+            empty_state_rect: None,
+            empty_switch_apps_btn: None,
             header_rect,
             divider_y,
             rows,
@@ -474,6 +490,41 @@ impl LayoutFrame {
         frame
     }
 
+    /// 计算空列表提示块与可选「切换为应用模式」胶囊按钮矩形，供绘制、命中与 SetWindowRgn 共用。
+    pub fn apply_empty_state(&mut self, can_switch_apps: bool) {
+        let block_x = self.list_clip_rect.x + 24.0;
+        let max_w = (self.list_clip_rect.x + self.list_clip_rect.w - block_x - 8.0).max(0.0);
+        let block_w = 240.0_f32.min(max_w);
+        let text_h = 66.0;
+        let btn_gap = 12.0;
+        let btn_h = 30.0;
+        let btn_w = 156.0_f32.min(block_w);
+        let total_h = if can_switch_apps {
+            text_h + btn_gap + btn_h
+        } else {
+            text_h
+        };
+        let min_y = self.list_clip_rect.y + 10.0;
+        let max_y = (self.list_clip_rect.y + self.list_clip_rect.h - total_h).max(min_y);
+        let base_y = if let Some(first_row) = self.rows.first() {
+            (first_row.rect.y - total_h - 12.0).clamp(min_y, max_y)
+        } else {
+            (self.height_dip * 0.42).clamp(min_y, max_y)
+        };
+        self.empty_state_rect = Some(RectF {
+            x: block_x,
+            y: base_y,
+            w: block_w,
+            h: total_h,
+        });
+        self.empty_switch_apps_btn = can_switch_apps.then_some(RectF {
+            x: block_x,
+            y: base_y + text_h + btn_gap,
+            w: btn_w,
+            h: btn_h,
+        });
+    }
+
     pub fn rail_slot_for_y(&self, y: f32) -> usize {
         let mut best_idx = 0;
         let mut best_dist = f32::MAX;
@@ -528,7 +579,12 @@ impl LayoutFrame {
 
         if let Some(bar) = self.top_bar_rect {
             if bar.contains(x, y) {
-                return HitTarget::SearchButton;
+                if let Some(action) = self.top_bar_action_rect {
+                    if action.contains(x, y) {
+                        return HitTarget::TopBarAction;
+                    }
+                }
+                return HitTarget::TopBarField;
             }
         }
 
@@ -539,6 +595,11 @@ impl LayoutFrame {
         }
 
         if self.list_clip_rect.contains(x, y) {
+            if let Some(btn) = self.empty_switch_apps_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::EmptySwitchAppsMode;
+                }
+            }
             for row in &self.rows {
                 if row.rect.contains(x, y) {
                     return if row.is_folder {
@@ -743,8 +804,44 @@ mod tests {
         let apps = vec!["wx".to_string(), "qq".to_string()];
         let frame = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, true, true);
         let bar = frame.top_bar_rect.expect("search bar rect");
+        let action = frame.top_bar_action_rect.expect("top bar action rect");
         assert!(frame.rows[0].rect.y >= bar.y + bar.h + TOP_BAR_GAP_DIP - 0.5);
-        assert_eq!(frame.hit_test(bar.x + 10.0, bar.y + 10.0), HitTarget::SearchButton);
+        assert!((action.w - TOP_BAR_ACTION_WIDTH_DIP).abs() < 1e-4);
+        assert_eq!(frame.hit_test(bar.x + 10.0, bar.y + 10.0), HitTarget::TopBarField);
+        assert_eq!(
+            frame.hit_test(bar.x + bar.w * 0.5, bar.y + bar.h * 0.5),
+            HitTarget::TopBarField
+        );
+        assert_eq!(
+            frame.hit_test(action.x + 10.0, action.y + 10.0),
+            HitTarget::TopBarAction
+        );
+        assert_ne!(frame.hit_test(bar.x + 10.0, bar.y + 10.0), HitTarget::SearchButton);
+        assert_ne!(frame.hit_test(action.x + 10.0, action.y + 10.0), HitTarget::SearchButton);
+    }
+
+    #[test]
+    fn apply_empty_state_positions_and_hit_tests() {
+        let mut no_rows = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &[], &[], 0.0, None, false, false);
+        no_rows.apply_empty_state(true);
+        let block = no_rows.empty_state_rect.expect("empty state rect");
+        let btn = no_rows.empty_switch_apps_btn.expect("switch apps button");
+        assert!(block.x >= no_rows.list_clip_rect.x);
+        assert!(block.x + block.w <= no_rows.list_clip_rect.x + no_rows.list_clip_rect.w);
+        assert!(block.y >= no_rows.list_clip_rect.y);
+        assert!(block.y + block.h <= no_rows.list_clip_rect.y + no_rows.list_clip_rect.h);
+        assert!(btn.y >= block.y + 66.0);
+        assert!(btn.y + btn.h <= block.y + block.h + 0.5);
+        assert_eq!(no_rows.hit_test(btn.x + 12.0, btn.y + 12.0), HitTarget::EmptySwitchAppsMode);
+        assert_eq!(no_rows.hit_test(block.x + 12.0, block.y + 12.0), HitTarget::None);
+
+        let folders = vec!["f1".to_string()];
+        let mut with_folder = LayoutFrame::compute(360.0, 800.0, PanelSide::Right, 0, false, 0.0, &[], &folders, 0.0, None, false, false);
+        with_folder.apply_empty_state(false);
+        let block2 = with_folder.empty_state_rect.expect("empty state rect with folder");
+        assert!(with_folder.empty_switch_apps_btn.is_none());
+        assert!(block2.y + block2.h <= with_folder.rows[0].rect.y);
+        assert_eq!(with_folder.hit_test(block2.x + 12.0, block2.y + 12.0), HitTarget::None);
     }
 
     #[test]

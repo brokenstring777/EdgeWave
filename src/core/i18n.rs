@@ -311,6 +311,7 @@ define_ui_texts! {
     list_empty_title: ("暂无可显示的应用", "No apps to show"),
     list_empty_hint_mode: ("右键托盘可切换为「应用模式」", "Right-click the tray for Apps Mode"),
     list_empty_hint_add: ("或右键此处手动添加快捷方式", "Or right-click here to add shortcuts"),
+    list_empty_btn_apps: ("切换为应用模式", "Switch to Apps Mode"),
     popover_fallback_title: ("文件夹", "Folder"),
     open_folder: ("打开文件夹", "Open Folder"),
     popover_loading: ("正在读取目录内容...", "Reading folder..."),

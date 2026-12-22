@@ -60,9 +60,21 @@ impl WindowHost {
         let offset_x = pos_x - mon.left;
         let win_work_clip = (wl - offset_x, wt, wr - offset_x, wb);
         let rects = compute_interactive_rects_px(&self.app, dpi, win_w_px, win_h_px, win_work_clip);
-        if rects != self.last_region_rects {
+        let origin = (pos_x, mon.top);
+        let (apply_rgn, sync_watcher) =
+            region_sync_flags(&self.last_region_rects, &rects, self.last_region_origin, origin);
+        if apply_rgn {
             apply_window_region(self.hwnd, &rects);
             self.last_region_rects = rects;
+        }
+        if sync_watcher {
+            let screen_rects: Vec<(i32, i32, i32, i32)> = self
+                .last_region_rects
+                .iter()
+                .map(|&(l, t, r, b)| (l + pos_x, t + mon.top, r + pos_x, b + mon.top))
+                .collect();
+            self.watcher.update_interactive_hit_rects(screen_rects);
+            self.last_region_origin = Some(origin);
         }
     }
 
@@ -205,5 +217,31 @@ impl WindowHost {
                 }
             }
         }
+    }
+}
+
+fn region_sync_flags(
+    last_rects: &[(i32, i32, i32, i32)],
+    next_rects: &[(i32, i32, i32, i32)],
+    last_origin: Option<(i32, i32)>,
+    next_origin: (i32, i32),
+) -> (bool, bool) {
+    let rgn_changed = next_rects != last_rects;
+    let origin_changed = last_origin != Some(next_origin);
+    (rgn_changed, rgn_changed || origin_changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn region_sync_flags_updates_watcher_when_only_origin_changes() {
+        let r = vec![(0, 100, 48, 700)];
+        assert_eq!(region_sync_flags(&r, &r, Some((0, 0)), (1920, 0)), (false, true));
+        assert_eq!(region_sync_flags(&r, &r, Some((0, 0)), (0, 0)), (false, false));
+        let r2 = vec![(0, 120, 48, 700)];
+        assert_eq!(region_sync_flags(&r, &r2, Some((0, 0)), (0, 0)), (true, true));
+        assert_eq!(region_sync_flags(&[], &[], None, (0, 0)), (false, true));
     }
 }

@@ -109,6 +109,7 @@ impl WindowHost {
             scrim.hide();
         }
         self.last_region_rects.clear();
+        self.last_region_origin = None;
         // SAFETY: 壁纸欣赏模式清除可能残留的展开态裁剪区域，以完整透明窗口贴附壁纸。
         unsafe {
             let _ = SetWindowRgn(self.hwnd, HRGN::default(), false);
@@ -146,6 +147,7 @@ impl WindowHost {
             scrim.hide();
         }
         self.last_region_rects.clear();
+        self.last_region_origin = None;
         // SAFETY: 退出壁纸欣赏态立刻 SW_HIDE 休眠。
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);

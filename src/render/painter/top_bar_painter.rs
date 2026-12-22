@@ -47,6 +47,13 @@ pub(super) unsafe fn draw_top_bar(
 
     let cy = (rect.top + rect.bottom) * 0.5;
     let icon_cx = rect.left + 19.0;
+    let action_hovered = app.hover == HitTarget::TopBarAction;
+    let action_pill = D2D_RECT_F {
+        left: rect.right - 42.0,
+        top: rect.top + 6.0,
+        right: rect.right - 6.0,
+        bottom: rect.bottom - 6.0,
+    };
 
     match &app.top_bar {
         TopBarMode::Search => {
@@ -111,13 +118,35 @@ pub(super) unsafe fn draw_top_bar(
             let hint_rect = D2D_RECT_F {
                 left: rect.right - 44.0,
                 top: rect.top,
-                right: rect.right - 8.0,
+                right: rect.right - 6.0,
                 bottom: rect.bottom,
             };
-            let hint_text = if app.search_query.is_empty() {
-                "Esc".to_string()
+            if action_hovered {
+                draw_pill(
+                    ctx,
+                    sb,
+                    action_pill,
+                    8.0,
+                    with_alpha(palette.pill_fill_hover, panel_alpha * 0.72),
+                    Some(with_alpha(palette.pill_border, panel_alpha * 0.45)),
+                );
+            }
+            let (hint_text, hint_color) = if app.search_query.is_empty() {
+                (
+                    "Esc".to_string(),
+                    if action_hovered {
+                        palette.accent
+                    } else {
+                        palette.text_secondary
+                    },
+                )
+            } else if action_hovered {
+                ("×".to_string(), palette.accent)
             } else {
-                app.ui_lang.search_count(app.visible_apps().len())
+                (
+                    app.ui_lang.search_count(app.visible_apps().len()),
+                    palette.text_secondary,
+                )
             };
             draw_text_plain(
                 ctx,
@@ -125,7 +154,7 @@ pub(super) unsafe fn draw_top_bar(
                 &hint_text,
                 &text.badge,
                 hint_rect,
-                with_alpha(palette.text_secondary, panel_alpha),
+                with_alpha(hint_color, panel_alpha),
             );
         }
         TopBarMode::RecordingHotkey {
@@ -192,18 +221,35 @@ pub(super) unsafe fn draw_top_bar(
             );
 
             let esc_rect = D2D_RECT_F {
-                left: rect.right - 36.0,
+                left: rect.right - 44.0,
                 top: rect.top,
                 right: rect.right - 6.0,
                 bottom: rect.bottom,
             };
+            if action_hovered {
+                draw_pill(
+                    ctx,
+                    sb,
+                    action_pill,
+                    8.0,
+                    with_alpha(palette.pill_fill_hover, panel_alpha * 0.72),
+                    Some(with_alpha(palette.pill_border, panel_alpha * 0.45)),
+                );
+            }
             draw_text_plain(
                 ctx,
                 sb,
                 "Esc",
                 &text.badge,
                 esc_rect,
-                with_alpha(palette.text_secondary, panel_alpha),
+                with_alpha(
+                    if action_hovered {
+                        palette.accent
+                    } else {
+                        palette.text_secondary
+                    },
+                    panel_alpha,
+                ),
             );
         }
         TopBarMode::RenameFolder { draft, .. } => {
@@ -281,16 +327,33 @@ pub(super) unsafe fn draw_top_bar(
             let hint_rect = D2D_RECT_F {
                 left: rect.right - 44.0,
                 top: rect.top,
-                right: rect.right - 8.0,
+                right: rect.right - 6.0,
                 bottom: rect.bottom,
             };
+            if action_hovered {
+                draw_pill(
+                    ctx,
+                    sb,
+                    action_pill,
+                    8.0,
+                    with_alpha(palette.pill_fill_hover, panel_alpha * 0.72),
+                    Some(with_alpha(palette.pill_border, panel_alpha * 0.45)),
+                );
+            }
             draw_text_plain(
                 ctx,
                 sb,
                 "Enter",
                 &text.badge,
                 hint_rect,
-                with_alpha(palette.text_secondary, panel_alpha),
+                with_alpha(
+                    if action_hovered {
+                        palette.accent
+                    } else {
+                        palette.text_secondary
+                    },
+                    panel_alpha,
+                ),
             );
         }
         TopBarMode::Hidden => {}

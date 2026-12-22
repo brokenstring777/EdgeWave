@@ -398,12 +398,7 @@ impl WindowHost {
                             logger::info("托盘切换应用来源预设: desktop (桌面模式)");
                             self.persist_and_rescan(cfg);
                         }
-                        TrayAction::SetAppsMode => {
-                            let mut cfg = self.app.config.clone();
-                            cfg.set_source_preset(SourcePreset::Apps);
-                            logger::info("托盘切换应用来源预设: apps (应用模式)");
-                            self.persist_and_rescan(cfg);
-                        }
+                        TrayAction::SetAppsMode => self.switch_to_apps_mode(),
                         TrayAction::ToggleUwp => {
                             let mut cfg = self.app.config.clone();
                             let enabled = cfg.toggle_uwp_source();
