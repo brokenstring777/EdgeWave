@@ -1,4 +1,5 @@
 use crate::core::logger;
+use crate::core::i18n::LanguagePref;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -93,6 +94,8 @@ impl Default for EdgeConfig {
 #[serde(default)]
 pub struct AppearanceConfig {
     pub theme: String,
+    /// 界面语言："auto"（跟随系统，默认）| "zh-CN" | "en-US"
+    pub language: String,
     pub scrim_max_opacity: f32,
     pub normalize_icons: bool,
     /// 图标美学风格："liquid_glass"（默认液态玻璃超椭圆底座）| "squircle"（简洁超椭圆）| "original"（原始）
@@ -117,6 +120,7 @@ impl Default for AppearanceConfig {
     fn default() -> Self {
         Self {
             theme: "auto".to_string(),
+            language: "auto".to_string(),
             scrim_max_opacity: 0.56,
             normalize_icons: true,
             icon_style: "liquid_glass".to_string(),
@@ -218,6 +222,7 @@ hotkey_enabled = false          # 是否启用全局搜索热键
 
 [appearance]
 theme = "auto"                  # "auto"（采样触发侧壁纸明暗自适应）| "dark" | "light"
+language = "auto"               # 界面语言："auto"（跟随系统）| "zh-CN" | "en-US"
 scrim_max_opacity = 0.56        # 贴边最深处羽化幕透明度 (0.2 ~ 0.8)
 normalize_icons = true          # 开启图标视觉归一化
 icon_style = "liquid_glass"     # "liquid_glass"（超椭圆液态玻璃底座）| "squircle" | "original"
@@ -299,6 +304,7 @@ const EDGE_KEYS: &[&str] = &[
 ];
 const APPEARANCE_KEYS: &[&str] = &[
     "theme",
+    "language",
     "scrim_max_opacity",
     "normalize_icons",
     "icon_style",
@@ -415,6 +421,22 @@ pub fn invalid_glass_config_warnings(cfg: &AppConfig) -> Vec<&'static str> {
 /// 仅在配置加载/热重载边界记录一次无效玻璃档位 WARN，避免运行期高频读取重复刷屏。
 pub fn warn_invalid_glass_config(cfg: &AppConfig) {
     for msg in invalid_glass_config_warnings(cfg) {
+        logger::warn(msg);
+    }
+}
+
+/// 校验 `language` 是否为已知语言偏好，告警只含键名与回退值，不含原始配置值。
+pub fn invalid_language_config_warnings(cfg: &AppConfig) -> Vec<&'static str> {
+    if LanguagePref::parse_known(&cfg.appearance.language).is_none() {
+        vec!["配置项 language 的值无效，已回退跟随系统 (auto)"]
+    } else {
+        Vec::new()
+    }
+}
+
+/// 仅在配置加载/热重载边界记录一次无效语言偏好 WARN，不改写用户配置文件。
+pub fn warn_invalid_language_config(cfg: &AppConfig) {
+    for msg in invalid_language_config_warnings(cfg) {
         logger::warn(msg);
     }
 }

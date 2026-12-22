@@ -1,5 +1,6 @@
 use super::{AppState, TopBarMode};
 use crate::core::config::AppConfig;
+use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::model::LauncherSnapshot;
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
@@ -7,8 +8,9 @@ use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABE
 use std::collections::HashMap;
 
 impl AppState {
-    pub fn new(config: AppConfig, width_dip: f32, height_dip: f32) -> Self {
+    pub fn new(config: AppConfig, width_dip: f32, height_dip: f32, system_lang: UiLang) -> Self {
         let side = PanelSide::from_config(&config.edge.side);
+        let ui_lang = config.resolved_language_pref().resolve(system_lang);
         let wave = WavePhysics::new(
             config.appearance.wave_max_offset_px,
             config.appearance.wave_sigma_px,
@@ -25,6 +27,8 @@ impl AppState {
         rail_tab_motion.snap_position(0.0, 1.0);
         let mut state = Self {
             config,
+            system_lang,
+            ui_lang,
             snapshot: LauncherSnapshot::default(),
             home_apps: Vec::new(),
             all_apps_cache: Vec::new(),
@@ -119,6 +123,7 @@ impl AppState {
     }
 
     pub fn apply_config(&mut self, config: AppConfig) {
+        self.ui_lang = config.resolved_language_pref().resolve(self.system_lang);
         self.side = PanelSide::from_config(&config.edge.side);
         self.wave.set_params(
             config.appearance.wave_max_offset_px,

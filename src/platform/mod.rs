@@ -4,9 +4,12 @@ pub mod desktop_watcher;
 pub mod edge_watcher;
 pub mod fullscreen;
 pub mod icon_cache;
+mod lang;
 pub mod launcher;
 pub mod monitor;
 pub mod shell_menu;
 pub mod tray;
 pub mod wallpaper;
 pub mod worker;
+
+pub use self::lang::detect_system_ui_lang;

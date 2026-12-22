@@ -484,7 +484,7 @@ impl WindowHost {
             let _ = SetWindowRgn(self.hwnd, HRGN::default(), false);
         }
         self.capture_backdrop_if_hidden();
-        let (t_str, d_str) = format_local_clock_date();
+        let (t_str, d_str) = format_local_clock_date(self.app.ui_lang);
         self.app.enter_ambient(t_str, d_str);
         self.sync_panel_geometry(false, None);
         self.render();

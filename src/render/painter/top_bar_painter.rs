@@ -3,6 +3,7 @@ use super::helpers::{
 };
 use super::surfaces::{draw_liquid_glass_surface, draw_minimal_surface};
 use crate::app::{AppState, TopBarMode};
+use crate::core::i18n;
 use crate::core::layout::HitTarget;
 use crate::core::qyin_glass::GlassDensity;
 use crate::render::palette::{with_alpha, Palette};
@@ -24,6 +25,7 @@ pub(super) unsafe fn draw_top_bar(
     panel_alpha: f32,
     use_d3d_glass: bool,
 ) {
+    let t = i18n::texts(app.ui_lang);
     if !use_d3d_glass {
         if app.glass_style.density == GlassDensity::Minimal {
             draw_minimal_surface(ctx, sb, rect, 13.0, palette.menu_top, palette, panel_alpha);
@@ -87,7 +89,7 @@ pub(super) unsafe fn draw_top_bar(
                 draw_text_with_shadow(
                     ctx,
                     sb,
-                    "搜索应用 / 拼音首字母...",
+                    t.search_placeholder,
                     &text.subtitle,
                     input_rect,
                     with_alpha(palette.text_secondary, panel_alpha),
@@ -115,7 +117,7 @@ pub(super) unsafe fn draw_top_bar(
             let hint_text = if app.search_query.is_empty() {
                 "Esc".to_string()
             } else {
-                format!("{} 项", app.visible_apps().len())
+                app.ui_lang.search_count(app.visible_apps().len())
             };
             draw_text_plain(
                 ctx,
@@ -177,7 +179,7 @@ pub(super) unsafe fn draw_top_bar(
                         palette.accent
                     },
                 ),
-                None => ("按下新组合键 (如 Alt+Z)...", palette.text_primary),
+                None => (t.hotkey_record_prompt, palette.text_primary),
             };
             draw_text_with_shadow(
                 ctx,

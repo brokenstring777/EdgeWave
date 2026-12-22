@@ -1,3 +1,4 @@
+use crate::core::i18n::{self, UiLang};
 use crate::core::model::RectF;
 
 pub const MENU_WIDTH_DIP: f32 = 212.0;
@@ -97,8 +98,9 @@ impl ContextMenuState {
         anchor_y: f32,
         canvas_w: f32,
         canvas_h: f32,
+        lang: UiLang,
     ) -> Self {
-        let items = build_items(&target);
+        let items = build_items(&target, lang);
         let menu_w = MENU_WIDTH_DIP.min((canvas_w - CANVAS_MARGIN_DIP * 2.0).max(120.0));
         let sep_count = items.iter().filter(|i| i.separator_before).count();
         let menu_h = MENU_PADDING_DIP * 2.0
@@ -193,7 +195,8 @@ fn item(
     }
 }
 
-fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
+fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem> {
+    let t = i18n::texts(lang);
     match target {
         ContextMenuTarget::App {
             is_favorite,
@@ -206,12 +209,12 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
         } => {
             if *is_uwp {
                 let mut out = vec![
-                    item("打开", ContextMenuAction::Open, false, false, false),
+                    item(t.menu_open, ContextMenuAction::Open, false, false, false),
                     item(
                         if *is_favorite {
-                            "从 ★ 常用移除"
+                            t.menu_remove_favorite
                         } else {
-                            "固定到 ★ 常用"
+                            t.menu_pin_favorite
                         },
                         ContextMenuAction::ToggleFavorite,
                         true,
@@ -221,7 +224,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ];
                 if *is_favorite && *can_move_fav_up {
                     out.push(item(
-                        "上移常用",
+                        t.menu_move_fav_up,
                         ContextMenuAction::MoveFavoriteUp,
                         false,
                         false,
@@ -230,17 +233,17 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 }
                 if *is_favorite && *can_move_fav_down {
                     out.push(item(
-                        "下移常用",
+                        t.menu_move_fav_down,
                         ContextMenuAction::MoveFavoriteDown,
                         false,
                         false,
                         false,
                     ));
                 }
-                out.push(item("复制应用路径", ContextMenuAction::CopyPath, false, false, false));
+                out.push(item(t.menu_copy_app_path, ContextMenuAction::CopyPath, false, false, false));
                 if *is_custom {
                     out.push(item(
-                        "从面板移除此快捷方式",
+                        t.menu_remove_custom,
                         ContextMenuAction::RemoveCustom,
                         true,
                         true,
@@ -248,7 +251,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                     ));
                 } else {
                     out.push(item(
-                        "从 EdgeWave 隐藏",
+                        t.menu_hide_app,
                         ContextMenuAction::HideApp,
                         true,
                         false,
@@ -258,10 +261,10 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 return out;
             }
 
-            let mut out = vec![item("打开", ContextMenuAction::Open, false, false, false)];
+            let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
             if *can_run_as_admin {
                 out.push(item(
-                    "以管理员身份运行",
+                    t.menu_run_as_admin,
                     ContextMenuAction::RunAsAdmin,
                     false,
                     false,
@@ -270,9 +273,9 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             }
             out.push(item(
                 if *is_favorite {
-                    "从 ★ 常用移除"
+                    t.menu_remove_favorite
                 } else {
-                    "固定到 ★ 常用"
+                    t.menu_pin_favorite
                 },
                 ContextMenuAction::ToggleFavorite,
                 true,
@@ -281,7 +284,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             ));
             if *is_favorite && *can_move_fav_up {
                 out.push(item(
-                    "上移常用",
+                    t.menu_move_fav_up,
                     ContextMenuAction::MoveFavoriteUp,
                     false,
                     false,
@@ -290,7 +293,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             }
             if *is_favorite && *can_move_fav_down {
                 out.push(item(
-                    "下移常用",
+                    t.menu_move_fav_down,
                     ContextMenuAction::MoveFavoriteDown,
                     false,
                     false,
@@ -298,14 +301,14 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ));
             }
             out.push(item(
-                "打开文件所在位置",
+                t.menu_reveal_in_explorer,
                 ContextMenuAction::RevealInExplorer,
                 false,
                 false,
                 false,
             ));
             out.push(item(
-                "复制路径",
+                t.menu_copy_path,
                 ContextMenuAction::CopyPath,
                 false,
                 false,
@@ -313,7 +316,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             ));
             if *is_custom {
                 out.push(item(
-                    "从面板移除此快捷方式",
+                    t.menu_remove_custom,
                     ContextMenuAction::RemoveCustom,
                     true,
                     true,
@@ -321,14 +324,14 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ));
             } else {
                 out.push(item(
-                    "属性",
+                    t.menu_properties,
                     ContextMenuAction::Properties,
                     true,
                     false,
                     false,
                 ));
                 out.push(item(
-                    "从 EdgeWave 隐藏",
+                    t.menu_hide_app,
                     ContextMenuAction::HideApp,
                     false,
                     false,
@@ -337,7 +340,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             }
             if *is_custom {
                 out.push(item(
-                    "属性",
+                    t.menu_properties,
                     ContextMenuAction::Properties,
                     false,
                     false,
@@ -345,7 +348,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ));
             }
             out.push(item(
-                "更多系统选项",
+                t.menu_more_system_options,
                 ContextMenuAction::MoreSystemOptions,
                 true,
                 false,
@@ -358,10 +361,10 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             is_favorite,
             ..
         } => {
-            let mut out = vec![item("打开", ContextMenuAction::Open, false, false, false)];
+            let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
             if *is_dir {
                 out.push(item(
-                    "固定为常用文件夹",
+                    t.menu_pin_folder,
                     ContextMenuAction::PinSubfolder,
                     true,
                     false,
@@ -370,9 +373,9 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             } else {
                 out.push(item(
                     if *is_favorite {
-                        "从 ★ 常用移除"
+                        t.menu_remove_favorite
                     } else {
-                        "固定到 ★ 常用"
+                        t.menu_pin_favorite
                     },
                     ContextMenuAction::ToggleFavorite,
                     true,
@@ -381,23 +384,23 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ));
             }
             out.push(item(
-                "打开文件所在位置",
+                t.menu_reveal_in_explorer,
                 ContextMenuAction::RevealInExplorer,
                 false,
                 false,
                 false,
             ));
-            out.push(item("复制路径", ContextMenuAction::CopyPath, false, false, false));
-            out.push(item("属性", ContextMenuAction::Properties, true, false, false));
+            out.push(item(t.menu_copy_path, ContextMenuAction::CopyPath, false, false, false));
+            out.push(item(t.menu_properties, ContextMenuAction::Properties, true, false, false));
             out.push(item(
-                "移至回收站",
+                t.menu_move_to_recycle,
                 ContextMenuAction::MoveToRecycleBin,
                 false,
                 true,
                 false,
             ));
             out.push(item(
-                "更多系统选项",
+                t.menu_more_system_options,
                 ContextMenuAction::MoreSystemOptions,
                 true,
                 false,
@@ -414,7 +417,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             let mut out = Vec::new();
             if path.is_some() {
                 out.push(item(
-                    "打开文件夹",
+                    t.open_folder,
                     ContextMenuAction::OpenFolder,
                     false,
                     false,
@@ -422,7 +425,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ));
             }
             out.push(item(
-                "添加常用文件夹...",
+                t.menu_add_folder,
                 ContextMenuAction::AddFolder,
                 path.is_some(),
                 false,
@@ -430,7 +433,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             ));
             if *can_move_up {
                 out.push(item(
-                    "上移一位",
+                    t.menu_move_up,
                     ContextMenuAction::MoveFolderUp,
                     false,
                     false,
@@ -439,7 +442,7 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
             }
             if *can_move_down {
                 out.push(item(
-                    "下移一位",
+                    t.menu_move_down,
                     ContextMenuAction::MoveFolderDown,
                     false,
                     false,
@@ -447,17 +450,17 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
                 ));
             }
             out.push(item(
-                "从 ★ 移除此文件夹",
+                t.menu_remove_folder,
                 ContextMenuAction::RemoveFolder,
                 true,
                 true,
                 false,
             ));
             if path.is_some() {
-                out.push(item("复制路径", ContextMenuAction::CopyPath, true, false, false));
-                out.push(item("属性", ContextMenuAction::Properties, false, false, false));
+                out.push(item(t.menu_copy_path, ContextMenuAction::CopyPath, true, false, false));
+                out.push(item(t.menu_properties, ContextMenuAction::Properties, false, false, false));
                 out.push(item(
-                    "更多系统选项",
+                    t.menu_more_system_options,
                     ContextMenuAction::MoreSystemOptions,
                     true,
                     false,
@@ -468,42 +471,42 @@ fn build_items(target: &ContextMenuTarget) -> Vec<ContextMenuItem> {
         }
         ContextMenuTarget::Blank => vec![
             item(
-                "添加快捷方式到 ★ 常用...",
+                t.menu_add_shortcut_favorites,
                 ContextMenuAction::AddShortcutToFavorites,
                 false,
                 false,
                 false,
             ),
             item(
-                "添加快捷方式到面板...",
+                t.menu_add_shortcut_panel,
                 ContextMenuAction::AddShortcutToPanel,
                 false,
                 false,
                 false,
             ),
             item(
-                "添加常用文件夹...",
+                t.menu_add_folder,
                 ContextMenuAction::AddFolder,
                 false,
                 false,
                 false,
             ),
             item(
-                "刷新桌面图标",
+                t.menu_refresh_desktop,
                 ContextMenuAction::Rescan,
                 true,
                 false,
                 false,
             ),
             item(
-                "打开桌面文件夹",
+                t.menu_open_desktop,
                 ContextMenuAction::OpenDesktopDir,
                 false,
                 false,
                 false,
             ),
             item(
-                "收起面板",
+                t.menu_collapse_panel,
                 ContextMenuAction::HidePanel,
                 true,
                 false,
@@ -529,7 +532,7 @@ mod tests {
             is_uwp: false,
             can_run_as_admin: true,
         };
-        let m = ContextMenuState::open(target, 340.0, 780.0, 360.0, 800.0);
+        let m = ContextMenuState::open(target, 340.0, 780.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(m.panel_rect.x >= CANVAS_MARGIN_DIP);
         assert!(m.panel_rect.y >= CANVAS_MARGIN_DIP);
         assert!(m.panel_rect.x + m.panel_rect.w <= 360.0 - CANVAS_MARGIN_DIP + 0.5);
@@ -570,7 +573,7 @@ mod tests {
             is_uwp: false,
             can_run_as_admin: true,
         };
-        let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0);
+        let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(m
             .items
             .iter()
@@ -596,7 +599,7 @@ mod tests {
             is_uwp: true,
             can_run_as_admin: false,
         };
-        let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0);
+        let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(!m
             .items
             .iter()
@@ -625,7 +628,7 @@ mod tests {
             can_move_up: false,
             can_move_down: true,
         };
-        let m = ContextMenuState::open(target, 120.0, 300.0, 360.0, 800.0);
+        let m = ContextMenuState::open(target, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(m.items.iter().any(|i| i.action == ContextMenuAction::AddFolder));
         assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder));
         assert!(m.items.iter().any(|i| i.action == ContextMenuAction::MoveFolderDown));
@@ -638,9 +641,119 @@ mod tests {
 
     #[test]
     fn hit_test_matches_exact_menu_row() {
-        let m = ContextMenuState::open(ContextMenuTarget::Blank, 40.0, 100.0, 360.0, 800.0);
+        let m = ContextMenuState::open(
+            ContextMenuTarget::Blank,
+            40.0,
+            100.0,
+            360.0,
+            800.0,
+            UiLang::ZhCn,
+        );
         let r0 = m.item_rects[0];
         assert_eq!(m.hit_test_index(r0.x + 12.0, r0.y + 10.0), Some(0));
         assert_eq!(m.hit_test_index(0.0, 0.0), None);
+    }
+
+    #[test]
+    fn english_app_menu_uses_localized_labels() {
+        let target = ContextMenuTarget::App {
+            name: "微信".to_string(),
+            target: r"C:\Users\Public\Desktop\微信.lnk".to_string(),
+            is_favorite: true,
+            can_move_fav_up: true,
+            can_move_fav_down: true,
+            is_custom: false,
+            is_uwp: false,
+            can_run_as_admin: true,
+        };
+        let en = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+        assert_eq!(en.items[0].label, "Open");
+        let expected = [
+            (ContextMenuAction::RunAsAdmin, "Run as administrator"),
+            (ContextMenuAction::ToggleFavorite, "Remove from ★ Favorites"),
+            (ContextMenuAction::MoveFavoriteUp, "Move favorite up"),
+            (ContextMenuAction::MoveFavoriteDown, "Move favorite down"),
+            (ContextMenuAction::RevealInExplorer, "Open file location"),
+            (ContextMenuAction::CopyPath, "Copy path"),
+            (ContextMenuAction::Properties, "Properties"),
+            (ContextMenuAction::HideApp, "Hide from EdgeWave"),
+            (ContextMenuAction::MoreSystemOptions, "More system options"),
+        ];
+        for (action, label) in expected {
+            assert!(
+                en.items.iter().any(|i| i.action == action && i.label == label),
+                "missing English label {label}"
+            );
+        }
+        let zh = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
+        assert!(zh
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::HideApp && i.label == "从 EdgeWave 隐藏"));
+    }
+
+    #[test]
+    fn english_all_menu_variants_fit_without_cjk_or_overflow() {
+        let targets = vec![
+            ContextMenuTarget::App {
+                name: "微信".to_string(),
+                target: r"C:\Users\Public\Desktop\微信.lnk".to_string(),
+                is_favorite: false,
+                can_move_fav_up: false,
+                can_move_fav_down: false,
+                is_custom: false,
+                is_uwp: false,
+                can_run_as_admin: true,
+            },
+            ContextMenuTarget::App {
+                name: "计算器".to_string(),
+                target: r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".to_string(),
+                is_favorite: true,
+                can_move_fav_up: true,
+                can_move_fav_down: true,
+                is_custom: true,
+                is_uwp: true,
+                can_run_as_admin: false,
+            },
+            ContextMenuTarget::PopoverFile {
+                name: "子目录".to_string(),
+                path: r"C:\Users\Test\Downloads\子目录".to_string(),
+                is_dir: true,
+                is_favorite: false,
+            },
+            ContextMenuTarget::PopoverFile {
+                name: "报告.docx".to_string(),
+                path: r"C:\Users\Test\Downloads\报告.docx".to_string(),
+                is_dir: false,
+                is_favorite: true,
+            },
+            ContextMenuTarget::Folder {
+                id: "f1".to_string(),
+                path: Some(r"C:\Users\Test\Downloads".to_string()),
+                can_move_up: true,
+                can_move_down: true,
+            },
+            ContextMenuTarget::Blank,
+        ];
+        for target in targets {
+            let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+            assert!((m.panel_rect.w - MENU_WIDTH_DIP).abs() < 0.01);
+            for item in &m.items {
+                assert!(
+                    !item
+                        .label
+                        .chars()
+                        .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    "unexpected CJK in English label: {}",
+                    item.label
+                );
+                assert!(
+                    item.label.chars().count() <= 24,
+                    "English label too long for compact menu: {} ({} chars)",
+                    item.label,
+                    item.label.chars().count()
+                );
+            }
+        }
     }
 }

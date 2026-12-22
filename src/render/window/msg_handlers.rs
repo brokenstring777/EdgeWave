@@ -429,14 +429,16 @@ pub(super) unsafe extern "system" fn wnd_proc(
                         || GetKeyState(i32::from(VK_RWIN.0)) < 0;
                     if let Some(spec) = HotkeySpec::from_key_press(ctrl, alt, shift, win, vk) {
                         if host.try_apply_recorded_hotkey(&spec) {
+                            let ui_lang = host.app.ui_lang;
                             host.app.set_hotkey_record_status(
-                                format!("已生效: {}", spec.display_label()),
+                                ui_lang.hotkey_active(&spec.display_label()),
                                 false,
                             );
                             let _ = SetTimer(hwnd, TIMER_RECORD_DONE_HIDE, 750, None);
                         } else {
+                            let ui_lang = host.app.ui_lang;
                             host.app.set_hotkey_record_status(
-                                format!("{} 已被占用，请换组合键", spec.display_label()),
+                                ui_lang.hotkey_in_use(&spec.display_label()),
                                 true,
                             );
                         }
@@ -640,7 +642,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
             } else if wparam.0 == TIMER_AMBIENT_CLOCK {
                 if let Some(mut host) = try_borrow_host(hwnd) {
                     if host.app.is_ambient {
-                        let (t_str, d_str) = format_local_clock_date();
+                        let (t_str, d_str) = format_local_clock_date(host.app.ui_lang);
                         if host.app.update_ambient_clock(t_str, d_str) {
                             host.dirty = true;
                             host.request_frame();

@@ -1,4 +1,5 @@
 use crate::core::config::SourcePreset;
+use crate::core::i18n::{self, LanguagePref, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -12,7 +13,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos,
@@ -55,6 +57,9 @@ const CMD_THEME_DARK: usize = 1047;
 const CMD_TOGGLE_FULLSCREEN: usize = 1048;
 const CMD_OPEN_LOGS_DIR: usize = 1049;
 const CMD_TOGGLE_LIVE_BACKDROP: usize = 1050;
+const CMD_LANG_AUTO: usize = 1051;
+const CMD_LANG_ZH: usize = 1052;
+const CMD_LANG_EN: usize = 1053;
 const CMD_UNHIDE_BASE: usize = 2000;
 const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -76,6 +81,8 @@ pub struct TrayMenuState<'a> {
     pub source_preset: Option<SourcePreset>,
     pub uwp_enabled: bool,
     pub panel_side: PanelSide,
+    pub language_pref: LanguagePref,
+    pub ui_lang: UiLang,
     pub autostart_enabled: bool,
     pub hidden_apps: &'a [String],
     pub custom_apps: &'a [(String, bool)],
@@ -102,6 +109,7 @@ pub enum TrayAction {
     SetAppsMode,
     ToggleUwp,
     SetSide(PanelSide),
+    SetLanguage(LanguagePref),
     Rescan,
     OpenConfig,
     OpenLogsDir,
@@ -146,7 +154,7 @@ pub struct TrayIcon {
 }
 
 impl TrayIcon {
-    pub fn new(hwnd: HWND, callback_msg: u32) -> Self {
+    pub fn new(hwnd: HWND, callback_msg: u32, ui_lang: UiLang) -> Self {
         let custom_icon = load_embedded_tray_icon().or_else(create_wave_tray_icon);
         let hicon = custom_icon.unwrap_or_else(|| {
             // SAFETY: 回退加载系统默认应用图标。
@@ -162,7 +170,7 @@ impl TrayIcon {
             hIcon: hicon,
             ..Default::default()
         };
-        write_wide_buf(&mut nid.szTip, "EdgeWave 边缘启动器");
+        write_wide_buf(&mut nid.szTip, i18n::texts(ui_lang).tray_tooltip);
 
         // SAFETY: 注册系统托盘图标至当前主窗口。
         let added = unsafe { Shell_NotifyIconW(NIM_ADD, &nid).as_bool() };
@@ -176,72 +184,96 @@ impl TrayIcon {
         }
     }
 
+    pub fn update_tooltip(&self, ui_lang: UiLang) {
+        let mut nid = NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: self.hwnd,
+            uID: TRAY_UID,
+            uFlags: NIF_TIP,
+            ..Default::default()
+        };
+        write_wide_buf(&mut nid.szTip, i18n::texts(ui_lang).tray_tooltip);
+        // SAFETY: 更新已注册托盘图标的悬停提示文本，不改变图标或回调绑定。
+        let updated = unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid).as_bool() };
+        if !updated {
+            logger::warn("Shell_NotifyIconW(NIM_MODIFY) 更新托盘提示失败");
+        }
+    }
+
     pub fn show_context_menu(&self, state: &TrayMenuState<'_>) -> Option<TrayAction> {
+        let t = i18n::texts(state.ui_lang);
         // SAFETY: 严格遵循 Win32 规范：SetForegroundWindow -> TrackPopupMenuEx -> PostMessageW(WM_NULL)。
         unsafe {
             let hmenu = CreatePopupMenu().ok()?;
             let guard = MenuGuard(hmenu);
 
-            append_item(guard.0, CMD_SHOW, "立即展开面板");
-            append_check(guard.0, CMD_PAUSE, "暂停边缘唤醒", state.paused);
+            append_item(guard.0, CMD_SHOW, t.tray_show);
+            append_check(guard.0, CMD_PAUSE, t.tray_pause, state.paused);
             append_check(
                 guard.0,
                 CMD_TOGGLE_FULLSCREEN,
-                "全屏免打扰",
+                t.tray_fullscreen_quiet,
                 state.ignore_fullscreen,
             );
             let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
-            let hk_text = if state.hotkey_enabled && state.hotkey_conflict {
-                format!("启用搜索热键 ({} · 冲突)", state.hotkey_label)
-            } else {
-                format!("启用搜索热键 ({})", state.hotkey_label)
-            };
+            let hk_text = state.ui_lang.tray_toggle_hotkey(
+                state.hotkey_label,
+                state.hotkey_enabled && state.hotkey_conflict,
+            );
             append_check(guard.0, CMD_TOGGLE_HOTKEY, &hk_text, state.hotkey_enabled);
-            append_item(guard.0, CMD_CHANGE_HOTKEY, "更改搜索热键...");
+            append_item(guard.0, CMD_CHANGE_HOTKEY, t.tray_change_hotkey);
             let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
-            append_item(guard.0, CMD_ADD_FAV, "添加快捷方式到 ★ 常用...");
-            append_item(guard.0, CMD_ADD_PANEL, "添加快捷方式到面板...");
-            append_item(guard.0, CMD_ADD_FOLDER, "添加常用文件夹...");
+            append_item(guard.0, CMD_ADD_FAV, t.tray_add_shortcut_favorites);
+            append_item(guard.0, CMD_ADD_PANEL, t.tray_add_shortcut_panel);
+            append_item(guard.0, CMD_ADD_FOLDER, t.tray_add_folder);
             let shown_custom_count = state.custom_apps.len().min(MAX_CUSTOM_MENU_ITEMS);
             if !state.custom_apps.is_empty() {
-                let root_label = format!("移除自定义快捷方式 ({})", state.custom_apps.len());
+                let root_label = state.ui_lang.tray_remove_custom_root(state.custom_apps.len());
                 attach_submenu(guard.0, &root_label, |sub| {
-                    populate_custom_apps_submenu(sub, state.custom_apps, shown_custom_count);
+                    populate_custom_apps_submenu(
+                        sub,
+                        state.custom_apps,
+                        shown_custom_count,
+                        state.ui_lang,
+                    );
                 });
             }
             let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
-            attach_submenu(guard.0, "应用来源", |sub| {
+            attach_submenu(guard.0, t.tray_source_submenu, |sub| {
                 populate_source_submenu(sub, state);
             });
-            attach_submenu(guard.0, "外观与玻璃", |sub| {
+            attach_submenu(guard.0, t.tray_appearance_submenu, |sub| {
                 populate_appearance_submenu(sub, state);
             });
-            attach_submenu(guard.0, "屏幕侧边", |sub| {
-                populate_side_submenu(sub, state.panel_side);
+            attach_submenu(guard.0, t.tray_side_submenu, |sub| {
+                populate_side_submenu(sub, state.panel_side, state.ui_lang);
+            });
+            attach_submenu(guard.0, t.tray_language_submenu, |sub| {
+                populate_language_submenu(sub, state.language_pref, state.ui_lang);
             });
             let shown_hidden_count = state.hidden_apps.len().min(MAX_UNHIDE_MENU_ITEMS);
             if !state.hidden_apps.is_empty() {
-                let root_label = format!("恢复已隐藏项目 ({})", state.hidden_apps.len());
+                let root_label = state.ui_lang.tray_restore_hidden_root(state.hidden_apps.len());
                 attach_submenu(guard.0, &root_label, |sub| {
-                    populate_hidden_submenu(sub, state.hidden_apps, shown_hidden_count);
+                    populate_hidden_submenu(sub, state.hidden_apps, shown_hidden_count, state.ui_lang);
                 });
             }
             let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
-            append_item(guard.0, CMD_RESCAN, "刷新应用与图标");
-            append_item(guard.0, CMD_OPEN_CONFIG, "打开配置文件");
-            append_item(guard.0, CMD_OPEN_LOGS_DIR, "打开日志目录");
+            append_item(guard.0, CMD_RESCAN, t.tray_refresh);
+            append_item(guard.0, CMD_OPEN_CONFIG, t.tray_open_config);
+            append_item(guard.0, CMD_OPEN_LOGS_DIR, t.tray_open_logs);
             append_check(
                 guard.0,
                 CMD_AUTOSTART,
-                "登录 Windows 后自动启动",
+                t.tray_autostart,
                 state.autostart_enabled,
             );
             let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
-            append_item(guard.0, CMD_EXIT, "退出 EdgeWave");
+            append_item(guard.0, CMD_EXIT, t.tray_exit);
 
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
@@ -293,23 +325,24 @@ unsafe fn attach_submenu(parent: HMENU, label: &str, build: impl FnOnce(HMENU)) 
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
 unsafe fn populate_source_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
+    let t = i18n::texts(state.ui_lang);
     append_check(
         sub,
         CMD_MODE_DESKTOP,
-        "桌面模式（仅桌面图标）",
+        t.tray_source_desktop,
         state.source_preset == Some(SourcePreset::Desktop),
     );
     append_check(
         sub,
         CMD_MODE_APPS,
-        "应用模式（桌面 + 开始菜单 + 商店）",
+        t.tray_source_apps,
         state.source_preset == Some(SourcePreset::Apps),
     );
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_check(
         sub,
         CMD_TOGGLE_UWP,
-        "包含微软商店应用 (UWP)",
+        t.tray_source_uwp,
         state.uwp_enabled,
     );
 }
@@ -317,41 +350,42 @@ unsafe fn populate_source_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
 unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
+    let t = i18n::texts(state.ui_lang);
     append_check(
         sub,
         CMD_DENSITY_MINIMAL,
-        "密度：极简羽化（不抓屏）",
+        t.tray_density_minimal,
         state.glass_density == GlassDensity::Minimal,
     );
     append_check(
         sub,
         CMD_DENSITY_BALANCED,
-        "密度：轻盈玻璃",
+        t.tray_density_balanced,
         state.glass_density == GlassDensity::Balanced,
     );
     append_check(
         sub,
         CMD_DENSITY_CRYSTAL,
-        "密度：晶莹玻璃",
+        t.tray_density_crystal,
         state.glass_density == GlassDensity::Crystal,
     );
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_check(
         sub,
         CMD_REFL_CRYSTAL,
-        "反光：晶莹",
+        t.tray_reflection_crystal,
         state.glass_reflection == GlassReflection::Crystal,
     );
     append_check(
         sub,
         CMD_REFL_SOFT,
-        "反光：柔和",
+        t.tray_reflection_soft,
         state.glass_reflection == GlassReflection::Soft,
     );
     append_check(
         sub,
         CMD_REFL_SUBTLE,
-        "反光：微光",
+        t.tray_reflection_subtle,
         state.glass_reflection == GlassReflection::Subtle,
     );
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
@@ -363,54 +397,84 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     append_check(
         sub,
         CMD_THEME_AUTO,
-        "主题：跟随壁纸自动",
+        t.tray_theme_auto,
         theme_norm == "auto",
     );
-    append_check(sub, CMD_THEME_LIGHT, "主题：浅色", theme_norm == "light");
-    append_check(sub, CMD_THEME_DARK, "主题：深色", theme_norm == "dark");
+    append_check(sub, CMD_THEME_LIGHT, t.tray_theme_light, theme_norm == "light");
+    append_check(sub, CMD_THEME_DARK, t.tray_theme_dark, theme_norm == "dark");
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_check(
         sub,
         CMD_TOGGLE_GLASS,
-        "图标液态玻璃底座",
+        t.tray_liquid_glass_icons,
         state.liquid_glass_icons,
     );
     append_check(
         sub,
         CMD_TOGGLE_ACCENT,
-        "跟随壁纸主题色",
+        t.tray_wallpaper_accent,
         state.wallpaper_accent,
     );
     append_check(
         sub,
         CMD_TOGGLE_LIVE_BACKDROP,
-        "动态壁纸实时跟随",
+        t.tray_live_backdrop,
         state.live_backdrop_refresh,
     );
     append_check(
         sub,
         CMD_TOGGLE_AMBIENT,
-        "壁纸欣赏模式",
+        t.tray_ambient,
         state.desktop_ambient,
     );
 }
 
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
-unsafe fn populate_side_submenu(sub: HMENU, side: PanelSide) {
-    append_check(sub, CMD_SIDE_LEFT, "左侧", side == PanelSide::Left);
-    append_check(sub, CMD_SIDE_RIGHT, "右侧", side == PanelSide::Right);
+unsafe fn populate_side_submenu(sub: HMENU, side: PanelSide, lang: UiLang) {
+    let t = i18n::texts(lang);
+    append_check(sub, CMD_SIDE_LEFT, t.tray_side_left, side == PanelSide::Left);
+    append_check(sub, CMD_SIDE_RIGHT, t.tray_side_right, side == PanelSide::Right);
 }
 
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
-unsafe fn populate_hidden_submenu(sub: HMENU, hidden_apps: &[String], shown_count: usize) {
+unsafe fn populate_language_submenu(sub: HMENU, pref: LanguagePref, ui_lang: UiLang) {
+    let t = i18n::texts(ui_lang);
+    append_check(
+        sub,
+        CMD_LANG_AUTO,
+        t.tray_language_auto,
+        pref == LanguagePref::Auto,
+    );
+    append_check(
+        sub,
+        CMD_LANG_ZH,
+        t.tray_language_zh,
+        pref == LanguagePref::ZhCn,
+    );
+    append_check(
+        sub,
+        CMD_LANG_EN,
+        t.tray_language_en,
+        pref == LanguagePref::EnUs,
+    );
+}
+
+/// # Safety
+/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
+unsafe fn populate_hidden_submenu(
+    sub: HMENU,
+    hidden_apps: &[String],
+    shown_count: usize,
+    lang: UiLang,
+) {
     for (idx, name) in hidden_apps.iter().take(shown_count).enumerate() {
-        let label = format!("恢复: {name}");
+        let label = lang.tray_restore_item(name);
         append_item(sub, CMD_UNHIDE_BASE + idx, &label);
     }
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
-    let all_label = format!("全部恢复 ({})", hidden_apps.len());
+    let all_label = lang.tray_restore_all(hidden_apps.len());
     append_item(sub, CMD_UNHIDE_ALL, &all_label);
 }
 
@@ -420,13 +484,10 @@ unsafe fn populate_custom_apps_submenu(
     sub: HMENU,
     custom_apps: &[(String, bool)],
     shown_count: usize,
+    lang: UiLang,
 ) {
     for (idx, (name, is_missing)) in custom_apps.iter().take(shown_count).enumerate() {
-        let label = if *is_missing {
-            format!("移除: {name}（已失效）")
-        } else {
-            format!("移除: {name}")
-        };
+        let label = lang.tray_remove_custom_item(name, *is_missing);
         append_item(sub, CMD_REMOVE_CUSTOM_BASE + idx, &label);
     }
 }
@@ -463,6 +524,9 @@ fn map_command(
         CMD_TOGGLE_UWP => Some(TrayAction::ToggleUwp),
         CMD_SIDE_LEFT => Some(TrayAction::SetSide(PanelSide::Left)),
         CMD_SIDE_RIGHT => Some(TrayAction::SetSide(PanelSide::Right)),
+        CMD_LANG_AUTO => Some(TrayAction::SetLanguage(LanguagePref::Auto)),
+        CMD_LANG_ZH => Some(TrayAction::SetLanguage(LanguagePref::ZhCn)),
+        CMD_LANG_EN => Some(TrayAction::SetLanguage(LanguagePref::EnUs)),
         CMD_RESCAN => Some(TrayAction::Rescan),
         CMD_OPEN_CONFIG => Some(TrayAction::OpenConfig),
         CMD_OPEN_LOGS_DIR => Some(TrayAction::OpenLogsDir),
@@ -656,6 +720,18 @@ mod tests {
         assert_eq!(
             map_command(CMD_TOGGLE_LIVE_BACKDROP, 0, 0),
             Some(TrayAction::ToggleLiveBackdrop)
+        );
+        assert_eq!(
+            map_command(CMD_LANG_AUTO, 0, 0),
+            Some(TrayAction::SetLanguage(LanguagePref::Auto))
+        );
+        assert_eq!(
+            map_command(CMD_LANG_ZH, 0, 0),
+            Some(TrayAction::SetLanguage(LanguagePref::ZhCn))
+        );
+        assert_eq!(
+            map_command(CMD_LANG_EN, 0, 0),
+            Some(TrayAction::SetLanguage(LanguagePref::EnUs))
         );
         assert_eq!(
             map_command(CMD_UNHIDE_BASE, 2, 0),

@@ -1,8 +1,9 @@
+use crate::core::i18n::{self, UiLang};
 use crate::core::logger;
 use crate::platform::app_scanner::localized_display_name;
 use std::mem::size_of;
 use std::path::Path;
-use windows::core::{w, HSTRING, PCSTR};
+use windows::core::{w, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::LibraryLoader::{
@@ -120,19 +121,23 @@ pub fn show_native_shell_menu(hwnd: HWND, target_path: &str) -> bool {
 
 /// 弹出 Windows 原生文件选择器，允许用户选择任意 `.lnk`、`.exe`、`.url` 或常用文件添加到面板 / ★ 常用。
 /// 使用 `FOS_NODEREFERENCELINKS` 保留快捷方式本身路径。
-pub fn pick_shortcut_file(owner: HWND) -> Option<(String, String)> {
+pub fn pick_shortcut_file(owner: HWND, lang: UiLang) -> Option<(String, String)> {
+    let t = i18n::texts(lang);
     // SAFETY: 在主 STA 线程实例化 IFileOpenDialog，选择结果通过 CoTaskMemFree 释放。
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let _ = dialog.SetTitle(w!("选择要添加到 EdgeWave 的快捷方式、程序或文件"));
+        let title = HSTRING::from(t.picker_shortcut_title);
+        let _ = dialog.SetTitle(PCWSTR(title.as_ptr()));
+        let shortcut_filter = HSTRING::from(t.picker_shortcut_filter);
+        let all_filter = HSTRING::from(t.picker_all_files);
         let filters = [
             COMDLG_FILTERSPEC {
-                pszName: w!("快捷方式与程序 (*.lnk;*.exe;*.url)"),
+                pszName: PCWSTR(shortcut_filter.as_ptr()),
                 pszSpec: w!("*.lnk;*.exe;*.url"),
             },
             COMDLG_FILTERSPEC {
-                pszName: w!("所有文件 (*.*)"),
+                pszName: PCWSTR(all_filter.as_ptr()),
                 pszSpec: w!("*.*"),
             },
         ];
@@ -160,12 +165,14 @@ pub fn pick_shortcut_file(owner: HWND) -> Option<(String, String)> {
 }
 
 /// 弹出 Windows 原生文件夹选择器（`FOS_PICKFOLDERS`），允许用户自由添加任意常用文件夹到 ★ 收藏区。
-pub fn pick_folder(owner: HWND) -> Option<(String, String)> {
+pub fn pick_folder(owner: HWND, lang: UiLang) -> Option<(String, String)> {
+    let t = i18n::texts(lang);
     // SAFETY: 在主 STA 线程实例化 IFileOpenDialog，返回的 PWSTR 通过 CoTaskMemFree 成对释放。
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let _ = dialog.SetTitle(w!("选择要添加到 ★ 常用的文件夹"));
+        let title = HSTRING::from(t.picker_folder_title);
+        let _ = dialog.SetTitle(PCWSTR(title.as_ptr()));
         let _ = dialog.SetOptions(FOS_PICKFOLDERS | FOS_PATHMUSTEXIST | FOS_FORCEFILESYSTEM);
 
         if dialog.Show(owner).is_err() {

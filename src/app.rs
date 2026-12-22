@@ -7,6 +7,7 @@ mod view_layout;
 
 use crate::core::config::AppConfig;
 use crate::core::context_menu::{ContextMenuAction, ContextMenuState, ContextMenuTarget};
+use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::model::{AppEntry, FolderItem, LauncherSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
@@ -41,6 +42,8 @@ pub enum ClickOutcome {
 /// 主 UI 状态协调器：连接纯逻辑 `core/` 与 `render/`、`platform/`。
 pub struct AppState {
     pub config: AppConfig,
+    pub system_lang: UiLang,
+    pub ui_lang: UiLang,
     pub snapshot: LauncherSnapshot,
     home_apps: Vec<AppEntry>,
     all_apps_cache: Vec<AppEntry>,

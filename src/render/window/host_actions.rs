@@ -23,7 +23,7 @@ impl WindowHost {
 
     pub(super) fn pick_and_add_shortcut(&mut self, pin_to_favorites: bool) {
         self.watcher.set_pause_auto_hide(true);
-        let picked = shell_menu::pick_shortcut_file(self.hwnd);
+        let picked = shell_menu::pick_shortcut_file(self.hwnd, self.app.ui_lang);
         self.watcher.set_pause_auto_hide(false);
 
         if let Some((name, path)) = picked {
@@ -45,7 +45,7 @@ impl WindowHost {
 
     pub(super) fn pick_and_add_folder(&mut self) {
         self.watcher.set_pause_auto_hide(true);
-        let picked = shell_menu::pick_folder(self.hwnd);
+        let picked = shell_menu::pick_folder(self.hwnd, self.app.ui_lang);
         self.watcher.set_pause_auto_hide(false);
 
         if let Some((name, path)) = picked {

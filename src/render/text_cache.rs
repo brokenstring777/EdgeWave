@@ -1,4 +1,5 @@
-use windows::core::w;
+use crate::core::i18n::UiLang;
+use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Graphics::DirectWrite::{
     DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, DWRITE_FACTORY_TYPE_SHARED,
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
@@ -22,14 +23,17 @@ pub struct TextCache {
 }
 
 impl TextCache {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(lang: UiLang) -> Result<Self, String> {
         // SAFETY: DirectWrite 共享工厂与只读文本格式在主 UI 线程初始化并长期复用。
         unsafe {
             let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)
                 .map_err(|e| format!("DWriteCreateFactory 失败: {e}"))?;
+            let locale = HSTRING::from(lang.dwrite_locale());
+            let locale_ptr = PCWSTR(locale.as_ptr());
 
             let rail_letter = create_format(
                 &factory,
+                locale_ptr,
                 11.5,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -37,6 +41,7 @@ impl TextCache {
             )?;
             let card_title = create_format(
                 &factory,
+                locale_ptr,
                 16.0,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -44,6 +49,7 @@ impl TextCache {
             )?;
             let group_header = create_format(
                 &factory,
+                locale_ptr,
                 12.0,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -51,6 +57,7 @@ impl TextCache {
             )?;
             let row_name = create_format(
                 &factory,
+                locale_ptr,
                 13.5,
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -58,6 +65,7 @@ impl TextCache {
             )?;
             let menu_item = create_format(
                 &factory,
+                locale_ptr,
                 12.8,
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -65,6 +73,7 @@ impl TextCache {
             )?;
             let badge = create_format(
                 &factory,
+                locale_ptr,
                 11.0,
                 DWRITE_FONT_WEIGHT_MEDIUM,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -72,6 +81,7 @@ impl TextCache {
             )?;
             let subtitle = create_format(
                 &factory,
+                locale_ptr,
                 11.5,
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -79,6 +89,7 @@ impl TextCache {
             )?;
             let ambient_clock = create_format(
                 &factory,
+                locale_ptr,
                 50.0,
                 DWRITE_FONT_WEIGHT_LIGHT,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -86,6 +97,7 @@ impl TextCache {
             )?;
             let ambient_date = create_format(
                 &factory,
+                locale_ptr,
                 14.0,
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -110,6 +122,7 @@ impl TextCache {
 
 unsafe fn create_format(
     factory: &IDWriteFactory,
+    locale: PCWSTR,
     size_dip: f32,
     weight: DWRITE_FONT_WEIGHT,
     text_align: DWRITE_TEXT_ALIGNMENT,
@@ -123,7 +136,7 @@ unsafe fn create_format(
             DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,
             size_dip,
-            w!("zh-cn"),
+            locale,
         )
         .or_else(|_| {
             factory.CreateTextFormat(
@@ -133,7 +146,7 @@ unsafe fn create_format(
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 size_dip,
-                w!("zh-cn"),
+                locale,
             )
         })
         .map_err(|e| format!("CreateTextFormat 失败: {e}"))?;

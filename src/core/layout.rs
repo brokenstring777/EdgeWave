@@ -589,13 +589,13 @@ fn build_popover(
     };
 
     let open_dir_btn = input.has_open_dir.then_some(RectF {
-        x: pop_x + POPOVER_WIDTH_DIP - 88.0,
+        x: pop_x + POPOVER_WIDTH_DIP - 98.0,
         y: panel_y + 8.0,
-        w: 78.0,
+        w: 88.0,
         h: 24.0,
     });
     let title_w = if input.has_open_dir {
-        POPOVER_WIDTH_DIP - 106.0
+        POPOVER_WIDTH_DIP - 122.0
     } else {
         POPOVER_WIDTH_DIP - 24.0
     };
@@ -725,6 +725,20 @@ mod tests {
     }
 
     #[test]
+    fn popover_open_folder_button_fits_english_label_without_title_overlap() {
+        let pop = PopoverInput {
+            folder_id: "dir1",
+            item_count: 1,
+            has_open_dir: true,
+        };
+        let frame = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &[], &["dir1".to_string()], 0.0, Some(pop), false, false);
+        let p = frame.popover.as_ref().unwrap();
+        let btn = p.open_dir_btn.unwrap();
+        assert!(btn.w >= 88.0);
+        assert!(p.title_rect.x + p.title_rect.w <= btn.x - 8.0);
+    }
+
+    #[test]
     fn search_top_bar_pins_results_below_capsule() {
         let apps = vec!["wx".to_string(), "qq".to_string()];
         let frame = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, true, true);
@@ -780,5 +794,9 @@ mod tests {
         let right = OnboardingLayout::compute(360.0, 800.0, PanelSide::Right);
         assert!(right.card_rect.x >= 0.0);
         assert!(right.card_rect.x + right.card_rect.w <= 360.0 - RAIL_WIDTH_DIP);
+        assert!(left.card_rect.w >= 276.0);
+        assert!(left.tip_rects[0].w >= 240.0);
+        assert!(left.title_rect.w >= 240.0);
+        assert!(left.button_rect.w >= 112.0);
     }
 }

@@ -53,9 +53,11 @@ impl WindowHost {
                 None
             }
         };
-        let text = TextCache::new()?;
+        let system_lang = crate::platform::detect_system_ui_lang();
+        let ui_lang = config.resolved_language_pref().resolve(system_lang);
+        let text = TextCache::new(ui_lang)?;
         let palette = Palette::from_theme_name(&config.appearance.theme);
-        let tray = TrayIcon::new(hwnd, WM_APP_TRAY);
+        let tray = TrayIcon::new(hwnd, WM_APP_TRAY, ui_lang);
         let (w_dip, h_dip) = device.size_dip();
         let (event_tx, event_rx) = mpsc::channel();
         let hwnd_raw = hwnd.0 as isize;
@@ -86,7 +88,7 @@ impl WindowHost {
         }
 
         let now = Instant::now();
-        let mut app = AppState::new(config, w_dip, h_dip);
+        let mut app = AppState::new(config, w_dip, h_dip, system_lang);
         app.set_system_reduce_motion(query_system_reduce_motion());
         let mut host = Self {
             hwnd,

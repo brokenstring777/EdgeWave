@@ -17,6 +17,7 @@ use self::host_lifecycle::{
 
 use self::scrim_layer::ScrimOverlay;
 use crate::app::AppState;
+use crate::core::i18n::{self, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::model::AppEvent;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
@@ -107,20 +108,11 @@ fn query_system_reduce_motion() -> bool {
     ok && !anim_enabled.as_bool()
 }
 
-fn format_local_clock_date() -> (String, String) {
+fn format_local_clock_date(lang: UiLang) -> (String, String) {
     // SAFETY: GetLocalTime 是只读系统本地时间查询，零外部依赖。
     let st = unsafe { GetLocalTime() };
-    let weekday = match st.wDayOfWeek {
-        0 => "星期日",
-        1 => "星期一",
-        2 => "星期二",
-        3 => "星期三",
-        4 => "星期四",
-        5 => "星期五",
-        _ => "星期六",
-    };
     let time_str = format!("{:02}:{:02}", st.wHour, st.wMinute);
-    let date_str = format!("{}月{}日  {}", st.wMonth, st.wDay, weekday);
+    let date_str = i18n::format_ambient_date(st.wMonth, st.wDay, st.wDayOfWeek, lang);
     (time_str, date_str)
 }
 

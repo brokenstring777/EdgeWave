@@ -83,6 +83,7 @@ impl AppState {
             y,
             self.width_dip,
             self.height_dip,
+            self.ui_lang,
         ));
         true
     }

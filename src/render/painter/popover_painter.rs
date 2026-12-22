@@ -8,6 +8,7 @@ use super::surfaces::{
     draw_row_glass_by_density,
 };
 use crate::app::AppState;
+use crate::core::i18n;
 use crate::core::layout::{HitTarget, PopoverLayout};
 use crate::core::qyin_glass::GlassDensity;
 use crate::render::bitmap_cache::BitmapCache;
@@ -28,6 +29,7 @@ pub(super) unsafe fn draw_popover(
     panel_alpha: f32,
     use_d3d_glass: bool,
 ) -> usize {
+    let t = i18n::texts(app.ui_lang);
     let mut drawn = 0usize;
     let card_rect = to_d2d_rect(pop.panel_rect);
     let reduced = app.glass_style.reduce_motion;
@@ -54,7 +56,7 @@ pub(super) unsafe fn draw_popover(
     let title = app
         .open_folder_spec()
         .map(|f| f.name.as_str())
-        .unwrap_or("文件夹");
+        .unwrap_or(t.popover_fallback_title);
     draw_text_with_shadow(
         ctx,
         sb,
@@ -129,7 +131,7 @@ pub(super) unsafe fn draw_popover(
         draw_text_with_shadow(
             ctx,
             sb,
-            "打开文件夹",
+            t.open_folder,
             &text.badge,
             btn_rect,
             with_alpha(palette.text_primary, panel_alpha),
@@ -152,7 +154,7 @@ pub(super) unsafe fn draw_popover(
         draw_text_with_shadow(
             ctx,
             sb,
-            "正在读取目录内容...",
+            t.popover_loading,
             &text.subtitle,
             D2D_RECT_F {
                 left: card_rect.left + 16.0,
@@ -170,7 +172,7 @@ pub(super) unsafe fn draw_popover(
         draw_text_with_shadow(
             ctx,
             sb,
-            "此文件夹暂无可展示项目",
+            t.popover_empty,
             &text.subtitle,
             D2D_RECT_F {
                 left: card_rect.left + 16.0,
@@ -229,7 +231,7 @@ pub(super) unsafe fn draw_popover(
             sb,
             bitmaps,
             item.icon_path.as_deref(),
-            if item.is_dir { "目" } else { "文" },
+            if item.is_dir { t.badge_folder } else { t.badge_file },
             icon_rect,
             panel_alpha,
             palette,

@@ -1,4 +1,4 @@
-use super::WindowHost;
+use super::{format_local_clock_date, WindowHost};
 use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -46,6 +46,11 @@ impl WindowHost {
                         new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
+                    self.tray.update_tooltip(self.app.ui_lang);
+                    if self.app.is_ambient {
+                        let (t_str, d_str) = format_local_clock_date(self.app.ui_lang);
+                        self.app.update_ambient_clock(t_str, d_str);
+                    }
                     if should_clear_backdrop {
                         if let Some(glass) = &mut self.glass {
                             glass.clear_backdrop();

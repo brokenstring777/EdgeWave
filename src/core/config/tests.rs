@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::i18n::LanguagePref;
 use crate::core::icon_normalize::IconStyle;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 use std::fs;
@@ -42,6 +43,8 @@ fn default_toml_parses_cleanly() {
     assert!(cfg.should_scan_desktop());
     assert!(!cfg.should_scan_uwp());
     assert!(cfg.appearance.normalize_icons);
+    assert_eq!(cfg.appearance.language, "auto");
+    assert_eq!(cfg.resolved_language_pref(), LanguagePref::Auto);
     assert_eq!(cfg.appearance.glass_density, "crystal");
     assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
     assert_eq!(cfg.appearance.glass_reflection, "soft");
@@ -207,6 +210,72 @@ fn invalid_glass_values_in_toml_fall_back_to_privacy_safe_defaults() {
     assert!(warns[1].contains("glass_reflection") && !warns[1].contains("shiny"));
 
     assert!(invalid_glass_config_warnings(&AppConfig::default()).is_empty());
+}
+
+#[test]
+fn language_defaults_to_auto_and_supports_roundtrip() {
+    let cfg = AppConfig::default();
+    assert_eq!(cfg.appearance.language, "auto");
+    assert_eq!(cfg.resolved_language_pref(), LanguagePref::Auto);
+
+    let partial: AppConfig =
+        toml::from_str("[appearance]\ntheme = \"dark\"\n").expect("旧配置缺省 language 应兼容");
+    assert_eq!(partial.appearance.language, "auto");
+    assert_eq!(partial.resolved_language_pref(), LanguagePref::Auto);
+
+    for (raw, expected) in [
+        ("AUTO", LanguagePref::Auto),
+        ("zh", LanguagePref::ZhCn),
+        ("zh-cn", LanguagePref::ZhCn),
+        ("zh_CN", LanguagePref::ZhCn),
+        ("zh-Hans", LanguagePref::ZhCn),
+        ("en", LanguagePref::EnUs),
+        ("en-US", LanguagePref::EnUs),
+        ("en_us", LanguagePref::EnUs),
+        ("en-GB", LanguagePref::EnUs),
+    ] {
+        let parsed: AppConfig = toml::from_str(&format!(
+            "[appearance]\nlanguage = \"{raw}\"\n"
+        ))
+        .expect("合法语言值应可解析");
+        assert_eq!(parsed.resolved_language_pref(), expected, "raw={raw}");
+    }
+
+    for (pref, raw) in [
+        (LanguagePref::Auto, "auto"),
+        (LanguagePref::ZhCn, "zh-CN"),
+        (LanguagePref::EnUs, "en-US"),
+    ] {
+        let mut cfg = AppConfig::default();
+        cfg.set_language(pref);
+        assert_eq!(cfg.appearance.language, raw);
+        let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
+        let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
+        assert_eq!(reparsed.appearance.language, raw);
+        assert_eq!(reparsed.resolved_language_pref(), pref);
+    }
+}
+
+#[test]
+fn invalid_language_falls_back_to_auto_without_rewriting_config() {
+    let raw = "[appearance]\nlanguage = \"klingon-secret\"\n";
+    let cfg: AppConfig = toml::from_str(raw).expect("非法语言值不应阻止配置解析");
+    assert_eq!(cfg.resolved_language_pref(), LanguagePref::Auto);
+    let warns = invalid_language_config_warnings(&cfg);
+    assert_eq!(warns.len(), 1);
+    assert!(warns[0].contains("language") && warns[0].contains("auto"));
+    assert!(!warns[0].contains("klingon-secret"));
+    assert!(invalid_language_config_warnings(&AppConfig::default()).is_empty());
+
+    let dir = TempDirGuard::new("invalid_language");
+    let path = dir.0.join("config.toml");
+    let body = "[appearance]\nlanguage = \"klingon-secret\"\n";
+    fs::write(&path, body).unwrap();
+    let loaded = load_or_create_at_with_stamp(&path, 1_700_000_000);
+    assert_eq!(loaded.resolved_language_pref(), LanguagePref::Auto);
+    assert_eq!(fs::read_to_string(&path).unwrap(), body);
+    assert!(!dir.0.join("config.toml.bak").exists());
+    assert!(!dir.0.join("config.toml.tmp").exists());
 }
 
 #[test]

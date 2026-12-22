@@ -488,6 +488,7 @@ pub(super) fn apply_window_region(hwnd: HWND, rects: &[(i32, i32, i32, i32)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::i18n::UiLang;
     use crate::core::config::AppConfig;
     use crate::core::context_menu::ContextMenuTarget;
     use crate::core::layout::{LayoutFrame, PopoverInput};
@@ -519,7 +520,7 @@ mod tests {
 
     #[test]
     fn interactive_rects_pass_through_blank_titlebar_and_taskbar() {
-        let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0);
+        let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
         app.side = PanelSide::Right;
         app.layout = LayoutFrame::compute(
             360.0,
@@ -550,7 +551,7 @@ mod tests {
 
     #[test]
     fn interactive_rects_include_rows_popover_and_clipped_context_menu() {
-        let mut app = AppState::new(AppConfig::default(), 620.0, 1080.0);
+        let mut app = AppState::new(AppConfig::default(), 620.0, 1080.0, UiLang::ZhCn);
         let apps = vec!["a1".to_string()];
         let folders = vec!["f1".to_string()];
         let pop = PopoverInput {
@@ -578,6 +579,7 @@ mod tests {
             1000.0,
             620.0,
             1080.0,
+            UiLang::ZhCn,
         ));
         let rects = compute_interactive_rects_px(&app, 96.0, 620, 1080, (0, 0, 620, 1032));
         let row = &app.layout.rows[0].rect;

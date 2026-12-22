@@ -1,5 +1,6 @@
 use super::expand_env_vars;
 use super::schema::{AppConfig, CustomAppConfig, FolderConfig, SourcePreset};
+use crate::core::i18n::LanguagePref;
 use crate::core::icon_normalize::IconStyle;
 use crate::core::model::{fnv1a64_hex, FolderKind, FolderSpec};
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -18,6 +19,14 @@ impl AppConfig {
         } else {
             None
         }
+    }
+
+    pub fn resolved_language_pref(&self) -> LanguagePref {
+        LanguagePref::parse(&self.appearance.language)
+    }
+
+    pub fn set_language(&mut self, pref: LanguagePref) {
+        self.appearance.language = pref.as_config_str().to_string();
     }
 
     pub fn hotkey_display_label(&self) -> String {

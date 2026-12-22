@@ -5,6 +5,7 @@ use super::helpers::{
 use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
 use super::surfaces::draw_row_glass_by_density;
 use crate::app::AppState;
+use crate::core::i18n;
 use crate::core::layout::{HitTarget, PanelSide};
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
@@ -23,6 +24,7 @@ pub(super) unsafe fn draw_list_area(
     panel_alpha: f32,
     use_d3d_glass: bool,
 ) -> usize {
+    let t = i18n::texts(app.ui_lang);
     let mut drawn_bitmaps = 0usize;
     let apps = app.visible_apps();
     let folders = app.visible_folders();
@@ -38,7 +40,7 @@ pub(super) unsafe fn draw_list_area(
         draw_text_with_shadow(
             ctx,
             sb,
-            "正在加载桌面图标...",
+            t.list_loading,
             &text.subtitle,
             msg_rect,
             with_alpha(palette.text_secondary, panel_alpha),
@@ -92,7 +94,7 @@ pub(super) unsafe fn draw_list_area(
         draw_text_with_shadow(
             ctx,
             sb,
-            "未找到匹配的应用",
+            t.list_search_empty,
             &text.subtitle,
             msg_rect,
             with_alpha(palette.text_secondary, panel_alpha),
@@ -112,7 +114,7 @@ pub(super) unsafe fn draw_list_area(
         draw_text_with_shadow(
             ctx,
             sb,
-            "暂无可显示的应用",
+            t.list_empty_title,
             &text.row_name,
             D2D_RECT_F {
                 left: msg_x,
@@ -126,7 +128,7 @@ pub(super) unsafe fn draw_list_area(
         draw_text_with_shadow(
             ctx,
             sb,
-            "右键托盘可切换为「应用模式」",
+            t.list_empty_hint_mode,
             &text.subtitle,
             D2D_RECT_F {
                 left: msg_x,
@@ -140,7 +142,7 @@ pub(super) unsafe fn draw_list_area(
         draw_text_with_shadow(
             ctx,
             sb,
-            "或右键此处手动添加快捷方式",
+            t.list_empty_hint_add,
             &text.subtitle,
             D2D_RECT_F {
                 left: msg_x,

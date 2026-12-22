@@ -1,4 +1,5 @@
 use super::{AppState, TopBarMode};
+use crate::core::i18n;
 use crate::core::layout::{
     rail_tab_rect, HitTarget, LayoutFrame, OnboardingLayout, PopoverInput, BASE_PANEL_WIDTH_DIP,
     POPOVER_PANEL_WIDTH_DIP,
@@ -10,10 +11,11 @@ use crate::core::wave_physics::{RAIL_COUNT, RAIL_LABELS};
 impl AppState {
     pub fn home_header_label(&self) -> &'static str {
         if self.active_slot == 0 && !self.is_search_active() {
+            let t = i18n::texts(self.ui_lang);
             if self.snapshot.favorites.is_empty() {
-                "快速预览 · 右键固定到 ★ 常用"
+                t.home_header_preview
             } else {
-                "★ 常用"
+                t.home_header_favorites
             }
         } else {
             self.active_label()

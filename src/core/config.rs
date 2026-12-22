@@ -7,10 +7,10 @@ pub use self::ops::custom_app_display_name;
 // 保持 `crate::core::config::*` 原路径兼容；部分类型由子模块或测试使用。
 #[allow(unused_imports)]
 pub use self::schema::{
-    find_unknown_config_keys, invalid_glass_config_warnings, warn_invalid_glass_config,
-    warn_unknown_config_keys, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION,
-    CustomAppConfig, DEFAULT_CONFIG_TOML, EdgeConfig, FavoritesConfig, FiltersConfig,
-    FolderConfig, OverrideEntry, SourcePreset,
+    find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
+    warn_invalid_glass_config, warn_invalid_language_config, warn_unknown_config_keys, AppConfig,
+    AppearanceConfig, CURRENT_CONFIG_VERSION, CustomAppConfig, DEFAULT_CONFIG_TOML, EdgeConfig,
+    FavoritesConfig, FiltersConfig, FolderConfig, OverrideEntry, SourcePreset,
 };
 
 use crate::core::logger;
@@ -76,6 +76,7 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
         )
     })?;
     warn_invalid_glass_config(&cfg);
+    warn_invalid_language_config(&cfg);
     Ok(cfg)
 }
 
@@ -116,6 +117,7 @@ pub fn load_or_create_at_with_stamp(path: &Path, stamp: u64) -> AppConfig {
             Ok(cfg) => {
                 warn_unknown_config_keys(&content);
                 warn_invalid_glass_config(&cfg);
+                warn_invalid_language_config(&cfg);
                 cfg
             }
             Err(err) => {
