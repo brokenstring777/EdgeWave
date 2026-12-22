@@ -97,6 +97,7 @@ impl AppState {
     pub fn open_folder(&mut self, folder_id: &str) -> Option<WorkerTask> {
         let spec = self.snapshot.folders.iter().find(|f| f.id == folder_id)?.clone();
         self.open_folder_id = Some(spec.id.clone());
+        self.popover_scroll_offset = 0.0;
         self.pending_hover_folder = None;
 
         match spec.kind {
@@ -113,7 +114,7 @@ impl AppState {
                 spec.path.map(|path| WorkerTask::ReadFolder {
                     folder_id: spec.id,
                     path,
-                    max_items: spec.max_items,
+                    max_items: folder_reader::effective_popover_max_items(spec.max_items),
                     sort_by: spec.sort_by,
                     icon_style: self.config.resolved_icon_style(),
                 })
@@ -125,6 +126,7 @@ impl AppState {
         let was_open = self.open_folder_id.take().is_some();
         self.popover_items.clear();
         self.popover_loading = false;
+        self.popover_scroll_offset = 0.0;
         self.pending_hover_folder = None;
         if was_open {
             self.rebuild_layout();

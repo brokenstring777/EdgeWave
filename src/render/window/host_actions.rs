@@ -1,8 +1,10 @@
-use super::{WindowHost, TIMER_FOLDER_HOVER};
+use super::{WindowHost, TIMER_FOLDER_HOVER, TIMER_TOAST_DISMISS};
 use crate::core::config::{self, AppConfig, SensitivityPreset, SourcePreset};
 use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
+use crate::core::i18n;
 use crate::core::logger;
-use crate::core::model::WorkerTask;
+use crate::core::model::{FolderSort, WorkerTask};
+use crate::core::toast::{TOAST_HEIGHT_DIP, TOAST_HOLD_MS};
 use crate::platform::{app_scanner, launcher, monitor, shell_menu};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
@@ -137,6 +139,7 @@ impl WindowHost {
                             "已复制路径到剪贴板: {}",
                             logger::redact_path(path)
                         ));
+                        self.show_toast(i18n::texts(self.app.ui_lang).toast_path_copied);
                     }
                 }
                 self.dirty = true;
@@ -148,6 +151,12 @@ impl WindowHost {
                     let pinned = cfg.toggle_favorite(&name);
                     logger::info(&format!("切换 ★ 常用: {name} -> {pinned}"));
                     self.persist_and_rescan(cfg);
+                    let t = i18n::texts(self.app.ui_lang);
+                    self.show_toast(if pinned {
+                        t.toast_pinned_favorite
+                    } else {
+                        t.toast_unpinned_favorite
+                    });
                 }
                 ContextMenuTarget::PopoverFile {
                     name,
@@ -162,6 +171,12 @@ impl WindowHost {
                         cfg.add_custom_app(name, path, true);
                     }
                     self.persist_and_rescan(cfg);
+                    let t = i18n::texts(self.app.ui_lang);
+                    self.show_toast(if is_favorite {
+                        t.toast_unpinned_favorite
+                    } else {
+                        t.toast_pinned_favorite
+                    });
                 }
                 _ => {}
             },
@@ -192,6 +207,7 @@ impl WindowHost {
                             logger::redact_path(&path)
                         ));
                         self.persist_and_rescan(cfg);
+                        self.show_toast(i18n::texts(self.app.ui_lang).toast_folder_pinned);
                     } else {
                         self.dirty = true;
                         self.request_frame();
@@ -223,6 +239,11 @@ impl WindowHost {
                             }
                             self.open_folder_popover(&id);
                         }
+                        let t = i18n::texts(self.app.ui_lang);
+                        self.show_toast(match next_sort {
+                            FolderSort::Name => t.toast_sorted_by_name,
+                            FolderSort::Modified => t.toast_sorted_by_modified,
+                        });
                     }
                 }
             }
@@ -232,6 +253,7 @@ impl WindowHost {
                     if cfg.remove_folder_by_id(&id) {
                         logger::info(&format!("已从 ★ 移除常用文件夹 (id={id})"));
                         self.persist_and_rescan(cfg);
+                        self.show_toast(i18n::texts(self.app.ui_lang).toast_folder_removed);
                     }
                 }
             }
@@ -257,6 +279,7 @@ impl WindowHost {
                     if cfg.hide_app(&name) {
                         logger::info(&format!("已从 EdgeWave 隐藏应用: {name}"));
                         self.persist_and_rescan(cfg);
+                        self.show_toast(i18n::texts(self.app.ui_lang).toast_app_hidden);
                     }
                 }
             }
@@ -266,6 +289,7 @@ impl WindowHost {
                     if cfg.remove_custom_app(&target, &name) {
                         logger::info(&format!("移除自定义快捷方式: {name}"));
                         self.persist_and_rescan(cfg);
+                        self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_removed);
                     }
                 }
             }
@@ -327,6 +351,7 @@ impl WindowHost {
                 };
                 self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
                 self.request_wallpaper_sample();
+                self.show_toast(i18n::texts(self.app.ui_lang).toast_refreshing);
                 self.dirty = true;
                 self.request_frame();
             }
@@ -362,6 +387,7 @@ impl WindowHost {
                 self.app.open_folder_id = Some(new_id);
             }
             self.app.rebuild_layout();
+            self.show_toast(i18n::texts(self.app.ui_lang).toast_folder_renamed);
         }
         self.exit_interactive_focus(true);
         self.dirty = true;
@@ -373,6 +399,37 @@ impl WindowHost {
         cfg.set_source_preset(SourcePreset::Apps);
         logger::info("切换应用来源预设: apps (应用模式)");
         self.persist_and_rescan(cfg);
+        self.show_toast(i18n::texts(self.app.ui_lang).toast_switched_apps_mode);
+    }
+
+    pub(super) fn show_toast(&mut self, text: &str) {
+        if !self.app.is_expanded || self.app.is_ambient {
+            return;
+        }
+        let w = self
+            .text
+            .measure_text_width(text, &self.text.badge, TOAST_HEIGHT_DIP);
+        self.cancel_toast_dismiss_timer();
+        let entered_hold = self.app.show_toast(text, w);
+        if entered_hold {
+            self.arm_toast_dismiss_timer();
+        }
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    pub(super) fn arm_toast_dismiss_timer(&self) {
+        // SAFETY: Toast 静止保持期一次性定时器，期间主渲染定时器停帧零空转。
+        unsafe {
+            let _ = SetTimer(self.hwnd, TIMER_TOAST_DISMISS, TOAST_HOLD_MS, None);
+        }
+    }
+
+    pub(super) fn cancel_toast_dismiss_timer(&self) {
+        // SAFETY: 取消挂起的 Toast 消失定时器。
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_TOAST_DISMISS);
+        }
     }
 
     pub(super) fn open_folder_popover(&mut self, folder_id: &str) {

@@ -1,5 +1,5 @@
 use super::{AppState, ClickOutcome};
-use crate::core::layout::{HitTarget, ROW_HEIGHT_DIP};
+use crate::core::layout::{HitTarget, POPOVER_ROW_H_DIP, ROW_HEIGHT_DIP};
 use crate::core::wave_physics::RAIL_COUNT;
 
 impl AppState {
@@ -33,7 +33,14 @@ impl AppState {
                     .and_then(|f| targets.iter().position(|t| t == f))
                     .unwrap_or(0);
                 let next = (cur as isize + delta).rem_euclid(targets.len() as isize) as usize;
-                self.keyboard_focus = Some(targets[next].clone());
+                let next_target = targets[next].clone();
+                self.keyboard_focus = Some(next_target.clone());
+                match next_target {
+                    HitTarget::PopoverFileRow(row_idx) => self.ensure_popover_row_visible(row_idx),
+                    HitTarget::PopoverOpenDirButton => self.popover_scroll_offset = 0.0,
+                    _ => {}
+                }
+                self.rebuild_layout();
                 return true;
             }
         }
@@ -89,6 +96,23 @@ impl AppState {
             self.ensure_search_selection_visible();
             self.rebuild_layout();
             return true;
+        }
+        if let Some(pop) = &self.layout.popover {
+            if matches!(
+                self.keyboard_focus,
+                Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_))
+            ) && !pop.rows.is_empty()
+            {
+                let row_idx = if to_end {
+                    pop.rows.last().map(|r| r.index).unwrap_or(0)
+                } else {
+                    pop.rows.first().map(|r| r.index).unwrap_or(0)
+                };
+                self.keyboard_focus = Some(HitTarget::PopoverFileRow(row_idx));
+                self.ensure_popover_row_visible(row_idx);
+                self.rebuild_layout();
+                return true;
+            }
         }
         let rows = if let Some(amb) = &self.layout.ambient {
             &amb.rows
@@ -200,6 +224,23 @@ impl AppState {
             m.trigger_keyboard_tap(style);
         }
         self.activate_target(focus)
+    }
+
+    fn ensure_popover_row_visible(&mut self, row_idx: usize) {
+        let Some(pop) = &self.layout.popover else {
+            return;
+        };
+        if pop.max_scroll <= 0.0 {
+            return;
+        }
+        let viewport_h = (pop.list_clip_rect.h - 4.0).max(POPOVER_ROW_H_DIP);
+        let item_top = row_idx as f32 * POPOVER_ROW_H_DIP;
+        let item_bot = item_top + POPOVER_ROW_H_DIP;
+        if item_top < self.popover_scroll_offset {
+            self.popover_scroll_offset = item_top.clamp(0.0, pop.max_scroll);
+        } else if item_bot > self.popover_scroll_offset + viewport_h {
+            self.popover_scroll_offset = (item_bot - viewport_h).clamp(0.0, pop.max_scroll);
+        }
     }
 
     fn ensure_list_row_visible(&mut self, row_idx: usize) {

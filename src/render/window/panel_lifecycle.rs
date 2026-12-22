@@ -93,6 +93,7 @@ impl WindowHost {
             glass_init_attempted: false,
             scrim,
             last_region_rects: Vec::new(),
+            last_interactive_rects: Vec::new(),
             last_region_origin: None,
             text,
             bitmaps: BitmapCache::new(),
@@ -370,6 +371,7 @@ impl WindowHost {
         self.cancel_folder_hover_timer();
         self.cancel_record_done_timer();
         self.cancel_wallpaper_backdrop_timer();
+        self.cancel_toast_dismiss_timer();
         self.dirty = false;
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;
@@ -381,6 +383,7 @@ impl WindowHost {
             scrim.hide_and_release();
         }
         self.last_region_rects.clear();
+        self.last_interactive_rects.clear();
         self.last_region_origin = None;
         // SAFETY: 收起态立即 SW_HIDE 休眠并恢复无焦点标志；若按 Esc 退出则归还焦点给原前台窗口。
         unsafe {

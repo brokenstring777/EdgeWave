@@ -17,6 +17,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
+/// 弹出文件夹首屏优先预解码的图标上限；滚出首屏的条目保留缓存路径由渲染端懒加载。
+const POPOVER_PREDECODE_LIMIT: usize = 20;
+
 /// 进程退出时等待后台 STA 工作线程结束的上限（1.5 秒）。
 /// 常规空闲/桌面扫描/壁纸取色在数十至数百毫秒内结束；若 PrintWindow 或网络路径 Shell 卡死，
 /// 超时后记 warn 并放弃 join，由进程退出自然回收，避免托盘退出无限挂死。
@@ -304,19 +307,21 @@ impl StaWorker {
                                 cancelled = true;
                                 break;
                             }
-                            if let Some(ref p) = item.icon_path {
-                                if !predecoded_icons.contains_key(p) {
-                                    if let Ok((width, height, premul_bgra)) =
-                                        decode_png_to_premul_bgra(Path::new(p))
-                                    {
-                                        predecoded_icons.insert(
-                                            p.clone(),
-                                            DecodedIcon {
-                                                width,
-                                                height,
-                                                premul_bgra,
-                                            },
-                                        );
+                            if predecoded_icons.len() < POPOVER_PREDECODE_LIMIT {
+                                if let Some(ref p) = item.icon_path {
+                                    if !predecoded_icons.contains_key(p) {
+                                        if let Ok((width, height, premul_bgra)) =
+                                            decode_png_to_premul_bgra(Path::new(p))
+                                        {
+                                            predecoded_icons.insert(
+                                                p.clone(),
+                                                DecodedIcon {
+                                                    width,
+                                                    height,
+                                                    premul_bgra,
+                                                },
+                                            );
+                                        }
                                     }
                                 }
                             }

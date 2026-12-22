@@ -332,6 +332,19 @@ define_ui_texts! {
     picker_shortcut_filter: ("快捷方式与程序 (*.lnk;*.exe;*.url)", "Shortcuts & Programs (*.lnk;*.exe;*.url)"),
     picker_all_files: ("所有文件 (*.*)", "All Files (*.*)"),
     picker_folder_title: ("选择要添加到 ★ 常用的文件夹", "Choose a folder to add to ★ Favorites"),
+
+    toast_path_copied: ("已复制路径", "Path copied"),
+    toast_app_hidden: ("已从列表隐藏", "App hidden"),
+    toast_sorted_by_name: ("已按名称排序", "Sorted by name"),
+    toast_sorted_by_modified: ("已按修改时间排序", "Sorted by modified"),
+    toast_pinned_favorite: ("已固定到 ★ 常用", "Pinned to ★ Favorites"),
+    toast_unpinned_favorite: ("已从 ★ 常用移除", "Removed from ★ Favorites"),
+    toast_folder_pinned: ("已固定为常用文件夹", "Pinned as favorite folder"),
+    toast_folder_removed: ("已移除常用文件夹", "Folder removed"),
+    toast_folder_renamed: ("已重命名文件夹", "Folder renamed"),
+    toast_custom_removed: ("已移除自定义快捷方式", "Custom shortcut removed"),
+    toast_switched_apps_mode: ("已切换为应用模式", "Switched to Apps Mode"),
+    toast_refreshing: ("正在刷新列表...", "Refreshing list..."),
 }
 
 pub fn texts(lang: UiLang) -> &'static UiTexts {

@@ -14,8 +14,11 @@ use crate::core::qyin_glass::GlassDensity;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::Graphics::Direct2D::ID2D1DeviceContext;
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_GRADIENT_STOP, D2D_POINT_2F, D2D_RECT_F};
+use windows::Win32::Graphics::Direct2D::{
+    ID2D1DeviceContext, ID2D1RenderTarget, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) unsafe fn draw_popover(
@@ -186,7 +189,14 @@ pub(super) unsafe fn draw_popover(
         return 0;
     }
 
+    let clip_f = pop.list_clip_rect;
+    let clip = to_d2d_rect(clip_f);
+    ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
     for row in &pop.rows {
+        if row.rect.y + row.rect.h < clip_f.y || row.rect.y > clip_f.y + clip_f.h {
+            continue;
+        }
         let Some(item) = app.popover_items.get(row.index) else {
             continue;
         };
@@ -255,5 +265,129 @@ pub(super) unsafe fn draw_popover(
         );
     }
 
+    ctx.PopAxisAlignedClip();
+
+    if pop.max_scroll > 0.5 {
+        draw_popover_scroll_cues(ctx, sb, pop, palette, panel_alpha);
+    }
+
     drawn
+}
+
+/// 当弹出文件夹存在可滚动内容时，绘制顶部/底部柔和渐隐提示与极细滚动位置指示条。
+unsafe fn draw_popover_scroll_cues(
+    ctx: &ID2D1DeviceContext,
+    sb: &SharedBrush,
+    pop: &PopoverLayout,
+    palette: Palette,
+    panel_alpha: f32,
+) {
+    let clip = pop.list_clip_rect;
+    let fade_h = 16.0_f32.min(clip.h * 0.25);
+    let fade_left = clip.x + 4.0;
+    let fade_right = (clip.x + clip.w - 4.0).max(fade_left + 1.0);
+
+    if pop.scroll_offset > 0.5 && fade_h > 2.0 {
+        let stops = [
+            D2D1_GRADIENT_STOP {
+                position: 0.0,
+                color: with_alpha(palette.glass_top, panel_alpha * 0.68),
+            },
+            D2D1_GRADIENT_STOP {
+                position: 1.0,
+                color: with_alpha(palette.glass_top, 0.0),
+            },
+        ];
+        if let Ok(sc) = ID2D1RenderTarget::CreateGradientStopCollection(
+            ctx,
+            &stops,
+            D2D1_GAMMA_2_2,
+            D2D1_EXTEND_MODE_CLAMP,
+        ) {
+            if let Ok(brush) = ctx.CreateLinearGradientBrush(
+                &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                    startPoint: D2D_POINT_2F { x: 0.0, y: clip.y },
+                    endPoint: D2D_POINT_2F {
+                        x: 0.0,
+                        y: clip.y + fade_h,
+                    },
+                },
+                None,
+                &sc,
+            ) {
+                ctx.FillRectangle(
+                    &D2D_RECT_F {
+                        left: fade_left,
+                        top: clip.y,
+                        right: fade_right,
+                        bottom: clip.y + fade_h,
+                    },
+                    &brush,
+                );
+            }
+        }
+    }
+
+    if pop.scroll_offset < pop.max_scroll - 0.5 && fade_h > 2.0 {
+        let bot = clip.y + clip.h;
+        let stops = [
+            D2D1_GRADIENT_STOP {
+                position: 0.0,
+                color: with_alpha(palette.glass_bottom, 0.0),
+            },
+            D2D1_GRADIENT_STOP {
+                position: 1.0,
+                color: with_alpha(palette.glass_bottom, panel_alpha * 0.68),
+            },
+        ];
+        if let Ok(sc) = ID2D1RenderTarget::CreateGradientStopCollection(
+            ctx,
+            &stops,
+            D2D1_GAMMA_2_2,
+            D2D1_EXTEND_MODE_CLAMP,
+        ) {
+            if let Ok(brush) = ctx.CreateLinearGradientBrush(
+                &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                    startPoint: D2D_POINT_2F {
+                        x: 0.0,
+                        y: bot - fade_h,
+                    },
+                    endPoint: D2D_POINT_2F { x: 0.0, y: bot },
+                },
+                None,
+                &sc,
+            ) {
+                ctx.FillRectangle(
+                    &D2D_RECT_F {
+                        left: fade_left,
+                        top: bot - fade_h,
+                        right: fade_right,
+                        bottom: bot,
+                    },
+                    &brush,
+                );
+            }
+        }
+    }
+
+    let track_top = clip.y + 4.0;
+    let track_h = (clip.h - 8.0).max(16.0);
+    let total_h = clip.h + pop.max_scroll;
+    let thumb_h = ((clip.h / total_h) * track_h).clamp(18.0, track_h);
+    let ratio = (pop.scroll_offset / pop.max_scroll).clamp(0.0, 1.0);
+    let thumb_y = track_top + (track_h - thumb_h) * ratio;
+    let thumb_rect = D2D_RECT_F {
+        left: pop.panel_rect.x + pop.panel_rect.w - 5.5,
+        top: thumb_y,
+        right: pop.panel_rect.x + pop.panel_rect.w - 3.0,
+        bottom: thumb_y + thumb_h,
+    };
+    draw_pill(
+        ctx,
+        sb,
+        thumb_rect,
+        1.25,
+        with_alpha(palette.text_secondary, panel_alpha * 0.42),
+        None,
+    );
 }

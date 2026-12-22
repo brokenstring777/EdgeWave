@@ -2,10 +2,11 @@ use super::{AppState, TopBarMode, SEARCH_MAX_CHARS};
 use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
-use crate::core::model::LauncherSnapshot;
+use crate::core::model::{LauncherSnapshot, RectF};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
+use crate::core::toast::{compute_toast_rect, ToastState};
 use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
 use std::collections::HashMap;
 
@@ -59,9 +60,12 @@ impl AppState {
             open_folder_id: None,
             popover_items: Vec::new(),
             popover_loading: false,
+            popover_scroll_offset: 0.0,
             pending_hover_folder: None,
             suppressed_hover_folder: None,
             context_menu: None,
+            toast: None,
+            toast_entered_hold: false,
             onboarding_active: false,
             onboarding_layout: None,
             onboarding_btn_hovered: false,
@@ -218,6 +222,8 @@ impl AppState {
         self.hover = HitTarget::None;
         self.cursor_dip = None;
         self.context_menu = None;
+        self.toast = None;
+        self.toast_entered_hold = false;
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
         self.search_editor.clear();
@@ -246,6 +252,8 @@ impl AppState {
         self.hover = HitTarget::None;
         self.cursor_dip = None;
         self.context_menu = None;
+        self.toast = None;
+        self.toast_entered_hold = false;
         self.onboarding_btn_hovered = false;
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
@@ -275,6 +283,8 @@ impl AppState {
         self.hover = HitTarget::None;
         self.cursor_dip = None;
         self.context_menu = None;
+        self.toast = None;
+        self.toast_entered_hold = false;
         self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
         self.close_folder();
@@ -292,6 +302,49 @@ impl AppState {
         true
     }
 
+    /// 显示轻量非阻塞操作 Toast；返回 `true` 表示当前处于减少动态效果直达静止态（外部应立刻挂载消失定时器）。
+    pub fn show_toast(&mut self, text: impl Into<String>, text_width_dip: f32) -> bool {
+        let reduced = self.glass_style.reduce_motion;
+        let state = ToastState::new(text, text_width_dip, reduced);
+        let holding = state.is_holding();
+        self.toast = Some(state);
+        self.toast_entered_hold = false;
+        holding
+    }
+
+    /// 触发当前 Toast 淡出；返回 `true` 表示需要动画帧淡出，`false` 表示已立即移除。
+    pub fn begin_toast_fade_out(&mut self) -> bool {
+        let reduced = self.glass_style.reduce_motion;
+        if let Some(toast) = &mut self.toast {
+            if toast.begin_fade_out(reduced) {
+                return true;
+            }
+            self.toast = None;
+            self.toast_entered_hold = false;
+        }
+        false
+    }
+
+    pub fn take_toast_entered_hold(&mut self) -> bool {
+        std::mem::take(&mut self.toast_entered_hold)
+    }
+
+    pub fn toast_rect(&self) -> Option<RectF> {
+        let toast = self.toast.as_ref()?;
+        if !self.is_expanded || self.is_ambient {
+            return None;
+        }
+        let slide = toast.slide_y_dip(self.glass_style.reduce_motion);
+        Some(compute_toast_rect(
+            self.width_dip,
+            self.height_dip,
+            self.side,
+            self.work_inset_bottom_dip,
+            toast.text_width_dip,
+            slide,
+        ))
+    }
+
     pub fn tick(&mut self, dt_sec: f32) -> bool {
         let reduced = self.glass_style.reduce_motion;
         let wave_done = self.wave.step_with_reduced(dt_sec, reduced);
@@ -306,6 +359,20 @@ impl AppState {
         for m in self.popover_row_motions.values_mut() {
             glass_moving |= m.tick(dt_sec, style);
         }
-        glass_moving || !(wave_done && self.entrance.is_settled())
+
+        let mut toast_animating = false;
+        if let Some(toast) = &mut self.toast {
+            let out = toast.tick(dt_sec, reduced);
+            toast_animating = out.animating;
+            if out.entered_hold {
+                self.toast_entered_hold = true;
+            }
+            if out.dismissed {
+                self.toast = None;
+                self.toast_entered_hold = false;
+            }
+        }
+
+        glass_moving || toast_animating || !(wave_done && self.entrance.is_settled())
     }
 }

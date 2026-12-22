@@ -103,12 +103,14 @@ impl WindowHost {
             return;
         }
         self.cancel_record_done_timer();
+        self.cancel_toast_dismiss_timer();
         self.set_window_activatable(false);
         self.active_monitor = monitor::primary_index(&self.monitors);
         if let Some(scrim) = &mut self.scrim {
             scrim.hide();
         }
         self.last_region_rects.clear();
+        self.last_interactive_rects.clear();
         self.last_region_origin = None;
         // SAFETY: 壁纸欣赏模式清除可能残留的展开态裁剪区域，以完整透明窗口贴附壁纸。
         unsafe {
@@ -147,6 +149,7 @@ impl WindowHost {
             scrim.hide_and_release();
         }
         self.last_region_rects.clear();
+        self.last_interactive_rects.clear();
         self.last_region_origin = None;
         // SAFETY: 退出壁纸欣赏态立刻 SW_HIDE 休眠。
         unsafe {

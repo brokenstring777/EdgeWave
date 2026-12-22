@@ -154,7 +154,11 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
             }
         }
 
+        let pop_clip = pop.list_clip_rect;
         for row in &pop.rows {
+            if row.rect.y + row.rect.h < pop_clip.y || row.rect.y > pop_clip.y + pop_clip.h {
+                continue;
+            }
             let hovered = app.hover == HitTarget::PopoverFileRow(row.index)
                 || app.keyboard_focus == Some(HitTarget::PopoverFileRow(row.index));
             let k = popover_row_kinematics(app, row.index, hovered);
@@ -166,7 +170,19 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
             rl.power = k.power;
             rl.pulse = k.pulse;
             rl.light = k.light;
+            rl.clip_rect = Some(pop_clip);
             lenses.push(rl);
+        }
+    }
+
+    // 6. 轻量操作 Toast 玻璃胶囊（淡入/保持/淡出期间复用真实折射管线）
+    if let (Some(toast), Some(rect)) = (&app.toast, app.toast_rect()) {
+        let ta = toast.alpha(reduced);
+        if ta > 0.01 {
+            let mut tl = GlassLensDraw::button(rect, rect.h * 0.5);
+            tl.power = 0.14;
+            tl.opacity = ta;
+            lenses.push(tl);
         }
     }
 

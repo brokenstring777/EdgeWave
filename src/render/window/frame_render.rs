@@ -1,4 +1,6 @@
-use super::scrim_layer::{apply_window_region, compute_interactive_rects_px};
+use super::scrim_layer::{
+    apply_window_region, compute_interactive_rects_px, compute_window_region_rects_px,
+};
 use super::{anchor_x, WindowHost, PALETTE_TRANSITION_SEC, TIMER_ANIM};
 use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::logger;
@@ -63,17 +65,31 @@ impl WindowHost {
         let (wl, wt, wr, wb) = mon.work_rect_local_px();
         let offset_x = pos_x - mon.left;
         let win_work_clip = (wl - offset_x, wt, wr - offset_x, wb);
-        let rects = compute_interactive_rects_px(&self.app, dpi, win_w_px, win_h_px, win_work_clip);
+        let interactive =
+            compute_interactive_rects_px(&self.app, dpi, win_w_px, win_h_px, win_work_clip);
+        let region = compute_window_region_rects_px(
+            &self.app,
+            &interactive,
+            dpi,
+            win_w_px,
+            win_h_px,
+            win_work_clip,
+        );
         let origin = (pos_x, mon.top);
-        let (apply_rgn, sync_watcher) =
-            region_sync_flags(&self.last_region_rects, &rects, self.last_region_origin, origin);
-        if apply_rgn {
-            apply_window_region(self.hwnd, &rects);
-            self.last_region_rects = rects;
+        if region != self.last_region_rects {
+            apply_window_region(self.hwnd, &region);
+            self.last_region_rects = region;
         }
+        let (_, sync_watcher) = region_sync_flags(
+            &self.last_interactive_rects,
+            &interactive,
+            self.last_region_origin,
+            origin,
+        );
         if sync_watcher {
+            self.last_interactive_rects = interactive;
             let screen_rects: Vec<(i32, i32, i32, i32)> = self
-                .last_region_rects
+                .last_interactive_rects
                 .iter()
                 .map(|&(l, t, r, b)| (l + pos_x, t + mon.top, r + pos_x, b + mon.top))
                 .collect();
@@ -192,7 +208,16 @@ impl WindowHost {
             self.dirty = true;
         }
 
+        let had_toast = self.app.toast.is_some();
         let needs_more = self.app.tick(dt) || palette_animating;
+        if self.app.take_toast_entered_hold() {
+            self.arm_toast_dismiss_timer();
+            self.dirty = true;
+        }
+        if had_toast && self.app.toast.is_none() {
+            self.cancel_toast_dismiss_timer();
+            self.dirty = true;
+        }
         let was_dirty = self.dirty;
         self.dirty = false;
         if needs_more || was_dirty {

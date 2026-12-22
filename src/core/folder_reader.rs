@@ -9,6 +9,21 @@ use std::os::windows::fs::MetadataExt;
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
 
+/// 弹出文件夹滚动浏览默认读取上限（历史默认 `max_items = 15` 自动放宽至此值，避免硬截断）。
+pub const POPOVER_SCROLL_READ_CAP: usize = 80;
+/// 弹出文件夹硬上限，防止超大容量目录一次性提取海量图标导致卡顿。
+pub const POPOVER_HARD_READ_CAP: usize = 200;
+
+/// 计算弹出文件夹实际读取上限：历史默认值 `0` / `15` 自动放宽为 `POPOVER_SCROLL_READ_CAP`，
+/// 显式自定义值保留并夹紧在 `1..=POPOVER_HARD_READ_CAP`。
+pub fn effective_popover_max_items(configured: usize) -> usize {
+    if configured == 0 || configured == 15 {
+        POPOVER_SCROLL_READ_CAP
+    } else {
+        configured.clamp(1, POPOVER_HARD_READ_CAP)
+    }
+}
+
 /// 读取真实目录内容：过滤 `desktop.ini`、隐藏/系统文件，按修改时间倒序返回前 `max_items` 项。
 #[allow(dead_code)]
 pub fn read_directory_items(dir: &Path, max_items: usize) -> Vec<FolderItem> {
@@ -104,7 +119,7 @@ pub fn resolve_app_group_items(spec: &FolderSpec, snapshot: &LauncherSnapshot) -
             }
         }
     }
-    out.truncate(spec.max_items.max(1));
+    out.truncate(effective_popover_max_items(spec.max_items));
     out
 }
 
@@ -214,5 +229,13 @@ mod tests {
 
         let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, vec!["Alpha_dir", "zeta_dir", "A.txt", "b.txt", "c.txt"]);
+    }
+
+    #[test]
+    fn effective_popover_max_items_lifts_legacy_default_and_clamps_custom() {
+        assert_eq!(effective_popover_max_items(0), POPOVER_SCROLL_READ_CAP);
+        assert_eq!(effective_popover_max_items(15), POPOVER_SCROLL_READ_CAP);
+        assert_eq!(effective_popover_max_items(25), 25);
+        assert_eq!(effective_popover_max_items(500), POPOVER_HARD_READ_CAP);
     }
 }

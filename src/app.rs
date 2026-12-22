@@ -13,6 +13,7 @@ use crate::core::model::{AppEntry, FolderItem, LauncherSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
+use crate::core::toast::ToastState;
 use crate::core::wave_physics::{EntranceAnim, WavePhysics};
 use std::collections::HashMap;
 
@@ -84,9 +85,12 @@ pub struct AppState {
     pub open_folder_id: Option<String>,
     pub popover_items: Vec<FolderItem>,
     pub popover_loading: bool,
+    pub popover_scroll_offset: f32,
     pub pending_hover_folder: Option<String>,
     suppressed_hover_folder: Option<String>,
     pub context_menu: Option<ContextMenuState>,
+    pub toast: Option<ToastState>,
+    toast_entered_hold: bool,
     pub onboarding_active: bool,
     pub onboarding_layout: Option<OnboardingLayout>,
     pub onboarding_btn_hovered: bool,

@@ -183,6 +183,7 @@ impl AppState {
             folder_id: &spec.id,
             item_count: self.popover_items.len(),
             has_open_dir: spec.kind == FolderKind::Directory && spec.path.is_some(),
+            scroll_offset: self.popover_scroll_offset,
         });
 
         let top_bar_active = self.top_bar != TopBarMode::Hidden;
@@ -202,6 +203,11 @@ impl AppState {
             top_bar_active,
             pin_list_to_top,
         );
+        self.popover_scroll_offset = self
+            .layout
+            .popover
+            .as_ref()
+            .map_or(0.0, |p| p.scroll_offset);
         self.layout
             .clamp_vertical_safe_insets(self.work_inset_top_dip, self.work_inset_bottom_dip);
         if !self.scanning && !self.is_search_active() && self.visible_apps().is_empty() {

@@ -289,7 +289,26 @@ impl AppState {
     }
 
     pub fn on_wheel(&mut self, delta_lines: f32) -> bool {
-        if self.context_menu.is_some() || self.layout.max_scroll <= 0.0 {
+        if self.context_menu.is_some() {
+            return false;
+        }
+        if let (Some((cx, cy)), Some(pop)) = (self.cursor_dip, self.layout.popover.as_ref()) {
+            if pop.panel_rect.contains(cx, cy) {
+                if pop.max_scroll <= 0.0 {
+                    return false;
+                }
+                let next =
+                    (self.popover_scroll_offset - delta_lines * 42.0).clamp(0.0, pop.max_scroll);
+                if (next - self.popover_scroll_offset).abs() > 0.5 {
+                    self.popover_scroll_offset = next;
+                    self.rebuild_layout();
+                    self.hover = self.layout.hit_test(cx, cy);
+                    return true;
+                }
+                return false;
+            }
+        }
+        if self.layout.max_scroll <= 0.0 {
             return false;
         }
         let next = (self.scroll_offset - delta_lines * 42.0).clamp(0.0, self.layout.max_scroll);
@@ -568,5 +587,60 @@ mod tests {
         let (_, arm_back) = app.on_pointer_move(fx, fy, 200);
         assert!(arm_back);
         assert_eq!(app.pending_hover_folder.as_deref(), Some("dir1"));
+    }
+
+    #[test]
+    fn wheel_over_popover_scrolls_popover_without_bleeding_to_main_list() {
+        let mut app = make_app_state();
+        app.on_resize(620.0, 800.0);
+        let _ = app.open_folder("dir1");
+        let many: Vec<crate::core::model::FolderItem> = (0..30)
+            .map(|i| crate::core::model::FolderItem {
+                name: format!("file_{i:02}.txt"),
+                path: format!(r"C:\Docs\file_{i:02}.txt"),
+                is_dir: false,
+                modified_ts: 1000 - i as i64,
+                icon_path: None,
+            })
+            .collect();
+        assert!(app.on_folder_items_ready("dir1", many));
+        let pop_rect = app.layout.popover.as_ref().expect("popover").panel_rect;
+        assert!(app.layout.popover.as_ref().unwrap().max_scroll > 0.0);
+
+        // 光标位于弹出层内滚动：仅推进 popover_scroll_offset，不影响主列表 scroll_offset
+        app.cursor_dip = Some((pop_rect.x + 20.0, pop_rect.y + 60.0));
+        assert!(app.on_wheel(-2.0));
+        assert!(app.popover_scroll_offset > 0.0);
+        assert_eq!(app.scroll_offset, 0.0);
+
+        // 关闭文件夹后重置滚动位置
+        assert!(app.close_folder());
+        assert_eq!(app.popover_scroll_offset, 0.0);
+    }
+
+    #[test]
+    fn toast_enters_silent_hold_so_tick_can_stop_animation_timer() {
+        let mut app = make_app_state();
+        // 先让入场动画收敛
+        for _ in 0..40 {
+            app.tick(0.05);
+        }
+        assert!(!app.tick(0.016));
+
+        assert!(!app.show_toast("已复制路径", 68.0));
+        assert!(app.toast_rect().is_some());
+        assert!(app.tick(0.05));
+        assert!(!app.take_toast_entered_hold());
+
+        // 淡入完毕进入保持态后，tick 返回 false 允许主循环停帧
+        assert!(!app.tick(0.15));
+        assert!(app.take_toast_entered_hold());
+        assert!(!app.tick(0.016));
+
+        // 定时器触发淡出 -> 动画收敛后自动清除 Toast
+        assert!(app.begin_toast_fade_out());
+        assert!(app.tick(0.08));
+        assert!(!app.tick(0.25));
+        assert!(app.toast.is_none());
     }
 }

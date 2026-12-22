@@ -2,7 +2,7 @@ use super::super::host_lifecycle::{try_borrow_host, HostSlot};
 use super::super::{
     format_local_clock_date, query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK,
     TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIVE_BACKDROP, TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT,
-    TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_POLL,
+    TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_POLL,
 };
 use crate::core::logger;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -16,6 +16,7 @@ pub(super) unsafe fn handle_display_change(hwnd: HWND) -> LRESULT {
         host.refresh_monitors();
         if host.app.is_visible() {
             host.last_region_rects.clear();
+            host.last_interactive_rects.clear();
             host.last_region_origin = None;
             if let Some(glass) = &mut host.glass {
                 glass.clear_backdrop();
@@ -43,6 +44,7 @@ pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM)
             host.refresh_monitors();
             if host.app.is_visible() {
                 host.last_region_rects.clear();
+                host.last_interactive_rects.clear();
                 host.last_region_origin = None;
                 host.sync_panel_geometry(false, None);
                 host.refresh_backdrop_if_visible();
@@ -97,6 +99,7 @@ pub(super) unsafe fn handle_dpi_changed(hwnd: HWND) -> LRESULT {
         host.refresh_monitors();
         if host.app.is_visible() {
             host.last_region_rects.clear();
+            host.last_interactive_rects.clear();
             host.last_region_origin = None;
             if let Some(glass) = &mut host.glass {
                 glass.clear_backdrop();
@@ -171,6 +174,16 @@ pub(super) unsafe fn handle_timer(
     } else if wparam.0 == TIMER_LIVE_BACKDROP {
         if let Some(mut host) = try_borrow_host(hwnd) {
             host.on_live_backdrop_tick();
+        }
+    } else if wparam.0 == TIMER_TOAST_DISMISS {
+        let _ = KillTimer(hwnd, TIMER_TOAST_DISMISS);
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            if host.app.begin_toast_fade_out() {
+                host.dirty = true;
+                host.request_frame();
+            } else if host.app.is_visible() {
+                host.render();
+            }
         }
     } else if wparam.0 == TIMER_SMOKE_EXIT {
         let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);

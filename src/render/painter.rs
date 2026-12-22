@@ -9,6 +9,7 @@ mod onboarding_painter;
 mod popover_painter;
 mod rail_painter;
 mod surfaces;
+mod toast_painter;
 mod top_bar_painter;
 
 use self::ambient_painter::draw_ambient_view;
@@ -22,6 +23,7 @@ use self::onboarding_painter::draw_onboarding_card;
 use self::popover_painter::draw_popover;
 use self::rail_painter::draw_rail;
 use self::surfaces::draw_edge_scrim;
+use self::toast_painter::draw_toast;
 use self::top_bar_painter::{draw_search_icon_button, draw_top_bar};
 pub(super) use self::editor_field_painter::{compute_editor_scroll_x, top_bar_input_bounds};
 use crate::app::AppState;
@@ -123,6 +125,7 @@ pub fn render_launcher_frame(
             if let Some(ob) = &app.onboarding_layout {
                 draw_onboarding_card(ctx, &sb, app, ob, palette, text, panel_alpha);
             }
+            draw_toast(ctx, &sb, app, palette, text, panel_alpha, true);
         }
 
         if let Some(menu) = &app.context_menu {
@@ -208,6 +211,8 @@ fn draw_launcher_single_pass(
         if let Some(ob) = &app.onboarding_layout {
             draw_onboarding_card(ctx, sb, app, ob, palette, text, eff_alpha);
         }
+
+        draw_toast(ctx, sb, app, palette, text, eff_alpha, false);
 
         if let Some(menu) = &app.context_menu {
             draw_context_menu(ctx, sb, menu, app.cursor_dip, density, palette, text, eff_alpha, false);

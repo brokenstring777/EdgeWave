@@ -201,6 +201,9 @@ pub struct PopoverLayout {
     pub title_rect: RectF,
     pub open_dir_btn: Option<RectF>,
     pub divider_y: f32,
+    pub list_clip_rect: RectF,
+    pub scroll_offset: f32,
+    pub max_scroll: f32,
     pub rows: Vec<PopoverRowLayout>,
 }
 
@@ -217,6 +220,7 @@ pub struct PopoverInput<'a> {
     pub folder_id: &'a str,
     pub item_count: usize,
     pub has_open_dir: bool,
+    pub scroll_offset: f32,
 }
 
 #[allow(dead_code)]
@@ -655,9 +659,11 @@ impl LayoutFrame {
                     return HitTarget::PopoverOpenDirButton;
                 }
             }
-            for row in &pop.rows {
-                if row.rect.contains(x, y) {
-                    return HitTarget::PopoverFileRow(row.index);
+            if pop.list_clip_rect.contains(x, y) {
+                for row in &pop.rows {
+                    if row.rect.contains(x, y) {
+                        return HitTarget::PopoverFileRow(row.index);
+                    }
                 }
             }
             if pop.panel_rect.contains(x, y) {
@@ -759,10 +765,22 @@ fn build_popover(
         h: 28.0,
     };
     let divider_y = panel_y + POPOVER_HEADER_H_DIP;
+    let list_top = divider_y + 6.0;
+    let list_bottom = (panel_y + panel_h - 8.0).max(list_top + POPOVER_ROW_H_DIP);
+    let viewport_h = (list_bottom - list_top).max(POPOVER_ROW_H_DIP);
+    let content_h = input.item_count as f32 * POPOVER_ROW_H_DIP;
+    let max_scroll = (content_h - viewport_h).max(0.0);
+    let scroll_offset = input.scroll_offset.clamp(0.0, max_scroll);
+    let list_clip_rect = RectF {
+        x: pop_x + 4.0,
+        y: divider_y + 4.0,
+        w: POPOVER_WIDTH_DIP - 8.0,
+        h: (panel_y + panel_h - 6.0 - (divider_y + 4.0)).max(POPOVER_ROW_H_DIP),
+    };
 
-    let mut rows = Vec::with_capacity(visible_rows);
-    for i in 0..visible_rows {
-        let ry = divider_y + 6.0 + (i as f32) * POPOVER_ROW_H_DIP;
+    let mut rows = Vec::with_capacity(input.item_count);
+    for i in 0..input.item_count {
+        let ry = list_top + (i as f32) * POPOVER_ROW_H_DIP - scroll_offset;
         let rect = RectF {
             x: pop_x + 8.0,
             y: ry,
@@ -795,6 +813,9 @@ fn build_popover(
         title_rect,
         open_dir_btn,
         divider_y,
+        list_clip_rect,
+        scroll_offset,
+        max_scroll,
         rows,
     }
 }
@@ -862,6 +883,7 @@ mod tests {
             folder_id: "dir1",
             item_count: 3,
             has_open_dir: true,
+            scroll_offset: 0.0,
         };
         let left = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &folders, 0.0, Some(pop), false, false);
         let p = left.popover.as_ref().unwrap();
@@ -883,12 +905,79 @@ mod tests {
             folder_id: "dir1",
             item_count: 1,
             has_open_dir: true,
+            scroll_offset: 0.0,
         };
         let frame = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &[], &["dir1".to_string()], 0.0, Some(pop), false, false);
         let p = frame.popover.as_ref().unwrap();
         let btn = p.open_dir_btn.unwrap();
         assert!(btn.w >= 88.0);
         assert!(p.title_rect.x + p.title_rect.w <= btn.x - 8.0);
+    }
+
+    #[test]
+    fn popover_scroll_keeps_all_items_and_clips_hit_test_to_viewport() {
+        let pop_top = PopoverInput {
+            folder_id: "dir1",
+            item_count: 30,
+            has_open_dir: true,
+            scroll_offset: 0.0,
+        };
+        let f_top = LayoutFrame::compute(
+            620.0,
+            800.0,
+            PanelSide::Left,
+            0,
+            false,
+            0.0,
+            &[],
+            &["dir1".to_string()],
+            0.0,
+            Some(pop_top),
+            false,
+            false,
+        );
+        let p_top = f_top.popover.as_ref().unwrap();
+        assert_eq!(p_top.rows.len(), 30);
+        assert!(p_top.max_scroll > 0.0);
+        let last_offscreen = p_top.rows[29].rect;
+        assert_ne!(
+            f_top.hit_test(last_offscreen.x + 12.0, last_offscreen.y + 12.0),
+            HitTarget::PopoverFileRow(29)
+        );
+
+        let pop_bot = PopoverInput {
+            folder_id: "dir1",
+            item_count: 30,
+            has_open_dir: true,
+            scroll_offset: p_top.max_scroll + 200.0,
+        };
+        let f_bot = LayoutFrame::compute(
+            620.0,
+            800.0,
+            PanelSide::Left,
+            0,
+            false,
+            0.0,
+            &[],
+            &["dir1".to_string()],
+            0.0,
+            Some(pop_bot),
+            false,
+            false,
+        );
+        let p_bot = f_bot.popover.as_ref().unwrap();
+        assert!((p_bot.scroll_offset - p_top.max_scroll).abs() < 0.01);
+        let r_last = p_bot.rows[29].rect;
+        assert_eq!(
+            f_bot.hit_test(r_last.x + 12.0, r_last.y + 12.0),
+            HitTarget::PopoverFileRow(29)
+        );
+        // 第 0 行已滚出顶部视口，标题区命中不能误命中第 0 行
+        let r0 = p_bot.rows[0].rect;
+        assert_ne!(
+            f_bot.hit_test(r0.x + 12.0, r0.y + 12.0),
+            HitTarget::PopoverFileRow(0)
+        );
     }
 
     #[test]

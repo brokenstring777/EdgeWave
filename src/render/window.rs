@@ -49,6 +49,7 @@ const TIMER_AMBIENT_CLOCK: usize = 5;
 const TIMER_WALLPAPER_POLL: usize = 6;
 const TIMER_WALLPAPER_BACKDROP: usize = 7;
 const TIMER_LIVE_BACKDROP: usize = 8;
+const TIMER_TOAST_DISMISS: usize = 9;
 const PALETTE_TRANSITION_SEC: f32 = 0.18;
 const HOTKEY_ID_SEARCH: i32 = 1;
 const WM_APP_WAKE: u32 = WM_APP + 1;
@@ -64,6 +65,7 @@ struct WindowHost {
     glass_init_attempted: bool,
     scrim: Option<ScrimOverlay>,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
+    last_interactive_rects: Vec<(i32, i32, i32, i32)>,
     last_region_origin: Option<(i32, i32)>,
     text: TextCache,
     bitmaps: BitmapCache,

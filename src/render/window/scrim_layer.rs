@@ -467,6 +467,30 @@ pub(super) fn compute_interactive_rects_px(
     out
 }
 
+/// 在交互区域基础上，仅在 Toast 可见期间补充其可见渲染区域给 `SetWindowRgn`，
+/// 避免 Toast 被窗口裁剪，同时保持 `compute_interactive_rects_px` 与 `edge_watcher` 穿透语义不变。
+pub(super) fn compute_window_region_rects_px(
+    app: &AppState,
+    interactive: &[(i32, i32, i32, i32)],
+    dpi: f32,
+    win_w_px: i32,
+    win_h_px: i32,
+    work_clip_local: (i32, i32, i32, i32),
+) -> Vec<(i32, i32, i32, i32)> {
+    let mut out = interactive.to_vec();
+    if let (Some(toast), Some(tr)) = (&app.toast, app.toast_rect()) {
+        if toast.alpha(app.glass_style.reduce_motion) > 0.01 {
+            if let Some(global_clip) = clip_rect((0, 0, win_w_px, win_h_px), work_clip_local) {
+                let scale = dpi.max(96.0) / 96.0;
+                if let Some(rc) = expand_and_clip(tr, 10.0, 10.0, scale, global_clip) {
+                    out.push(rc);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// 将交互矩形列表设为窗口区域；严格遵循 `SetWindowRgn` 所有权规则（成功归系统，失败自行释放）。
 pub(super) fn apply_window_region(hwnd: HWND, rects: &[(i32, i32, i32, i32)]) {
     // SAFETY: 临时子 HRGN 由 RegionGuard 在合并后立即释放；combined 仅在 SetWindowRgn 返回 0 时释放。
@@ -567,6 +591,7 @@ mod tests {
             folder_id: "f1",
             item_count: 2,
             has_open_dir: true,
+            scroll_offset: 0.0,
         };
         app.layout = LayoutFrame::compute(
             620.0,
@@ -642,5 +667,32 @@ mod tests {
         assert_eq!(scrim.dib_size, (32, 64));
         assert!(!scrim.uploaded);
         scrim.fill_gradient(32, 64, PanelSide::Left, (12, 24, 48), 0.56);
+    }
+
+    #[test]
+    fn toast_stays_out_of_interactive_rects_but_in_window_region_until_dismissed() {
+        let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
+        app.glass_style.reduce_motion = true;
+        app.on_show();
+        assert!(app.show_toast("已复制路径", 72.0));
+
+        let tr = app.toast_rect().expect("toast rect");
+        let cx = (tr.x + tr.w * 0.5) as i32;
+        let cy = (tr.y + tr.h * 0.5) as i32;
+
+        let interactive = compute_interactive_rects_px(&app, 96.0, 360, 1080, (0, 0, 360, 1032));
+        let region =
+            compute_window_region_rects_px(&app, &interactive, 96.0, 360, 1080, (0, 0, 360, 1032));
+
+        // Toast 不得污染 edge_watcher 的交互命中区，同时在显示期间纳入窗口可见区域不被裁切
+        assert!(!point_in_any(&interactive, cx, cy));
+        assert!(point_in_any(&region, cx, cy));
+
+        // 淡出销毁后窗口区域立即回收
+        assert!(!app.begin_toast_fade_out());
+        let region_after =
+            compute_window_region_rects_px(&app, &interactive, 96.0, 360, 1080, (0, 0, 360, 1032));
+        assert!(!point_in_any(&region_after, cx, cy));
+        assert_eq!(region_after, interactive);
     }
 }

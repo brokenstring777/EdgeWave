@@ -13,4 +13,5 @@ pub mod recent_launches;
 pub mod search;
 pub mod text_edit;
 pub mod theme_luminance;
+pub mod toast;
 pub mod wave_physics;
