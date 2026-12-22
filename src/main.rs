@@ -79,7 +79,8 @@ fn main() {
     logger::info("EdgeWave V1.0 启动");
 
     let cli = parse_cli();
-    let mut cfg = config::load_or_create();
+    let system_lang = platform::detect_system_ui_lang();
+    let mut cfg = config::load_or_create_for_lang(system_lang);
     logger::set_diagnostic_enabled(cfg.diagnostic_logging);
     if cli.smoke_uwp {
         cfg.filters.source = "desktop+uwp".to_string();

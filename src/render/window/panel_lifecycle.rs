@@ -281,6 +281,7 @@ impl WindowHost {
             let _ = SetForegroundWindow(self.hwnd);
             let _ = SetFocus(self.hwnd);
         }
+        self.sync_ime_anchor();
     }
 
     pub(super) fn exit_interactive_focus(&mut self, restore_focus: bool) {
@@ -340,6 +341,7 @@ impl WindowHost {
             let _ = SetFocus(self.hwnd);
         }
         self.sync_panel_geometry(true, Some(true));
+        self.sync_ime_anchor();
         self.sync_scrim_overlay();
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();

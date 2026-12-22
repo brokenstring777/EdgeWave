@@ -345,7 +345,7 @@ impl AppState {
             if switched {
                 if self.is_search_active() {
                     self.top_bar = TopBarMode::Hidden;
-                    self.search_query.clear();
+                    self.search_editor.clear();
                     self.search_results.clear();
                     self.search_selected = 0;
                 }
@@ -375,6 +375,9 @@ impl AppState {
             }
         }
 
+        if current_hit == HitTarget::TopBarField {
+            return ClickOutcome::FocusTopBar(x);
+        }
         self.activate_target(current_hit)
     }
 
@@ -387,7 +390,7 @@ impl AppState {
                 {
                     if self.is_search_active() {
                         self.top_bar = TopBarMode::Hidden;
-                        self.search_query.clear();
+                        self.search_editor.clear();
                         self.search_results.clear();
                         self.search_selected = 0;
                     }
@@ -438,7 +441,7 @@ impl AppState {
                 }
             }
             HitTarget::SearchButton => ClickOutcome::EnterSearch,
-            HitTarget::TopBarField => ClickOutcome::FocusTopBar,
+            HitTarget::TopBarField => ClickOutcome::FocusTopBar(0.0),
             HitTarget::TopBarAction => ClickOutcome::TopBarAction,
             HitTarget::EmptySwitchAppsMode => ClickOutcome::SwitchToAppsMode,
             _ => ClickOutcome::None,
@@ -495,12 +498,12 @@ mod tests {
         let action = app.layout.top_bar_action_rect.expect("top bar action rect");
 
         assert!(!app.on_pointer_down(bar.x + 12.0, bar.y + 12.0));
-        assert!(matches!(
-            app.on_left_click(bar.x + 12.0, bar.y + 12.0),
-            ClickOutcome::FocusTopBar
-        ));
+        match app.on_left_click(bar.x + 12.0, bar.y + 12.0) {
+            ClickOutcome::FocusTopBar(cx) => assert!((cx - (bar.x + 12.0)).abs() < 0.01),
+            other => panic!("unexpected outcome: {other:?}"),
+        }
         assert!(app.is_search_active());
-        assert_eq!(app.search_query, "al");
+        assert_eq!(app.search_query(), "al");
 
         assert!(!app.on_pointer_down(action.x + 12.0, action.y + 12.0));
         assert!(matches!(
@@ -509,7 +512,7 @@ mod tests {
         ));
         assert!(app.clear_search_query());
         assert!(app.is_search_active());
-        assert!(app.search_query.is_empty());
+        assert!(app.search_query().is_empty());
         assert!(!app.clear_search_query());
     }
 
@@ -521,14 +524,14 @@ mod tests {
 
         let bar = app.layout.top_bar_rect.expect("top bar rect");
         assert!(!app.on_pointer_down(bar.x + 20.0, bar.y + 16.0));
-        assert!(matches!(
-            app.on_left_click(bar.x + 20.0, bar.y + 16.0),
-            ClickOutcome::FocusTopBar
-        ));
+        match app.on_left_click(bar.x + 20.0, bar.y + 16.0) {
+            ClickOutcome::FocusTopBar(cx) => assert!((cx - (bar.x + 20.0)).abs() < 0.01),
+            other => panic!("unexpected outcome: {other:?}"),
+        }
         match &app.top_bar {
-            TopBarMode::RenameFolder { folder_id, draft } => {
+            TopBarMode::RenameFolder { folder_id, editor } => {
                 assert_eq!(folder_id, "dir1");
-                assert_eq!(draft, "Docs2");
+                assert_eq!(editor.text(), "Docs2");
             }
             other => panic!("unexpected top bar mode: {other:?}"),
         }

@@ -7,6 +7,7 @@ mod host_lifecycle;
 mod msg_handlers;
 mod panel_lifecycle;
 mod scrim_layer;
+mod text_input;
 mod tray_hotkey;
 
 pub use self::host_lifecycle::run_app;

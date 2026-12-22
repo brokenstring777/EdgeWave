@@ -17,18 +17,18 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_BACK, VK_CONTROL, VK_DOWN, VK_END,
-    VK_ESCAPE, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP, UnregisterHotKey,
+    GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
+    VK_LEFT, VK_LWIN, VK_MENU, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    UnregisterHotKey,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetForegroundWindow,
-    SetTimer, SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SPI_SETDESKWALLPAPER,
+    DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SPI_SETDESKWALLPAPER,
     SPI_SETWORKAREA, SWP_NOACTIVATE, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR,
     WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED,
-    WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE,
-    WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
+    WM_ERASEBKGND, WM_HOTKEY, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL,
+    WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
 unsafe fn handle_reentrant_message(
@@ -94,7 +94,10 @@ unsafe fn handle_reentrant_message(
         | WM_CHAR
         | WM_SYSCHAR
         | WM_SYSKEYDOWN => LRESULT(0),
-        WM_ACTIVATE => DefWindowProcW(hwnd, msg, wparam, lparam),
+        WM_ACTIVATE
+        | WM_IME_STARTCOMPOSITION
+        | WM_IME_COMPOSITION
+        | WM_IME_ENDCOMPOSITION => DefWindowProcW(hwnd, msg, wparam, lparam),
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
@@ -388,19 +391,14 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             let mon_idx = host.active_monitor;
                             host.show_panel_interactive(mon_idx, false);
                         }
-                        ClickOutcome::FocusTopBar => {
-                            if host.activatable_mode {
-                                // SAFETY: 仅恢复键盘与 IME 焦点到当前顶栏输入框，不清空草稿。
-                                unsafe {
-                                    let _ = SetForegroundWindow(hwnd);
-                                    let _ = SetFocus(hwnd);
-                                }
-                            }
+                        ClickOutcome::FocusTopBar(click_x_dip) => {
+                            host.handle_top_bar_click(click_x_dip);
                         }
                         ClickOutcome::TopBarAction => {
                             if host.app.is_search_active() {
-                                if !host.app.search_query.is_empty() {
+                                if !host.app.search_editor.is_empty_visual() {
                                     if host.app.clear_search_query() {
+                                        host.sync_ime_anchor();
                                         host.dirty = true;
                                         host.request_frame();
                                     }
@@ -518,13 +516,19 @@ pub(super) unsafe extern "system" fn wnd_proc(
                         host.exit_interactive_focus(true);
                         host.dirty = true;
                         host.request_frame();
-                    } else if vk == u32::from(VK_BACK.0) {
-                        if host.app.on_rename_backspace() {
-                            host.dirty = true;
-                            host.request_frame();
-                        }
                     } else if vk == u32::from(VK_RETURN.0) {
                         host.commit_folder_rename();
+                    } else {
+                        let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
+                        if host.handle_editor_keydown(vk, ctrl) {
+                            return LRESULT(0);
+                        }
+                        drop(host);
+                        return if msg == WM_SYSKEYDOWN {
+                            LRESULT(0)
+                        } else {
+                            DefWindowProcW(hwnd, msg, wparam, lparam)
+                        };
                     }
                     return LRESULT(0);
                 }
@@ -583,18 +587,11 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             host.request_frame();
                         }
                         return LRESULT(0);
-                    } else if vk == u32::from(VK_HOME.0) || vk == u32::from(VK_END.0) {
-                        if host.app.on_keyboard_home_end(vk == u32::from(VK_END.0)) {
-                            host.dirty = true;
-                            host.request_frame();
+                    } else {
+                        let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
+                        if host.handle_editor_keydown(vk, ctrl) {
+                            return LRESULT(0);
                         }
-                        return LRESULT(0);
-                    } else if vk == u32::from(VK_BACK.0) {
-                        if host.app.on_search_backspace() {
-                            host.dirty = true;
-                            host.request_frame();
-                        }
-                        return LRESULT(0);
                     }
                 } else if host.app.is_visible() {
                     if vk == u32::from(VK_TAB.0) {
@@ -697,6 +694,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             host.app.on_search_char(ch)
                         };
                         if changed {
+                            host.sync_ime_anchor();
                             host.dirty = true;
                             host.request_frame();
                         }
@@ -705,6 +703,24 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 }
             }
             LRESULT(0)
+        }
+        WM_IME_STARTCOMPOSITION => {
+            if let Some(host) = try_borrow_host(hwnd) {
+                host.sync_ime_anchor();
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_IME_COMPOSITION => {
+            if let Some(mut host) = try_borrow_host(hwnd) {
+                host.handle_ime_composition(lparam.0 as u32);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+        WM_IME_ENDCOMPOSITION => {
+            if let Some(mut host) = try_borrow_host(hwnd) {
+                host.handle_ime_end_composition();
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_TIMER => {
             if wparam.0 == TIMER_ANIM {

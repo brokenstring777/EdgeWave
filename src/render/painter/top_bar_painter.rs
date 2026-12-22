@@ -1,3 +1,4 @@
+use super::editor_field_painter::{draw_editor_field, top_bar_input_bounds};
 use super::helpers::{
     draw_pill, draw_text_plain, draw_text_with_shadow, SharedBrush,
 };
@@ -86,34 +87,23 @@ pub(super) unsafe fn draw_top_bar(
                 None,
             );
 
+            let (in_left, in_w) = top_bar_input_bounds(rect.left, rect.right - rect.left);
             let input_rect = D2D_RECT_F {
-                left: rect.left + 34.0,
+                left: in_left,
                 top: rect.top,
-                right: rect.right - 46.0,
+                right: in_left + in_w,
                 bottom: rect.bottom,
             };
-            if app.search_query.is_empty() {
-                draw_text_with_shadow(
-                    ctx,
-                    sb,
-                    t.search_placeholder,
-                    &text.subtitle,
-                    input_rect,
-                    with_alpha(palette.text_secondary, panel_alpha),
-                    with_alpha(palette.text_shadow, panel_alpha),
-                );
-            } else {
-                let display = format!("{}|", app.search_query);
-                draw_text_with_shadow(
-                    ctx,
-                    sb,
-                    &display,
-                    &text.row_name,
-                    input_rect,
-                    with_alpha(palette.text_primary, panel_alpha),
-                    with_alpha(palette.text_shadow, panel_alpha),
-                );
-            }
+            draw_editor_field(
+                ctx,
+                sb,
+                &app.search_editor,
+                t.search_placeholder,
+                input_rect,
+                palette,
+                text,
+                panel_alpha,
+            );
 
             let hint_rect = D2D_RECT_F {
                 left: rect.right - 44.0,
@@ -131,7 +121,7 @@ pub(super) unsafe fn draw_top_bar(
                     Some(with_alpha(palette.pill_border, panel_alpha * 0.45)),
                 );
             }
-            let (hint_text, hint_color) = if app.search_query.is_empty() {
+            let (hint_text, hint_color) = if app.search_editor.is_empty_visual() {
                 (
                     "Esc".to_string(),
                     if action_hovered {
@@ -252,7 +242,7 @@ pub(super) unsafe fn draw_top_bar(
                 ),
             );
         }
-        TopBarMode::RenameFolder { draft, .. } => {
+        TopBarMode::RenameFolder { editor, .. } => {
             // 左侧极简矢量铅笔图标
             sb.set(with_alpha(palette.accent, panel_alpha));
             ctx.DrawLine(
@@ -295,34 +285,23 @@ pub(super) unsafe fn draw_top_bar(
                 None,
             );
 
+            let (in_left, in_w) = top_bar_input_bounds(rect.left, rect.right - rect.left);
             let input_rect = D2D_RECT_F {
-                left: rect.left + 34.0,
+                left: in_left,
                 top: rect.top,
-                right: rect.right - 46.0,
+                right: in_left + in_w,
                 bottom: rect.bottom,
             };
-            if draft.is_empty() {
-                draw_text_with_shadow(
-                    ctx,
-                    sb,
-                    t.rename_folder_placeholder,
-                    &text.subtitle,
-                    input_rect,
-                    with_alpha(palette.text_secondary, panel_alpha),
-                    with_alpha(palette.text_shadow, panel_alpha),
-                );
-            } else {
-                let display = format!("{draft}|");
-                draw_text_with_shadow(
-                    ctx,
-                    sb,
-                    &display,
-                    &text.row_name,
-                    input_rect,
-                    with_alpha(palette.text_primary, panel_alpha),
-                    with_alpha(palette.text_shadow, panel_alpha),
-                );
-            }
+            draw_editor_field(
+                ctx,
+                sb,
+                editor,
+                t.rename_folder_placeholder,
+                input_rect,
+                palette,
+                text,
+                panel_alpha,
+            );
 
             let hint_rect = D2D_RECT_F {
                 left: rect.right - 44.0,

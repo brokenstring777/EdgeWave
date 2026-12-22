@@ -1,5 +1,5 @@
 use crate::core::logger;
-use crate::core::i18n::LanguagePref;
+use crate::core::i18n::{LanguagePref, UiLang};
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -309,6 +309,17 @@ hidden_apps = []                # 隐藏的应用名
 # 按原名覆写展示名或分组字母，例：
 # "NetEase Cloud Music" = { display_name = "网易云音乐", letter = "W" }
 "#;
+
+/// 按界面语言生成首次启动的默认配置 TOML（仅在 `config.toml` 不存在时调用）。
+pub fn default_config_toml_for_lang(lang: UiLang) -> String {
+    match lang {
+        UiLang::ZhCn => DEFAULT_CONFIG_TOML.to_string(),
+        UiLang::EnUs => DEFAULT_CONFIG_TOML
+            .replace("name = \"下载\"", "name = \"Downloads\"")
+            .replace("name = \"文档\"", "name = \"Documents\"")
+            .replace("name = \"图片\"", "name = \"Pictures\""),
+    }
+}
 
 const TOP_LEVEL_KEYS: &[&str] = &[
     "config_version",

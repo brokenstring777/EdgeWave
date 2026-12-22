@@ -3,11 +3,13 @@ use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HWND};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
 use windows::Win32::UI::Shell::{
     SHFileOperationW, ShellExecuteExW, ShellExecuteW, FOF_ALLOWUNDO, FO_DELETE,
     SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW, SHFILEOPSTRUCTW,
@@ -15,6 +17,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 const CF_UNICODETEXT: u32 = 13;
+const MAX_CLIPBOARD_U16: usize = 1024;
 
 /// 检测本机是否安装 WinRust 的 `rust-explorer.exe`，用于无缝联动打开文件夹与定位文件。
 pub fn detect_rust_explorer() -> Option<PathBuf> {
@@ -192,5 +195,44 @@ pub fn copy_to_clipboard(hwnd: HWND, text: &str) -> Result<(), String> {
         })();
         let _ = CloseClipboard();
         res
+    }
+}
+
+/// 使用纯 Win32 剪贴板 API 读取 UTF-16 文本（上限 1024 个 UTF-16 代码单元，防超大剪贴板卡顿）。
+pub fn read_clipboard_text(hwnd: HWND) -> Option<String> {
+    // SAFETY: OpenClipboard 成功后任意退出路径都会 CloseClipboard；
+    // 读取严格受 GlobalSize 与 MAX_CLIPBOARD_U16 上限双重约束并在返回前 GlobalUnlock。
+    unsafe {
+        if OpenClipboard(hwnd).is_err() {
+            return None;
+        }
+        let result = (|| -> Option<String> {
+            let handle = GetClipboardData(CF_UNICODETEXT).ok()?;
+            if handle.0.is_null() {
+                return None;
+            }
+            let hmem = HGLOBAL(handle.0);
+            let max_units = (GlobalSize(hmem) / size_of::<u16>()).min(MAX_CLIPBOARD_U16);
+            if max_units == 0 {
+                return Some(String::new());
+            }
+            let ptr = GlobalLock(hmem);
+            if ptr.is_null() {
+                return None;
+            }
+            let src = ptr.cast::<u16>();
+            let mut units = Vec::with_capacity(max_units.min(128));
+            for i in 0..max_units {
+                let unit = src.add(i).read();
+                if unit == 0 {
+                    break;
+                }
+                units.push(unit);
+            }
+            let _ = GlobalUnlock(hmem);
+            Some(String::from_utf16_lossy(&units))
+        })();
+        let _ = CloseClipboard();
+        result
     }
 }

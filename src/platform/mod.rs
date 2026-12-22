@@ -4,6 +4,7 @@ pub mod desktop_watcher;
 pub mod edge_watcher;
 pub mod fullscreen;
 pub mod icon_cache;
+pub mod ime;
 mod lang;
 pub mod launcher;
 pub mod monitor;

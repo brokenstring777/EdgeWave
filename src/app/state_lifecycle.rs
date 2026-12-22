@@ -1,10 +1,11 @@
-use super::{AppState, TopBarMode};
+use super::{AppState, TopBarMode, SEARCH_MAX_CHARS};
 use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::model::LauncherSnapshot;
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
+use crate::core::text_edit::SingleLineEditor;
 use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
 use std::collections::HashMap;
 
@@ -35,7 +36,7 @@ impl AppState {
             all_apps_cache: Vec::new(),
             top_bar: TopBarMode::Hidden,
             search_entered_from_peek: false,
-            search_query: String::new(),
+            search_editor: SingleLineEditor::new(SEARCH_MAX_CHARS),
             search_selected: 0,
             search_results: Vec::new(),
             recent_launches: RecentLaunches::default(),
@@ -197,7 +198,7 @@ impl AppState {
         self.context_menu = None;
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
-        self.search_query.clear();
+        self.search_editor.clear();
         self.search_selected = 0;
         self.search_results.clear();
         self.suppressed_hover_folder = None;
@@ -226,7 +227,7 @@ impl AppState {
         self.onboarding_btn_hovered = false;
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
-        self.search_query.clear();
+        self.search_editor.clear();
         self.search_selected = 0;
         self.search_results.clear();
         self.suppressed_hover_folder = None;
@@ -252,6 +253,7 @@ impl AppState {
         self.hover = HitTarget::None;
         self.cursor_dip = None;
         self.context_menu = None;
+        self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
         self.close_folder();
         self.wave.reset_immediate();

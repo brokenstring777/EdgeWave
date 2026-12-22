@@ -8,12 +8,14 @@ pub use self::ops::custom_app_display_name;
 // 保持 `crate::core::config::*` 原路径兼容；部分类型由子模块或测试使用。
 #[allow(unused_imports)]
 pub use self::schema::{
-    find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
-    warn_invalid_glass_config, warn_invalid_language_config, warn_unknown_config_keys, AppConfig,
-    AppearanceConfig, CURRENT_CONFIG_VERSION, CustomAppConfig, DEFAULT_CONFIG_TOML, EdgeConfig,
-    FavoritesConfig, FiltersConfig, FolderConfig, OverrideEntry, SensitivityPreset, SourcePreset,
+    default_config_toml_for_lang, find_unknown_config_keys, invalid_glass_config_warnings,
+    invalid_language_config_warnings, warn_invalid_glass_config, warn_invalid_language_config,
+    warn_unknown_config_keys, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION, CustomAppConfig,
+    DEFAULT_CONFIG_TOML, EdgeConfig, FavoritesConfig, FiltersConfig, FolderConfig, OverrideEntry,
+    SensitivityPreset, SourcePreset,
 };
 
+use crate::core::i18n::UiLang;
 use crate::core::logger;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -81,22 +83,38 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
     Ok(cfg)
 }
 
+#[allow(dead_code)]
 pub fn load_or_create() -> AppConfig {
-    let path = config_path();
-    load_or_create_at(&path)
+    load_or_create_for_lang(UiLang::ZhCn)
 }
 
+pub fn load_or_create_for_lang(lang: UiLang) -> AppConfig {
+    let path = config_path();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    load_or_create_at_with_stamp_for_lang(&path, stamp, lang)
+}
+
+#[allow(dead_code)]
 pub fn load_or_create_at(path: &Path) -> AppConfig {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    load_or_create_at_with_stamp(path, stamp)
+    load_or_create_at_with_stamp_for_lang(path, stamp, UiLang::ZhCn)
 }
 
+#[allow(dead_code)]
 pub fn load_or_create_at_with_stamp(path: &Path, stamp: u64) -> AppConfig {
+    load_or_create_at_with_stamp_for_lang(path, stamp, UiLang::ZhCn)
+}
+
+pub fn load_or_create_at_with_stamp_for_lang(path: &Path, stamp: u64, lang: UiLang) -> AppConfig {
     let shown = logger::redact_path(&path.to_string_lossy());
     if !path.exists() {
+        let initial_toml = default_config_toml_for_lang(lang);
         if let Some(parent) = path.parent() {
             if let Err(err) = fs::create_dir_all(parent) {
                 logger::warn(&format!(
@@ -105,12 +123,12 @@ pub fn load_or_create_at_with_stamp(path: &Path, stamp: u64) -> AppConfig {
                 ));
             }
         }
-        if let Err(err) = fs::write(path, DEFAULT_CONFIG_TOML) {
+        if let Err(err) = fs::write(path, &initial_toml) {
             logger::warn(&format!("写入默认配置失败 ({shown}): {err}"));
         } else {
             logger::info(&format!("已自动生成默认配置: {shown}"));
         }
-        return toml::from_str(DEFAULT_CONFIG_TOML).unwrap_or_default();
+        return toml::from_str(&initial_toml).unwrap_or_default();
     }
 
     match fs::read_to_string(path) {
@@ -132,7 +150,8 @@ pub fn load_or_create_at_with_stamp(path: &Path, stamp: u64) -> AppConfig {
                         "配置文件解析失败 ({shown}): {err}；备份至 {broken_shown} 也失败: {bak_err}，本次仅在内存使用默认配置且未覆盖原文件"
                     )),
                 }
-                let mut fallback: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).unwrap_or_default();
+                let mut fallback: AppConfig =
+                    toml::from_str(&default_config_toml_for_lang(lang)).unwrap_or_default();
                 fallback.onboarding_completed = true;
                 fallback
             }
@@ -141,7 +160,8 @@ pub fn load_or_create_at_with_stamp(path: &Path, stamp: u64) -> AppConfig {
             logger::error(&format!(
                 "读取配置文件失败 ({shown}): {err}；本次仅在内存使用默认配置且未覆盖原文件"
             ));
-            let mut fallback: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).unwrap_or_default();
+            let mut fallback: AppConfig =
+                toml::from_str(&default_config_toml_for_lang(lang)).unwrap_or_default();
             fallback.onboarding_completed = true;
             fallback
         }

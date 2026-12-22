@@ -1,6 +1,7 @@
-use super::{AppState, TopBarMode};
+use super::{AppState, TopBarMode, RENAME_MAX_CHARS};
 use crate::core::layout::{HitTarget, ROW_HEIGHT_DIP};
 use crate::core::search;
+use crate::core::text_edit::SingleLineEditor;
 
 impl AppState {
     pub fn is_search_active(&self) -> bool {
@@ -19,42 +20,60 @@ impl AppState {
         self.is_search_active() || self.is_recording_hotkey() || self.is_renaming_folder()
     }
 
+    pub fn search_query(&self) -> &str {
+        self.search_editor.text()
+    }
+
+    pub fn active_editor(&self) -> Option<&SingleLineEditor> {
+        match &self.top_bar {
+            TopBarMode::Search => Some(&self.search_editor),
+            TopBarMode::RenameFolder { editor, .. } => Some(editor),
+            TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
+        }
+    }
+
+    pub fn active_editor_mut(&mut self) -> Option<&mut SingleLineEditor> {
+        match &mut self.top_bar {
+            TopBarMode::Search => Some(&mut self.search_editor),
+            TopBarMode::RenameFolder { editor, .. } => Some(editor),
+            TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
+        }
+    }
+
+    pub fn sync_search_after_edit(&mut self) {
+        self.search_selected = 0;
+        self.scroll_offset = 0.0;
+        self.refresh_search_results();
+        self.rebuild_layout();
+    }
+
     pub fn enter_folder_rename(&mut self, folder_id: String, current_name: String) {
-        let draft: String = current_name.trim().chars().take(32).collect();
-        self.top_bar = TopBarMode::RenameFolder { folder_id, draft };
+        self.search_editor.clear_ime_preedit();
+        let editor = SingleLineEditor::with_text(current_name.trim(), RENAME_MAX_CHARS);
+        self.top_bar = TopBarMode::RenameFolder { folder_id, editor };
         self.hover = HitTarget::None;
         self.context_menu = None;
         self.rebuild_layout();
     }
 
     pub fn exit_top_bar_mode(&mut self) {
+        self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
         self.rebuild_layout();
     }
 
     pub fn on_rename_char(&mut self, ch: char) -> bool {
-        let TopBarMode::RenameFolder { draft, .. } = &mut self.top_bar else {
+        let TopBarMode::RenameFolder { editor, .. } = &mut self.top_bar else {
             return false;
         };
-        if ch.is_control() || draft.chars().count() >= 32 {
-            return false;
-        }
-        draft.push(ch);
-        true
-    }
-
-    pub fn on_rename_backspace(&mut self) -> bool {
-        let TopBarMode::RenameFolder { draft, .. } = &mut self.top_bar else {
-            return false;
-        };
-        draft.pop().is_some()
+        editor.insert_char(ch)
     }
 
     pub fn take_rename_submission(&mut self) -> Option<(String, String)> {
         let submitted = match &self.top_bar {
-            TopBarMode::RenameFolder { folder_id, draft } => {
-                let trimmed = draft.trim();
+            TopBarMode::RenameFolder { folder_id, editor } => {
+                let trimmed = editor.text().trim();
                 if trimmed.is_empty() {
                     return None;
                 }
@@ -69,7 +88,7 @@ impl AppState {
 
     pub fn enter_search_mode(&mut self) {
         self.top_bar = TopBarMode::Search;
-        self.search_query.clear();
+        self.search_editor.clear();
         self.search_selected = 0;
         self.scroll_offset = 0.0;
         self.hover = HitTarget::None;
@@ -86,7 +105,7 @@ impl AppState {
             is_error: false,
         };
         self.search_entered_from_peek = false;
-        self.search_query.clear();
+        self.search_editor.clear();
         self.search_selected = 0;
         self.hover = HitTarget::None;
         self.context_menu = None;
@@ -106,7 +125,7 @@ impl AppState {
     pub(super) fn refresh_search_results(&mut self) {
         self.search_results = search::filter_apps_with_recency(
             &self.all_apps_cache,
-            &self.search_query,
+            self.search_editor.text(),
             &self.recent_launches,
         );
         if self.search_results.is_empty() || self.search_selected >= self.search_results.len() {
@@ -115,43 +134,18 @@ impl AppState {
     }
 
     pub fn on_search_char(&mut self, ch: char) -> bool {
-        if !self.is_search_active() || ch.is_control() {
+        if !self.is_search_active() || !self.search_editor.insert_char(ch) {
             return false;
         }
-        if self.search_query.chars().count() >= 48 {
-            return false;
-        }
-        self.search_query.push(ch);
-        self.search_selected = 0;
-        self.scroll_offset = 0.0;
-        self.refresh_search_results();
-        self.rebuild_layout();
+        self.sync_search_after_edit();
         true
     }
 
     pub fn clear_search_query(&mut self) -> bool {
-        if !self.is_search_active() || self.search_query.is_empty() {
+        if !self.is_search_active() || !self.search_editor.clear() {
             return false;
         }
-        self.search_query.clear();
-        self.search_selected = 0;
-        self.scroll_offset = 0.0;
-        self.refresh_search_results();
-        self.rebuild_layout();
-        true
-    }
-
-    pub fn on_search_backspace(&mut self) -> bool {
-        if !self.is_search_active() {
-            return false;
-        }
-        if self.search_query.pop().is_none() {
-            return false;
-        }
-        self.search_selected = 0;
-        self.scroll_offset = 0.0;
-        self.refresh_search_results();
-        self.rebuild_layout();
+        self.sync_search_after_edit();
         true
     }
 

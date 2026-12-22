@@ -751,3 +751,36 @@ fn fullscreen_blacklist_add_dedup_remove_and_clear() {
     assert!(cfg.edge.fullscreen_blacklist.is_empty());
     assert_eq!(cfg.clear_fullscreen_blacklist(), 0);
 }
+
+#[test]
+fn default_config_localizes_folders_for_english_without_touching_existing_file() {
+    let en_toml = default_config_toml_for_lang(UiLang::EnUs);
+    let en_cfg: AppConfig = toml::from_str(&en_toml).expect("英文默认配置必须可解析");
+    let en_names: Vec<&str> = en_cfg.folders.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(en_names, vec!["Downloads", "Documents", "Pictures"]);
+
+    let zh_toml = default_config_toml_for_lang(UiLang::ZhCn);
+    assert_eq!(zh_toml, DEFAULT_CONFIG_TOML);
+
+    let dir = TempDirGuard::new("en_default_folders");
+    let cfg_path = dir.0.join("config.toml");
+
+    // 首次创建（英文系统）：写入英文默认文件夹名
+    let created = load_or_create_at_with_stamp_for_lang(&cfg_path, 1, UiLang::EnUs);
+    let created_names: Vec<&str> = created.folders.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(created_names, vec!["Downloads", "Documents", "Pictures"]);
+
+    // 已有自定义配置文件：即便换用不同系统语言也绝不改写
+    let custom = r#"
+[[folders]]
+name = "我的工具"
+kind = "directory"
+path = "%USERPROFILE%\\Tools"
+max_items = 10
+"#;
+    fs::write(&cfg_path, custom).expect("写入自定义配置失败");
+    let loaded = load_or_create_at_with_stamp_for_lang(&cfg_path, 2, UiLang::EnUs);
+    let loaded_names: Vec<&str> = loaded.folders.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(loaded_names, vec!["我的工具"]);
+    assert_eq!(fs::read_to_string(&cfg_path).expect("读取配置失败"), custom);
+}

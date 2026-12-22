@@ -85,7 +85,7 @@ pub(super) unsafe fn draw_list_area(
         );
     }
 
-    if app.is_search_active() && apps.is_empty() && !app.search_query.is_empty() {
+    if app.is_search_active() && apps.is_empty() && !app.search_query().is_empty() {
         let msg_rect = D2D_RECT_F {
             left: app.layout.list_clip_rect.x + 24.0,
             top: app.layout.list_clip_rect.y + 18.0,

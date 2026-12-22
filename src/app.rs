@@ -12,8 +12,12 @@ use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::model::{AppEntry, FolderItem, LauncherSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
 use crate::core::recent_launches::RecentLaunches;
+use crate::core::text_edit::SingleLineEditor;
 use crate::core::wave_physics::{EntranceAnim, WavePhysics};
 use std::collections::HashMap;
+
+pub const SEARCH_MAX_CHARS: usize = 48;
+pub const RENAME_MAX_CHARS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TopBarMode {
@@ -25,7 +29,7 @@ pub enum TopBarMode {
     },
     RenameFolder {
         folder_id: String,
-        draft: String,
+        editor: SingleLineEditor,
     },
 }
 
@@ -35,7 +39,7 @@ pub enum ClickOutcome {
     LaunchAndHide(String),
     OpenFolder(String),
     EnterSearch,
-    FocusTopBar,
+    FocusTopBar(f32),
     TopBarAction,
     SwitchToAppsMode,
     DismissOnboarding,
@@ -57,7 +61,7 @@ pub struct AppState {
     all_apps_cache: Vec<AppEntry>,
     pub top_bar: TopBarMode,
     pub search_entered_from_peek: bool,
-    pub search_query: String,
+    pub search_editor: SingleLineEditor,
     pub search_selected: usize,
     search_results: Vec<AppEntry>,
     pub recent_launches: RecentLaunches,

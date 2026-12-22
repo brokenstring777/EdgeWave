@@ -1,5 +1,6 @@
 mod ambient_painter;
 mod context_menu_painter;
+mod editor_field_painter;
 mod glass_lenses;
 mod helpers;
 mod icons;
@@ -22,6 +23,7 @@ use self::popover_painter::draw_popover;
 use self::rail_painter::draw_rail;
 use self::surfaces::draw_edge_scrim;
 use self::top_bar_painter::{draw_search_icon_button, draw_top_bar};
+pub(super) use self::editor_field_painter::{compute_editor_scroll_x, top_bar_input_bounds};
 use crate::app::AppState;
 use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::qyin_glass::GlassDensity;
