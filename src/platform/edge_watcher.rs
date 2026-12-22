@@ -1,7 +1,7 @@
 use crate::core::config::{config_path, AppConfig};
 use crate::core::model::AppEvent;
 use crate::platform::fullscreen;
-use crate::platform::monitor::{is_outer_edge, MonitorInfo};
+use crate::platform::monitor::{is_outer_edge, primary_index, MonitorInfo};
 use crate::platform::wallpaper;
 use std::fs;
 use std::sync::mpsc::Sender;
@@ -43,6 +43,7 @@ pub struct WatcherShared {
     pub self_saved_cfg_mtime: Option<SystemTime>,
     pub config: AppConfig,
     pub monitors: Vec<MonitorInfo>,
+    pub last_foreground_exe: Option<String>,
     pub stop: bool,
 }
 
@@ -71,6 +72,7 @@ impl EdgeWatcherHandle {
             self_saved_cfg_mtime: None,
             config,
             monitors,
+            last_foreground_exe: None,
             stop: false,
         }));
         let state_ref = Arc::clone(&shared);
@@ -118,6 +120,13 @@ impl EdgeWatcherHandle {
 
     pub fn is_paused(&self) -> bool {
         self.shared.lock().map(|g| g.paused).unwrap_or(false)
+    }
+
+    pub fn last_foreground_exe(&self) -> Option<String> {
+        self.shared
+            .lock()
+            .ok()
+            .and_then(|g| g.last_foreground_exe.clone())
     }
 
     pub fn set_pause_auto_hide(&self, pause: bool) {
@@ -189,6 +198,7 @@ fn watcher_loop(
     let mut last_ambient_exposed = false;
     let mut last_scene_check = Instant::now();
     let mut scene_tracker = fullscreen::BackdropSceneTracker::new();
+    let mut last_fg_hwnd: isize = 0;
 
     loop {
         thread::sleep(POLL_INTERVAL);
@@ -203,6 +213,15 @@ fn watcher_loop(
         };
 
         let now = Instant::now();
+        let fg = fullscreen::foreground_hwnd_raw();
+        if fg != 0 && fg != last_fg_hwnd {
+            last_fg_hwnd = fg;
+            if let Some(exe) = fullscreen::query_app_exe_for_hwnd(fg, hwnd_raw) {
+                if let Ok(mut g) = shared.lock() {
+                    g.last_foreground_exe = Some(exe);
+                }
+            }
+        }
         if now.duration_since(last_cfg_check) >= CONFIG_CHECK_INTERVAL {
             last_cfg_check = now;
             let cur_mtime = read_mtime(&cfg_path);
@@ -299,6 +318,7 @@ fn watcher_loop(
                 is_right,
                 trigger_w,
                 snap.config.edge.vertical_range,
+                snap.config.edge.primary_monitor_only,
             );
 
             match matched_mon {
@@ -393,9 +413,15 @@ fn find_triggered_monitor(
     is_right: bool,
     trigger_w: i32,
     vertical_range: [f32; 2],
+    primary_only: bool,
 ) -> Option<usize> {
+    let primary_idx = primary_index(monitors);
     for (idx, mon) in monitors.iter().enumerate() {
-        if !is_outer_edge(monitors, idx, is_right) {
+        if primary_only {
+            if idx != primary_idx {
+                continue;
+            }
+        } else if !is_outer_edge(monitors, idx, is_right) {
             continue;
         }
         let (y0, y1) = mon.trigger_y_bounds(vertical_range);
@@ -624,5 +650,75 @@ mod tests {
     fn wallpaper_check_interval_is_faster_when_expanded() {
         assert_eq!(wallpaper_check_interval(true), Duration::from_millis(400));
         assert_eq!(wallpaper_check_interval(false), Duration::from_secs(2));
+    }
+
+    #[test]
+    fn find_triggered_monitor_respects_primary_only_and_internal_seam() {
+        // [副屏 (-1920..0)][主屏 (0..1920)]
+        let monitors = vec![
+            MonitorInfo {
+                left: -1920,
+                top: 0,
+                right: 0,
+                bottom: 1080,
+                work_left: -1920,
+                work_top: 0,
+                work_right: 0,
+                work_bottom: 1032,
+                dpi: 96.0,
+                is_primary: false,
+            },
+            MonitorInfo {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+                work_left: 0,
+                work_top: 0,
+                work_right: 1920,
+                work_bottom: 1032,
+                dpi: 96.0,
+                is_primary: true,
+            },
+        ];
+        let vrange = [0.16, 0.84];
+
+        // primary_only = false：屏蔽主屏拼接内侧左边，允许副屏外侧左边
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: 0, y: 500 }, false, 2, vrange, false),
+            None
+        );
+        assert_eq!(
+            find_triggered_monitor(
+                &monitors,
+                POINT { x: -1920, y: 500 },
+                false,
+                2,
+                vrange,
+                false
+            ),
+            Some(0)
+        );
+
+        // primary_only = true：即使主屏在右侧，主屏左边仍可触发，副屏外侧左边被屏蔽
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: 0, y: 500 }, false, 2, vrange, true),
+            Some(1)
+        );
+        assert_eq!(
+            find_triggered_monitor(
+                &monitors,
+                POINT { x: -1920, y: 500 },
+                false,
+                2,
+                vrange,
+                true
+            ),
+            None
+        );
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: 1919, y: 500 }, true, 2, vrange, true),
+            Some(1)
+        );
     }
 }

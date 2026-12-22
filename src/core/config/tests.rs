@@ -631,3 +631,80 @@ fn live_backdrop_refresh_defaults_false_and_toggles_roundtrip() {
     let reparsed_off: AppConfig = toml::from_str(&serialized_off).expect("反序列化必须成功");
     assert!(!reparsed_off.appearance.live_backdrop_refresh);
 }
+
+#[test]
+fn primary_monitor_only_defaults_false_and_roundtrips() {
+    let from_default_toml: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置可解析");
+    assert!(!from_default_toml.edge.primary_monitor_only);
+
+    let legacy: AppConfig = toml::from_str("[edge]\nside = \"right\"\n").expect("旧配置兼容");
+    assert!(!legacy.edge.primary_monitor_only);
+
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.edge.primary_monitor_only);
+    cfg.set_primary_monitor_only(true);
+    assert!(cfg.edge.primary_monitor_only);
+
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
+    assert!(reparsed.edge.primary_monitor_only);
+}
+
+#[test]
+fn sensitivity_preset_maps_exact_delays_and_custom_returns_none() {
+    assert_eq!(SensitivityPreset::Fast.hover_delay_ms(), 60);
+    assert_eq!(SensitivityPreset::Standard.hover_delay_ms(), 100);
+    assert_eq!(SensitivityPreset::Guarded.hover_delay_ms(), 180);
+    assert_eq!(
+        SensitivityPreset::from_hover_delay_ms(60),
+        Some(SensitivityPreset::Fast)
+    );
+    assert_eq!(
+        SensitivityPreset::from_hover_delay_ms(100),
+        Some(SensitivityPreset::Standard)
+    );
+    assert_eq!(
+        SensitivityPreset::from_hover_delay_ms(180),
+        Some(SensitivityPreset::Guarded)
+    );
+    assert_eq!(SensitivityPreset::from_hover_delay_ms(120), None);
+
+    let mut cfg = AppConfig::default();
+    assert_eq!(cfg.sensitivity_preset(), Some(SensitivityPreset::Standard));
+    cfg.set_sensitivity_preset(SensitivityPreset::Fast);
+    assert_eq!(cfg.edge.hover_delay_ms, 60);
+    assert_eq!(cfg.sensitivity_preset(), Some(SensitivityPreset::Fast));
+    cfg.set_sensitivity_preset(SensitivityPreset::Guarded);
+    assert_eq!(cfg.edge.hover_delay_ms, 180);
+    assert_eq!(cfg.sensitivity_preset(), Some(SensitivityPreset::Guarded));
+    cfg.edge.hover_delay_ms = 120;
+    assert_eq!(cfg.sensitivity_preset(), None);
+}
+
+#[test]
+fn fullscreen_blacklist_add_dedup_remove_and_clear() {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.add_fullscreen_blacklist("   "));
+    assert!(!cfg.is_in_fullscreen_blacklist("  "));
+    assert!(cfg.add_fullscreen_blacklist("  Code.exe  "));
+    assert!(!cfg.add_fullscreen_blacklist("code.exe"));
+    assert!(cfg.add_fullscreen_blacklist("vlc.exe"));
+    assert_eq!(cfg.edge.fullscreen_blacklist, vec!["Code.exe", "vlc.exe"]);
+    assert!(cfg.is_in_fullscreen_blacklist(" CODE.EXE "));
+
+    assert!(!cfg.remove_fullscreen_blacklist("   "));
+    assert!(!cfg.remove_fullscreen_blacklist("missing.exe"));
+    assert!(cfg.remove_fullscreen_blacklist(" CODE.exe "));
+    assert!(!cfg.is_in_fullscreen_blacklist("code.exe"));
+    assert_eq!(cfg.edge.fullscreen_blacklist, vec!["vlc.exe"]);
+
+    assert!(cfg.add_fullscreen_blacklist("mpv.exe"));
+    assert_eq!(cfg.remove_fullscreen_blacklist_at(5), None);
+    assert_eq!(
+        cfg.remove_fullscreen_blacklist_at(0).as_deref(),
+        Some("vlc.exe")
+    );
+    assert_eq!(cfg.clear_fullscreen_blacklist(), 1);
+    assert!(cfg.edge.fullscreen_blacklist.is_empty());
+    assert_eq!(cfg.clear_fullscreen_blacklist(), 0);
+}

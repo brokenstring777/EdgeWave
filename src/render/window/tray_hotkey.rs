@@ -4,7 +4,7 @@ use crate::core::icon_normalize::IconStyle;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::core::search::HotkeySpec;
-use crate::platform::{autostart, launcher, monitor};
+use crate::platform::{autostart, fullscreen, launcher, monitor};
 use crate::platform::tray::{TrayAction, TrayMenuState};
 use std::time::Duration;
 use windows::core::{w, HSTRING};
@@ -144,6 +144,9 @@ impl WindowHost {
                 let hotkey_label = self.app.config.hotkey_display_label();
                 let auto_on = autostart::is_enabled();
                 let hidden_apps = self.app.config.hidden_apps().to_vec();
+                let fg_exe = fullscreen::query_foreground_app_exe(self.hwnd.0 as isize)
+                    .or_else(|| self.watcher.last_foreground_exe())
+                    .or_else(|| fullscreen::query_topmost_normal_app_exe(self.hwnd.0 as isize));
                 let custom_menu_items: Vec<(String, bool)> = self
                     .app
                     .config
@@ -176,6 +179,10 @@ impl WindowHost {
                     source_preset: self.app.config.source_preset(),
                     uwp_enabled: self.app.config.should_scan_uwp(),
                     panel_side: self.app.side,
+                    primary_monitor_only: self.app.config.edge.primary_monitor_only,
+                    sensitivity_preset: self.app.config.sensitivity_preset(),
+                    foreground_app_exe: fg_exe.as_deref(),
+                    fullscreen_blacklist: &self.app.config.edge.fullscreen_blacklist,
                     language_pref: self.app.config.resolved_language_pref(),
                     ui_lang: self.app.ui_lang,
                     autostart_enabled: auto_on,
@@ -319,6 +326,13 @@ impl WindowHost {
                                 ));
                             }
                         }
+                        TrayAction::SetPrimaryMonitorOnly(v) => self.set_primary_monitor_only(v),
+                        TrayAction::SetSensitivityPreset(p) => self.set_sensitivity_preset(p),
+                        TrayAction::ToggleForegroundBlacklist => {
+                            self.toggle_foreground_blacklist(fg_exe.as_deref());
+                        }
+                        TrayAction::RemoveBlacklistItem(i) => self.remove_blacklist_item(i),
+                        TrayAction::ClearBlacklist => self.clear_blacklist(),
                         TrayAction::SetLanguage(pref) => {
                             if self.app.config.appearance.language != pref.as_config_str() {
                                 let mut cfg = self.app.config.clone();

@@ -150,6 +150,43 @@ impl UiLang {
             Self::EnUs => format!("Restore All ({count})"),
         }
     }
+
+    pub fn tray_quiet_list_root(self, count: usize) -> String {
+        match (self, count) {
+            (Self::ZhCn, 0) => "免打扰名单".to_string(),
+            (Self::ZhCn, n) => format!("免打扰名单 ({n})"),
+            (Self::EnUs, 0) => "Quiet List".to_string(),
+            (Self::EnUs, n) => format!("Quiet List ({n})"),
+        }
+    }
+
+    pub fn tray_quiet_add_fg(self, exe: &str) -> String {
+        match self {
+            Self::ZhCn => format!("静默当前应用: {exe}"),
+            Self::EnUs => format!("Silence Current: {exe}"),
+        }
+    }
+
+    pub fn tray_quiet_remove_fg(self, exe: &str) -> String {
+        match self {
+            Self::ZhCn => format!("已静默: {exe}（点击移除）"),
+            Self::EnUs => format!("Silenced: {exe} (Click to remove)"),
+        }
+    }
+
+    pub fn tray_quiet_remove_item(self, exe: &str) -> String {
+        match self {
+            Self::ZhCn => format!("移除: {exe}"),
+            Self::EnUs => format!("Remove: {exe}"),
+        }
+    }
+
+    pub fn tray_quiet_clear_all(self, count: usize) -> String {
+        match self {
+            Self::ZhCn => format!("清空名单 ({count})"),
+            Self::EnUs => format!("Clear List ({count})"),
+        }
+    }
 }
 
 pub fn format_ambient_date(month: u16, day: u16, weekday: u16, lang: UiLang) -> String {
@@ -217,9 +254,15 @@ define_ui_texts! {
     tray_wallpaper_accent: ("跟随壁纸主题色", "Follow Wallpaper Accent"),
     tray_live_backdrop: ("动态壁纸实时跟随", "Live Wallpaper Sync"),
     tray_ambient: ("壁纸欣赏模式", "Wallpaper Ambient Mode"),
-    tray_side_submenu: ("屏幕侧边", "Panel Side"),
-    tray_side_left: ("左侧", "Left"),
-    tray_side_right: ("右侧", "Right"),
+    tray_edge_submenu: ("边缘与触发", "Edge & Trigger"),
+    tray_side_left: ("侧边：左侧", "Side: Left"),
+    tray_side_right: ("侧边：右侧", "Side: Right"),
+    tray_monitor_all: ("显示器：全部外边缘", "Monitors: All Outer Edges"),
+    tray_monitor_primary: ("显示器：仅主显示器", "Monitors: Primary Only"),
+    tray_sens_fast: ("灵敏度：敏捷 (60ms)", "Sensitivity: Fast (60 ms)"),
+    tray_sens_standard: ("灵敏度：标准 (100ms)", "Sensitivity: Standard (100 ms)"),
+    tray_sens_guarded: ("灵敏度：防误触 (180ms)", "Sensitivity: Guarded (180 ms)"),
+    tray_quiet_list_empty_hint: ("暂无可添加的前台应用", "No foreground app detected"),
     tray_language_submenu: ("语言 (Language)", "Language (语言)"),
     tray_language_auto: ("跟随系统 (Auto)", "Follow System (Auto)"),
     tray_language_zh: ("简体中文", "简体中文"),
@@ -385,5 +428,27 @@ mod tests {
             .contains("Change Search Hotkey..."));
         assert!(UiLang::EnUs.autostart_failed(false, "denied").contains("disable"));
         assert!(UiLang::EnUs.tray_remove_custom_item("Tool", true).contains("missing"));
+    }
+
+    #[test]
+    fn quiet_list_formatted_texts_follow_language() {
+        assert_eq!(UiLang::ZhCn.tray_quiet_list_root(0), "免打扰名单");
+        assert_eq!(UiLang::EnUs.tray_quiet_list_root(0), "Quiet List");
+        assert_eq!(UiLang::ZhCn.tray_quiet_list_root(3), "免打扰名单 (3)");
+        assert_eq!(UiLang::EnUs.tray_quiet_list_root(3), "Quiet List (3)");
+        assert_eq!(UiLang::ZhCn.tray_quiet_add_fg("Code.exe"), "静默当前应用: Code.exe");
+        assert_eq!(UiLang::EnUs.tray_quiet_add_fg("Code.exe"), "Silence Current: Code.exe");
+        assert_eq!(
+            UiLang::ZhCn.tray_quiet_remove_fg("Code.exe"),
+            "已静默: Code.exe（点击移除）"
+        );
+        assert_eq!(
+            UiLang::EnUs.tray_quiet_remove_fg("Code.exe"),
+            "Silenced: Code.exe (Click to remove)"
+        );
+        assert_eq!(UiLang::ZhCn.tray_quiet_remove_item("vlc.exe"), "移除: vlc.exe");
+        assert_eq!(UiLang::EnUs.tray_quiet_remove_item("vlc.exe"), "Remove: vlc.exe");
+        assert_eq!(UiLang::ZhCn.tray_quiet_clear_all(2), "清空名单 (2)");
+        assert_eq!(UiLang::EnUs.tray_quiet_clear_all(2), "Clear List (2)");
     }
 }

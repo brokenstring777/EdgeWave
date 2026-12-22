@@ -1,5 +1,5 @@
 use super::{WindowHost, TIMER_FOLDER_HOVER};
-use crate::core::config::{self, AppConfig};
+use crate::core::config::{self, AppConfig, SensitivityPreset};
 use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::logger;
 use crate::core::model::WorkerTask;
@@ -321,6 +321,68 @@ impl WindowHost {
         // SAFETY: 取消悬停文件夹延迟定时器。
         unsafe {
             let _ = KillTimer(self.hwnd, TIMER_FOLDER_HOVER);
+        }
+    }
+
+    pub(super) fn set_primary_monitor_only(&mut self, primary_only: bool) {
+        if self.app.config.edge.primary_monitor_only != primary_only {
+            let mut cfg = self.app.config.clone();
+            cfg.set_primary_monitor_only(primary_only);
+            self.apply_saved_config(cfg, "显示器触发策略");
+            logger::info(&format!(
+                "托盘切换触发显示器策略: primary_monitor_only={primary_only}"
+            ));
+        }
+    }
+
+    pub(super) fn set_sensitivity_preset(&mut self, preset: SensitivityPreset) {
+        if self.app.config.sensitivity_preset() != Some(preset) {
+            let mut cfg = self.app.config.clone();
+            cfg.set_sensitivity_preset(preset);
+            self.apply_saved_config(cfg, "触发灵敏度预设");
+            logger::info(&format!(
+                "托盘切换触发灵敏度: hover_delay_ms={}",
+                preset.hover_delay_ms()
+            ));
+        }
+    }
+
+    pub(super) fn toggle_foreground_blacklist(&mut self, fg_exe: Option<&str>) {
+        let Some(exe) = fg_exe.map(str::trim).filter(|s| !s.is_empty()) else {
+            return;
+        };
+        let mut cfg = self.app.config.clone();
+        if cfg.is_in_fullscreen_blacklist(exe) {
+            if cfg.remove_fullscreen_blacklist(exe) {
+                self.apply_saved_config(cfg, "免打扰名单");
+                logger::info(&format!("托盘移除免打扰应用: {exe}"));
+            }
+        } else if cfg.add_fullscreen_blacklist(exe) {
+            let auto_enabled = !cfg.edge.ignore_fullscreen;
+            if auto_enabled {
+                cfg.edge.ignore_fullscreen = true;
+            }
+            self.apply_saved_config(cfg, "免打扰名单");
+            logger::info(&format!(
+                "托盘添加免打扰应用: {exe} (auto_enable_quiet={auto_enabled})"
+            ));
+        }
+    }
+
+    pub(super) fn remove_blacklist_item(&mut self, idx: usize) {
+        let mut cfg = self.app.config.clone();
+        if let Some(exe) = cfg.remove_fullscreen_blacklist_at(idx) {
+            self.apply_saved_config(cfg, "免打扰名单");
+            logger::info(&format!("托盘移除免打扰应用: {exe}"));
+        }
+    }
+
+    pub(super) fn clear_blacklist(&mut self) {
+        let mut cfg = self.app.config.clone();
+        let count = cfg.clear_fullscreen_blacklist();
+        if count > 0 {
+            self.apply_saved_config(cfg, "免打扰名单");
+            logger::info(&format!("托盘清空免打扰名单: {count} 项"));
         }
     }
 }

@@ -1,5 +1,5 @@
 use super::expand_env_vars;
-use super::schema::{AppConfig, CustomAppConfig, FolderConfig, SourcePreset};
+use super::schema::{AppConfig, CustomAppConfig, FolderConfig, SensitivityPreset, SourcePreset};
 use crate::core::i18n::LanguagePref;
 use crate::core::icon_normalize::IconStyle;
 use crate::core::model::{fnv1a64_hex, FolderKind, FolderSpec};
@@ -80,6 +80,42 @@ impl AppConfig {
     pub fn toggle_ignore_fullscreen(&mut self) -> bool {
         self.edge.ignore_fullscreen = !self.edge.ignore_fullscreen;
         self.edge.ignore_fullscreen
+    }
+
+    pub fn set_primary_monitor_only(&mut self, primary_only: bool) {
+        self.edge.primary_monitor_only = primary_only;
+    }
+    pub fn sensitivity_preset(&self) -> Option<SensitivityPreset> {
+        SensitivityPreset::from_hover_delay_ms(self.edge.hover_delay_ms)
+    }
+    pub fn set_sensitivity_preset(&mut self, preset: SensitivityPreset) {
+        self.edge.hover_delay_ms = preset.hover_delay_ms();
+    }
+    pub fn is_in_fullscreen_blacklist(&self, exe_name: &str) -> bool {
+        let needle = exe_name.trim();
+        !needle.is_empty() && self.edge.fullscreen_blacklist.iter().any(|e| e.trim().eq_ignore_ascii_case(needle))
+    }
+    pub fn add_fullscreen_blacklist(&mut self, exe_name: &str) -> bool {
+        let trimmed = exe_name.trim();
+        if trimmed.is_empty() || self.is_in_fullscreen_blacklist(trimmed) { return false; }
+        self.edge.fullscreen_blacklist.push(trimmed.to_string());
+        true
+    }
+    pub fn remove_fullscreen_blacklist(&mut self, exe_name: &str) -> bool {
+        let needle = exe_name.trim();
+        if needle.is_empty() { return false; }
+        let before = self.edge.fullscreen_blacklist.len();
+        self.edge.fullscreen_blacklist.retain(|e| !e.trim().eq_ignore_ascii_case(needle));
+        self.edge.fullscreen_blacklist.len() != before
+    }
+    pub fn remove_fullscreen_blacklist_at(&mut self, idx: usize) -> Option<String> {
+        (idx < self.edge.fullscreen_blacklist.len())
+            .then(|| self.edge.fullscreen_blacklist.remove(idx))
+    }
+    pub fn clear_fullscreen_blacklist(&mut self) -> usize {
+        let n = self.edge.fullscreen_blacklist.len();
+        self.edge.fullscreen_blacklist.clear();
+        n
     }
 
     pub fn resolved_glass_density(&self) -> GlassDensity {

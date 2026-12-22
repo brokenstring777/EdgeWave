@@ -16,7 +16,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
     GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION,
-    WS_EX_TOOLWINDOW,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 struct HandleGuard(HANDLE);
@@ -65,27 +65,16 @@ pub fn is_blocked(self_hwnd_raw: isize, ignore_fullscreen: bool, blacklist: &[St
             if let Some(exe_name) = foreground_process_name(fg) {
                 if blacklist
                     .iter()
-                    .any(|b| !b.is_empty() && b.eq_ignore_ascii_case(&exe_name))
+                    .any(|b| !b.trim().is_empty() && b.trim().eq_ignore_ascii_case(&exe_name))
                 {
                     return true;
                 }
             }
         }
 
-        let mut win_rc = RECT::default();
-        if GetWindowRect(fg, &mut win_rc).is_err() {
+        let Some((win_rc, mon)) = window_and_monitor_rect(fg) else {
             return false;
-        }
-
-        let hmon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
         };
-        if !GetMonitorInfoW(hmon, &mut info).as_bool() {
-            return false;
-        }
-        let mon = info.rcMonitor;
 
         let covers_monitor = win_rc.left <= mon.left + 2
             && win_rc.top <= mon.top + 2
@@ -101,25 +90,154 @@ pub fn is_blocked(self_hwnd_raw: isize, ignore_fullscreen: bool, blacklist: &[St
     }
 }
 
+fn is_ignored_shell_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "TopLevelWindowForOverflowXamlIsland"
+            | "NotifyIconOverflowWindow"
+            | "Shell_InputSwitchTopLevelWindow"
+    )
+}
+
 unsafe fn is_shell_desktop_window(hwnd: HWND) -> bool {
     let mut buf = [0u16; 64];
     let len = GetClassNameW(hwnd, &mut buf);
     if len <= 0 {
         return false;
     }
-    let class_name = String::from_utf16_lossy(&buf[..len as usize]);
-    matches!(
-        class_name.as_str(),
-        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    is_ignored_shell_class(&String::from_utf16_lossy(&buf[..len as usize]))
+}
+
+fn is_non_app_ex_style(ex_style: u32) -> bool {
+    let tool_only = (ex_style & WS_EX_TOOLWINDOW.0) != 0 && (ex_style & WS_EX_APPWINDOW.0) == 0;
+    tool_only || (ex_style & (WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0)) != 0
+}
+
+fn is_thin_edge_bar_rect(
+    win_rc: (i32, i32, i32, i32),
+    mon_rc: (i32, i32, i32, i32),
+    has_caption: bool,
+) -> bool {
+    if has_caption {
+        return false;
+    }
+    let (w, h) = (win_rc.2.saturating_sub(win_rc.0), win_rc.3.saturating_sub(win_rc.1));
+    let (mon_w, mon_h) = (mon_rc.2.saturating_sub(mon_rc.0), mon_rc.3.saturating_sub(mon_rc.1));
+    if w <= 0 || h <= 0 || mon_w <= 0 || mon_h <= 0 {
+        return false;
+    }
+    let horiz = (win_rc.1 <= mon_rc.1 + 4 || win_rc.3 >= mon_rc.3 - 4)
+        && h <= 160
+        && w.saturating_mul(2) >= mon_w;
+    let vert = (win_rc.0 <= mon_rc.0 + 4 || win_rc.2 >= mon_rc.2 - 4)
+        && w <= 160
+        && h.saturating_mul(2) >= mon_h;
+    horiz || vert
+}
+
+unsafe fn window_and_monitor_rect(hwnd: HWND) -> Option<(RECT, RECT)> {
+    let mut win_rc = RECT::default();
+    if GetWindowRect(hwnd, &mut win_rc).is_err() {
+        return None;
+    }
+    let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    GetMonitorInfoW(hmon, &mut info).as_bool().then_some((win_rc, info.rcMonitor))
+}
+
+unsafe fn is_dwm_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let p = (&mut cloaked as *mut u32).cast();
+    DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, p, size_of::<u32>() as u32).is_ok() && cloaked != 0
+}
+
+unsafe fn is_non_app_foreground_window(hwnd: HWND) -> bool {
+    if is_shell_desktop_window(hwnd)
+        || is_non_app_ex_style(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32)
+    {
+        return true;
+    }
+    let Some((win_rc, mon)) = window_and_monitor_rect(hwnd) else {
+        return false;
+    };
+    let has_caption = (GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_CAPTION.0) == WS_CAPTION.0;
+    is_thin_edge_bar_rect(
+        (win_rc.left, win_rc.top, win_rc.right, win_rc.bottom),
+        (mon.left, mon.top, mon.right, mon.bottom),
+        has_caption,
     )
+}
+
+/// 返回当前前台窗口原始句柄（无前台窗口时返回 `0`）。
+pub fn foreground_hwnd_raw() -> isize {
+    // SAFETY: 只读查询当前前台窗口句柄。
+    unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// 按句柄查询外部普通应用的可执行文件名；跳过空句柄、自身窗口/PID及外壳/工具栏/细边条窗口。
+pub fn query_app_exe_for_hwnd(hwnd_raw: isize, self_hwnd_raw: isize) -> Option<String> {
+    if hwnd_raw == 0 || hwnd_raw == self_hwnd_raw {
+        return None;
+    }
+    let hwnd = HWND(hwnd_raw as *mut _);
+    // SAFETY: 只读查询窗口归属进程、类名、样式与几何，不修改外部窗口状态。
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == std::process::id() || is_non_app_foreground_window(hwnd) {
+            return None;
+        }
+        process_name_by_pid(pid)
+    }
+}
+
+/// 查询当前前台普通应用的可执行文件名。
+pub fn query_foreground_app_exe(self_hwnd_raw: isize) -> Option<String> {
+    query_app_exe_for_hwnd(foreground_hwnd_raw(), self_hwnd_raw)
+}
+
+struct TopmostAppProbe {
+    self_hwnd_raw: isize,
+    exe: Option<String>,
+}
+
+/// 通过 Z 序从顶到底查找首个可见、非最小化、非隐匿、尺寸达标的外部普通应用进程名。
+pub fn query_topmost_normal_app_exe(self_hwnd_raw: isize) -> Option<String> {
+    let mut probe = TopmostAppProbe { self_hwnd_raw, exe: None };
+    // SAFETY: EnumWindows 同步回调，probe 在调用期间保持有效。
+    unsafe {
+        let _ = EnumWindows(Some(enum_topmost_app_proc), LPARAM(&mut probe as *mut _ as isize));
+    }
+    probe.exe
+}
+
+unsafe extern "system" fn enum_topmost_app_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let probe = &mut *(lparam.0 as *mut TopmostAppProbe);
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() || is_dwm_cloaked(hwnd) {
+        return BOOL(1);
+    }
+    let mut rc = RECT::default();
+    if GetWindowRect(hwnd, &mut rc).is_err() || (rc.right - rc.left) < 80 || (rc.bottom - rc.top) < 60 {
+        return BOOL(1);
+    }
+    if let Some(exe) = query_app_exe_for_hwnd(hwnd.0 as isize, probe.self_hwnd_raw) {
+        probe.exe = Some(exe);
+        return BOOL(0);
+    }
+    BOOL(1)
 }
 
 unsafe fn foreground_process_name(hwnd: HWND) -> Option<String> {
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    if pid == 0 {
-        return None;
-    }
+    (pid != 0).then(|| process_name_by_pid(pid)).flatten()
+}
+
+unsafe fn process_name_by_pid(pid: u32) -> Option<String> {
     let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
     let guard = HandleGuard(handle);
 
@@ -172,16 +290,7 @@ unsafe extern "system" fn enum_expose_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     }
 
     // 跳过被 DWM 隐匿（例如其他虚拟桌面或后台 UWP 挂起态）的窗口
-    let mut cloaked = 0u32;
-    if DwmGetWindowAttribute(
-        hwnd,
-        DWMWA_CLOAKED,
-        (&mut cloaked as *mut u32).cast(),
-        size_of::<u32>() as u32,
-    )
-    .is_ok()
-        && cloaked != 0
-    {
+    if is_dwm_cloaked(hwnd) {
         return BOOL(1);
     }
 
@@ -197,17 +306,14 @@ unsafe extern "system" fn enum_expose_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     let len = GetClassNameW(hwnd, &mut buf);
     if len > 0 {
         let cname = String::from_utf16_lossy(&buf[..len as usize]);
-        if matches!(
-            cname.as_str(),
-            "Progman"
-                | "WorkerW"
-                | "Shell_TrayWnd"
-                | "Shell_SecondaryTrayWnd"
-                | "Windows.UI.Core.CoreWindow"
-                | "EdgeWaveOverlayWindow"
-                | "XamlExplorerHostIslandWindow"
-                | "Shell_InputSwitchTopLevelWindow"
-        ) {
+        if is_ignored_shell_class(&cname)
+            || matches!(
+                cname.as_str(),
+                "Windows.UI.Core.CoreWindow"
+                    | "EdgeWaveOverlayWindow"
+                    | "XamlExplorerHostIslandWindow"
+            )
+        {
             return BOOL(1);
         }
     }
@@ -345,32 +451,11 @@ unsafe fn external_normal_window_rect(hwnd: HWND, self_pid: u32) -> Option<(i32,
     if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
         return None;
     }
-    let mut cloaked = 0u32;
-    if DwmGetWindowAttribute(
-        hwnd,
-        DWMWA_CLOAKED,
-        (&mut cloaked as *mut u32).cast(),
-        size_of::<u32>() as u32,
-    )
-    .is_ok()
-        && cloaked != 0
-    {
+    if is_dwm_cloaked(hwnd) {
         return None;
     }
-    let mut buf = [0u16; 64];
-    let len = GetClassNameW(hwnd, &mut buf);
-    if len > 0 {
-        let cname = String::from_utf16_lossy(&buf[..len as usize]);
-        if matches!(
-            cname.as_str(),
-            "Progman"
-                | "WorkerW"
-                | "Shell_TrayWnd"
-                | "Shell_SecondaryTrayWnd"
-                | "Shell_InputSwitchTopLevelWindow"
-        ) {
-            return None;
-        }
+    if is_shell_desktop_window(hwnd) {
+        return None;
     }
     let mut rc = RECT::default();
     if GetWindowRect(hwnd, &mut rc).is_err() {
@@ -403,6 +488,39 @@ unsafe extern "system" fn enum_scene_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn is_non_app_ex_style_filters_tool_noactivate_and_transparent() {
+        assert!(!is_non_app_ex_style(0));
+        assert!(!is_non_app_ex_style(WS_EX_APPWINDOW.0));
+        // topbar.exe 实查样式：TOOLWINDOW | NOACTIVATE | LAYERED | TOPMOST
+        assert!(is_non_app_ex_style(0x0808_0098));
+        assert!(is_non_app_ex_style(WS_EX_TOOLWINDOW.0));
+        assert!(!is_non_app_ex_style(WS_EX_TOOLWINDOW.0 | WS_EX_APPWINDOW.0));
+        assert!(is_non_app_ex_style(WS_EX_NOACTIVATE.0));
+        assert!(is_non_app_ex_style(WS_EX_TRANSPARENT.0));
+        assert!(is_non_app_ex_style(
+            WS_EX_TOOLWINDOW.0 | WS_EX_APPWINDOW.0 | WS_EX_NOACTIVATE.0
+        ));
+    }
+
+    #[test]
+    fn is_thin_edge_bar_rect_catches_bars_and_keeps_fullscreen_games() {
+        let mon = (0, 0, 2560, 1600);
+        // 2560x96 顶栏（可见顶边 & 隐藏底边）
+        assert!(is_thin_edge_bar_rect((0, 0, 2560, 96), mon, false));
+        assert!(is_thin_edge_bar_rect((0, 1600, 2560, 1696), mon, false));
+        // 侧边 Dock（左右）
+        assert!(is_thin_edge_bar_rect((0, 200, 72, 1400), mon, false));
+        assert!(is_thin_edge_bar_rect((2488, 100, 2560, 1500), mon, false));
+        // 带 WS_CAPTION 不误判
+        assert!(!is_thin_edge_bar_rect((0, 0, 2560, 96), mon, true));
+        // 2560x1600 无边框全屏游戏绝不误判
+        assert!(!is_thin_edge_bar_rect((0, 0, 2560, 1600), mon, false));
+        // 居中细长条不贴边，或宽度不足显示器一半
+        assert!(!is_thin_edge_bar_rect((0, 400, 2560, 496), mon, false));
+        assert!(!is_thin_edge_bar_rect((0, 0, 1000, 96), mon, false));
+    }
 
     #[test]
     fn rects_intersect_handles_overlap_touch_and_disjoint() {

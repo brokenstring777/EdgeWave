@@ -22,6 +22,33 @@ pub enum SourcePreset {
     Apps,
 }
 
+/// 边缘悬停触发灵敏度预设档位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SensitivityPreset {
+    Fast,
+    Standard,
+    Guarded,
+}
+
+impl SensitivityPreset {
+    pub fn from_hover_delay_ms(ms: u64) -> Option<Self> {
+        match ms {
+            60 => Some(Self::Fast),
+            100 => Some(Self::Standard),
+            180 => Some(Self::Guarded),
+            _ => None,
+        }
+    }
+
+    pub fn hover_delay_ms(self) -> u64 {
+        match self {
+            Self::Fast => 60,
+            Self::Standard => 100,
+            Self::Guarded => 180,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -61,6 +88,7 @@ impl Default for AppConfig {
 #[serde(default)]
 pub struct EdgeConfig {
     pub side: String,
+    pub primary_monitor_only: bool,
     pub trigger_width_px: i32,
     pub vertical_range: [f32; 2],
     pub hover_delay_ms: u64,
@@ -77,6 +105,7 @@ impl Default for EdgeConfig {
     fn default() -> Self {
         Self {
             side: "left".to_string(),
+            primary_monitor_only: false,
             trigger_width_px: 2,
             vertical_range: [0.16, 0.84],
             hover_delay_ms: 100,
@@ -210,6 +239,7 @@ diagnostic_logging = false      # 诊断日志开关（默认关闭并脱敏路�
 
 [edge]
 side = "left"                   # "left" | "right"
+primary_monitor_only = false    # false（全部外边缘）| true（仅主显示器触发，无视拼接内侧边）
 trigger_width_px = 2            # 贴边触发区物理宽度 (px)
 vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]
 hover_delay_ms = 100            # 停靠多久后展开 (ms)
@@ -292,6 +322,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
 ];
 const EDGE_KEYS: &[&str] = &[
     "side",
+    "primary_monitor_only",
     "trigger_width_px",
     "vertical_range",
     "hover_delay_ms",

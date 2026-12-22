@@ -1,4 +1,4 @@
-use crate::core::config::SourcePreset;
+use crate::core::config::{SensitivityPreset, SourcePreset};
 use crate::core::i18n::{self, LanguagePref, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -19,8 +19,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos,
     GetSystemMetrics, LoadIconW, LoadImageW, PostMessageW, SetForegroundWindow, TrackPopupMenuEx,
-    HICON, HMENU, ICONINFO, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, MF_CHECKED, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, MF_UNCHECKED, SM_CXSMICON, SM_CYSMICON, TPM_BOTTOMALIGN,
+    HICON, HMENU, ICONINFO, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, MF_CHECKED, MF_GRAYED,
+    MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, SM_CXSMICON, SM_CYSMICON, TPM_BOTTOMALIGN,
     TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_NULL,
 };
 
@@ -60,10 +60,19 @@ const CMD_TOGGLE_LIVE_BACKDROP: usize = 1050;
 const CMD_LANG_AUTO: usize = 1051;
 const CMD_LANG_ZH: usize = 1052;
 const CMD_LANG_EN: usize = 1053;
+const CMD_MONITOR_ALL: usize = 1054;
+const CMD_MONITOR_PRIMARY: usize = 1055;
+const CMD_SENS_FAST: usize = 1056;
+const CMD_SENS_STANDARD: usize = 1057;
+const CMD_SENS_GUARDED: usize = 1058;
+const CMD_BLACKLIST_TOGGLE_FG: usize = 1059;
+const CMD_BLACKLIST_CLEAR: usize = 1060;
 const CMD_UNHIDE_BASE: usize = 2000;
 const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
 const MAX_CUSTOM_MENU_ITEMS: usize = 200;
+const CMD_BLACKLIST_REMOVE_BASE: usize = 2600;
+const MAX_BLACKLIST_MENU_ITEMS: usize = 100;
 
 pub struct TrayMenuState<'a> {
     pub paused: bool,
@@ -81,6 +90,10 @@ pub struct TrayMenuState<'a> {
     pub source_preset: Option<SourcePreset>,
     pub uwp_enabled: bool,
     pub panel_side: PanelSide,
+    pub primary_monitor_only: bool,
+    pub sensitivity_preset: Option<SensitivityPreset>,
+    pub foreground_app_exe: Option<&'a str>,
+    pub fullscreen_blacklist: &'a [String],
     pub language_pref: LanguagePref,
     pub ui_lang: UiLang,
     pub autostart_enabled: bool,
@@ -109,6 +122,11 @@ pub enum TrayAction {
     SetAppsMode,
     ToggleUwp,
     SetSide(PanelSide),
+    SetPrimaryMonitorOnly(bool),
+    SetSensitivityPreset(SensitivityPreset),
+    ToggleForegroundBlacklist,
+    RemoveBlacklistItem(usize),
+    ClearBlacklist,
     SetLanguage(LanguagePref),
     Rescan,
     OpenConfig,
@@ -215,6 +233,16 @@ impl TrayIcon {
                 t.tray_fullscreen_quiet,
                 state.ignore_fullscreen,
             );
+            let shown_blacklist_count = state
+                .fullscreen_blacklist
+                .len()
+                .min(MAX_BLACKLIST_MENU_ITEMS);
+            let quiet_root = state
+                .ui_lang
+                .tray_quiet_list_root(state.fullscreen_blacklist.len());
+            attach_submenu(guard.0, &quiet_root, |sub| {
+                populate_quiet_list_submenu(sub, state, shown_blacklist_count);
+            });
             let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
             let hk_text = state.ui_lang.tray_toggle_hotkey(
@@ -248,8 +276,8 @@ impl TrayIcon {
             attach_submenu(guard.0, t.tray_appearance_submenu, |sub| {
                 populate_appearance_submenu(sub, state);
             });
-            attach_submenu(guard.0, t.tray_side_submenu, |sub| {
-                populate_side_submenu(sub, state.panel_side, state.ui_lang);
+            attach_submenu(guard.0, t.tray_edge_submenu, |sub| {
+                populate_edge_submenu(sub, state);
             });
             attach_submenu(guard.0, t.tray_language_submenu, |sub| {
                 populate_language_submenu(sub, state.language_pref, state.ui_lang);
@@ -282,7 +310,12 @@ impl TrayIcon {
             let flags = (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN).0;
             let cmd = TrackPopupMenuEx(guard.0, flags, pt.x, pt.y, self.hwnd, None).0 as usize;
             let _ = PostMessageW(self.hwnd, WM_NULL, WPARAM(0), LPARAM(0));
-            map_command(cmd, shown_hidden_count, shown_custom_count)
+            map_command(
+                cmd,
+                shown_hidden_count,
+                shown_custom_count,
+                shown_blacklist_count,
+            )
         }
     }
 }
@@ -292,6 +325,13 @@ impl TrayIcon {
 unsafe fn append_item(menu: HMENU, id: usize, label: &str) {
     let text = HSTRING::from(label);
     let _ = AppendMenuW(menu, MF_STRING, id, PCWSTR(text.as_ptr()));
+}
+
+/// # Safety
+/// `menu` 必须是由 `CreatePopupMenu` 创建且仍有效的菜单句柄。
+unsafe fn append_disabled(menu: HMENU, label: &str) {
+    let text = HSTRING::from(label);
+    let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, PCWSTR(text.as_ptr()));
 }
 
 /// # Safety
@@ -431,10 +471,97 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
 
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
-unsafe fn populate_side_submenu(sub: HMENU, side: PanelSide, lang: UiLang) {
-    let t = i18n::texts(lang);
-    append_check(sub, CMD_SIDE_LEFT, t.tray_side_left, side == PanelSide::Left);
-    append_check(sub, CMD_SIDE_RIGHT, t.tray_side_right, side == PanelSide::Right);
+unsafe fn populate_edge_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
+    let t = i18n::texts(state.ui_lang);
+    append_check(
+        sub,
+        CMD_SIDE_LEFT,
+        t.tray_side_left,
+        state.panel_side == PanelSide::Left,
+    );
+    append_check(
+        sub,
+        CMD_SIDE_RIGHT,
+        t.tray_side_right,
+        state.panel_side == PanelSide::Right,
+    );
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_check(
+        sub,
+        CMD_MONITOR_ALL,
+        t.tray_monitor_all,
+        !state.primary_monitor_only,
+    );
+    append_check(
+        sub,
+        CMD_MONITOR_PRIMARY,
+        t.tray_monitor_primary,
+        state.primary_monitor_only,
+    );
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_check(
+        sub,
+        CMD_SENS_FAST,
+        t.tray_sens_fast,
+        state.sensitivity_preset == Some(SensitivityPreset::Fast),
+    );
+    append_check(
+        sub,
+        CMD_SENS_STANDARD,
+        t.tray_sens_standard,
+        state.sensitivity_preset == Some(SensitivityPreset::Standard),
+    );
+    append_check(
+        sub,
+        CMD_SENS_GUARDED,
+        t.tray_sens_guarded,
+        state.sensitivity_preset == Some(SensitivityPreset::Guarded),
+    );
+}
+
+/// # Safety
+/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
+unsafe fn populate_quiet_list_submenu(
+    sub: HMENU,
+    state: &TrayMenuState<'_>,
+    shown_blacklist_count: usize,
+) {
+    let t = i18n::texts(state.ui_lang);
+    if state.foreground_app_exe.is_none() && state.fullscreen_blacklist.is_empty() {
+        append_disabled(sub, t.tray_quiet_list_empty_hint);
+        return;
+    }
+    if let Some(fg) = state.foreground_app_exe {
+        let silenced = state
+            .fullscreen_blacklist
+            .iter()
+            .any(|e| e.trim().eq_ignore_ascii_case(fg.trim()));
+        let label = if silenced {
+            state.ui_lang.tray_quiet_remove_fg(fg)
+        } else {
+            state.ui_lang.tray_quiet_add_fg(fg)
+        };
+        append_item(sub, CMD_BLACKLIST_TOGGLE_FG, &label);
+    }
+    if state.foreground_app_exe.is_some() && !state.fullscreen_blacklist.is_empty() {
+        let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    }
+    for (idx, exe) in state
+        .fullscreen_blacklist
+        .iter()
+        .take(shown_blacklist_count)
+        .enumerate()
+    {
+        let label = state.ui_lang.tray_quiet_remove_item(exe);
+        append_item(sub, CMD_BLACKLIST_REMOVE_BASE + idx, &label);
+    }
+    if !state.fullscreen_blacklist.is_empty() {
+        let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+        let clear_label = state
+            .ui_lang
+            .tray_quiet_clear_all(state.fullscreen_blacklist.len());
+        append_item(sub, CMD_BLACKLIST_CLEAR, &clear_label);
+    }
 }
 
 /// # Safety
@@ -496,6 +623,7 @@ fn map_command(
     cmd: usize,
     shown_hidden_count: usize,
     shown_custom_count: usize,
+    shown_blacklist_count: usize,
 ) -> Option<TrayAction> {
     match cmd {
         CMD_SHOW => Some(TrayAction::ShowPanel),
@@ -524,6 +652,13 @@ fn map_command(
         CMD_TOGGLE_UWP => Some(TrayAction::ToggleUwp),
         CMD_SIDE_LEFT => Some(TrayAction::SetSide(PanelSide::Left)),
         CMD_SIDE_RIGHT => Some(TrayAction::SetSide(PanelSide::Right)),
+        CMD_MONITOR_ALL => Some(TrayAction::SetPrimaryMonitorOnly(false)),
+        CMD_MONITOR_PRIMARY => Some(TrayAction::SetPrimaryMonitorOnly(true)),
+        CMD_SENS_FAST => Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Fast)),
+        CMD_SENS_STANDARD => Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Standard)),
+        CMD_SENS_GUARDED => Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Guarded)),
+        CMD_BLACKLIST_TOGGLE_FG => Some(TrayAction::ToggleForegroundBlacklist),
+        CMD_BLACKLIST_CLEAR => Some(TrayAction::ClearBlacklist),
         CMD_LANG_AUTO => Some(TrayAction::SetLanguage(LanguagePref::Auto)),
         CMD_LANG_ZH => Some(TrayAction::SetLanguage(LanguagePref::ZhCn)),
         CMD_LANG_EN => Some(TrayAction::SetLanguage(LanguagePref::EnUs)),
@@ -536,6 +671,11 @@ fn map_command(
         }
         c if (CMD_REMOVE_CUSTOM_BASE..CMD_REMOVE_CUSTOM_BASE + shown_custom_count).contains(&c) => {
             Some(TrayAction::RemoveCustomApp(c - CMD_REMOVE_CUSTOM_BASE))
+        }
+        c if (CMD_BLACKLIST_REMOVE_BASE..CMD_BLACKLIST_REMOVE_BASE + shown_blacklist_count)
+            .contains(&c) =>
+        {
+            Some(TrayAction::RemoveBlacklistItem(c - CMD_BLACKLIST_REMOVE_BASE))
         }
         CMD_AUTOSTART => Some(TrayAction::ToggleAutostart),
         CMD_EXIT => Some(TrayAction::Exit),
@@ -675,106 +815,157 @@ mod tests {
     #[test]
     fn map_command_covers_submenus_and_hidden_bounds() {
         assert_eq!(
-            map_command(CMD_DENSITY_MINIMAL, 0, 0),
+            map_command(CMD_DENSITY_MINIMAL, 0, 0, 0),
             Some(TrayAction::SetGlassDensity(GlassDensity::Minimal))
         );
         assert_eq!(
-            map_command(CMD_DENSITY_BALANCED, 0, 0),
+            map_command(CMD_DENSITY_BALANCED, 0, 0, 0),
             Some(TrayAction::SetGlassDensity(GlassDensity::Balanced))
         );
         assert_eq!(
-            map_command(CMD_DENSITY_CRYSTAL, 0, 0),
+            map_command(CMD_DENSITY_CRYSTAL, 0, 0, 0),
             Some(TrayAction::SetGlassDensity(GlassDensity::Crystal))
         );
         assert_eq!(
-            map_command(CMD_REFL_CRYSTAL, 0, 0),
+            map_command(CMD_REFL_CRYSTAL, 0, 0, 0),
             Some(TrayAction::SetGlassReflection(GlassReflection::Crystal))
         );
         assert_eq!(
-            map_command(CMD_REFL_SOFT, 0, 0),
+            map_command(CMD_REFL_SOFT, 0, 0, 0),
             Some(TrayAction::SetGlassReflection(GlassReflection::Soft))
         );
         assert_eq!(
-            map_command(CMD_REFL_SUBTLE, 0, 0),
+            map_command(CMD_REFL_SUBTLE, 0, 0, 0),
             Some(TrayAction::SetGlassReflection(GlassReflection::Subtle))
         );
         assert_eq!(
-            map_command(CMD_SIDE_LEFT, 0, 0),
+            map_command(CMD_SIDE_LEFT, 0, 0, 0),
             Some(TrayAction::SetSide(PanelSide::Left))
         );
         assert_eq!(
-            map_command(CMD_SIDE_RIGHT, 0, 0),
+            map_command(CMD_SIDE_RIGHT, 0, 0, 0),
             Some(TrayAction::SetSide(PanelSide::Right))
         );
-        assert_eq!(map_command(CMD_THEME_AUTO, 0, 0), Some(TrayAction::SetTheme("auto")));
-        assert_eq!(map_command(CMD_THEME_LIGHT, 0, 0), Some(TrayAction::SetTheme("light")));
-        assert_eq!(map_command(CMD_THEME_DARK, 0, 0), Some(TrayAction::SetTheme("dark")));
         assert_eq!(
-            map_command(CMD_TOGGLE_FULLSCREEN, 0, 0),
+            map_command(CMD_MONITOR_ALL, 0, 0, 0),
+            Some(TrayAction::SetPrimaryMonitorOnly(false))
+        );
+        assert_eq!(
+            map_command(CMD_MONITOR_PRIMARY, 0, 0, 0),
+            Some(TrayAction::SetPrimaryMonitorOnly(true))
+        );
+        assert_eq!(
+            map_command(CMD_SENS_FAST, 0, 0, 0),
+            Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Fast))
+        );
+        assert_eq!(
+            map_command(CMD_SENS_STANDARD, 0, 0, 0),
+            Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Standard))
+        );
+        assert_eq!(
+            map_command(CMD_SENS_GUARDED, 0, 0, 0),
+            Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Guarded))
+        );
+        assert_eq!(
+            map_command(CMD_BLACKLIST_TOGGLE_FG, 0, 0, 0),
+            Some(TrayAction::ToggleForegroundBlacklist)
+        );
+        assert_eq!(
+            map_command(CMD_BLACKLIST_CLEAR, 0, 0, 0),
+            Some(TrayAction::ClearBlacklist)
+        );
+        assert_eq!(map_command(CMD_THEME_AUTO, 0, 0, 0), Some(TrayAction::SetTheme("auto")));
+        assert_eq!(map_command(CMD_THEME_LIGHT, 0, 0, 0), Some(TrayAction::SetTheme("light")));
+        assert_eq!(map_command(CMD_THEME_DARK, 0, 0, 0), Some(TrayAction::SetTheme("dark")));
+        assert_eq!(
+            map_command(CMD_TOGGLE_FULLSCREEN, 0, 0, 0),
             Some(TrayAction::ToggleIgnoreFullscreen)
         );
         assert_eq!(
-            map_command(CMD_OPEN_LOGS_DIR, 0, 0),
+            map_command(CMD_OPEN_LOGS_DIR, 0, 0, 0),
             Some(TrayAction::OpenLogsDir)
         );
         assert_eq!(
-            map_command(CMD_TOGGLE_LIVE_BACKDROP, 0, 0),
+            map_command(CMD_TOGGLE_LIVE_BACKDROP, 0, 0, 0),
             Some(TrayAction::ToggleLiveBackdrop)
         );
         assert_eq!(
-            map_command(CMD_LANG_AUTO, 0, 0),
+            map_command(CMD_LANG_AUTO, 0, 0, 0),
             Some(TrayAction::SetLanguage(LanguagePref::Auto))
         );
         assert_eq!(
-            map_command(CMD_LANG_ZH, 0, 0),
+            map_command(CMD_LANG_ZH, 0, 0, 0),
             Some(TrayAction::SetLanguage(LanguagePref::ZhCn))
         );
         assert_eq!(
-            map_command(CMD_LANG_EN, 0, 0),
+            map_command(CMD_LANG_EN, 0, 0, 0),
             Some(TrayAction::SetLanguage(LanguagePref::EnUs))
         );
         assert_eq!(
-            map_command(CMD_UNHIDE_BASE, 2, 0),
+            map_command(CMD_UNHIDE_BASE, 2, 0, 0),
             Some(TrayAction::UnhideApp(0))
         );
         assert_eq!(
-            map_command(CMD_UNHIDE_BASE + 1, 2, 0),
+            map_command(CMD_UNHIDE_BASE + 1, 2, 0, 0),
             Some(TrayAction::UnhideApp(1))
         );
-        assert_eq!(map_command(CMD_UNHIDE_BASE + 2, 2, 0), None);
+        assert_eq!(map_command(CMD_UNHIDE_BASE + 2, 2, 0, 0), None);
         assert_eq!(
-            map_command(CMD_UNHIDE_ALL, 2, 0),
+            map_command(CMD_UNHIDE_ALL, 2, 0, 0),
             Some(TrayAction::UnhideAllApps)
         );
     }
 
     #[test]
-    fn map_command_covers_remove_custom_bounds_without_overlap() {
+    fn map_command_covers_remove_custom_and_blacklist_bounds_without_overlap() {
         const { assert!(CMD_UNHIDE_BASE + MAX_UNHIDE_MENU_ITEMS <= CMD_REMOVE_CUSTOM_BASE) };
-        assert_eq!(map_command(CMD_REMOVE_CUSTOM_BASE, 0, 0), None);
+        const { assert!(CMD_REMOVE_CUSTOM_BASE + MAX_CUSTOM_MENU_ITEMS <= CMD_BLACKLIST_REMOVE_BASE) };
+        assert_eq!(map_command(CMD_REMOVE_CUSTOM_BASE, 0, 0, 0), None);
         assert_eq!(
-            map_command(CMD_REMOVE_CUSTOM_BASE - 1, MAX_UNHIDE_MENU_ITEMS, MAX_CUSTOM_MENU_ITEMS),
+            map_command(CMD_REMOVE_CUSTOM_BASE - 1, MAX_UNHIDE_MENU_ITEMS, MAX_CUSTOM_MENU_ITEMS, 0),
             None
         );
         assert_eq!(
-            map_command(CMD_UNHIDE_BASE + MAX_UNHIDE_MENU_ITEMS - 1, MAX_UNHIDE_MENU_ITEMS, MAX_CUSTOM_MENU_ITEMS),
+            map_command(CMD_UNHIDE_BASE + MAX_UNHIDE_MENU_ITEMS - 1, MAX_UNHIDE_MENU_ITEMS, MAX_CUSTOM_MENU_ITEMS, 0),
             Some(TrayAction::UnhideApp(MAX_UNHIDE_MENU_ITEMS - 1))
         );
         assert_eq!(
-            map_command(CMD_REMOVE_CUSTOM_BASE, MAX_UNHIDE_MENU_ITEMS, MAX_CUSTOM_MENU_ITEMS),
+            map_command(CMD_REMOVE_CUSTOM_BASE, MAX_UNHIDE_MENU_ITEMS, MAX_CUSTOM_MENU_ITEMS, 0),
             Some(TrayAction::RemoveCustomApp(0))
         );
         assert_eq!(
-            map_command(CMD_REMOVE_CUSTOM_BASE + 1, 2, 2),
+            map_command(CMD_REMOVE_CUSTOM_BASE + 1, 2, 2, 0),
             Some(TrayAction::RemoveCustomApp(1))
         );
-        assert_eq!(map_command(CMD_REMOVE_CUSTOM_BASE + 2, 2, 2), None);
+        assert_eq!(map_command(CMD_REMOVE_CUSTOM_BASE + 2, 2, 2, 0), None);
         assert_eq!(
-            map_command(CMD_REMOVE_CUSTOM_BASE + MAX_CUSTOM_MENU_ITEMS - 1, 0, MAX_CUSTOM_MENU_ITEMS),
+            map_command(CMD_REMOVE_CUSTOM_BASE + MAX_CUSTOM_MENU_ITEMS - 1, 0, MAX_CUSTOM_MENU_ITEMS, 0),
             Some(TrayAction::RemoveCustomApp(MAX_CUSTOM_MENU_ITEMS - 1))
         );
         assert_eq!(
-            map_command(CMD_REMOVE_CUSTOM_BASE + MAX_CUSTOM_MENU_ITEMS, 0, MAX_CUSTOM_MENU_ITEMS),
+            map_command(CMD_REMOVE_CUSTOM_BASE + MAX_CUSTOM_MENU_ITEMS, 0, MAX_CUSTOM_MENU_ITEMS, 0),
+            None
+        );
+        assert_eq!(map_command(CMD_BLACKLIST_REMOVE_BASE, 0, 0, 0), None);
+        assert_eq!(
+            map_command(CMD_BLACKLIST_REMOVE_BASE - 1, 0, MAX_CUSTOM_MENU_ITEMS, MAX_BLACKLIST_MENU_ITEMS),
+            None
+        );
+        assert_eq!(
+            map_command(CMD_BLACKLIST_REMOVE_BASE, 0, 0, 2),
+            Some(TrayAction::RemoveBlacklistItem(0))
+        );
+        assert_eq!(
+            map_command(CMD_BLACKLIST_REMOVE_BASE + 1, 0, 0, 2),
+            Some(TrayAction::RemoveBlacklistItem(1))
+        );
+        assert_eq!(map_command(CMD_BLACKLIST_REMOVE_BASE + 2, 0, 0, 2), None);
+        assert_eq!(
+            map_command(CMD_BLACKLIST_REMOVE_BASE + MAX_BLACKLIST_MENU_ITEMS - 1, 0, 0, MAX_BLACKLIST_MENU_ITEMS),
+            Some(TrayAction::RemoveBlacklistItem(MAX_BLACKLIST_MENU_ITEMS - 1))
+        );
+        assert_eq!(
+            map_command(CMD_BLACKLIST_REMOVE_BASE + MAX_BLACKLIST_MENU_ITEMS, 0, 0, MAX_BLACKLIST_MENU_ITEMS),
             None
         );
     }

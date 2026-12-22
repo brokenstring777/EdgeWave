@@ -10,7 +10,7 @@ pub use self::schema::{
     find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
     warn_invalid_glass_config, warn_invalid_language_config, warn_unknown_config_keys, AppConfig,
     AppearanceConfig, CURRENT_CONFIG_VERSION, CustomAppConfig, DEFAULT_CONFIG_TOML, EdgeConfig,
-    FavoritesConfig, FiltersConfig, FolderConfig, OverrideEntry, SourcePreset,
+    FavoritesConfig, FiltersConfig, FolderConfig, OverrideEntry, SensitivityPreset, SourcePreset,
 };
 
 use crate::core::logger;
