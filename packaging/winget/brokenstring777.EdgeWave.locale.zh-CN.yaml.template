@@ -1,0 +1,30 @@
+# Created for EdgeWave release manifest validation
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.9.0.schema.json
+
+PackageIdentifier: brokenstring777.EdgeWave
+PackageVersion: {{VERSION}}
+PackageLocale: zh-CN
+Publisher: EdgeWave Contributors
+PublisherUrl: https://github.com/brokenstring777/EdgeWave
+PublisherSupportUrl: https://github.com/brokenstring777/EdgeWave/issues
+PackageName: EdgeWave
+PackageUrl: https://github.com/brokenstring777/EdgeWave
+License: MIT
+LicenseUrl: https://github.com/brokenstring777/EdgeWave/blob/main/LICENSE
+Copyright: Copyright (c) 2026 EdgeWave Contributors (MIT)
+ShortDescription: 面向 Windows 11 的纯 Rust 原生轻量边缘波浪启动器，零 WebView2 / Electron。
+Description: >-
+  EdgeWave 是基于 Direct3D 11、DXGI、DirectComposition、Direct2D 1.1 与 DirectWrite
+  构建的纯 Rust 原生 Windows 11 无框羽化边缘启动器，单可执行文件运行，零 WebView2 / Electron
+  运行时依赖。支持边缘波浪字母轨与中英拼音检索、可滚动弹出文件夹与原位重命名、虚拟应用分组、
+  原生液态玻璃折射与壁纸自适应主题，100% 本地离线运行且不含内置联网更新器。
+Tags:
+  - 启动器
+  - 边缘启动器
+  - rust
+  - windows-11
+  - 便携版
+  - 拼音
+ReleaseNotesUrl: {{RELEASE_NOTES_URL}}
+ManifestType: locale
+ManifestVersion: 1.9.0

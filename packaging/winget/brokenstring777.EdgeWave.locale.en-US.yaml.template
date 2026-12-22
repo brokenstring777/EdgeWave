@@ -1,0 +1,35 @@
+# Created for EdgeWave release manifest validation
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+
+PackageIdentifier: brokenstring777.EdgeWave
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: EdgeWave Contributors
+PublisherUrl: https://github.com/brokenstring777/EdgeWave
+PublisherSupportUrl: https://github.com/brokenstring777/EdgeWave/issues
+PackageName: EdgeWave
+PackageUrl: https://github.com/brokenstring777/EdgeWave
+License: MIT
+LicenseUrl: https://github.com/brokenstring777/EdgeWave/blob/main/LICENSE
+Copyright: Copyright (c) 2026 EdgeWave Contributors (MIT)
+ShortDescription: Small-footprint pure-Rust native edge launcher for Windows 11 with zero WebView2 or Electron.
+Description: >-
+  EdgeWave is a pure-Rust native edge wave launcher for Windows 11 built directly on
+  Direct3D 11, DXGI, DirectComposition, Direct2D 1.1, and DirectWrite with zero WebView2
+  or Electron runtime. Features include frameless click-through edge panels, Gaussian wave
+  letter scrubbing with English and Chinese pinyin initials, hover pop-out folders with
+  scrolling and inline renaming, native liquid glass optical refraction, wallpaper-adaptive
+  theming, and strictly local offline operation with no built-in auto-updater.
+Moniker: edgewave
+Tags:
+  - launcher
+  - edge-launcher
+  - rust
+  - windows-11
+  - direct2d
+  - directcomposition
+  - portable
+  - pinyin
+ReleaseNotesUrl: {{RELEASE_NOTES_URL}}
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

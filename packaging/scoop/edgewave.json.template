@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
+  "version": "{{VERSION}}",
+  "description": "Small-footprint pure-Rust native edge launcher for Windows 11 (zero WebView2 / Electron).",
+  "homepage": "https://github.com/brokenstring777/EdgeWave",
+  "license": "MIT",
+  "notes": [
+    "EdgeWave is currently unsigned; Windows SmartScreen may show an unknown publisher prompt on first launch.",
+    "User config is stored in %APPDATA%\\EdgeWave\\config.toml; logs and icon cache are stored in %LOCALAPPDATA%\\EdgeWave\\.",
+    "EdgeWave has no built-in auto-updater; updates are managed exclusively through Scoop or manual download."
+  ],
+  "architecture": {
+    "64bit": {
+      "url": "{{ZIP_URL}}",
+      "hash": "{{ZIP_SHA256_LOWER}}",
+      "extract_dir": "EdgeWave-v{{VERSION}}-windows-x64"
+    }
+  },
+  "bin": "EdgeWave.exe",
+  "shortcuts": [
+    [
+      "EdgeWave.exe",
+      "EdgeWave"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/brokenstring777/EdgeWave"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/brokenstring777/EdgeWave/releases/download/v$version/EdgeWave-v$version-windows-x64.zip",
+        "extract_dir": "EdgeWave-v$version-windows-x64"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt",
+      "regex": "$sha256\\s+EdgeWave-v$version-windows-x64\\.zip"
+    }
+  }
+}
