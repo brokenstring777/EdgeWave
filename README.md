@@ -153,7 +153,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 | 展开后收起回收（运行 C，`--smoke-ms 25000 --show`） | 工作集 `103.09 → 90.11 MiB`（回收 `12.98 MiB`）；Private `94.40 → 68.49 MiB`（回收 `25.91 MiB`） | 展开 +3.0 s 基线 → 发送 `VK_ESCAPE` 收起（19.52 ms 后主窗与 `ScrimOverlay` 均不可见）→ 收起后 +10.0 s；收起 +0.5 s 为 WorkingSet `90.73 MiB` / Private `68.66 MiB`、GDI/USER `57 / 15`、Handles `615`、Threads `32`，+10.0 s 仍保持隐藏 |
 | GDI / USER 句柄数 | 隐藏冷启动 `54 / 14`；展开 +2.0 s `54 / 16`（+3.0 s `58 / 17`）；收起 +10.0 s `57 / 15` | B 组 12.002 s 内 `ΔGDI = 0`、`ΔUSER = 0`，Handles 保持 572、Threads 保持 22；C 组展开时 Handles `620` / Threads `33`，收起后 `615` / `32` |
 | `WM_CLOSE` 退出耗时 | B `1562.88 ms`，C `1578.19 ms`（均 `ExitCode = 0`） | `PostMessageW(WM_CLOSE)` → 进程退出；退出时后台 STA 工作线程等待 1500 ms 超时后按设计放弃 join，日志各记 1 条 `[WARN]`（同一环境用 `v1.1.0` CI 权威包对照亦复现同一 WARN，非 `v1.1.1` 回归） |
-| 默认日志脱敏与健康 | 个人/临时路径扫描 `0` 命中；`[ERROR]` 0 条，`[WARN]` 每次退出 1 条 | A/B/C 日志分别为 1,096 字节/11 行、1,008 字节/10 行、1,096 字节/11 行，各含 1 处 `[已脱敏]` 标记；已扫描 `C:\Users\Z`、`Users\Z`、`Documents\EdgeWave`、`edgewave-target`、`AppData\Local\Temp` 等，全部 0 命中；无残留测试进程 |
+| 默认日志脱敏与健康 | 个人/临时路径扫描 `0` 命中；`[ERROR]` 0 条，`[WARN]` 每次退出 1 条 | A/B/C 日志分别为 1,096 字节/11 行、1,008 字节/10 行、1,096 字节/11 行，各含 1 处 `[已脱敏]` 标记；已扫描本机用户目录、源码仓路径、本地编译缓存与临时目录等，全部 0 命中；无残留测试进程 |
 
 **运行 A：展开冒烟（主窗可见后采样；三个采样点主窗与 `ScrimOverlay` 均可见）**
 
