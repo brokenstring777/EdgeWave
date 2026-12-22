@@ -23,6 +23,10 @@
 
 - 修复在搜索结果列表中右键点击条目时提前收起搜索态 / 面板的交互问题（B3）。
 
+### 发布 Release
+
+- 版本号由 `1.0.1` 升至 `1.1.0`。权威 Release Build CI（MSVC，run `50984402438`）产物：`EdgeWave-v1.1.0-windows-x64.zip` 938,808 字节（SHA-256 `2fb04bd012d2356472e79ef745f8518585f072d1198ae6d9863f0e9adf157469`），包内 `EdgeWave.exe` 2,329,088 字节 / 2.22 MiB（SHA-256 `ca168f142b31920e18634a1c576fabd75b491b15614369374b3837cd2e4ac57d`），`SHA256SUMS.txt` 205 字节（SHA-256 `014b4c06810978457e3e69b5e197aebb77b0bb6f068461e1db32ffa4e06cd1c0`）。
+
 **English summary**: v1.1.0 adds bilingual zh-CN/en-US UI with live tray language switching (`language = "auto"` by default), multi-monitor edge trigger modes and sensitivity presets, a per-app Quiet List with taskbar/dock/topbar filtering, multi-token search weighted by privacy-hashed recent launches, pop-out folder sorting and top glass-capsule native renaming, a search-context-menu dismissal fix, and three module slimming splits.
 
 ## [v1.0.1] - 2026-12-21
