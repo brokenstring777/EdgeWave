@@ -762,14 +762,9 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 if let Some(mut host) = try_borrow_host(hwnd) {
                     if host.app.is_visible()
                         && host.app.context_menu.is_none()
-                        && host
-                            .app
-                            .config
-                            .resolved_glass_density()
-                            .allows_backdrop_capture()
-                        && host.glass.is_some()
+                        && host.ensure_glass_ready()
                     {
-                        let _ = host.refresh_backdrop_if_visible_ex(true, true);
+                        let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
                     }
                 }
             } else if wparam.0 == TIMER_LIVE_BACKDROP {

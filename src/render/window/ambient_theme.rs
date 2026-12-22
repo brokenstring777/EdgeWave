@@ -144,7 +144,7 @@ impl WindowHost {
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
         if let Some(scrim) = &mut self.scrim {
-            scrim.hide();
+            scrim.hide_and_release();
         }
         self.last_region_rects.clear();
         self.last_region_origin = None;
@@ -152,9 +152,10 @@ impl WindowHost {
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
-        // 隐藏后立即释放抓屏纹理；下次展示时 capture_backdrop_if_hidden 会按档位重新抓取。
+        // 隐藏后立即释放抓屏纹理并缩容 SwapChain；下次展示时按档位重建。
         if let Some(glass) = &mut self.glass {
             glass.clear_backdrop();
         }
+        self.device.shrink_for_hidden();
     }
 }

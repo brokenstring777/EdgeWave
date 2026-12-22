@@ -378,8 +378,8 @@ impl WindowHost {
                             let enabled = cfg.toggle_live_backdrop_refresh();
                             self.apply_saved_config(cfg, "动态壁纸实时跟随开关");
                             self.update_live_backdrop_timer();
-                            if enabled && self.app.is_visible() && self.app.config.resolved_glass_density().allows_backdrop_capture() {
-                                let _ = self.refresh_backdrop_if_visible_ex(true, true);
+                            if enabled && self.app.is_visible() && self.ensure_glass_ready() {
+                                let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
                             }
                             logger::info(&format!("托盘切换动态壁纸实时跟随: enabled={enabled}"));
                         }

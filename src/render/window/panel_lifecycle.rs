@@ -16,7 +16,6 @@ use crate::platform::tray::TrayIcon;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::dcomp_device::DCompDevice;
-use crate::render::glass_renderer::QyinGlassRenderer;
 use crate::render::palette::Palette;
 use crate::render::text_cache::TextCache;
 use std::sync::mpsc;
@@ -40,13 +39,7 @@ impl WindowHost {
         dpi: f32,
     ) -> Result<Self, String> {
         let device = DCompDevice::new(hwnd, width_px, height_px, dpi)?;
-        let glass = match QyinGlassRenderer::new(device.d3d_device()) {
-            Ok(g) => Some(g),
-            Err(err) => {
-                logger::warn(&format!("青音 D3D11 折射着色器初始化失败，自动降级为分层玻璃: {err}"));
-                None
-            }
-        };
+        // M3：启动期不预编译青音折射着色器，首次需要折射抓屏时经 ensure_glass_ready() 按需初始化。
         let scrim = match ScrimOverlay::new() {
             Ok(s) => Some(s),
             Err(err) => {
@@ -96,7 +89,8 @@ impl WindowHost {
             hwnd,
             app,
             device,
-            glass,
+            glass: None,
+            glass_init_attempted: false,
             scrim,
             last_region_rects: Vec::new(),
             last_region_origin: None,
@@ -370,7 +364,7 @@ impl WindowHost {
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
         if let Some(scrim) = &mut self.scrim {
-            scrim.hide();
+            scrim.hide_and_release();
         }
         self.last_region_rects.clear();
         self.last_region_origin = None;
@@ -378,10 +372,12 @@ impl WindowHost {
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
-        // 收起隐藏后立即释放抓屏纹理；若下方随即进入壁纸欣赏态，会再由展开前抓取重新生成。
+        // 收起隐藏后释放抓屏纹理并裁剪非首页图标 GPU 位图。
         if let Some(glass) = &mut self.glass {
             glass.clear_backdrop();
         }
+        let home_keys = self.app.home_icon_paths();
+        let _ = self.bitmaps.retain_keys(&home_keys);
         self.set_window_activatable(false);
         if restore_focus && was_activatable {
             self.restore_previous_foreground();
@@ -393,12 +389,15 @@ impl WindowHost {
                 .update_expanded(false, (0, 0, 0, 0), cooldown_ms, Some(false));
         }
         // 若用户开启了壁纸欣赏模式且当前仍停留在纯桌面（非启动应用跳转场景），安静切回壁纸欣赏态
-        if cooldown_ms == 0
+        let reopen_ambient = cooldown_ms == 0
             && self.app.config.appearance.desktop_ambient
             && self.desktop_exposed
-            && !self.watcher.is_paused()
-        {
+            && !self.watcher.is_paused();
+        if reopen_ambient {
+            self.device.trim_gpu_memory();
             self.show_ambient_on_primary();
+        } else {
+            self.device.shrink_for_hidden();
         }
     }
 

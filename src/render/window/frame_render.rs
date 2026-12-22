@@ -4,7 +4,6 @@ use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::logger;
 use crate::platform::monitor;
 use crate::render::dcomp_device::DCompDevice;
-use crate::render::glass_renderer::QyinGlassRenderer;
 use crate::render::painter::render_launcher_frame;
 use crate::render::palette::Palette;
 use std::mem::size_of;
@@ -137,7 +136,11 @@ impl WindowHost {
                     logger::error(&format!("设备重建失败: {e}"));
                     return;
                 }
-                self.glass = QyinGlassRenderer::new(self.device.d3d_device()).ok();
+                self.glass = None;
+                self.glass_init_attempted = false;
+                if self.app.is_visible() {
+                    let _ = self.ensure_glass_ready();
+                }
                 let _ = render_launcher_frame(
                     &self.device,
                     self.glass.as_ref(),

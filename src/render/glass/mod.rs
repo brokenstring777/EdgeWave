@@ -8,5 +8,4 @@ mod capture;
 mod pipeline;
 mod shaders;
 
-pub use capture::downsample_bgra_64x36;
 pub use pipeline::{GlassLensDraw, QyinGlassRenderer};

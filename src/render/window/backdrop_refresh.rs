@@ -1,9 +1,10 @@
 use super::scrim_layer::ScrimOverlay;
 use super::{WindowHost, TIMER_LIVE_BACKDROP, TIMER_WALLPAPER_BACKDROP};
 use crate::core::layout::{PanelSide, POPOVER_PANEL_WIDTH_DIP};
+use crate::core::logger;
 use crate::core::theme_luminance::{decide_light_theme, sample_edge_theme_bgra};
 use crate::platform::fullscreen;
-use crate::render::glass::downsample_bgra_64x36;
+use crate::render::glass_renderer::QyinGlassRenderer;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -100,15 +101,39 @@ pub(super) fn decide_visible_refresh(
 }
 
 impl WindowHost {
+    /// 按需延迟初始化青音 D3D11 折射着色器；`minimal` 档位下永不触发 `D3DCompile`。
+    pub(super) fn ensure_glass_ready(&mut self) -> bool {
+        if !self
+            .app
+            .config
+            .resolved_glass_density()
+            .allows_backdrop_capture()
+        {
+            return false;
+        }
+        if self.glass.is_some() {
+            return true;
+        }
+        if self.glass_init_attempted {
+            return false;
+        }
+        self.glass_init_attempted = true;
+        match QyinGlassRenderer::new(self.device.d3d_device()) {
+            Ok(g) => {
+                self.glass = Some(g);
+                true
+            }
+            Err(err) => {
+                logger::warn(&format!("青音 D3D11 折射着色器初始化失败，自动降级为分层玻璃: {err}"));
+                false
+            }
+        }
+    }
+
     pub(super) fn update_live_backdrop_timer(&mut self) {
         let should_run = self.app.is_visible()
             && self.app.config.appearance.live_backdrop_refresh
-            && self
-                .app
-                .config
-                .resolved_glass_density()
-                .allows_backdrop_capture()
-            && self.glass.is_some();
+            && self.ensure_glass_ready();
         if should_run && !self.live_backdrop_running {
             // SAFETY: 仅在展开或壁纸欣赏态且用户显式开启动态壁纸实时跟随时按 850ms 刷新。
             unsafe {
@@ -129,34 +154,25 @@ impl WindowHost {
             || self.app.context_menu.is_some()
             || !self.app.is_visible()
             || !self.app.config.appearance.live_backdrop_refresh
-            || !self
-                .app
-                .config
-                .resolved_glass_density()
-                .allows_backdrop_capture()
-            || self.glass.is_none()
+            || !self.ensure_glass_ready()
         {
             return;
         }
-        let Some((w, h, bgra)) = self.refresh_backdrop_if_visible_ex(false, true) else {
-            return;
-        };
         let want_theme = self.app.config.appearance.theme.eq_ignore_ascii_case("auto")
             || self.app.config.appearance.follow_wallpaper_accent;
-        if !want_theme {
-            return;
-        }
-        let (strip_x, strip_y, strip_w_px, strip_h_px, _, _) = self.backdrop_strip_params();
-        let panel_rect = (
-            strip_x,
-            strip_y,
-            strip_x + strip_w_px as i32,
-            strip_y + strip_h_px as i32,
-        );
-        if fullscreen::has_external_window_intersecting(panel_rect) {
-            return;
-        }
-        let Some(thumb) = downsample_bgra_64x36(w, h, &bgra) else {
+        let want_thumb = if want_theme {
+            let (strip_x, strip_y, strip_w_px, strip_h_px, _, _) = self.backdrop_strip_params();
+            let panel_rect = (
+                strip_x,
+                strip_y,
+                strip_x + strip_w_px as i32,
+                strip_y + strip_h_px as i32,
+            );
+            !fullscreen::has_external_window_intersecting(panel_rect)
+        } else {
+            false
+        };
+        let Some(thumb) = self.refresh_backdrop_if_visible_ex(false, true, want_thumb) else {
             return;
         };
         let Some(metrics) =
@@ -173,15 +189,8 @@ impl WindowHost {
         }
     }
 
-    pub(super) fn schedule_wallpaper_backdrop_refresh(&self) {
-        if self.app.is_visible()
-            && self
-                .app
-                .config
-                .resolved_glass_density()
-                .allows_backdrop_capture()
-            && self.glass.is_some()
-        {
+    pub(super) fn schedule_wallpaper_backdrop_refresh(&mut self) {
+        if self.app.is_visible() && self.ensure_glass_ready() {
             // SAFETY: 同 ID 定时器自动防抖合并 WM_SETTINGCHANGE 与轮询重复触发，等待 Windows 壁纸淡入完成。
             unsafe {
                 let _ = SetTimer(self.hwnd, TIMER_WALLPAPER_BACKDROP, 320, None);
@@ -212,10 +221,13 @@ impl WindowHost {
         (strip_x, mon.top, strip_w_px, strip_h_px, dpi, anchor_right)
     }
 
-    fn capture_backdrop_now(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+    fn capture_backdrop_now(&mut self, want_thumb_64x36: bool) -> Option<Vec<u8>> {
+        if !self.ensure_glass_ready() {
+            return None;
+        }
         let (strip_x, strip_y, strip_w_px, strip_h_px, dpi, anchor_right) =
             self.backdrop_strip_params();
-        self.glass.as_mut()?.capture_screen_backdrop(
+        let (_ok, thumb) = self.glass.as_mut()?.capture_screen_backdrop_with_thumb(
             &self.device,
             strip_x,
             strip_y,
@@ -223,7 +235,9 @@ impl WindowHost {
             strip_h_px,
             dpi,
             anchor_right,
-        )
+            want_thumb_64x36,
+        );
+        thumb
     }
 
     pub(super) fn capture_backdrop_if_hidden(&mut self) {
@@ -243,20 +257,21 @@ impl WindowHost {
             }
             HiddenCaptureAction::SkipVisible => {}
             HiddenCaptureAction::CaptureNow => {
-                let _ = self.capture_backdrop_now();
+                let _ = self.capture_backdrop_now(false);
             }
         }
     }
 
     pub(super) fn refresh_backdrop_if_visible(&mut self) {
-        let _ = self.refresh_backdrop_if_visible_ex(true, false);
+        let _ = self.refresh_backdrop_if_visible_ex(true, false, false);
     }
 
     pub(super) fn refresh_backdrop_if_visible_ex(
         &mut self,
         allow_hide_fallback: bool,
         force_recapture: bool,
-    ) -> Option<(u32, u32, Vec<u8>)> {
+        want_thumb_64x36: bool,
+    ) -> Option<Vec<u8>> {
         let app_visible = self.app.is_visible();
         let allows = self
             .app
@@ -266,7 +281,11 @@ impl WindowHost {
         // SAFETY: 查询窗口或羽化幕可见状态以决定是否需要零闪烁排除捕获或回退临时隐藏。
         let window_visible = unsafe { IsWindowVisible(self.hwnd).as_bool() }
             || self.scrim.as_ref().is_some_and(ScrimOverlay::is_visible);
-        let has_glass = self.glass.is_some();
+        let has_glass = if app_visible && allows {
+            self.ensure_glass_ready()
+        } else {
+            self.glass.is_some()
+        };
         let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
         let effective_has_backdrop = !force_recapture && has_backdrop;
         match decide_visible_refresh(
@@ -291,7 +310,7 @@ impl WindowHost {
                 None
             }
             RefreshBackdropAction::CaptureDirectly => {
-                let captured = self.capture_backdrop_now();
+                let captured = self.capture_backdrop_now(want_thumb_64x36);
                 self.dirty = true;
                 self.request_frame();
                 captured
@@ -308,7 +327,7 @@ impl WindowHost {
                         let _ = DwmFlush();
                         let _ = DwmFlush();
                     }
-                    let captured = self.capture_backdrop_now();
+                    let captured = self.capture_backdrop_now(want_thumb_64x36);
                     drop(guard);
                     self.dirty = false;
                     self.render();
@@ -335,7 +354,7 @@ impl WindowHost {
                     let _ = DwmFlush();
                 }
                 self.tracking_mouse = false;
-                let captured = self.capture_backdrop_now();
+                let captured = self.capture_backdrop_now(want_thumb_64x36);
                 self.dirty = false;
                 self.render();
                 let z_insert = if self.app.is_ambient && !self.app.is_expanded {

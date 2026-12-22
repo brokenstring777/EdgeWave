@@ -7,14 +7,16 @@
 use super::pipeline::{create_tex2d, BlurCB, QyinGlassRenderer};
 use crate::core::logger;
 use crate::render::dcomp_device::DCompDevice;
+use std::ffi::c_void;
 use std::mem::size_of;
+use std::ptr::null_mut;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D::D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 use windows::Win32::Graphics::Direct3D11::{
     ID3D11RenderTargetView, ID3D11ShaderResourceView, ID3D11Texture2D, D3D11_VIEWPORT,
 };
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+    BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC,
     ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC,
     HGDIOBJ, SRCCOPY,
 };
@@ -61,22 +63,30 @@ impl Drop for MemDcGuard {
     }
 }
 
-struct BitmapGuard(HBITMAP);
-impl Drop for BitmapGuard {
+struct DibSectionGuard {
+    mem_dc: HDC,
+    dib: HBITMAP,
+    old_obj: HGDIOBJ,
+}
+impl Drop for DibSectionGuard {
     fn drop(&mut self) {
-        if !self.0.is_invalid() {
-            // SAFETY: 成对销毁 CreateCompatibleBitmap。
-            unsafe {
-                let _ = DeleteObject(HGDIOBJ(self.0.0));
+        // SAFETY: 必须先选回旧 GDI 对象，再销毁 CreateDIBSection 返回的位图句柄。
+        unsafe {
+            if !self.old_obj.is_invalid() && !self.mem_dc.is_invalid() {
+                let _ = SelectObject(self.mem_dc, self.old_obj);
+            }
+            if !self.dib.is_invalid() {
+                let _ = DeleteObject(HGDIOBJ(self.dib.0));
             }
         }
     }
 }
 
 impl QyinGlassRenderer {
-    /// 窗口即将显示前抓取屏幕底层真实画面并生成 GPU 柔化图（排除 EdgeWave 自身、零递归）。
+    /// 单缓冲 `CreateDIBSection` 抓屏并直接上传 GPU 柔化图；按需仅返回 9 KiB 的 `64×36` 缩略图。
+    /// 返回 `(capture_ok, optional_thumb_64x36)`，彻底消除 7.94 MiB `Vec<u8>` 冗余拷贝。
     #[allow(clippy::too_many_arguments)]
-    pub fn capture_screen_backdrop(
+    pub fn capture_screen_backdrop_with_thumb(
         &mut self,
         dev: &DCompDevice,
         screen_x_px: i32,
@@ -85,15 +95,87 @@ impl QyinGlassRenderer {
         height_px: u32,
         dpi: f32,
         anchor_right: bool,
-    ) -> Option<(u32, u32, Vec<u8>)> {
+        want_thumb_64x36: bool,
+    ) -> (bool, Option<Vec<u8>>) {
         let w = width_px.clamp(1, 2048);
         let h = height_px.clamp(1, 2560);
-        let bgra = grab_screen_strip_bgra(screen_x_px, screen_y_px, w, h)?;
-        if let Err(err) = self.upload_and_blur_backdrop(dev, w, h, dpi, anchor_right, &bgra) {
-            logger::warn(&format!("更新青音折射背景纹理失败: {err}"));
-            return None;
+        let byte_len = (w as usize) * (h as usize) * 4;
+
+        // SAFETY: 声明顺序保证先析构 DibSectionGuard（恢复旧对象+删 DIB），再删 MemDcGuard，最后 ReleaseDC。
+        unsafe {
+            let screen_dc = ScreenDcGuard(GetDC(None));
+            if screen_dc.0.is_invalid() {
+                return (false, None);
+            }
+            let mem_dc = MemDcGuard(CreateCompatibleDC(screen_dc.0));
+            if mem_dc.0.is_invalid() {
+                return (false, None);
+            }
+            let bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: w as i32,
+                    biHeight: -(h as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits: *mut c_void = null_mut();
+            let Ok(dib) = CreateDIBSection(mem_dc.0, &bmi, DIB_RGB_COLORS, &mut bits, None, 0)
+            else {
+                return (false, None);
+            };
+            if dib.is_invalid() || bits.is_null() {
+                if !dib.is_invalid() {
+                    let _ = DeleteObject(HGDIOBJ(dib.0));
+                }
+                return (false, None);
+            }
+            let old_obj = SelectObject(mem_dc.0, HGDIOBJ(dib.0));
+            if old_obj.is_invalid() {
+                let _ = DeleteObject(HGDIOBJ(dib.0));
+                return (false, None);
+            }
+            let _dib_guard = DibSectionGuard {
+                mem_dc: mem_dc.0,
+                dib,
+                old_obj,
+            };
+            if BitBlt(
+                mem_dc.0,
+                0,
+                0,
+                w as i32,
+                h as i32,
+                screen_dc.0,
+                screen_x_px,
+                screen_y_px,
+                SRCCOPY,
+            )
+            .is_err()
+            {
+                return (false, None);
+            }
+            let _ = GdiFlush();
+
+            let pixels = std::slice::from_raw_parts_mut(bits.cast::<u8>(), byte_len);
+            for px in pixels.as_chunks_mut::<4>().0 {
+                px[3] = 255;
+            }
+            if let Err(err) = self.upload_and_blur_backdrop(dev, w, h, dpi, anchor_right, pixels) {
+                logger::warn(&format!("更新青音折射背景纹理失败: {err}"));
+                return (false, None);
+            }
+            let thumb = if want_thumb_64x36 {
+                downsample_bgra_64x36(w, h, pixels)
+            } else {
+                None
+            };
+            (true, thumb)
         }
-        Some((w, h, bgra))
     }
 
     fn upload_and_blur_backdrop(
@@ -220,61 +302,6 @@ impl QyinGlassRenderer {
             ctx.OMSetRenderTargets(None, None);
             Ok(())
         }
-    }
-}
-
-fn grab_screen_strip_bgra(x: i32, y: i32, w: u32, h: u32) -> Option<Vec<u8>> {
-    // SAFETY: 全部 GDI 句柄由 RAII Guard 托管并在 SelectObject 恢复后成对释放。
-    unsafe {
-        let screen_dc = ScreenDcGuard(GetDC(None));
-        if screen_dc.0.is_invalid() {
-            return None;
-        }
-        let mem_dc = MemDcGuard(CreateCompatibleDC(screen_dc.0));
-        if mem_dc.0.is_invalid() {
-            return None;
-        }
-        let bmp = BitmapGuard(CreateCompatibleBitmap(screen_dc.0, w as i32, h as i32));
-        if bmp.0.is_invalid() {
-            return None;
-        }
-        let old = SelectObject(mem_dc.0, HGDIOBJ(bmp.0.0));
-        let ok = BitBlt(mem_dc.0, 0, 0, w as i32, h as i32, screen_dc.0, x, y, SRCCOPY).is_ok();
-        let _ = SelectObject(mem_dc.0, old);
-        if !ok {
-            return None;
-        }
-
-        let mut bmi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w as i32,
-                biHeight: -(h as i32),
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut buf = vec![0u8; (w * h * 4) as usize];
-        let lines = GetDIBits(
-            screen_dc.0,
-            bmp.0,
-            0,
-            h,
-            Some(buf.as_mut_ptr().cast()),
-            &mut bmi,
-            DIB_RGB_COLORS,
-        );
-        if lines == 0 {
-            return None;
-        }
-        // 确保不透明背景 alpha=255
-        for px in buf.as_chunks_mut::<4>().0 {
-            px[3] = 255;
-        }
-        Some(buf)
     }
 }
 

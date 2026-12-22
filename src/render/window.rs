@@ -61,6 +61,7 @@ struct WindowHost {
     app: AppState,
     device: DCompDevice,
     glass: Option<QyinGlassRenderer>,
+    glass_init_attempted: bool,
     scrim: Option<ScrimOverlay>,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
     last_region_origin: Option<(i32, i32)>,

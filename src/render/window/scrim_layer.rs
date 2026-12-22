@@ -143,6 +143,12 @@ impl ScrimOverlay {
         }
     }
 
+    /// 彻底收起并释放羽化幕 DIB 后备位图（保留 `hide()` 给临时隐藏抓屏回退路径，避免无谓重建）。
+    pub(super) fn hide_and_release(&mut self) {
+        self.hide();
+        self.release_dib();
+    }
+
     fn release_dib(&mut self) {
         // SAFETY: 选回旧 GDI 对象后再释放当前 DIB 位图，避免句柄泄漏。
         unsafe {
@@ -617,5 +623,24 @@ mod tests {
         let btn = app.layout.empty_switch_apps_btn.expect("switch apps button");
         assert!(point_in_any(&rects, (empty.x + 12.0) as i32, (empty.y + 12.0) as i32));
         assert!(point_in_any(&rects, (btn.x + 20.0) as i32, (btn.y + 15.0) as i32));
+    }
+
+    #[test]
+    fn release_dib_resets_state_and_allows_clean_recreation() {
+        let mut scrim = ScrimOverlay::new().expect("ScrimOverlay 创建应成功");
+        assert!(scrim.ensure_dib(32, 64).expect("首次创建 DIB 应成功"));
+        scrim.uploaded = true;
+        assert_eq!(scrim.dib_size, (32, 64));
+
+        scrim.hide_and_release();
+        assert!(!scrim.visible);
+        assert!(scrim.dib.is_invalid());
+        assert_eq!(scrim.dib_size, (0, 0));
+        assert!(!scrim.uploaded);
+
+        assert!(scrim.ensure_dib(32, 64).expect("释放后重建 DIB 应成功"));
+        assert_eq!(scrim.dib_size, (32, 64));
+        assert!(!scrim.uploaded);
+        scrim.fill_gradient(32, 64, PanelSide::Left, (12, 24, 48), 0.56);
     }
 }

@@ -96,6 +96,14 @@ impl AppState {
         self.is_expanded || self.is_ambient
     }
 
+    /// 返回当前首页可见应用的图标缓存路径集合（隐藏态用于保留首页图标、裁剪其余 GPU 位图）。
+    pub fn home_icon_paths(&self) -> std::collections::HashSet<String> {
+        self.home_apps
+            .iter()
+            .filter_map(|a| a.icon_path.clone())
+            .collect()
+    }
+
     pub fn record_launch(&mut self, target: &str, now_ts: u64) {
         self.recent_launches.record_launch(target, now_ts);
     }

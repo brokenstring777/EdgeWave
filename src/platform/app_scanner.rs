@@ -153,7 +153,6 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
     let deduped = deduplicate_entries(candidates);
     let mut apps = Vec::with_capacity(deduped.len());
     let mut stats = IconCacheStats::default();
-    let mut predecoded_icons: HashMap<String, DecodedIcon> = HashMap::new();
     let mut uwp_count = 0usize;
 
     for entry in deduped {
@@ -175,20 +174,6 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
 
         let icon_style = config.resolved_icon_style();
         let icon_path = extract_or_load_icon(&raw.target, icon_style, &mut stats);
-        if let Some(ref p) = icon_path {
-            if !predecoded_icons.contains_key(p) {
-                if let Ok((width, height, premul_bgra)) = decode_png_to_premul_bgra(Path::new(p)) {
-                    predecoded_icons.insert(
-                        p.clone(),
-                        DecodedIcon {
-                            width,
-                            height,
-                            premul_bgra,
-                        },
-                    );
-                }
-            }
-        }
 
         if raw.kind == AppKind::Uwp {
             uwp_count += 1;
@@ -225,6 +210,49 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
     let groups = pinyin_index::group_apps(apps);
     let folders = resolve_folders_with_known_paths(config);
 
+    let mut snapshot = LauncherSnapshot {
+        favorites,
+        folders,
+        groups,
+        predecoded_icons: HashMap::new(),
+        total_apps,
+        uwp_count,
+        icon_cache_hits: stats.cache_hits,
+        icon_extracted: stats.extracted,
+        icon_failed: stats.failed,
+    };
+
+    // 仅对首页立即要显示的图标（favorites 非空取 favorites，否则 preview_apps(6)）预解码，上限 16 张；
+    // 其余字母组图标保留磁盘缓存路径，切组渲染时由 BitmapCache::get_or_load 懒加载。
+    let preview_fallback;
+    let home_items: &[AppEntry] = if !snapshot.favorites.is_empty() {
+        &snapshot.favorites
+    } else {
+        preview_fallback = snapshot.preview_apps(6);
+        &preview_fallback
+    };
+    let mut predecoded_icons: HashMap<String, DecodedIcon> = HashMap::new();
+    for app in home_items {
+        if predecoded_icons.len() >= 16 {
+            break;
+        }
+        if let Some(ref p) = app.icon_path {
+            if !predecoded_icons.contains_key(p) {
+                if let Ok((width, height, premul_bgra)) = decode_png_to_premul_bgra(Path::new(p)) {
+                    predecoded_icons.insert(
+                        p.clone(),
+                        DecodedIcon {
+                            width,
+                            height,
+                            premul_bgra,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    snapshot.predecoded_icons = predecoded_icons;
+
     let source_label = if config.filters.source.trim().is_empty() {
         "desktop"
     } else {
@@ -233,24 +261,14 @@ pub fn scan_apps_in_current_sta(config: &AppConfig) -> LauncherSnapshot {
 
     logger::info(&format!(
         "应用扫描完成 (source={source_label}, uwp={uwp_count}): 共 {total_apps} 项，★常用 {} 项，图标命中 {} / 新提取 {} / 失败 {}，已预解码 {} 张",
-        favorites.len(),
+        snapshot.favorites.len(),
         stats.cache_hits,
         stats.extracted,
         stats.failed,
-        predecoded_icons.len()
+        snapshot.predecoded_icons.len()
     ));
 
-    LauncherSnapshot {
-        favorites,
-        folders,
-        groups,
-        predecoded_icons,
-        total_apps,
-        uwp_count,
-        icon_cache_hits: stats.cache_hits,
-        icon_extracted: stats.extracted,
-        icon_failed: stats.failed,
-    }
+    snapshot
 }
 
 /// 枚举 `FOLDERID_AppsFolder` 中的 Microsoft Store / UWP 应用（仅保留真实 AUMID，不混入传统开始菜单项）。

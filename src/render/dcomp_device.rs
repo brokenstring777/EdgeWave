@@ -26,9 +26,10 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::{
-    IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_ERROR_DEVICE_REMOVED,
-    DXGI_ERROR_DEVICE_RESET, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
-    DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+    IDXGIDevice, IDXGIDevice3, IDXGIFactory2, IDXGISurface, IDXGISwapChain1,
+    DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET, DXGI_PRESENT, DXGI_SCALING_STRETCH,
+    DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
 
 pub struct DCompDevice {
@@ -233,6 +234,29 @@ impl DCompDevice {
     pub fn present(&self) -> windows::core::Result<()> {
         // SAFETY: Present(1, 0) 同步显示器 VSync 提交帧。
         unsafe { self.swap_chain.Present(1, DXGI_PRESENT(0)).ok() }
+    }
+
+    /// 清理驱动管线临时状态并提示 DXGI 回收可驱逐的 GPU 暂存内存。
+    pub fn trim_gpu_memory(&self) {
+        // SAFETY: ClearState/Flush 与 IDXGIDevice3::Trim 均为只清理暂存资源的幂等调用；
+        // 若驱动/系统不支持 IDXGIDevice3 则安全忽略。
+        unsafe {
+            self.d3d_ctx.ClearState();
+            self.d3d_ctx.Flush();
+            if let Ok(dxgi3) = self._dxgi_device.cast::<IDXGIDevice3>() {
+                dxgi3.Trim();
+            }
+        }
+    }
+
+    /// 隐藏收起态将 SwapChain 安全缩至 1×1 并调用 `Trim`，真实释放后台缓冲与 GPU 临时内存。
+    pub fn shrink_for_hidden(&mut self) {
+        if self.width_px > 4 || self.height_px > 4 {
+            if let Err(err) = self.resize(1, 1, self.dpi) {
+                logger::warn(&format!("隐藏态缩容 SwapChain(1x1) 失败: {err}"));
+            }
+        }
+        self.trim_gpu_memory();
     }
 
     pub fn recreate(&mut self) -> Result<(), String> {

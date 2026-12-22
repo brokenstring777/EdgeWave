@@ -3,6 +3,7 @@ use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::model::{AppEvent, WorkerTask};
+use std::collections::HashSet;
 
 impl WindowHost {
     pub(super) fn drain_events(&mut self) {
@@ -110,18 +111,26 @@ impl WindowHost {
                 AppEvent::BackdropSceneChanged => {
                     if self.app.is_expanded
                         && self.app.context_menu.is_none()
-                        && self
-                            .app
-                            .config
-                            .resolved_glass_density()
-                            .allows_backdrop_capture()
-                        && self.glass.is_some()
+                        && self.ensure_glass_ready()
                     {
-                        let _ = self.refresh_backdrop_if_visible_ex(true, true);
+                        let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
                     }
                 }
                 AppEvent::SnapshotReady(mut snap) => {
                     let predecoded = std::mem::take(&mut snap.predecoded_icons);
+                    let mut keep: HashSet<String> = snap
+                        .favorites
+                        .iter()
+                        .filter_map(|a| a.icon_path.clone())
+                        .collect();
+                    for list in snap.groups.values() {
+                        for app in list {
+                            if let Some(ref p) = app.icon_path {
+                                keep.insert(p.clone());
+                            }
+                        }
+                    }
+                    let _ = self.bitmaps.retain_keys(&keep);
                     self.bitmaps.upload_predecoded(self.device.context(), &predecoded);
                     self.app.on_snapshot(snap);
                     if self.app.is_visible() {

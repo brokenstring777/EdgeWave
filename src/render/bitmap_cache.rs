@@ -1,7 +1,7 @@
 use crate::core::icon_normalize::decode_png_to_premul_bgra;
 use crate::core::logger;
 use crate::core::model::DecodedIcon;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use windows::core::Interface;
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -28,6 +28,24 @@ impl BitmapCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.solid_brush = None;
+    }
+
+    #[allow(dead_code)]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// 仅释放已缓存的图标位图，保留可复用的纯色画刷。
+    #[allow(dead_code)]
+    pub fn clear_entries_only(&mut self) {
+        self.entries.clear();
+    }
+
+    /// 裁剪不再属于 `keep` 集合的缓存项，返回实际移除数量。
+    pub fn retain_keys(&mut self, keep: &HashSet<String>) -> usize {
+        let before = self.entries.len();
+        self.entries.retain(|k, _| keep.contains(k));
+        before - self.entries.len()
     }
 
     /// 获取可复用纯色画刷（每帧零 COM 分配，仅调用 `SetColor` 切色）。
@@ -120,5 +138,28 @@ fn upload_bgra_bitmap(
             &props,
         )
         .map_err(|e| format!("D2D CreateBitmap 失败: {e}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retain_keys_prunes_stale_entries_and_returns_removed_count() {
+        let mut cache = BitmapCache::new();
+        cache.entries.insert("a.png".to_string(), None);
+        cache.entries.insert("b.png".to_string(), None);
+        cache.entries.insert("c.png".to_string(), None);
+        assert_eq!(cache.len(), 3);
+
+        let keep: HashSet<String> = ["b.png", "d.png"].into_iter().map(String::from).collect();
+        let removed = cache.retain_keys(&keep);
+        assert_eq!(removed, 2);
+        assert_eq!(cache.len(), 1);
+        assert!(cache.entries.contains_key("b.png"));
+
+        cache.clear_entries_only();
+        assert_eq!(cache.len(), 0);
     }
 }
