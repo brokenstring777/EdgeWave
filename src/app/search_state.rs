@@ -16,8 +16,15 @@ impl AppState {
         matches!(self.top_bar, TopBarMode::RenameFolder { .. })
     }
 
+    pub fn is_creating_app_group(&self) -> bool {
+        matches!(self.top_bar, TopBarMode::CreateAppGroup { .. })
+    }
+
     pub fn needs_interactive_top_bar(&self) -> bool {
-        self.is_search_active() || self.is_recording_hotkey() || self.is_renaming_folder()
+        self.is_search_active()
+            || self.is_recording_hotkey()
+            || self.is_renaming_folder()
+            || self.is_creating_app_group()
     }
 
     pub fn search_query(&self) -> &str {
@@ -27,7 +34,8 @@ impl AppState {
     pub fn active_editor(&self) -> Option<&SingleLineEditor> {
         match &self.top_bar {
             TopBarMode::Search => Some(&self.search_editor),
-            TopBarMode::RenameFolder { editor, .. } => Some(editor),
+            TopBarMode::RenameFolder { editor, .. }
+            | TopBarMode::CreateAppGroup { editor, .. } => Some(editor),
             TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
         }
     }
@@ -35,7 +43,8 @@ impl AppState {
     pub fn active_editor_mut(&mut self) -> Option<&mut SingleLineEditor> {
         match &mut self.top_bar {
             TopBarMode::Search => Some(&mut self.search_editor),
-            TopBarMode::RenameFolder { editor, .. } => Some(editor),
+            TopBarMode::RenameFolder { editor, .. }
+            | TopBarMode::CreateAppGroup { editor, .. } => Some(editor),
             TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
         }
     }
@@ -56,6 +65,18 @@ impl AppState {
         self.rebuild_layout();
     }
 
+    pub fn enter_create_app_group(&mut self, initial_app: Option<String>) {
+        self.search_editor.clear_ime_preedit();
+        let editor = SingleLineEditor::new(RENAME_MAX_CHARS);
+        self.top_bar = TopBarMode::CreateAppGroup {
+            initial_app,
+            editor,
+        };
+        self.hover = HitTarget::None;
+        self.context_menu = None;
+        self.rebuild_layout();
+    }
+
     pub fn exit_top_bar_mode(&mut self) {
         self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
@@ -70,6 +91,13 @@ impl AppState {
         editor.insert_char(ch)
     }
 
+    pub fn on_create_group_char(&mut self, ch: char) -> bool {
+        let TopBarMode::CreateAppGroup { editor, .. } = &mut self.top_bar else {
+            return false;
+        };
+        editor.insert_char(ch)
+    }
+
     pub fn take_rename_submission(&mut self) -> Option<(String, String)> {
         let submitted = match &self.top_bar {
             TopBarMode::RenameFolder { folder_id, editor } => {
@@ -78,6 +106,25 @@ impl AppState {
                     return None;
                 }
                 (folder_id.clone(), trimmed.to_string())
+            }
+            _ => return None,
+        };
+        self.top_bar = TopBarMode::Hidden;
+        self.rebuild_layout();
+        Some(submitted)
+    }
+
+    pub fn take_create_app_group_submission(&mut self) -> Option<(String, Option<String>)> {
+        let submitted = match &self.top_bar {
+            TopBarMode::CreateAppGroup {
+                initial_app,
+                editor,
+            } => {
+                let trimmed = editor.text().trim();
+                if trimmed.is_empty() {
+                    return None;
+                }
+                (trimmed.to_string(), initial_app.clone())
             }
             _ => return None,
         };

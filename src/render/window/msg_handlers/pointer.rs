@@ -117,6 +117,8 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                         }
                     } else if host.app.is_renaming_folder() {
                         host.commit_folder_rename();
+                    } else if host.app.is_creating_app_group() {
+                        host.commit_create_app_group();
                     } else if host.app.is_recording_hotkey() {
                         host.hide_panel_ex(0, true);
                     }

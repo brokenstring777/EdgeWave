@@ -242,48 +242,80 @@ pub(super) unsafe fn draw_top_bar(
                 ),
             );
         }
-        TopBarMode::RenameFolder { editor, .. } => {
-            // 左侧极简矢量铅笔图标
+        TopBarMode::RenameFolder { editor, .. }
+        | TopBarMode::CreateAppGroup { editor, .. } => {
+            let is_create = matches!(app.top_bar, TopBarMode::CreateAppGroup { .. });
             sb.set(with_alpha(palette.accent, panel_alpha));
-            ctx.DrawLine(
-                D2D_POINT_2F {
-                    x: icon_cx - 5.0,
-                    y: cy + 4.8,
-                },
-                D2D_POINT_2F {
-                    x: icon_cx + 3.8,
-                    y: cy - 4.0,
-                },
-                &sb.as_brush,
-                1.6,
-                None,
-            );
-            ctx.DrawLine(
-                D2D_POINT_2F {
-                    x: icon_cx + 2.4,
-                    y: cy - 5.4,
-                },
-                D2D_POINT_2F {
-                    x: icon_cx + 5.2,
-                    y: cy - 2.6,
-                },
-                &sb.as_brush,
-                1.4,
-                None,
-            );
-            ctx.DrawLine(
-                D2D_POINT_2F {
-                    x: icon_cx - 5.6,
-                    y: cy + 5.6,
-                },
-                D2D_POINT_2F {
-                    x: icon_cx - 2.6,
-                    y: cy + 5.6,
-                },
-                &sb.as_brush,
-                1.2,
-                None,
-            );
+            if is_create {
+                // 左侧极简矢量加号图标
+                ctx.DrawLine(
+                    D2D_POINT_2F {
+                        x: icon_cx - 5.2,
+                        y: cy,
+                    },
+                    D2D_POINT_2F {
+                        x: icon_cx + 5.2,
+                        y: cy,
+                    },
+                    &sb.as_brush,
+                    1.7,
+                    None,
+                );
+                ctx.DrawLine(
+                    D2D_POINT_2F {
+                        x: icon_cx,
+                        y: cy - 5.2,
+                    },
+                    D2D_POINT_2F {
+                        x: icon_cx,
+                        y: cy + 5.2,
+                    },
+                    &sb.as_brush,
+                    1.7,
+                    None,
+                );
+            } else {
+                // 左侧极简矢量铅笔图标
+                ctx.DrawLine(
+                    D2D_POINT_2F {
+                        x: icon_cx - 5.0,
+                        y: cy + 4.8,
+                    },
+                    D2D_POINT_2F {
+                        x: icon_cx + 3.8,
+                        y: cy - 4.0,
+                    },
+                    &sb.as_brush,
+                    1.6,
+                    None,
+                );
+                ctx.DrawLine(
+                    D2D_POINT_2F {
+                        x: icon_cx + 2.4,
+                        y: cy - 5.4,
+                    },
+                    D2D_POINT_2F {
+                        x: icon_cx + 5.2,
+                        y: cy - 2.6,
+                    },
+                    &sb.as_brush,
+                    1.4,
+                    None,
+                );
+                ctx.DrawLine(
+                    D2D_POINT_2F {
+                        x: icon_cx - 5.6,
+                        y: cy + 5.6,
+                    },
+                    D2D_POINT_2F {
+                        x: icon_cx - 2.6,
+                        y: cy + 5.6,
+                    },
+                    &sb.as_brush,
+                    1.2,
+                    None,
+                );
+            }
 
             let (in_left, in_w) = top_bar_input_bounds(rect.left, rect.right - rect.left);
             let input_rect = D2D_RECT_F {
@@ -292,11 +324,16 @@ pub(super) unsafe fn draw_top_bar(
                 right: in_left + in_w,
                 bottom: rect.bottom,
             };
+            let placeholder = if is_create {
+                t.create_group_placeholder
+            } else {
+                t.rename_folder_placeholder
+            };
             draw_editor_field(
                 ctx,
                 sb,
                 editor,
-                t.rename_folder_placeholder,
+                placeholder,
                 input_rect,
                 palette,
                 text,

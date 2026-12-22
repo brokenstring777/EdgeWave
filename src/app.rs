@@ -32,6 +32,10 @@ pub enum TopBarMode {
         folder_id: String,
         editor: SingleLineEditor,
     },
+    CreateAppGroup {
+        initial_app: Option<String>,
+        editor: SingleLineEditor,
+    },
 }
 
 #[derive(Debug)]

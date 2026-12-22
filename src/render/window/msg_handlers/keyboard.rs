@@ -60,14 +60,18 @@ pub(super) unsafe fn handle_keydown(
             return LRESULT(0);
         }
 
-        if host.app.is_renaming_folder() {
+        if host.app.is_renaming_folder() || host.app.is_creating_app_group() {
             if vk == u32::from(VK_ESCAPE.0) {
                 host.app.exit_top_bar_mode();
                 host.exit_interactive_focus(true);
                 host.dirty = true;
                 host.request_frame();
             } else if vk == u32::from(VK_RETURN.0) {
-                host.commit_folder_rename();
+                if host.app.is_creating_app_group() {
+                    host.commit_create_app_group();
+                } else {
+                    host.commit_folder_rename();
+                }
             } else {
                 let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
                 if host.handle_editor_keydown(vk, ctrl) {
@@ -222,7 +226,11 @@ pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESUL
         if host.app.is_recording_hotkey() {
             return LRESULT(0);
         }
-        if msg == WM_CHAR && (host.app.is_search_active() || host.app.is_renaming_folder()) {
+        if msg == WM_CHAR
+            && (host.app.is_search_active()
+                || host.app.is_renaming_folder()
+                || host.app.is_creating_app_group())
+        {
             let code = (wparam.0 & 0xFFFF) as u16;
             let ch_opt = if (0xD800..=0xDBFF).contains(&code) {
                 host.pending_high_surrogate = Some(code);
@@ -240,6 +248,8 @@ pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESUL
             if let Some(ch) = ch_opt {
                 let changed = if host.app.is_renaming_folder() {
                     host.app.on_rename_char(ch)
+                } else if host.app.is_creating_app_group() {
+                    host.app.on_create_group_char(ch)
                 } else {
                     host.app.on_search_char(ch)
                 };

@@ -305,6 +305,40 @@ impl AppConfig {
         true
     }
 
+    pub fn move_favorite_to_top(&mut self, name: &str) -> bool {
+        let Some(pos) = self
+            .favorites
+            .apps
+            .iter()
+            .position(|a| a.eq_ignore_ascii_case(name.trim()))
+        else {
+            return false;
+        };
+        if pos == 0 {
+            return false;
+        }
+        let item = self.favorites.apps.remove(pos);
+        self.favorites.apps.insert(0, item);
+        true
+    }
+
+    pub fn move_favorite_to_bottom(&mut self, name: &str) -> bool {
+        let Some(pos) = self
+            .favorites
+            .apps
+            .iter()
+            .position(|a| a.eq_ignore_ascii_case(name.trim()))
+        else {
+            return false;
+        };
+        if pos + 1 >= self.favorites.apps.len() {
+            return false;
+        }
+        let item = self.favorites.apps.remove(pos);
+        self.favorites.apps.push(item);
+        true
+    }
+
     pub fn add_custom_app(&mut self, name: String, path: String, pin_to_favorites: bool) {
         if !self
             .custom_apps

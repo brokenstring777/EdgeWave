@@ -784,3 +784,47 @@ max_items = 10
     assert_eq!(loaded_names, vec!["我的工具"]);
     assert_eq!(fs::read_to_string(&cfg_path).expect("读取配置失败"), custom);
 }
+
+#[test]
+fn app_group_lifecycle_and_quick_sort_top_bottom_work_cleanly() {
+    let mut cfg = AppConfig::default();
+    cfg.favorites.apps = vec!["Alpha".into(), "Beta".into(), "Gamma".into()];
+
+    // 收藏置顶 / 置底
+    assert!(!cfg.move_favorite_to_top("Alpha"));
+    assert!(cfg.move_favorite_to_top("Gamma"));
+    assert_eq!(cfg.favorites.apps, vec!["Gamma", "Alpha", "Beta"]);
+    assert!(!cfg.move_favorite_to_bottom("Beta"));
+    assert!(cfg.move_favorite_to_bottom("Gamma"));
+    assert_eq!(cfg.favorites.apps, vec!["Alpha", "Beta", "Gamma"]);
+
+    // 新建 app_group（防重名、可带初始应用）
+    let gid = cfg
+        .add_app_group("办公套件".to_string(), Some("Alpha"))
+        .expect("新建分组应成功");
+    assert!(cfg.add_app_group("办公套件".to_string(), None).is_none());
+    assert!(cfg.add_app_group("   ".to_string(), None).is_none());
+
+    // 加入与移出成员
+    assert_eq!(cfg.toggle_app_in_group_by_id(&gid, "Beta"), Some(true));
+    assert_eq!(cfg.toggle_app_in_group_by_id(&gid, "alpha"), Some(false));
+    assert!(cfg.remove_app_from_group_by_id(&gid, "BETA"));
+    assert!(!cfg.remove_app_from_group_by_id(&gid, "Beta"));
+
+    // 文件夹置顶 / 置底与重名防冲突
+    assert!(cfg.add_custom_folder("文档".to_string(), r"C:\Docs".to_string()));
+    assert!(cfg.add_custom_folder("图片".to_string(), r"C:\Pics".to_string()));
+    let gid2 = cfg
+        .add_app_group("媒体".to_string(), None)
+        .expect("第二个分组应成功");
+    assert!(cfg.rename_folder_by_id(&gid2, "办公套件").is_none());
+
+    // 当前顺序: [办公套件(gid), 文档, 图片, 媒体(gid2)]
+    assert_eq!(cfg.resolved_folders().last().unwrap().id, gid2);
+    assert!(cfg.move_folder_to_top_by_id(&gid2));
+    assert_eq!(cfg.resolved_folders()[0].id, gid2);
+    assert!(!cfg.move_folder_to_top_by_id(&gid2));
+    assert!(cfg.move_folder_to_bottom_by_id(&gid2));
+    assert_eq!(cfg.resolved_folders().last().unwrap().id, gid2);
+    assert!(!cfg.move_folder_to_bottom_by_id(&gid2));
+}

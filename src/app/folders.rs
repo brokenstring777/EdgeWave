@@ -1,5 +1,7 @@
 use super::AppState;
-use crate::core::context_menu::{ContextMenuState, ContextMenuTarget};
+use crate::core::context_menu::{
+    AppGroupMenuEntry, ContextMenuState, ContextMenuTarget, MAX_CONTEXT_APP_GROUPS,
+};
 use crate::core::folder_reader;
 use crate::core::layout::HitTarget;
 use crate::core::model::{AppKind, FolderItem, FolderKind, WorkerTask};
@@ -28,6 +30,21 @@ impl AppState {
                 };
                 let can_run_as_admin = matches!(entry.kind, AppKind::Exe | AppKind::Shortcut)
                     && !entry.target.to_ascii_lowercase().ends_with(".url");
+                let app_groups = self
+                    .snapshot
+                    .folders
+                    .iter()
+                    .filter(|f| f.kind == FolderKind::AppGroup)
+                    .take(MAX_CONTEXT_APP_GROUPS)
+                    .map(|f| AppGroupMenuEntry {
+                        id: f.id.clone(),
+                        name: f.name.clone(),
+                        contains_app: f
+                            .app_names
+                            .iter()
+                            .any(|n| n.trim().eq_ignore_ascii_case(&entry.name)),
+                    })
+                    .collect();
                 ContextMenuTarget::App {
                     name: entry.name,
                     target: entry.target,
@@ -37,6 +54,7 @@ impl AppState {
                     is_custom: entry.is_custom,
                     is_uwp: entry.kind == AppKind::Uwp,
                     can_run_as_admin,
+                    app_groups,
                 }
             }
             HitTarget::PopoverFileRow(idx) => {
@@ -49,11 +67,16 @@ impl AppState {
                     .apps
                     .iter()
                     .any(|f| f.eq_ignore_ascii_case(&item.name));
+                let parent_app_group_id = self
+                    .open_folder_spec()
+                    .filter(|spec| spec.kind == FolderKind::AppGroup)
+                    .map(|spec| spec.id.clone());
                 ContextMenuTarget::PopoverFile {
                     name: item.name,
                     path: item.path,
                     is_dir: item.is_dir,
                     is_favorite,
+                    parent_app_group_id,
                 }
             }
             HitTarget::FolderRow(id) => {

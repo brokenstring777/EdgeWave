@@ -5,7 +5,15 @@ pub const MENU_WIDTH_DIP: f32 = 212.0;
 pub const MENU_PADDING_DIP: f32 = 6.0;
 pub const MENU_ITEM_HEIGHT_DIP: f32 = 32.0;
 pub const MENU_SEPARATOR_HEIGHT_DIP: f32 = 9.0;
+pub const MAX_CONTEXT_APP_GROUPS: usize = 6;
 const CANVAS_MARGIN_DIP: f32 = 8.0;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppGroupMenuEntry {
+    pub id: String,
+    pub name: String,
+    pub contains_app: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContextMenuTarget {
@@ -18,12 +26,14 @@ pub enum ContextMenuTarget {
         is_custom: bool,
         is_uwp: bool,
         can_run_as_admin: bool,
+        app_groups: Vec<AppGroupMenuEntry>,
     },
     PopoverFile {
         name: String,
         path: String,
         is_dir: bool,
         is_favorite: bool,
+        parent_app_group_id: Option<String>,
     },
     Folder {
         id: String,
@@ -54,6 +64,11 @@ pub enum ContextMenuAction {
     ToggleFavorite,
     MoveFavoriteUp,
     MoveFavoriteDown,
+    MoveFavoriteToTop,
+    MoveFavoriteToBottom,
+    ToggleAppGroup(usize),
+    CreateAppGroup,
+    RemoveFromCurrentGroup,
     PinSubfolder,
     HideApp,
     RemoveCustom,
@@ -65,6 +80,8 @@ pub enum ContextMenuAction {
     RemoveFolder,
     MoveFolderUp,
     MoveFolderDown,
+    MoveFolderToTop,
+    MoveFolderToBottom,
     CopyPath,
     Properties,
     MoveToRecycleBin,
@@ -199,6 +216,37 @@ fn item(
     }
 }
 
+fn push_app_group_items(
+    out: &mut Vec<ContextMenuItem>,
+    app_groups: &[AppGroupMenuEntry],
+    lang: UiLang,
+) {
+    let t = i18n::texts(lang);
+    let mut first = true;
+    for (idx, grp) in app_groups.iter().take(MAX_CONTEXT_APP_GROUPS).enumerate() {
+        let label = if grp.contains_app {
+            lang.menu_remove_from_group(&grp.name)
+        } else {
+            lang.menu_add_to_group(&grp.name)
+        };
+        out.push(item(
+            &label,
+            ContextMenuAction::ToggleAppGroup(idx),
+            first,
+            false,
+            false,
+        ));
+        first = false;
+    }
+    out.push(item(
+        t.menu_create_app_group_with,
+        ContextMenuAction::CreateAppGroup,
+        first,
+        false,
+        false,
+    ));
+}
+
 fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem> {
     let t = i18n::texts(lang);
     match target {
@@ -209,6 +257,7 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
             is_custom,
             is_uwp,
             can_run_as_admin,
+            app_groups,
             ..
         } => {
             if *is_uwp {
@@ -234,6 +283,13 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                         false,
                         false,
                     ));
+                    out.push(item(
+                        t.menu_move_fav_top,
+                        ContextMenuAction::MoveFavoriteToTop,
+                        false,
+                        false,
+                        false,
+                    ));
                 }
                 if *is_favorite && *can_move_fav_down {
                     out.push(item(
@@ -243,8 +299,16 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                         false,
                         false,
                     ));
+                    out.push(item(
+                        t.menu_move_fav_bottom,
+                        ContextMenuAction::MoveFavoriteToBottom,
+                        false,
+                        false,
+                        false,
+                    ));
                 }
-                out.push(item(t.menu_copy_app_path, ContextMenuAction::CopyPath, false, false, false));
+                push_app_group_items(&mut out, app_groups, lang);
+                out.push(item(t.menu_copy_app_path, ContextMenuAction::CopyPath, true, false, false));
                 if *is_custom {
                     out.push(item(
                         t.menu_remove_custom,
@@ -294,6 +358,13 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                     false,
                     false,
                 ));
+                out.push(item(
+                    t.menu_move_fav_top,
+                    ContextMenuAction::MoveFavoriteToTop,
+                    false,
+                    false,
+                    false,
+                ));
             }
             if *is_favorite && *can_move_fav_down {
                 out.push(item(
@@ -303,11 +374,19 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                     false,
                     false,
                 ));
+                out.push(item(
+                    t.menu_move_fav_bottom,
+                    ContextMenuAction::MoveFavoriteToBottom,
+                    false,
+                    false,
+                    false,
+                ));
             }
+            push_app_group_items(&mut out, app_groups, lang);
             out.push(item(
                 t.menu_reveal_in_explorer,
                 ContextMenuAction::RevealInExplorer,
-                false,
+                true,
                 false,
                 false,
             ));
@@ -363,6 +442,7 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
         ContextMenuTarget::PopoverFile {
             is_dir,
             is_favorite,
+            parent_app_group_id,
             ..
         } => {
             let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
@@ -387,6 +467,15 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                     false,
                 ));
             }
+            if parent_app_group_id.is_some() {
+                out.push(item(
+                    t.menu_remove_from_current_group,
+                    ContextMenuAction::RemoveFromCurrentGroup,
+                    false,
+                    true,
+                    false,
+                ));
+            }
             out.push(item(
                 t.menu_reveal_in_explorer,
                 ContextMenuAction::RevealInExplorer,
@@ -396,13 +485,15 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
             ));
             out.push(item(t.menu_copy_path, ContextMenuAction::CopyPath, false, false, false));
             out.push(item(t.menu_properties, ContextMenuAction::Properties, true, false, false));
-            out.push(item(
-                t.menu_move_to_recycle,
-                ContextMenuAction::MoveToRecycleBin,
-                false,
-                true,
-                false,
-            ));
+            if parent_app_group_id.is_none() {
+                out.push(item(
+                    t.menu_move_to_recycle,
+                    ContextMenuAction::MoveToRecycleBin,
+                    false,
+                    true,
+                    false,
+                ));
+            }
             out.push(item(
                 t.menu_more_system_options,
                 ContextMenuAction::MoreSystemOptions,
@@ -454,10 +545,24 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                 false,
                 false,
             ));
+            out.push(item(
+                t.menu_create_app_group,
+                ContextMenuAction::CreateAppGroup,
+                false,
+                false,
+                false,
+            ));
             if *can_move_up {
                 out.push(item(
                     t.menu_move_up,
                     ContextMenuAction::MoveFolderUp,
+                    false,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_move_to_top,
+                    ContextMenuAction::MoveFolderToTop,
                     false,
                     false,
                     false,
@@ -467,6 +572,13 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                 out.push(item(
                     t.menu_move_down,
                     ContextMenuAction::MoveFolderDown,
+                    false,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_move_to_bottom,
+                    ContextMenuAction::MoveFolderToBottom,
                     false,
                     false,
                     false,
@@ -515,6 +627,13 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                 false,
             ),
             item(
+                t.menu_create_app_group,
+                ContextMenuAction::CreateAppGroup,
+                false,
+                false,
+                false,
+            ),
+            item(
                 t.menu_refresh_desktop,
                 ContextMenuAction::Rescan,
                 true,
@@ -554,6 +673,7 @@ mod tests {
             is_custom: false,
             is_uwp: false,
             can_run_as_admin: true,
+            app_groups: Vec::new(),
         };
         let m = ContextMenuState::open(target, 340.0, 780.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(m.panel_rect.x >= CANVAS_MARGIN_DIP);
@@ -595,6 +715,7 @@ mod tests {
             is_custom: true,
             is_uwp: false,
             can_run_as_admin: true,
+            app_groups: Vec::new(),
         };
         let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(m
@@ -621,6 +742,7 @@ mod tests {
             is_custom: false,
             is_uwp: true,
             can_run_as_admin: false,
+            app_groups: Vec::new(),
         };
         let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
         assert!(!m
@@ -726,6 +848,18 @@ mod tests {
             is_custom: false,
             is_uwp: false,
             can_run_as_admin: true,
+            app_groups: vec![
+                AppGroupMenuEntry {
+                    id: "g1".to_string(),
+                    name: "Work".to_string(),
+                    contains_app: false,
+                },
+                AppGroupMenuEntry {
+                    id: "g2".to_string(),
+                    name: "Chat".to_string(),
+                    contains_app: true,
+                },
+            ],
         };
         let en = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
         assert_eq!(en.items[0].label, "Open");
@@ -733,7 +867,12 @@ mod tests {
             (ContextMenuAction::RunAsAdmin, "Run as administrator"),
             (ContextMenuAction::ToggleFavorite, "Remove from ★ Favorites"),
             (ContextMenuAction::MoveFavoriteUp, "Move favorite up"),
+            (ContextMenuAction::MoveFavoriteToTop, "Move favorite to top"),
             (ContextMenuAction::MoveFavoriteDown, "Move favorite down"),
+            (ContextMenuAction::MoveFavoriteToBottom, "Move favorite to bottom"),
+            (ContextMenuAction::ToggleAppGroup(0), "Add to: Work"),
+            (ContextMenuAction::ToggleAppGroup(1), "Remove: Chat"),
+            (ContextMenuAction::CreateAppGroup, "New group with app..."),
             (ContextMenuAction::RevealInExplorer, "Open file location"),
             (ContextMenuAction::CopyPath, "Copy path"),
             (ContextMenuAction::Properties, "Properties"),
@@ -765,6 +904,11 @@ mod tests {
                 is_custom: false,
                 is_uwp: false,
                 can_run_as_admin: true,
+                app_groups: vec![AppGroupMenuEntry {
+                    id: "g1".to_string(),
+                    name: "VeryLongProductivityGroup".to_string(),
+                    contains_app: false,
+                }],
             },
             ContextMenuTarget::App {
                 name: "计算器".to_string(),
@@ -775,18 +919,25 @@ mod tests {
                 is_custom: true,
                 is_uwp: true,
                 can_run_as_admin: false,
+                app_groups: vec![AppGroupMenuEntry {
+                    id: "g2".to_string(),
+                    name: "Utilities".to_string(),
+                    contains_app: true,
+                }],
             },
             ContextMenuTarget::PopoverFile {
                 name: "子目录".to_string(),
                 path: r"C:\Users\Test\Downloads\子目录".to_string(),
                 is_dir: true,
                 is_favorite: false,
+                parent_app_group_id: None,
             },
             ContextMenuTarget::PopoverFile {
                 name: "报告.docx".to_string(),
                 path: r"C:\Users\Test\Downloads\报告.docx".to_string(),
                 is_dir: false,
                 is_favorite: true,
+                parent_app_group_id: Some("g1".to_string()),
             },
             ContextMenuTarget::Folder {
                 id: "f1".to_string(),

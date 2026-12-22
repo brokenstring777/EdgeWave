@@ -187,6 +187,31 @@ impl UiLang {
             Self::EnUs => format!("Clear List ({count})"),
         }
     }
+
+    pub fn menu_add_to_group(self, group_name: &str) -> String {
+        match self {
+            Self::ZhCn => format!("加入分组: {}", truncate_chars(group_name, 10)),
+            Self::EnUs => format!("Add to: {}", truncate_chars(group_name, 12)),
+        }
+    }
+
+    pub fn menu_remove_from_group(self, group_name: &str) -> String {
+        match self {
+            Self::ZhCn => format!("移出分组: {}", truncate_chars(group_name, 10)),
+            Self::EnUs => format!("Remove: {}", truncate_chars(group_name, 12)),
+        }
+    }
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    let trimmed = s.trim();
+    let mut chars = trimmed.chars();
+    let head: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
 }
 
 pub fn format_ambient_date(month: u16, day: u16, weekday: u16, lang: UiLang) -> String {
@@ -278,6 +303,8 @@ define_ui_texts! {
     menu_pin_favorite: ("固定到 ★ 常用", "Pin to ★ Favorites"),
     menu_move_fav_up: ("上移常用", "Move favorite up"),
     menu_move_fav_down: ("下移常用", "Move favorite down"),
+    menu_move_fav_top: ("置顶常用", "Move favorite to top"),
+    menu_move_fav_bottom: ("置底常用", "Move favorite to bottom"),
     menu_copy_app_path: ("复制应用路径", "Copy app path"),
     menu_remove_custom: ("从面板移除此快捷方式", "Remove from panel"),
     menu_hide_app: ("从 EdgeWave 隐藏", "Hide from EdgeWave"),
@@ -289,11 +316,16 @@ define_ui_texts! {
     menu_pin_folder: ("固定为常用文件夹", "Pin as favorite folder"),
     menu_move_to_recycle: ("移至回收站", "Move to Recycle Bin"),
     menu_add_folder: ("添加常用文件夹...", "Add favorite folder..."),
+    menu_create_app_group: ("新建应用分组...", "New app group..."),
+    menu_create_app_group_with: ("新建分组并加入...", "New group with app..."),
+    menu_remove_from_current_group: ("从当前分组移除", "Remove from group"),
     menu_rename_folder: ("重命名文件夹...", "Rename folder..."),
     menu_sort_by_name: ("按名称排序", "Sort by name"),
     menu_sort_by_modified: ("按修改时间排序", "Sort by modified"),
     menu_move_up: ("上移一位", "Move up one"),
     menu_move_down: ("下移一位", "Move down one"),
+    menu_move_to_top: ("置顶", "Move to top"),
+    menu_move_to_bottom: ("置底", "Move to bottom"),
     menu_remove_folder: ("从 ★ 移除此文件夹", "Remove ★ folder"),
     menu_add_shortcut_favorites: ("添加快捷方式到 ★ 常用...", "Add shortcut to ★..."),
     menu_add_shortcut_panel: ("添加快捷方式到面板...", "Add shortcut to panel..."),
@@ -303,6 +335,7 @@ define_ui_texts! {
 
     search_placeholder: ("搜索应用 / 拼音首字母...", "Search apps / initials..."),
     rename_folder_placeholder: ("输入新文件夹名称...", "Enter folder name..."),
+    create_group_placeholder: ("输入应用分组名称...", "Enter group name..."),
     hotkey_record_prompt: ("按下新组合键 (如 Alt+Z)...", "Press keys (e.g. Alt+Z)..."),
     home_header_favorites: ("★ 常用", "★ Favorites"),
     home_header_preview: ("快速预览 · 右键固定到 ★ 常用", "Quick Preview · Right-click to pin"),
@@ -345,6 +378,12 @@ define_ui_texts! {
     toast_custom_removed: ("已移除自定义快捷方式", "Custom shortcut removed"),
     toast_switched_apps_mode: ("已切换为应用模式", "Switched to Apps Mode"),
     toast_refreshing: ("正在刷新列表...", "Refreshing list..."),
+    toast_group_created: ("已新建应用分组", "App group created"),
+    toast_group_exists: ("分组名称已存在", "Group already exists"),
+    toast_added_to_group: ("已加入应用分组", "Added to group"),
+    toast_removed_from_group: ("已移出应用分组", "Removed from group"),
+    toast_moved_to_top: ("已置顶", "Moved to top"),
+    toast_moved_to_bottom: ("已置底", "Moved to bottom"),
 }
 
 pub fn texts(lang: UiLang) -> &'static UiTexts {

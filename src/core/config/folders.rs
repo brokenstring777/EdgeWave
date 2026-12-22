@@ -38,17 +38,94 @@ impl AppConfig {
         true
     }
 
+    /// 新建虚拟应用分组（`kind = "app_group"`），可选附带首个应用名；重名时返回 `None`。
+    pub fn add_app_group(&mut self, name: String, initial_app: Option<&str>) -> Option<String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let exists = self.folders.iter().any(|f| {
+            f.kind.eq_ignore_ascii_case("app_group") && f.name.trim().eq_ignore_ascii_case(trimmed)
+        });
+        if exists {
+            return None;
+        }
+        let mut app_names = Vec::new();
+        if let Some(app) = initial_app.map(str::trim).filter(|s| !s.is_empty()) {
+            app_names.push(app.to_string());
+        }
+        self.folders.push(FolderConfig {
+            name: trimmed.to_string(),
+            kind: "app_group".to_string(),
+            path: None,
+            app_names,
+            max_items: 15,
+            sort_by: String::new(),
+        });
+        self.folders.last().map(folder_config_id)
+    }
+
+    /// 将应用加入或移出指定虚拟应用分组；返回 `Some(true)` 表示已加入、`Some(false)` 表示已移出。
+    pub fn toggle_app_in_group_by_id(&mut self, group_id: &str, app_name: &str) -> Option<bool> {
+        let trimmed = app_name.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let folder = self.folders.iter_mut().find(|f| {
+            f.kind.eq_ignore_ascii_case("app_group") && folder_config_id(f) == group_id
+        })?;
+        if let Some(pos) = folder
+            .app_names
+            .iter()
+            .position(|a| a.trim().eq_ignore_ascii_case(trimmed))
+        {
+            folder.app_names.remove(pos);
+            Some(false)
+        } else {
+            folder.app_names.push(trimmed.to_string());
+            Some(true)
+        }
+    }
+
+    /// 从指定虚拟应用分组中移除应用名；实际移除时返回 `true`。
+    pub fn remove_app_from_group_by_id(&mut self, group_id: &str, app_name: &str) -> bool {
+        let trimmed = app_name.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(folder) = self.folders.iter_mut().find(|f| {
+            f.kind.eq_ignore_ascii_case("app_group") && folder_config_id(f) == group_id
+        }) else {
+            return false;
+        };
+        let before = folder.app_names.len();
+        folder
+            .app_names
+            .retain(|a| !a.trim().eq_ignore_ascii_case(trimmed));
+        folder.app_names.len() != before
+    }
+
     pub fn rename_folder_by_id(&mut self, folder_id: &str, new_name: &str) -> Option<String> {
         let trimmed = new_name.trim();
         if trimmed.is_empty() {
             return None;
         }
-        let folder = self
+        let pos = self
             .folders
-            .iter_mut()
-            .find(|f| folder_config_id(f) == folder_id)?;
-        folder.name = trimmed.to_string();
-        Some(folder_config_id(folder))
+            .iter()
+            .position(|f| folder_config_id(f) == folder_id)?;
+        if self.folders[pos].kind.eq_ignore_ascii_case("app_group") {
+            let duplicate = self.folders.iter().enumerate().any(|(i, f)| {
+                i != pos
+                    && f.kind.eq_ignore_ascii_case("app_group")
+                    && f.name.trim().eq_ignore_ascii_case(trimmed)
+            });
+            if duplicate {
+                return None;
+            }
+        }
+        self.folders[pos].name = trimmed.to_string();
+        Some(folder_config_id(&self.folders[pos]))
     }
 
     pub fn toggle_folder_sort_by_id(&mut self, folder_id: &str) -> Option<FolderSort> {
@@ -87,6 +164,38 @@ impl AppConfig {
             return false;
         }
         self.folders.swap(pos, target as usize);
+        true
+    }
+
+    pub fn move_folder_to_top_by_id(&mut self, folder_id: &str) -> bool {
+        let Some(pos) = self
+            .folders
+            .iter()
+            .position(|f| folder_config_id(f) == folder_id)
+        else {
+            return false;
+        };
+        if pos == 0 {
+            return false;
+        }
+        let item = self.folders.remove(pos);
+        self.folders.insert(0, item);
+        true
+    }
+
+    pub fn move_folder_to_bottom_by_id(&mut self, folder_id: &str) -> bool {
+        let Some(pos) = self
+            .folders
+            .iter()
+            .position(|f| folder_config_id(f) == folder_id)
+        else {
+            return false;
+        };
+        if pos + 1 >= self.folders.len() {
+            return false;
+        }
+        let item = self.folders.remove(pos);
+        self.folders.push(item);
         true
     }
 

@@ -643,4 +643,27 @@ mod tests {
         assert!(!app.tick(0.25));
         assert!(app.toast.is_none());
     }
+
+    #[test]
+    fn create_app_group_top_bar_captures_input_and_preserves_initial_app() {
+        let mut app = make_app_state();
+        app.enter_create_app_group(Some("Alpha".to_string()));
+        assert!(app.is_creating_app_group());
+        assert!(app.needs_interactive_top_bar());
+        assert!(app.on_create_group_char('办'));
+        assert!(app.on_create_group_char('公'));
+
+        let bar = app.layout.top_bar_rect.expect("top bar rect");
+        assert!(!app.on_pointer_down(bar.x + 16.0, bar.y + 16.0));
+        assert!(matches!(
+            app.on_left_click(bar.x + 16.0, bar.y + 16.0),
+            ClickOutcome::FocusTopBar(_)
+        ));
+        let (name, initial) = app
+            .take_create_app_group_submission()
+            .expect("submission should succeed");
+        assert_eq!(name, "办公");
+        assert_eq!(initial.as_deref(), Some("Alpha"));
+        assert!(!app.is_creating_app_group());
+    }
 }
