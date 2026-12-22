@@ -4,6 +4,27 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.1.0] - 2026-12-22
+
+### 新增 Added
+
+- **中英双语界面与托盘实时切换（B1）**：新增 `src/core/i18n.rs` 与 `src/platform/lang.rs` 集中托管简体中文与英文文案（涵盖界面、右键菜单、托盘菜单与引导卡片，内部诊断日志保持中文）；新增配置项 `appearance.language = "auto" | "zh-CN" | "en-US"`（默认 `"auto"` 跟随 Windows 系统界面语言），并在系统托盘新增「语言 (Language)」子菜单支持免重启实时切换。
+- **边缘与触发设置及免打扰名单（B2）**：原「屏幕侧边」升级为「边缘与触发」子菜单，新增多屏触发策略（`edge.primary_monitor_only`，支持全部外边缘 / 仅主显示器）与三档触发灵敏度预设（敏捷 60ms / 标准 100ms / 防误触 180ms）；「快捷控制」新增「免打扰名单」子菜单（一键静默/恢复当前前台应用、逐项移除、清空名单）。
+- **多词分词搜索与隐私哈希最近启动加权（B3）**：搜索支持多词空格分词匹配（兼容拼音首字母与全拼/关键词）；新增 `src/core/recent_launches.rs`，在 `%LOCALAPPDATA%\EdgeWave\recent_launches.toml`（上限 64 条，自动淘汰最旧项）仅记录规范化目标路径的 FNV-1a 64-bit 哈希、启动次数与时间戳，用于本地最近启动排序加权，绝不落盘原始路径或应用名。
+- **弹出文件夹排序与顶部玻璃胶囊原生重命名（B3）**：弹出文件夹支持按修改时间 / 按名称切换排序，并支持通过面板内顶部玻璃胶囊进行原生重命名。
+
+### 优化与重构 Changed
+
+- **第三方顶栏 / 停靠栏与非应用窗口过滤（B2）**：完善 `src/platform/fullscreen.rs` 前台应用识别，跳过外壳窗口、`TOOLWINDOW | NOACTIVATE | LAYERED | TOPMOST` 非应用样式窗口与贴边细长停靠栏/顶栏（如第三方 topbar/dock），避免误加入免打扰名单或误判全屏。
+- **3 处超线模块拆瘦（B3）**：将文件夹配置操作从 `src/core/config/ops.rs` 拆出为 `src/core/config/folders.rs`，将托盘区域判断从 `src/platform/edge_watcher.rs` 拆出为 `src/platform/tray_zone.rs`，将展开态折射背景按需刷新逻辑从 `src/render/window/ambient_theme.rs` 拆出为 `src/render/window/backdrop_refresh.rs`。
+- 版本号唯一来源 `Cargo.toml` 由 `1.0.1` 升级至 `1.1.0`，同步更新 `Cargo.lock`（仅 `edgewave` 自身条目）、双语 README、`AGENTS.md` 与 `docs/02-ARCHITECTURE-AND-CONTRACTS.md` 示例；`v1.0.1` 实测性能历史数据保持原样。
+
+### 修复 Fixed
+
+- 修复在搜索结果列表中右键点击条目时提前收起搜索态 / 面板的交互问题（B3）。
+
+**English summary**: v1.1.0 adds bilingual zh-CN/en-US UI with live tray language switching (`language = "auto"` by default), multi-monitor edge trigger modes and sensitivity presets, a per-app Quiet List with taskbar/dock/topbar filtering, multi-token search weighted by privacy-hashed recent launches, pop-out folder sorting and top glass-capsule native renaming, a search-context-menu dismissal fix, and three module slimming splits.
+
 ## [v1.0.1] - 2026-12-21
 
 ### 新增 Added
@@ -56,6 +77,7 @@
 
 **English summary**: Initial public pre-release (rc.1) of the pure-Rust native liquid-glass edge launcher with local-only, zero-telemetry defaults.
 
+[v1.1.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.0
 [v1.0.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.0.1
 [v1.0.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.0.0
 [v1.0.0-rc.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.0.0-rc.1

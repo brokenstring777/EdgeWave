@@ -40,7 +40,7 @@
    - 启动入口 `main()` 第一行必须启用 `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`。
    - 透明 DirectComposition 表面文字抗锯齿**必须**使用 `D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE`（严禁 ClearType 防止彩边）。
    - 上传 PNG 图标至 `ID2D1Bitmap` 前**必须**完成 Premultiplied Alpha 预乘且通道顺序为 BGRA。
-8. **中文优先与合规原创**：界面文案、右键菜单、托盘菜单全部使用简体中文；软件索引兼容英文首字母与汉字拼音首字母。对外名称统一为 **EdgeWave**，严禁在代码、注释、文案或资源中出现任何抄袭/冒用其他启动器商标或复用第三方素材的行为。
+8. **中英双语与合规原创**：界面文案、右键菜单、托盘菜单通过 `src/core/i18n.rs` 集中托管简体中文与英文（默认跟随系统界面语言），内部诊断日志保持中文；软件索引继续兼容英文首字母与汉字拼音首字母。对外名称统一为 **EdgeWave**，严禁在代码、注释、文案或资源中出现任何抄袭/冒用其他启动器商标或复用第三方素材的行为。
 9. **失败优雅降级，绝不静默崩溃**：单个 `.lnk` 损坏、某个图标提取失败、配置目录缺失、甚至显卡重置（`D2DERR_RECREATE_TARGET`）都必须安全跳过或自动重建，并记录日志到 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，绝不允许 `unwrap()` 击穿主循环。
 10. **严格按任务边界单步推进**：一次只做当前明确授权的里程碑或修复范围，禁止顺手夹带未批准的功能、重构或格式化。每项改动必须运行对应验收命令，再把结果交给审查角色复核放行。
 
@@ -49,7 +49,7 @@
 ## 三、代码体量与风格约束
 
 - **文件体量：500 行软上限，入口与历史大文件例外。** 新增或重构的生产代码模块以 **500 行**为软上限，优先按职责拆成内聚子模块；超过时须在评审中说明原因。以下情况可超过：只保留公共类型、模块接线与薄编排的入口/公共门面（如 `src/main.rs`、`src/render/window.rs`、`src/app.rs`、`src/core/config.rs`），独立测试模块（如 `src/core/config/tests.rs`，只放测试、不承载生产逻辑），以及尚未获得拆分授权的历史大文件（如 `src/core/layout.rs`、`src/core/icon_normalize.rs`、`src/platform/tray.rs` 等）。入口文件不得借例外回填已拆出的实现，历史大文件只做局部修改。
-- **局部修改优先，不整文件重写。** V1.1-A/B/C 后，`src/render/painter.rs` 约 200 行、`src/render/window.rs` 约 180 行、`src/app.rs` 约 85 行、`src/core/config.rs` 约 240 行；具体实现位于 `src/render/painter/`、`src/render/window/`（含独立底层羽化幕 `src/render/window/scrim_layer.rs` 的 `ScrimOverlay`）、`src/app/`、`src/core/config/` 子模块，玻璃渲染位于 `src/render/glass/`。对既有大文件与已拆分入口均只改当前任务必要的最小 hunk，禁止以“拆分为名”顺手重排、重命名或重写整个文件，也禁止借局部修复翻新整文件换行符或格式；新增功能优先落在职责单一的新小模块中。
+- **局部修改优先，不整文件重写。** V1.1-A/B/C 后，`src/render/painter.rs` 约 200 行、`src/render/window.rs` 约 180 行、`src/app.rs` 约 85 行、`src/core/config.rs` 约 240 行；具体实现位于 `src/render/painter/`、`src/render/window/`（含独立底层羽化幕 `src/render/window/scrim_layer.rs` 的 `ScrimOverlay` 与按需刷新子模块 `src/render/window/backdrop_refresh.rs`）、`src/app/`、`src/core/config/`（含文件夹操作子模块 `src/core/config/folders.rs`）子模块，玻璃渲染位于 `src/render/glass/`；B1–B3 新增/拆出的职责子模块还包括 `src/core/i18n.rs`、`src/core/recent_launches.rs`、`src/platform/tray_zone.rs`。对既有大文件与已拆分入口均只改当前任务必要的最小 hunk，禁止以“拆分为名”顺手重排、重命名或重写整个文件，也禁止借局部修复翻新整文件换行符或格式；新增功能优先落在职责单一的新小模块中。
 - **格式约束尊重历史现状**：仓库存在已知历史 `rustfmt` 漂移，格式化另行决策；局部修复只处理自己改动的必要区域，不顺手全仓格式化。
 - **控制依赖数量**：`Cargo.toml` 保持极致精简（直接依赖仅 `serde`、`toml`、`pinyin`、`png`、`windows` 五个 crate），未经架构审查角色批准不得私自新增依赖；传递依赖清单以 `Cargo.lock` 与 `THIRD-PARTY-NOTICES.txt` 为准。
 - **不猜 API 签名**：写 `windows` crate 调用时若不确定 0.58.x 具体参数类型（如 `Option` / `PCWSTR` / `BOOL`），以本地 `cargo check` 编译器反馈为准小步验证，禁止盲写大段未编译代码。

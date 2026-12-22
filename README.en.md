@@ -8,7 +8,7 @@
 
 Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.12%20MiB-0F766E?style=flat-square" alt="Size: 2.12 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.12%20MiB-0F766E?style=flat-square" alt="Size: 2.12 MiB" /> <img src="https://img.shields.io/badge/Release-v1.1.0-1E40AF?style=flat-square" alt="Release: v1.1.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -40,11 +40,11 @@ Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / 
 | Feature | Highlight |
 | :--- | :--- |
 | **Edge Wave Scrubbing** | Hover the left or right screen edge to glide open a dual-layer frameless feathered click-through panel that leaves top-right window buttons, blank desktop areas, and the system tray unobstructed; scrub `★` / `A–Z` / `#` with a Gaussian wave supporting English and Chinese pinyin initials. |
-| **Pop-Out Folders** | Downloads, Documents, and Pictures (resolved via Windows Known Folders for OneDrive compatibility) preview on hover with diagonal exit-locking to prevent accidental dismissal. |
-| **Hybrid Search** | Click the magnifying-glass icon in the top-right corner of the expanded panel, or enable and press the global search hotkey (`Alt+Z` by default, off out of the box) for live pinyin/keyword search. |
+| **Pop-Out Folders** | Downloads, Documents, and Pictures (resolved via Windows Known Folders for OneDrive compatibility) preview on hover with diagonal exit-locking to prevent accidental dismissal; supports in-panel top glass-capsule native renaming and sort switching (by modified time / by name). |
+| **Hybrid Search** | Click the magnifying-glass icon in the top-right corner of the expanded panel, or enable and press the global search hotkey (`Alt+Z` by default, off out of the box) for live pinyin initials, multi-token space-separated matching, and local privacy-hashed recent-launch ranking; right-clicking search results keeps the panel open. |
 | **Liquid Glass 2.0** | Native D3D11 / HLSL optical refraction and crisp highlights, with three visual densities and `crystal` / `soft` / `subtle` reflection levels. |
-| **Wallpaper Adaptation** | Auto light/dark tone from the wallpaper, optional wallpaper accent color following, and frameless Ambient Mode (supports static, slideshow, and dynamic wallpapers). |
-| **Deduplication & Control** | Switch between Desktop mode and Apps mode (Desktop + Start Menu + optional UWP) with automatic duplicate merging; pin/reorder favorites, hide/restore items, native shell context menus, and fullscreen do-not-disturb. |
+| **Wallpaper & Bilingual UI** | Auto light/dark tone from the wallpaper, optional wallpaper accent color following, and frameless Ambient Mode (supports static, slideshow, and dynamic wallpapers); built-in Simplified Chinese and English UI (`language = "auto" \| "zh-CN" \| "en-US"`, following Windows display language by default and switchable live from the tray). |
+| **Multi-Monitor & Control** | Switch between Desktop mode and Apps mode (Desktop + Start Menu + optional UWP) with automatic duplicate merging; pin/reorder favorites, hide/restore items, native shell context menus, multi-monitor trigger modes, sensitivity presets, and a per-app Quiet List. |
 
 ---
 
@@ -64,19 +64,19 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 
 ## Quick Start
 
-1. Download `EdgeWave-v1.0.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.0.1-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt`.
+1. Download `EdgeWave-v1.1.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.1.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt`.
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.0.1-windows-x64/
+   EdgeWave-v1.1.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.0.1-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
+   Launch `D:\Apps\EdgeWave-v1.1.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search hotkey are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"登录 Windows 后自动启动" (Start with Windows)**.
 
 > **First-run notice (unsigned)**: This build is not Authenticode-signed, so Windows SmartScreen may show "Windows protected your PC". After confirming you used the Release link above and verified `SHA256SUMS.txt`, click **More info → Run anyway**. See "Unsigned Binary Notice" for details.
@@ -89,12 +89,12 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 
 | Action | Behavior |
 | :--- | :--- |
-| Move cursor to left/right edge (default left, 2px) | Expand panel after ~100 ms dwell |
+| Move cursor to left/right edge (default left, 2px) | Expand panel after ~100 ms dwell (presets: Fast 60 ms / Standard 100 ms / Guarded 180 ms); supports all outer edges or primary monitor only |
 | Scrub vertically along the letter rail | Gaussian wave focuses the active letter group or `★ Favorites` |
-| Hover a folder row | Expand pop-out folder preview after ~150 ms |
+| Hover a folder row | Expand pop-out folder preview after ~150 ms; right-click to rename natively via the top glass capsule or switch sort order (modified time / name) |
 | Left-click an app or file | Launch target and auto-hide panel |
-| Right-click an app, folder, or empty space | Pin/unpin `★ Favorites`, reorder, hide, or open shell options |
-| Click top-right magnifying glass / press enabled search hotkey (`Alt+Z`) | Enter live pinyin / keyword search |
+| Right-click an app, folder, or empty space | Pin/unpin `★ Favorites`, reorder, rename, hide, or open shell options (does not dismiss search results prematurely) |
+| Click top-right magnifying glass / press enabled search hotkey (`Alt+Z`) | Enter live pinyin / multi-token space-separated search (weighted by hashed recent launches) |
 | `↑` / `↓`, `Enter`, `Esc` | Move selection, launch selected item, clear search or dismiss |
 | Move cursor away from panel | Auto-hide after ~250 ms |
 
@@ -103,13 +103,15 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 
 <br />
 
-Right-click the EdgeWave blue wave badge in the notification area (UI copy is currently Simplified Chinese):
+Right-click the EdgeWave blue wave badge in the notification area (supports Simplified Chinese and English, following your Windows display language by default and switchable live under **Language (语言)**):
 
-- **Quick Controls**: Expand immediately, pause edge wake, fullscreen do-not-disturb, toggle/change search hotkey.
+- **Quick Controls**: Expand immediately, pause edge wake, fullscreen do-not-disturb, **Quiet List** submenu (one-click mute/unmute current foreground app, remove individual entries, clear all), toggle/change search hotkey.
 - **Content**: Add shortcut to `★ Favorites`, add shortcut to panel, add folder, remove custom shortcut (shown when manually added items exist, supports cleaning up missing paths).
 - **App Sources** (submenu): Desktop mode, Apps mode, include Microsoft Store (UWP) apps.
 - **Appearance & Glass** (submenu): Visual density (`minimal` no refraction capture / `balanced` / `crystal`), reflection strength (`crystal` / `soft` / `subtle`), theme (`auto` / `light` / `dark`), liquid-glass icon plate, follow wallpaper accent, ambient mode, live wallpaper follow (`live_backdrop_refresh`, off by default).
-- **Screen Side / Hidden Items** (submenus): Switch left/right edge, restore individual or all hidden items.
+- **Edge & Trigger** (submenu): Switch left/right edge, monitor mode (All Outer Edges / Primary Only), sensitivity presets (Fast 60 ms / Standard 100 ms / Guarded 180 ms).
+- **Language (语言)** (submenu): Follow System (Auto, default), 简体中文, English — switches live without restart.
+- **Hidden Items** (submenu): Restore individual or all hidden items.
 - **Maintenance**: Rescan apps & icons, open config file, open logs folder, start with Windows, exit.
 
 </details>
@@ -123,6 +125,7 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
   - **Screen Background Refraction Sampling (controlled by glass density)**: Only in `crystal` and `balanced` modes, in addition to capturing one frame of the trigger side's 620 DIP-wide, full-display-height region right before opening, while expanded EdgeWave refreshes the in-memory refraction texture on underlying window switches/minimizes, wallpaper changes, or when "live wallpaper follow" (`live_backdrop_refresh = true`, off by default, ~850 ms cadence) is enabled. Refresh prefers temporary `WDA_EXCLUDEFROMCAPTURE` for zero-flicker capture (falling back to a brief hide only on event-driven paths when unsupported), and passes the image to the GPU in memory for Gaussian blur and optical refraction compositing. It is **never written to disk, transmitted, or persisted**. The captured backdrop texture is released as soon as the panel is hidden (both normal collapse and Ambient Mode hide) and is captured afresh on the next open. Switching to `minimal` disables this refraction capture path only (even when `live_backdrop_refresh` is enabled); the glass visuals retain the feathered scrim and minimal D2D translucent surfaces.
   - **Wallpaper Theme Sampling (controlled by theme settings, independent of glass density)**: Following the wallpaper (`theme = "auto"`) is **on by default**, and `follow_wallpaper_accent = true` also enables sampling. When enabled, static/slideshow wallpaper colors are sampled by reading the wallpaper file, while dynamic wallpapers are sampled by capturing frames of the wallpaper host window. When `live_backdrop_refresh` is enabled and the panel exposes pure wallpaper, EdgeWave reuses a low-resolution sample of that frame to update theme tone and accent color (still independently gated by the theme and accent toggles). `minimal` does not disable this path. Setting the theme to fixed `light` or `dark` and turning off "follow wallpaper accent" stops wallpaper sampling.
 - **Log Redaction & Rotation**: Logs default to `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log` with user paths redacted and automatic `1 MiB` rotation. Detailed diagnostic logging is opt-in via `diagnostic_logging = true` (or `EDGEWAVE_DIAGNOSTIC=1`).
+- **Local Recent-Launch Ranking**: Stored in `%LOCALAPPDATA%\EdgeWave\recent_launches.toml` (capped at 64 entries with oldest-entry eviction). It stores **only FNV-1a 64-bit hashes of normalized target paths, launch counts, and timestamps — never raw paths or app names** — and is never uploaded or sent over the network.
 - **Folder Opening Handoff (Rust Explorer)**: If Rust Explorer is detected on this machine, opening a folder or revealing a file is handed off to `rust-explorer.exe` (with `--select` when revealing a file) instead of the system Explorer; it falls back to the system method only if launching the handoff fails. Detection checks only `%ProgramFiles%\rust-explorer\rust-explorer.exe`, `C:\Program Files\rust-explorer\rust-explorer.exe`, and `%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`.
 - **No Global Input Hooks**: Edge activation uses 30 Hz `GetCursorPos` polling — never `WH_MOUSE_LL` or keyboard hooks, and never replaces `explorer.exe`.
 
@@ -151,7 +154,7 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 
 ## Unsigned Binary Notice
 
-The `v1.0.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.1.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets; once it matches, click **More info → Run anyway** to continue.
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -185,13 +188,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.0.1`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.1.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.0.1-windows-x64.zip`
-- `dist/EdgeWave-v1.0.1-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.1.0-windows-x64.zip`
+- `dist/EdgeWave-v1.1.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>
@@ -211,7 +214,7 @@ EdgeWave never writes to `HKLM` and installs no services or drivers.
 2. Delete `EdgeWave.exe` (and the extracted folder).
 3. *(Optional)* Remove local config and cache folders:
    - `%APPDATA%\EdgeWave` (`config.toml`)
-   - `%LOCALAPPDATA%\EdgeWave` (icon cache & logs)
+   - `%LOCALAPPDATA%\EdgeWave` (icon cache, logs & hashed recent-launch ranking)
 
 </details>
 
