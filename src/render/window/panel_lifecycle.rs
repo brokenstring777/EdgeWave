@@ -142,8 +142,18 @@ impl WindowHost {
         self.monitors[idx]
     }
 
+    fn sync_monitor_work_insets(&mut self, mon: MonitorInfo) {
+        let dpi = mon.dpi.max(96.0);
+        let scale = dpi / 96.0;
+        let (_, wt, _, wb) = mon.work_rect_local_px();
+        let top_dip = (wt.max(0) as f32) / scale;
+        let bot_dip = ((mon.height_px() - wb).max(0) as f32) / scale;
+        self.app.set_work_insets_dip(top_dip, bot_dip);
+    }
+
     pub(super) fn sync_panel_geometry(&mut self, force_show: bool, wait_for_entry: Option<bool>) {
         let mon = self.current_monitor();
+        self.sync_monitor_work_insets(mon);
         let dpi = mon.dpi.max(96.0);
         let target_w_dip = self.app.desired_panel_width_dip();
         let width_px = (target_w_dip * (dpi / 96.0)).round().max(1.0) as i32;
@@ -222,6 +232,8 @@ impl WindowHost {
         } else {
             monitor::primary_index(&self.monitors)
         };
+        let mon = self.current_monitor();
+        self.sync_monitor_work_insets(mon);
         if let Some(scrim) = &mut self.scrim {
             scrim.hide();
         }
@@ -312,6 +324,8 @@ impl WindowHost {
 
         self.remember_foreground_window();
         self.active_monitor = target_monitor;
+        let mon = self.current_monitor();
+        self.sync_monitor_work_insets(mon);
         if let Some(scrim) = &mut self.scrim {
             scrim.hide();
         }

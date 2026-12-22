@@ -111,6 +111,39 @@ pub fn primary_index(monitors: &[MonitorInfo]) -> usize {
         .unwrap_or(0)
 }
 
+/// 按旧显示器快照在刷新后的显示器列表中匹配索引：
+/// 优先矩形完全一致，其次交集面积最大（> 0），再否则回退主屏索引。
+pub fn match_monitor_index(monitors: &[MonitorInfo], prev: Option<MonitorInfo>) -> usize {
+    if monitors.is_empty() {
+        return 0;
+    }
+    if let Some(old) = prev {
+        if let Some(exact) = monitors.iter().position(|m| {
+            m.left == old.left
+                && m.top == old.top
+                && m.right == old.right
+                && m.bottom == old.bottom
+        }) {
+            return exact;
+        }
+        let mut best_idx = None;
+        let mut best_area = 0i64;
+        for (i, m) in monitors.iter().enumerate() {
+            let ix = (m.right.min(old.right) - m.left.max(old.left)).max(0) as i64;
+            let iy = (m.bottom.min(old.bottom) - m.top.max(old.top)).max(0) as i64;
+            let area = ix * iy;
+            if area > best_area {
+                best_area = area;
+                best_idx = Some(i);
+            }
+        }
+        if let Some(idx) = best_idx {
+            return idx;
+        }
+    }
+    primary_index(monitors)
+}
+
 unsafe extern "system" fn enum_proc(
     hmon: HMONITOR,
     _hdc: HDC,
@@ -295,5 +328,61 @@ mod tests {
             is_primary: true,
         };
         assert_eq!(invalid.work_rect_local_px(), (0, 0, 1920, 1080));
+    }
+
+    #[test]
+    fn match_monitor_index_preserves_exact_overlap_and_falls_back_to_primary() {
+        let primary = MonitorInfo {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1600,
+            work_left: 0,
+            work_top: 0,
+            work_right: 2560,
+            work_bottom: 1552,
+            dpi: 192.0,
+            is_primary: true,
+        };
+        let secondary = MonitorInfo {
+            left: 2560,
+            top: 0,
+            right: 4480,
+            bottom: 1080,
+            work_left: 2560,
+            work_top: 0,
+            work_right: 4480,
+            work_bottom: 1032,
+            dpi: 96.0,
+            is_primary: false,
+        };
+        let mons = vec![primary, secondary];
+
+        // 同矩形精确匹配（含混合 DPI 屏且 work rect / dpi 可能变化）
+        let mut secondary_updated = secondary;
+        secondary_updated.work_top = 48;
+        secondary_updated.dpi = 120.0;
+        assert_eq!(match_monitor_index(&mons, Some(secondary_updated)), 1);
+
+        // 分辨率微变时按最大交集面积保留副屏
+        let resized_secondary = MonitorInfo {
+            left: 2560,
+            top: 0,
+            right: 5120,
+            bottom: 1440,
+            work_left: 2560,
+            work_top: 0,
+            work_right: 5120,
+            work_bottom: 1392,
+            dpi: 144.0,
+            is_primary: false,
+        };
+        assert_eq!(match_monitor_index(&mons, Some(resized_secondary)), 1);
+
+        // 副屏拔出无交集时安全回退主屏
+        let only_primary = vec![primary];
+        assert_eq!(match_monitor_index(&only_primary, Some(secondary)), 0);
+        // 无历史快照时回退主屏
+        assert_eq!(match_monitor_index(&[secondary, primary], None), 1);
     }
 }

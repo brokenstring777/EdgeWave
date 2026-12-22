@@ -14,11 +14,16 @@ use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, KillTimer, SetTim
 
 impl WindowHost {
     pub(super) fn refresh_monitors(&mut self) {
+        let prev = self.monitors.get(self.active_monitor).copied();
         self.monitors = monitor::enumerate_monitors();
-        self.active_monitor = monitor::primary_index(&self.monitors);
+        self.active_monitor = monitor::match_monitor_index(&self.monitors, prev);
         self.watcher
             .update_config_and_monitors(self.app.config.clone(), self.monitors.clone());
-        logger::info(&format!("显示器列表已刷新: {} 块屏", self.monitors.len()));
+        logger::info(&format!(
+            "显示器列表已刷新: {} 块屏 (active={})",
+            self.monitors.len(),
+            self.active_monitor
+        ));
     }
 
     pub(super) fn request_frame(&mut self) {

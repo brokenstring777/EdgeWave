@@ -462,6 +462,12 @@ fn should_trigger_outside_click(
     just_pressed && !in_hit_region && !in_tray_zone && !click_grace && !hide_sent_for_leave
 }
 
+fn effective_trigger_width_px(base_px: i32, dpi: f32) -> i32 {
+    ((base_px.max(1) as f32) * (dpi.max(96.0) / 96.0))
+        .round()
+        .clamp(1.0, 24.0) as i32
+}
+
 fn find_triggered_monitor(
     monitors: &[MonitorInfo],
     pt: POINT,
@@ -483,10 +489,11 @@ fn find_triggered_monitor(
         if pt.y < y0 || pt.y > y1 {
             continue;
         }
+        let eff_w = effective_trigger_width_px(trigger_w, mon.dpi);
         let in_edge = if is_right {
-            pt.x >= mon.right - trigger_w && pt.x <= mon.right
+            pt.x >= mon.right - eff_w && pt.x <= mon.right
         } else {
-            pt.x >= mon.left && pt.x <= mon.left + trigger_w
+            pt.x >= mon.left && pt.x <= mon.left + eff_w
         };
         if in_edge {
             return Some(idx);
@@ -732,5 +739,60 @@ mod tests {
             false,
             false
         ));
+    }
+
+    #[test]
+    fn effective_trigger_width_scales_with_dpi_and_mixed_dpi_trigger() {
+        assert_eq!(effective_trigger_width_px(2, 96.0), 2);
+        assert_eq!(effective_trigger_width_px(2, 144.0), 3);
+        assert_eq!(effective_trigger_width_px(2, 192.0), 4);
+        assert_eq!(effective_trigger_width_px(2, 72.0), 2);
+        assert_eq!(effective_trigger_width_px(20, 192.0), 24);
+
+        let monitors = vec![
+            MonitorInfo {
+                left: -1920,
+                top: 0,
+                right: 0,
+                bottom: 1080,
+                work_left: -1920,
+                work_top: 0,
+                work_right: 0,
+                work_bottom: 1032,
+                dpi: 96.0,
+                is_primary: false,
+            },
+            MonitorInfo {
+                left: 0,
+                top: 0,
+                right: 2560,
+                bottom: 1600,
+                work_left: 0,
+                work_top: 0,
+                work_right: 2560,
+                work_bottom: 1552,
+                dpi: 192.0,
+                is_primary: true,
+            },
+        ];
+        let vrange = [0.16, 0.84];
+        // 96 DPI 左外边：有效宽度 2px（-1918 命中，-1917 未命中）
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: -1918, y: 500 }, false, 2, vrange, false),
+            Some(0)
+        );
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: -1917, y: 500 }, false, 2, vrange, false),
+            None
+        );
+        // 192 DPI 右外边：有效宽度 4px（2556 命中，2555 未命中）
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: 2556, y: 800 }, true, 2, vrange, false),
+            Some(1)
+        );
+        assert_eq!(
+            find_triggered_monitor(&monitors, POINT { x: 2555, y: 800 }, true, 2, vrange, false),
+            None
+        );
     }
 }

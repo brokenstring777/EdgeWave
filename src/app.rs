@@ -79,6 +79,8 @@ pub struct AppState {
     pub scanning: bool,
     pub width_dip: f32,
     pub height_dip: f32,
+    pub work_inset_top_dip: f32,
+    pub work_inset_bottom_dip: f32,
     pub open_folder_id: Option<String>,
     pub popover_items: Vec<FolderItem>,
     pub popover_loading: bool,

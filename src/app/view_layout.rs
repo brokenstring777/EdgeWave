@@ -202,6 +202,8 @@ impl AppState {
             top_bar_active,
             pin_list_to_top,
         );
+        self.layout
+            .clamp_vertical_safe_insets(self.work_inset_top_dip, self.work_inset_bottom_dip);
         if !self.scanning && !self.is_search_active() && self.visible_apps().is_empty() {
             let can_switch_apps = self.config.source_preset() == Some(SourcePreset::Desktop);
             self.layout.apply_empty_state(can_switch_apps);

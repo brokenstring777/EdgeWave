@@ -490,6 +490,98 @@ impl LayoutFrame {
         frame
     }
 
+    /// 按显示器上下工作区缩进（如顶部或厚底部任务栏）安全避让放大镜、顶栏胶囊与列表裁剪区。
+    /// 常规底部任务栏下 `top_inset_dip == 0.0` 且 `bottom_safe` 已高于任务栏时保持零改动。
+    pub fn clamp_vertical_safe_insets(&mut self, top_inset_dip: f32, bottom_inset_dip: f32) {
+        let top = top_inset_dip.max(0.0);
+        let bot = bottom_inset_dip.max(0.0);
+        if top <= 0.0 && bot <= 0.0 {
+            return;
+        }
+        let orig_clip_h = self.list_clip_rect.h;
+        if top > 0.0 {
+            let min_top_y = top + 8.0;
+            if let Some(ref mut icon) = self.search_icon_rect {
+                if min_top_y > icon.y {
+                    icon.y = min_top_y;
+                }
+            }
+            let mut top_bar_dy = 0.0f32;
+            if let Some(ref mut bar) = self.top_bar_rect {
+                if min_top_y > bar.y {
+                    top_bar_dy = min_top_y - bar.y;
+                    bar.y = min_top_y;
+                }
+            }
+            if top_bar_dy > 0.0 {
+                if let Some(ref mut action) = self.top_bar_action_rect {
+                    action.y += top_bar_dy;
+                }
+            }
+            let min_list_top = if let Some(bar) = self.top_bar_rect {
+                if top_bar_dy > 0.0 {
+                    bar.y + bar.h + TOP_BAR_GAP_DIP
+                } else {
+                    min_top_y
+                }
+            } else if let Some(icon) = self.search_icon_rect {
+                (icon.y + icon.h + 8.0).max(min_top_y)
+            } else {
+                min_top_y
+            };
+            let cur_top = self.list_clip_rect.y + 4.0;
+            let clip_shift = (min_list_top - cur_top).max(0.0);
+            if clip_shift > 0.0 {
+                self.list_clip_rect.y += clip_shift;
+                self.list_clip_rect.h =
+                    (self.list_clip_rect.h - clip_shift).max(ROW_HEIGHT_DIP * 2.0);
+            }
+            let row_top = self
+                .header_rect
+                .map(|hr| hr.y)
+                .or_else(|| self.rows.first().map(|r| r.rect.y));
+            if let Some(rt) = row_top {
+                let row_shift = if rt >= cur_top {
+                    (min_list_top - rt).max(0.0)
+                } else {
+                    clip_shift
+                };
+                if row_shift > 0.0 {
+                    if let Some(ref mut hr) = self.header_rect {
+                        hr.y += row_shift;
+                    }
+                    for row in &mut self.rows {
+                        row.rect.y += row_shift;
+                        row.icon_rect.y += row_shift;
+                        row.text_rect.y += row_shift;
+                    }
+                    if let Some(ref mut dy) = self.divider_y {
+                        *dy += row_shift;
+                    }
+                }
+            }
+        }
+        if bot > 0.0 {
+            let max_bot_y = (self.height_dip - bot - 8.0).max(0.0);
+            let cur_bot = self.list_clip_rect.y + self.list_clip_rect.h - 4.0;
+            if cur_bot > max_bot_y {
+                self.list_clip_rect.h =
+                    (max_bot_y - self.list_clip_rect.y + 4.0).max(ROW_HEIGHT_DIP * 2.0);
+            }
+        }
+        if self.list_clip_rect.h < orig_clip_h - f32::EPSILON && !self.rows.is_empty() {
+            let first_top = self.header_rect.map(|h| h.y).unwrap_or(self.rows[0].rect.y);
+            let last_bot = self
+                .rows
+                .last()
+                .map(|r| r.rect.y + r.rect.h)
+                .unwrap_or(first_top);
+            let content_h = (last_bot - first_top).max(0.0);
+            let new_safe_h = (self.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP * 2.0);
+            self.max_scroll = (content_h - new_safe_h).max(0.0);
+        }
+    }
+
     /// 计算空列表提示块与可选「切换为应用模式」胶囊按钮矩形，供绘制、命中与 SetWindowRgn 共用。
     pub fn apply_empty_state(&mut self, can_switch_apps: bool) {
         let block_x = self.list_clip_rect.x + 24.0;
@@ -895,5 +987,75 @@ mod tests {
         assert!(left.tip_rects[0].w >= 240.0);
         assert!(left.title_rect.w >= 240.0);
         assert!(left.button_rect.w >= 112.0);
+    }
+
+    #[test]
+    fn clamp_vertical_safe_insets_avoids_top_and_thick_bottom_taskbar() {
+        let apps = vec!["a1".to_string(), "a2".to_string()];
+
+        // 常规底部任务栏：top_inset=0, bot_inset=48 @ 800 DIP 零变化
+        let base = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+        let mut with_bottom = base.clone();
+        with_bottom.clamp_vertical_safe_insets(0.0, 48.0);
+        assert_eq!(with_bottom.search_icon_rect, base.search_icon_rect);
+        assert_eq!(with_bottom.list_clip_rect, base.list_clip_rect);
+        assert_eq!(with_bottom.rows[0].rect, base.rows[0].rect);
+
+        // 顶部任务栏 48 DIP @ 较矮屏：放大镜严格下移至 >= 48.0
+        let mut normal_top = LayoutFrame::compute(360.0, 500.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+        normal_top.clamp_vertical_safe_insets(48.0, 0.0);
+        let icon = normal_top.search_icon_rect.expect("search icon");
+        assert!(icon.y >= 48.0);
+        assert!(normal_top.list_clip_rect.y + 4.0 >= icon.y + icon.h + 8.0 - 0.1);
+
+        // 顶部任务栏 48 DIP @ 常规 800 DIP：search_icon_rect 与 top_bar_rect 均 >= 48.0
+        let mut normal_800 = base;
+        normal_800.clamp_vertical_safe_insets(48.0, 0.0);
+        assert!(normal_800.search_icon_rect.unwrap().y >= 48.0);
+
+        // 搜索顶栏 + 顶部任务栏超过原 top_safe：顶栏、操作按钮、列表裁剪区与首行同步下移
+        let mut search_top = LayoutFrame::compute(360.0, 600.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, true, true);
+        let orig_bar_y = search_top.top_bar_rect.unwrap().y;
+        search_top.clamp_vertical_safe_insets(96.0, 0.0);
+        let bar = search_top.top_bar_rect.unwrap();
+        let action = search_top.top_bar_action_rect.unwrap();
+        assert!(bar.y > orig_bar_y && bar.y >= 96.0 + 8.0);
+        assert!((action.y - bar.y).abs() < 0.01);
+        assert!(search_top.list_clip_rect.y + 4.0 >= bar.y + bar.h + TOP_BAR_GAP_DIP - 0.1);
+        assert!(search_top.rows[0].rect.y >= bar.y + bar.h + TOP_BAR_GAP_DIP - 0.1);
+
+        // 较矮屏幕 + 厚底部任务栏：list_clip_rect 底部收敛避让任务栏
+        let mut thick_bot = LayoutFrame::compute(360.0, 500.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+        thick_bot.clamp_vertical_safe_insets(0.0, 96.0);
+        assert!(thick_bot.list_clip_rect.y + thick_bot.list_clip_rect.h - 4.0 <= 500.0 - 96.0 - 8.0 + 0.1);
+    }
+
+    #[test]
+    fn clamp_vertical_safe_insets_preserves_scroll_offset_and_updates_max_scroll() {
+        let long_apps: Vec<String> = (0..25).map(|i| format!("app-{i}")).collect();
+
+        // 顶部 48 DIP @ 600 DIP 高度，已向下滚动 84.0 DIP
+        let base = LayoutFrame::compute(360.0, 600.0, PanelSide::Left, 0, false, 0.0, &long_apps, &[], 84.0, None, false, false);
+        let base_top_offset = (base.list_clip_rect.y + 4.0) - base.header_rect.unwrap().y;
+        assert!((base_top_offset - 84.0).abs() < 0.01);
+
+        let mut top_48 = base.clone();
+        top_48.clamp_vertical_safe_insets(48.0, 0.0);
+        let top_48_offset = (top_48.list_clip_rect.y + 4.0) - top_48.header_rect.unwrap().y;
+        assert!((top_48_offset - 84.0).abs() < 0.01);
+        assert!(top_48.max_scroll >= base.max_scroll);
+
+        // 顶部 96 DIP：裁剪区与行同步下移，完整保留 84.0 DIP 滚动偏移且 max_scroll 随可视高度缩小而增大
+        let mut top_96 = base.clone();
+        top_96.clamp_vertical_safe_insets(96.0, 0.0);
+        let top_96_offset = (top_96.list_clip_rect.y + 4.0) - top_96.header_rect.unwrap().y;
+        assert!((top_96_offset - 84.0).abs() < 0.01);
+        assert!(top_96.list_clip_rect.h < base.list_clip_rect.h);
+        assert!(top_96.max_scroll > base.max_scroll);
+
+        let expected_content_h = (top_96.rows.last().unwrap().rect.y + top_96.rows.last().unwrap().rect.h)
+            - top_96.header_rect.unwrap().y;
+        let expected_safe_h = (top_96.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP * 2.0);
+        assert!((top_96.max_scroll - (expected_content_h - expected_safe_h).max(0.0)).abs() < 0.01);
     }
 }

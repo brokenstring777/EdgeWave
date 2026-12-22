@@ -54,6 +54,8 @@ impl AppState {
             scanning: true,
             width_dip,
             height_dip,
+            work_inset_top_dip: 0.0,
+            work_inset_bottom_dip: 0.0,
             open_folder_id: None,
             popover_items: Vec::new(),
             popover_loading: false,
@@ -159,6 +161,18 @@ impl AppState {
         self.width_dip = width_dip;
         self.height_dip = height_dip;
         self.rebuild_layout();
+    }
+
+    pub fn set_work_insets_dip(&mut self, top_dip: f32, bottom_dip: f32) {
+        let top = top_dip.max(0.0);
+        let bot = bottom_dip.max(0.0);
+        if (self.work_inset_top_dip - top).abs() > 0.5
+            || (self.work_inset_bottom_dip - bot).abs() > 0.5
+        {
+            self.work_inset_top_dip = top;
+            self.work_inset_bottom_dip = bot;
+            self.rebuild_layout();
+        }
     }
 
     pub fn on_snapshot(&mut self, snap: LauncherSnapshot) {

@@ -213,11 +213,7 @@ impl WindowHost {
             .clamp(1.0, mon.width_px() as f32) as u32;
         let strip_h_px = mon.height_px() as u32;
         let anchor_right = self.app.side == PanelSide::Right;
-        let strip_x = if anchor_right {
-            (mon.right - strip_w_px as i32).max(mon.left)
-        } else {
-            mon.left
-        };
+        let strip_x = super::anchor_x(mon, self.app.side, strip_w_px as i32);
         (strip_x, mon.top, strip_w_px, strip_h_px, dpi, anchor_right)
     }
 

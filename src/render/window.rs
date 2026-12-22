@@ -121,9 +121,26 @@ fn format_local_clock_date(lang: UiLang) -> (String, String) {
 }
 
 fn anchor_x(mon: MonitorInfo, side: PanelSide, width_px: i32) -> i32 {
+    let (wl, wr) = if mon.work_right > mon.work_left {
+        (mon.work_left, mon.work_right)
+    } else {
+        (mon.left, mon.right)
+    };
     match side {
-        PanelSide::Left => mon.left,
-        PanelSide::Right => (mon.right - width_px).max(mon.left),
+        PanelSide::Left => wl,
+        PanelSide::Right => (wr - width_px).max(wl),
+    }
+}
+
+/// 当展开侧存在同侧任务栏/停靠栏时，面板锚定在工作区内侧而非物理屏幕边缘；
+/// 贴边唤醒时鼠标仍在任务栏上，需等待指针进入面板后再启用自动收起。
+pub(super) fn needs_wait_for_entry_on_edge(mon: MonitorInfo, side: PanelSide) -> bool {
+    if mon.work_right <= mon.work_left {
+        return false;
+    }
+    match side {
+        PanelSide::Left => mon.work_left > mon.left + 8,
+        PanelSide::Right => mon.work_right < mon.right - 8,
     }
 }
 
@@ -182,5 +199,113 @@ mod tests {
         assert_eq!(classify_get_message_result(-1), GetMessageOutcome::Error);
         assert_eq!(classify_get_message_result(1), GetMessageOutcome::Message);
         assert_eq!(classify_get_message_result(42), GetMessageOutcome::Message);
+    }
+
+    #[test]
+    fn anchor_x_respects_work_area_negative_coords_and_invalid_fallback() {
+        // 常规底部任务栏
+        let bottom = MonitorInfo {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+            work_left: 0,
+            work_top: 0,
+            work_right: 1920,
+            work_bottom: 1032,
+            dpi: 96.0,
+            is_primary: true,
+        };
+        assert_eq!(anchor_x(bottom, PanelSide::Left, 360), 0);
+        assert_eq!(anchor_x(bottom, PanelSide::Right, 360), 1560);
+
+        // 左侧任务栏 + Left
+        let left_bar = MonitorInfo {
+            work_left: 64,
+            work_right: 1920,
+            work_bottom: 1080,
+            ..bottom
+        };
+        assert_eq!(anchor_x(left_bar, PanelSide::Left, 360), 64);
+        assert_eq!(anchor_x(left_bar, PanelSide::Right, 360), 1560);
+
+        // 右侧任务栏 + Right
+        let right_bar = MonitorInfo {
+            work_left: 0,
+            work_right: 1856,
+            work_bottom: 1080,
+            ..bottom
+        };
+        assert_eq!(anchor_x(right_bar, PanelSide::Left, 360), 0);
+        assert_eq!(anchor_x(right_bar, PanelSide::Right, 360), 1496);
+
+        // 异位坐标副屏（负 X 坐标）+ 左侧任务栏
+        let neg_secondary = MonitorInfo {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1080,
+            work_left: -1872,
+            work_top: 0,
+            work_right: -48,
+            work_bottom: 1080,
+            dpi: 96.0,
+            is_primary: false,
+        };
+        assert_eq!(anchor_x(neg_secondary, PanelSide::Left, 360), -1872);
+        assert_eq!(anchor_x(neg_secondary, PanelSide::Right, 360), -408);
+
+        // 无效工作区回退整屏边界
+        let invalid_work = MonitorInfo {
+            work_left: 500,
+            work_right: 500,
+            ..neg_secondary
+        };
+        assert_eq!(anchor_x(invalid_work, PanelSide::Left, 360), -1920);
+        assert_eq!(anchor_x(invalid_work, PanelSide::Right, 360), -360);
+    }
+
+    #[test]
+    fn needs_wait_for_entry_only_for_same_side_taskbar() {
+        let bottom = MonitorInfo {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+            work_left: 0,
+            work_top: 0,
+            work_right: 1920,
+            work_bottom: 1032,
+            dpi: 96.0,
+            is_primary: true,
+        };
+        assert!(!needs_wait_for_entry_on_edge(bottom, PanelSide::Left));
+        assert!(!needs_wait_for_entry_on_edge(bottom, PanelSide::Right));
+
+        let left_bar = MonitorInfo {
+            work_left: 64,
+            work_right: 1920,
+            work_bottom: 1080,
+            ..bottom
+        };
+        assert!(needs_wait_for_entry_on_edge(left_bar, PanelSide::Left));
+        assert!(!needs_wait_for_entry_on_edge(left_bar, PanelSide::Right));
+
+        let right_bar = MonitorInfo {
+            work_left: 0,
+            work_right: 1856,
+            work_bottom: 1080,
+            ..bottom
+        };
+        assert!(needs_wait_for_entry_on_edge(right_bar, PanelSide::Right));
+        assert!(!needs_wait_for_entry_on_edge(right_bar, PanelSide::Left));
+
+        let invalid = MonitorInfo {
+            work_left: 500,
+            work_right: 500,
+            ..bottom
+        };
+        assert!(!needs_wait_for_entry_on_edge(invalid, PanelSide::Left));
+        assert!(!needs_wait_for_entry_on_edge(invalid, PanelSide::Right));
     }
 }

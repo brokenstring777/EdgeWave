@@ -11,7 +11,14 @@ impl WindowHost {
             match ev {
                 AppEvent::EdgeHoverTriggered { monitor_index, .. } => {
                     if !self.app.is_expanded {
-                        self.show_panel_on_monitor(monitor_index, false);
+                        let mon = self
+                            .monitors
+                            .get(monitor_index)
+                            .copied()
+                            .unwrap_or_else(|| self.current_monitor());
+                        let wait_for_entry =
+                            super::needs_wait_for_entry_on_edge(mon, self.app.side);
+                        self.show_panel_on_monitor(monitor_index, wait_for_entry);
                     }
                 }
                 AppEvent::AutoHideTriggered | AppEvent::OutsideClickTriggered => {

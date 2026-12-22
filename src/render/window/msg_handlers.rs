@@ -13,7 +13,7 @@ use crate::core::layout::{HitTarget, PanelSide};
 use crate::core::logger;
 use crate::core::search::HotkeySpec;
 use crate::platform::monitor;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -23,12 +23,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA, HWND_TOPMOST, SPI_SETDESKWALLPAPER,
-    SPI_SETWORKAREA, SWP_NOACTIVATE, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR,
-    WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED,
-    WM_ERASEBKGND, WM_HOTKEY, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL,
-    WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
+    SetWindowLongPtrW, GWLP_USERDATA, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WA_INACTIVE,
+    WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE,
+    WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND, WM_HOTKEY, WM_IME_COMPOSITION,
+    WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
 unsafe fn handle_reentrant_message(
@@ -268,6 +268,9 @@ pub(super) unsafe extern "system" fn wnd_proc(
             let (w, h) = ((lparam.0 & 0xFFFF) as u32, ((lparam.0 >> 16) & 0xFFFF) as u32);
             if w > 0 && h > 0 {
                 if let Some(mut host) = try_borrow_host(hwnd) {
+                    if !host.app.is_visible() {
+                        return LRESULT(0);
+                    }
                     let dpi = (GetDpiForWindow(hwnd) as f32).max(96.0);
                     if let Err(err) = host.device.resize(w, h, dpi) {
                         logger::warn(&format!("WM_SIZE 调整后台缓冲失败 ({w}x{h}): {err}"));
@@ -284,21 +287,27 @@ pub(super) unsafe extern "system" fn wnd_proc(
             LRESULT(0)
         }
         WM_DPICHANGED => {
-            let new_dpi = ((wparam.0 & 0xFFFF) as f32).max(96.0);
-            let s = *(lparam.0 as *const RECT);
             if let Some(mut host) = try_borrow_host(hwnd) {
-                let nw = (host.app.desired_panel_width_dip() * (new_dpi / 96.0))
-                    .round()
-                    .max(1.0) as i32;
-                let nh = (s.bottom - s.top).max(400);
-                let _ = SetWindowPos(hwnd, HWND_TOPMOST, s.left, s.top, nw, nh, SWP_NOACTIVATE);
-                if host.device.resize(nw as u32, nh as u32, new_dpi).is_ok() {
-                    let (wd, hd) = host.device.size_dip();
-                    host.app.on_resize(wd, hd);
-                    if host.app.is_expanded {
+                host.refresh_monitors();
+                if host.app.is_visible() {
+                    host.last_region_rects.clear();
+                    host.last_region_origin = None;
+                    if let Some(glass) = &mut host.glass {
+                        glass.clear_backdrop();
+                    }
+                    host.sync_panel_geometry(false, None);
+                    if host
+                        .app
+                        .config
+                        .resolved_glass_density()
+                        .allows_backdrop_capture()
+                    {
+                        host.refresh_backdrop_if_visible();
+                    } else {
                         host.dirty = true;
                         host.request_frame();
                     }
+                    host.sync_scrim_overlay();
                 }
             }
             LRESULT(0)
