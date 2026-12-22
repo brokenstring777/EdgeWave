@@ -2,7 +2,7 @@ use crate::core::config::AppConfig;
 use crate::core::folder_reader;
 use crate::core::icon_normalize::{decode_png_to_premul_bgra, IconStyle};
 use crate::core::logger;
-use crate::core::model::{AppEvent, DecodedIcon, WorkerTask};
+use crate::core::model::{AppEvent, DecodedIcon, FolderSort, WorkerTask};
 use crate::platform::app_scanner;
 use crate::platform::icon_cache::{extract_or_load_icon, IconCacheStats};
 use crate::platform::wallpaper;
@@ -33,6 +33,7 @@ struct ReadFolderPayload {
     folder_id: String,
     path: String,
     max_items: usize,
+    sort_by: FolderSort,
     icon_style: IconStyle,
 }
 
@@ -77,6 +78,7 @@ impl CoalescingQueue {
                 folder_id,
                 path,
                 max_items,
+                sort_by,
                 icon_style,
             } => {
                 if self.read_folder.is_none() {
@@ -86,6 +88,7 @@ impl CoalescingQueue {
                     folder_id,
                     path,
                     max_items,
+                    sort_by,
                     icon_style,
                 });
             }
@@ -125,6 +128,7 @@ impl CoalescingQueue {
                             folder_id: p.folder_id,
                             path: p.path,
                             max_items: p.max_items,
+                            sort_by: p.sort_by,
                             icon_style: p.icon_style,
                         });
                     }
@@ -259,10 +263,14 @@ impl StaWorker {
                         folder_id,
                         path,
                         max_items,
+                        sort_by,
                         icon_style,
                     } => {
-                        let mut items =
-                            folder_reader::read_directory_items(Path::new(&path), max_items);
+                        let mut items = folder_reader::read_directory_items_sorted(
+                            Path::new(&path),
+                            max_items,
+                            sort_by,
+                        );
                         let mut stats = IconCacheStats::default();
                         let mut predecoded_icons = HashMap::new();
                         for item in &mut items {
@@ -373,6 +381,11 @@ mod tests {
                 folder_id: format!("f{i}"),
                 path: format!(r"C:\Dir{i}"),
                 max_items: i + 1,
+                sort_by: if i % 2 == 0 {
+                    FolderSort::Modified
+                } else {
+                    FolderSort::Name
+                },
                 icon_style: IconStyle::LiquidGlass,
             });
             q.push(WorkerTask::SampleWallpaper {
@@ -393,11 +406,13 @@ mod tests {
                 folder_id,
                 path,
                 max_items,
+                sort_by,
                 ..
             } => {
                 assert_eq!(folder_id, "f9");
                 assert_eq!(path, r"C:\Dir9");
                 assert_eq!(max_items, 10);
+                assert_eq!(sort_by, FolderSort::Name);
             }
             other => panic!("预期 ReadFolder，实际 {other:?}"),
         }

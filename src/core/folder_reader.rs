@@ -1,4 +1,4 @@
-use crate::core::model::{FolderItem, FolderKind, FolderSpec, LauncherSnapshot};
+use crate::core::model::{FolderItem, FolderKind, FolderSort, FolderSpec, LauncherSnapshot};
 use std::fs;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -10,7 +10,17 @@ const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
 
 /// 读取真实目录内容：过滤 `desktop.ini`、隐藏/系统文件，按修改时间倒序返回前 `max_items` 项。
+#[allow(dead_code)]
 pub fn read_directory_items(dir: &Path, max_items: usize) -> Vec<FolderItem> {
+    read_directory_items_sorted(dir, max_items, FolderSort::Modified)
+}
+
+/// 读取真实目录内容并按指定排序方式返回前 `max_items` 项。
+pub fn read_directory_items_sorted(
+    dir: &Path,
+    max_items: usize,
+    sort_by: FolderSort,
+) -> Vec<FolderItem> {
     let Ok(read_dir) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -45,11 +55,22 @@ pub fn read_directory_items(dir: &Path, max_items: usize) -> Vec<FolderItem> {
         });
     }
 
-    items.sort_by(|a, b| {
-        b.modified_ts
-            .cmp(&a.modified_ts)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    match sort_by {
+        FolderSort::Modified => {
+            items.sort_by(|a, b| {
+                b.modified_ts
+                    .cmp(&a.modified_ts)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            });
+        }
+        FolderSort::Name => {
+            items.sort_by(|a, b| {
+                b.is_dir
+                    .cmp(&a.is_dir)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            });
+        }
+    }
     items.truncate(max_items.max(1));
     items
 }
@@ -170,10 +191,28 @@ mod tests {
             path: None,
             app_names: vec!["微信".to_string(), "不存在的应用".to_string()],
             max_items: 10,
+            sort_by: FolderSort::Modified,
         };
         let items = resolve_app_group_items(&spec, &snap);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].name, "微信");
         assert_eq!(items[0].icon_path.as_deref(), Some("wx.png"));
+    }
+
+    #[test]
+    fn sorts_directories_first_then_case_insensitive_name() {
+        let dir = std::env::temp_dir().join("edgewave_folder_sort_name_test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("zeta_dir")).unwrap();
+        fs::create_dir_all(dir.join("Alpha_dir")).unwrap();
+        fs::write(dir.join("b.txt"), "1").unwrap();
+        fs::write(dir.join("A.txt"), "2").unwrap();
+        fs::write(dir.join("c.txt"), "3").unwrap();
+
+        let items = read_directory_items_sorted(&dir, 10, FolderSort::Name);
+        let _ = fs::remove_dir_all(&dir);
+
+        let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, vec!["Alpha_dir", "zeta_dir", "A.txt", "b.txt", "c.txt"]);
     }
 }

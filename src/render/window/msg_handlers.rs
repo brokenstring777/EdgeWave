@@ -12,7 +12,6 @@ use crate::app::ClickOutcome;
 use crate::core::layout::{HitTarget, PanelSide};
 use crate::core::logger;
 use crate::core::search::HotkeySpec;
-use crate::platform::launcher;
 use crate::platform::monitor;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
@@ -376,7 +375,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             if host.app.onboarding_active {
                                 host.complete_onboarding();
                             }
-                            let _ = launcher::launch_path(&target, false);
+                            host.launch_and_record(&target, false);
                             let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                             host.hide_panel(cooldown);
                         }
@@ -390,7 +389,8 @@ pub(super) unsafe extern "system" fn wnd_proc(
                             host.execute_context_menu_action(target, action);
                         }
                         ClickOutcome::ContextMenuDismissed => {
-                            host.watcher.set_pause_leave_timer(false);
+                            host.watcher
+                                .set_pause_leave_timer(host.app.needs_interactive_top_bar());
                             host.dirty = true;
                             host.request_frame();
                         }
@@ -459,9 +459,55 @@ pub(super) unsafe extern "system" fn wnd_proc(
                     return LRESULT(0);
                 }
 
+                if host.app.is_renaming_folder() {
+                    if vk == u32::from(VK_ESCAPE.0) {
+                        host.app.exit_top_bar_mode();
+                        host.set_window_activatable(false);
+                        host.watcher.set_pause_leave_timer(false);
+                        host.dirty = true;
+                        host.request_frame();
+                    } else if vk == u32::from(VK_BACK.0) {
+                        if host.app.on_rename_backspace() {
+                            host.dirty = true;
+                            host.request_frame();
+                        }
+                    } else if vk == u32::from(VK_RETURN.0) {
+                        if let Some((fid, new_name)) = host.app.take_rename_submission() {
+                            let was_open = host.app.open_folder_id.as_deref() == Some(fid.as_str());
+                            let mut cfg = host.app.config.clone();
+                            if let Some(new_id) = cfg.rename_folder_by_id(&fid, &new_name) {
+                                logger::info(&format!(
+                                    "重命名常用文件夹 (id={fid} -> {new_id}): {new_name}"
+                                ));
+                                host.persist_and_rescan(cfg);
+                                if was_open {
+                                    if let Some(spec) = host
+                                        .app
+                                        .snapshot
+                                        .folders
+                                        .iter_mut()
+                                        .find(|f| f.id == fid)
+                                    {
+                                        spec.id = new_id.clone();
+                                        spec.name = new_name;
+                                    }
+                                    host.app.open_folder_id = Some(new_id.clone());
+                                    host.open_folder_popover(&new_id);
+                                }
+                            }
+                            host.set_window_activatable(false);
+                            host.watcher.set_pause_leave_timer(false);
+                            host.dirty = true;
+                            host.request_frame();
+                        }
+                    }
+                    return LRESULT(0);
+                }
+
                 if vk == u32::from(VK_ESCAPE.0) {
                     if host.app.close_context_menu() {
-                        host.watcher.set_pause_leave_timer(false);
+                        host.watcher
+                            .set_pause_leave_timer(host.app.needs_interactive_top_bar());
                         host.dirty = true;
                         host.request_frame();
                     } else if host.app.open_folder_id.is_some()
@@ -486,7 +532,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 if host.app.is_search_active() {
                     if vk == u32::from(VK_RETURN.0) {
                         if let Some(target) = host.app.selected_search_target() {
-                            let _ = launcher::launch_path(&target, false);
+                            host.launch_and_record(&target, false);
                             let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                             host.hide_panel_ex(cooldown, false);
                         }
@@ -563,7 +609,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                     } else if vk == u32::from(VK_RETURN.0) || vk == u32::from(VK_SPACE.0) {
                         match host.app.on_keyboard_activate() {
                             ClickOutcome::LaunchAndHide(target) => {
-                                let _ = launcher::launch_path(&target, false);
+                                host.launch_and_record(&target, false);
                                 let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                                 host.hide_panel_ex(cooldown, false);
                             }
@@ -594,7 +640,8 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 if host.app.is_recording_hotkey() {
                     return LRESULT(0);
                 }
-                if msg == WM_CHAR && host.app.is_search_active() {
+                if msg == WM_CHAR && (host.app.is_search_active() || host.app.is_renaming_folder())
+                {
                     let code = (wparam.0 & 0xFFFF) as u16;
                     let ch_opt = if (0xD800..=0xDBFF).contains(&code) {
                         host.pending_high_surrogate = Some(code);
@@ -610,7 +657,12 @@ pub(super) unsafe extern "system" fn wnd_proc(
                         char::from_u32(u32::from(code))
                     };
                     if let Some(ch) = ch_opt {
-                        if host.app.on_search_char(ch) {
+                        let changed = if host.app.is_renaming_folder() {
+                            host.app.on_rename_char(ch)
+                        } else {
+                            host.app.on_search_char(ch)
+                        };
+                        if changed {
                             host.dirty = true;
                             host.request_frame();
                         }

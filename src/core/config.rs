@@ -1,3 +1,4 @@
+mod folders;
 mod ops;
 mod schema;
 #[cfg(test)]

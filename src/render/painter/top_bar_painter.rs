@@ -206,6 +206,93 @@ pub(super) unsafe fn draw_top_bar(
                 with_alpha(palette.text_secondary, panel_alpha),
             );
         }
+        TopBarMode::RenameFolder { draft, .. } => {
+            // 左侧极简矢量铅笔图标
+            sb.set(with_alpha(palette.accent, panel_alpha));
+            ctx.DrawLine(
+                D2D_POINT_2F {
+                    x: icon_cx - 5.0,
+                    y: cy + 4.8,
+                },
+                D2D_POINT_2F {
+                    x: icon_cx + 3.8,
+                    y: cy - 4.0,
+                },
+                &sb.as_brush,
+                1.6,
+                None,
+            );
+            ctx.DrawLine(
+                D2D_POINT_2F {
+                    x: icon_cx + 2.4,
+                    y: cy - 5.4,
+                },
+                D2D_POINT_2F {
+                    x: icon_cx + 5.2,
+                    y: cy - 2.6,
+                },
+                &sb.as_brush,
+                1.4,
+                None,
+            );
+            ctx.DrawLine(
+                D2D_POINT_2F {
+                    x: icon_cx - 5.6,
+                    y: cy + 5.6,
+                },
+                D2D_POINT_2F {
+                    x: icon_cx - 2.6,
+                    y: cy + 5.6,
+                },
+                &sb.as_brush,
+                1.2,
+                None,
+            );
+
+            let input_rect = D2D_RECT_F {
+                left: rect.left + 34.0,
+                top: rect.top,
+                right: rect.right - 46.0,
+                bottom: rect.bottom,
+            };
+            if draft.is_empty() {
+                draw_text_with_shadow(
+                    ctx,
+                    sb,
+                    t.rename_folder_placeholder,
+                    &text.subtitle,
+                    input_rect,
+                    with_alpha(palette.text_secondary, panel_alpha),
+                    with_alpha(palette.text_shadow, panel_alpha),
+                );
+            } else {
+                let display = format!("{draft}|");
+                draw_text_with_shadow(
+                    ctx,
+                    sb,
+                    &display,
+                    &text.row_name,
+                    input_rect,
+                    with_alpha(palette.text_primary, panel_alpha),
+                    with_alpha(palette.text_shadow, panel_alpha),
+                );
+            }
+
+            let hint_rect = D2D_RECT_F {
+                left: rect.right - 44.0,
+                top: rect.top,
+                right: rect.right - 8.0,
+                bottom: rect.bottom,
+            };
+            draw_text_plain(
+                ctx,
+                sb,
+                "Enter",
+                &text.badge,
+                hint_rect,
+                with_alpha(palette.text_secondary, panel_alpha),
+            );
+        }
         TopBarMode::Hidden => {}
     }
 }

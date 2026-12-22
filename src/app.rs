@@ -11,6 +11,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::model::{AppEntry, FolderItem, LauncherSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
+use crate::core::recent_launches::RecentLaunches;
 use crate::core::wave_physics::{EntranceAnim, WavePhysics};
 use std::collections::HashMap;
 
@@ -21,6 +22,10 @@ pub enum TopBarMode {
     RecordingHotkey {
         status_msg: Option<String>,
         is_error: bool,
+    },
+    RenameFolder {
+        folder_id: String,
+        draft: String,
     },
 }
 
@@ -51,6 +56,7 @@ pub struct AppState {
     pub search_query: String,
     pub search_selected: usize,
     search_results: Vec<AppEntry>,
+    pub recent_launches: RecentLaunches,
     pub wave: WavePhysics,
     pub entrance: EntranceAnim,
     pub side: PanelSide,

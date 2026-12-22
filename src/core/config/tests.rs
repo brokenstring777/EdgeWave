@@ -614,6 +614,49 @@ fn custom_folder_add_move_remove_roundtrip() {
 }
 
 #[test]
+fn folder_rename_and_sort_toggle_roundtrip() {
+    use crate::core::model::FolderSort;
+
+    let mut cfg: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).unwrap();
+    let dl_id = cfg
+        .resolved_folders()
+        .into_iter()
+        .find(|f| f.name == "下载")
+        .unwrap()
+        .id;
+
+    // 空白名称拒绝重命名
+    assert_eq!(cfg.rename_folder_by_id(&dl_id, "   "), None);
+    assert_eq!(cfg.rename_folder_by_id("nonexistent", "测试"), None);
+
+    // 重命名成功并返回新的 folder_config_id
+    let renamed_id = cfg
+        .rename_folder_by_id(&dl_id, "  临时下载  ")
+        .expect("应返回重命名后的新 ID");
+    assert_ne!(renamed_id, dl_id);
+    assert_eq!(cfg.folders[0].name, "临时下载");
+
+    // 排序切换：默认 Modified -> Name -> Modified
+    assert_eq!(cfg.toggle_folder_sort_by_id(&renamed_id), Some(FolderSort::Name));
+    assert_eq!(cfg.folders[0].sort_by, "name");
+    assert_eq!(cfg.toggle_folder_sort_by_id("nonexistent"), None);
+
+    // TOML 序列化往返保持名称与排序
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
+    let resolved = reparsed.resolved_folders();
+    assert_eq!(resolved[0].name, "临时下载");
+    assert_eq!(resolved[0].id, renamed_id);
+    assert_eq!(resolved[0].sort_by, FolderSort::Name);
+
+    assert_eq!(
+        cfg.toggle_folder_sort_by_id(&renamed_id),
+        Some(FolderSort::Modified)
+    );
+    assert_eq!(cfg.folders[0].sort_by, "modified");
+}
+
+#[test]
 fn live_backdrop_refresh_defaults_false_and_toggles_roundtrip() {
     let mut cfg = AppConfig::default();
     assert!(!cfg.appearance.live_backdrop_refresh);

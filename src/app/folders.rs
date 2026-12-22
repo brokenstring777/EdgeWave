@@ -69,7 +69,9 @@ impl AppState {
                 };
                 ContextMenuTarget::Folder {
                     id: spec.id.clone(),
+                    name: spec.name.clone(),
                     path: spec.path.clone(),
+                    sort_by: spec.sort_by,
                     can_move_up: idx > 0,
                     can_move_down: idx + 1 < total,
                 }
@@ -112,6 +114,7 @@ impl AppState {
                     folder_id: spec.id,
                     path,
                     max_items: spec.max_items,
+                    sort_by: spec.sort_by,
                     icon_style: self.config.resolved_icon_style(),
                 })
             }

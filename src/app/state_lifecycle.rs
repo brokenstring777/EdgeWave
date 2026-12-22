@@ -4,6 +4,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::model::LauncherSnapshot;
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
+use crate::core::recent_launches::RecentLaunches;
 use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
 use std::collections::HashMap;
 
@@ -36,6 +37,7 @@ impl AppState {
             search_query: String::new(),
             search_selected: 0,
             search_results: Vec::new(),
+            recent_launches: RecentLaunches::default(),
             wave,
             entrance: EntranceAnim::new(),
             side,
@@ -89,6 +91,10 @@ impl AppState {
 
     pub fn is_visible(&self) -> bool {
         self.is_expanded || self.is_ambient
+    }
+
+    pub fn record_launch(&mut self, target: &str, now_ts: u64) {
+        self.recent_launches.record_launch(target, now_ts);
     }
 
     pub fn show_onboarding(&mut self) {

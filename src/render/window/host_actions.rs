@@ -4,9 +4,22 @@ use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::platform::{app_scanner, launcher, monitor, shell_menu};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use std::time::{SystemTime, UNIX_EPOCH};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetForegroundWindow, SetTimer};
 
 impl WindowHost {
+    pub(super) fn launch_and_record(&mut self, target: &str, as_admin: bool) {
+        if launcher::launch_path(target, as_admin).is_ok() {
+            let now_ts = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            self.app.record_launch(target, now_ts);
+            self.app.recent_launches.save();
+        }
+    }
+
     pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
         self.save_config_noted(&cfg, "config.toml");
         logger::set_diagnostic_enabled(cfg.diagnostic_logging);
@@ -15,7 +28,8 @@ impl WindowHost {
         self.transition_palette_to(target_pal, true);
         self.sync_global_hotkey();
         self.request_wallpaper_sample();
-        self.watcher.set_pause_leave_timer(false);
+        self.watcher
+            .set_pause_leave_timer(self.app.needs_interactive_top_bar());
         self.watcher
             .update_config_and_monitors(cfg.clone(), self.monitors.clone());
         self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
@@ -86,19 +100,20 @@ impl WindowHost {
         target: ContextMenuTarget,
         action: ContextMenuAction,
     ) {
-        self.watcher.set_pause_leave_timer(false);
+        self.watcher
+            .set_pause_leave_timer(self.app.needs_interactive_top_bar());
         let cooldown = self.app.config.edge.cooldown_after_launch_ms;
 
         match action {
             ContextMenuAction::Open => {
                 if let Some(path) = target.file_path() {
-                    let _ = launcher::launch_path(path, false);
+                    self.launch_and_record(path, false);
                     self.hide_panel(cooldown);
                 }
             }
             ContextMenuAction::RunAsAdmin => {
                 if let Some(path) = target.file_path() {
-                    let _ = launcher::launch_path(path, true);
+                    self.launch_and_record(path, true);
                     self.hide_panel(cooldown);
                 }
             }
@@ -185,6 +200,38 @@ impl WindowHost {
                 }
             }
             ContextMenuAction::AddFolder => self.pick_and_add_folder(),
+            ContextMenuAction::RenameFolder => {
+                if let ContextMenuTarget::Folder { id, name, .. } = target {
+                    self.app.enter_folder_rename(id, name);
+                    self.set_window_activatable(true);
+                    self.watcher.set_pause_leave_timer(true);
+                    // SAFETY: 重命名态临时激活窗口以接收键盘输入与中文输入法。
+                    unsafe {
+                        let _ = SetForegroundWindow(self.hwnd);
+                        let _ = SetFocus(self.hwnd);
+                    }
+                    self.dirty = true;
+                    self.request_frame();
+                }
+            }
+            ContextMenuAction::ToggleFolderSort => {
+                if let ContextMenuTarget::Folder { id, .. } = target {
+                    let was_open = self.app.open_folder_id.as_deref() == Some(id.as_str());
+                    let mut cfg = self.app.config.clone();
+                    if let Some(next_sort) = cfg.toggle_folder_sort_by_id(&id) {
+                        logger::info(&format!("切换常用文件夹排序 (id={id}) -> {next_sort:?}"));
+                        self.persist_and_rescan(cfg);
+                        if was_open {
+                            if let Some(spec) =
+                                self.app.snapshot.folders.iter_mut().find(|f| f.id == id)
+                            {
+                                spec.sort_by = next_sort;
+                            }
+                            self.open_folder_popover(&id);
+                        }
+                    }
+                }
+            }
             ContextMenuAction::RemoveFolder => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let mut cfg = self.app.config.clone();

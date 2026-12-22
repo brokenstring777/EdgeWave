@@ -7,6 +7,7 @@ use crate::app::AppState;
 use crate::core::config::AppConfig;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
+use crate::core::recent_launches::RecentLaunches;
 use crate::platform::app_scanner;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
@@ -89,6 +90,7 @@ impl WindowHost {
 
         let now = Instant::now();
         let mut app = AppState::new(config, w_dip, h_dip, system_lang);
+        app.recent_launches = RecentLaunches::load_or_default();
         app.set_system_reduce_motion(query_system_reduce_motion());
         let mut host = Self {
             hwnd,

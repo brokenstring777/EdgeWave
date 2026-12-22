@@ -9,6 +9,7 @@ pub mod launcher;
 pub mod monitor;
 pub mod shell_menu;
 pub mod tray;
+mod tray_zone;
 pub mod wallpaper;
 pub mod worker;
 

@@ -47,6 +47,37 @@ pub enum FolderKind {
     AppGroup,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FolderSort {
+    #[default]
+    Modified,
+    Name,
+}
+
+impl FolderSort {
+    pub fn parse(s: &str) -> Self {
+        if s.trim().eq_ignore_ascii_case("name") {
+            Self::Name
+        } else {
+            Self::Modified
+        }
+    }
+
+    pub fn as_config_str(self) -> &'static str {
+        match self {
+            Self::Modified => "modified",
+            Self::Name => "name",
+        }
+    }
+
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Modified => Self::Name,
+            Self::Name => Self::Modified,
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct FolderSpec {
@@ -56,6 +87,7 @@ pub struct FolderSpec {
     pub path: Option<String>,
     pub app_names: Vec<String>,
     pub max_items: usize,
+    pub sort_by: FolderSort,
 }
 
 #[allow(dead_code)]
@@ -175,6 +207,7 @@ pub enum WorkerTask {
         folder_id: String,
         path: String,
         max_items: usize,
+        sort_by: FolderSort,
         icon_style: IconStyle,
     },
     SampleWallpaper {

@@ -188,6 +188,8 @@ pub struct FolderConfig {
     pub path: Option<String>,
     pub app_names: Vec<String>,
     pub max_items: usize,
+    #[serde(default)]
+    pub sort_by: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -352,7 +354,7 @@ const APPEARANCE_KEYS: &[&str] = &[
 ];
 const FAVORITES_KEYS: &[&str] = &["apps"];
 const CUSTOM_APP_KEYS: &[&str] = &["name", "path"];
-const FOLDER_KEYS: &[&str] = &["name", "kind", "path", "app_names", "max_items"];
+const FOLDER_KEYS: &[&str] = &["name", "kind", "path", "app_names", "max_items", "sort_by"];
 const FILTERS_KEYS: &[&str] = &["source", "include_uwp", "exclude_keywords", "hidden_apps"];
 const OVERRIDE_KEYS: &[&str] = &["display_name", "letter"];
 

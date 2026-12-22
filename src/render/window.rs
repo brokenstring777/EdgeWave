@@ -1,4 +1,5 @@
 mod ambient_theme;
+mod backdrop_refresh;
 mod event_pump;
 mod frame_render;
 mod host_actions;

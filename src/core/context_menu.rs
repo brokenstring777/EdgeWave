@@ -1,5 +1,5 @@
 use crate::core::i18n::{self, UiLang};
-use crate::core::model::RectF;
+use crate::core::model::{FolderSort, RectF};
 
 pub const MENU_WIDTH_DIP: f32 = 212.0;
 pub const MENU_PADDING_DIP: f32 = 6.0;
@@ -27,7 +27,9 @@ pub enum ContextMenuTarget {
     },
     Folder {
         id: String,
+        name: String,
         path: Option<String>,
+        sort_by: FolderSort,
         can_move_up: bool,
         can_move_down: bool,
     },
@@ -58,6 +60,8 @@ pub enum ContextMenuAction {
     RevealInExplorer,
     OpenFolder,
     AddFolder,
+    RenameFolder,
+    ToggleFolderSort,
     RemoveFolder,
     MoveFolderUp,
     MoveFolderDown,
@@ -410,6 +414,7 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
         }
         ContextMenuTarget::Folder {
             path,
+            sort_by,
             can_move_up,
             can_move_down,
             ..
@@ -423,11 +428,29 @@ fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem>
                     false,
                     false,
                 ));
+                let sort_label = match sort_by {
+                    FolderSort::Modified => t.menu_sort_by_name,
+                    FolderSort::Name => t.menu_sort_by_modified,
+                };
+                out.push(item(
+                    sort_label,
+                    ContextMenuAction::ToggleFolderSort,
+                    false,
+                    false,
+                    false,
+                ));
             }
+            out.push(item(
+                t.menu_rename_folder,
+                ContextMenuAction::RenameFolder,
+                path.is_some(),
+                false,
+                false,
+            ));
             out.push(item(
                 t.menu_add_folder,
                 ContextMenuAction::AddFolder,
-                path.is_some(),
+                false,
                 false,
                 false,
             ));
@@ -624,11 +647,18 @@ mod tests {
     fn folder_menu_exposes_custom_management_and_safe_remove() {
         let target = ContextMenuTarget::Folder {
             id: "f1".to_string(),
+            name: "下载".to_string(),
             path: Some(r"C:\Users\Test\Downloads".to_string()),
+            sort_by: FolderSort::Modified,
             can_move_up: false,
             can_move_down: true,
         };
         let m = ContextMenuState::open(target, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
+        assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder));
+        assert!(m
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::ToggleFolderSort && i.label == "按名称排序"));
         assert!(m.items.iter().any(|i| i.action == ContextMenuAction::AddFolder));
         assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder));
         assert!(m.items.iter().any(|i| i.action == ContextMenuAction::MoveFolderDown));
@@ -637,6 +667,37 @@ mod tests {
             .items
             .iter()
             .any(|i| i.action == ContextMenuAction::MoveToRecycleBin));
+
+        let by_name = ContextMenuTarget::Folder {
+            id: "f1".to_string(),
+            name: "下载".to_string(),
+            path: Some(r"C:\Users\Test\Downloads".to_string()),
+            sort_by: FolderSort::Name,
+            can_move_up: true,
+            can_move_down: false,
+        };
+        let m2 = ContextMenuState::open(by_name, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
+        assert!(m2
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::ToggleFolderSort
+                && i.label == "按修改时间排序"));
+
+        // 虚拟分组（无 path）仍可重命名，但不显示排序切换
+        let virtual_grp = ContextMenuTarget::Folder {
+            id: "g1".to_string(),
+            name: "常用".to_string(),
+            path: None,
+            sort_by: FolderSort::Modified,
+            can_move_up: false,
+            can_move_down: false,
+        };
+        let m3 = ContextMenuState::open(virtual_grp, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
+        assert!(m3.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder));
+        assert!(!m3
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::ToggleFolderSort));
     }
 
     #[test]
@@ -729,7 +790,9 @@ mod tests {
             },
             ContextMenuTarget::Folder {
                 id: "f1".to_string(),
+                name: "Downloads".to_string(),
                 path: Some(r"C:\Users\Test\Downloads".to_string()),
+                sort_by: FolderSort::Modified,
                 can_move_up: true,
                 can_move_down: true,
             },

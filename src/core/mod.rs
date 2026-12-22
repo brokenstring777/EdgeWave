@@ -9,6 +9,7 @@ pub mod logger;
 pub mod model;
 pub mod pinyin_index;
 pub mod qyin_glass;
+pub mod recent_launches;
 pub mod search;
 pub mod theme_luminance;
 pub mod wave_physics;

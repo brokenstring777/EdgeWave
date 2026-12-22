@@ -289,6 +289,9 @@ define_ui_texts! {
     menu_pin_folder: ("固定为常用文件夹", "Pin as favorite folder"),
     menu_move_to_recycle: ("移至回收站", "Move to Recycle Bin"),
     menu_add_folder: ("添加常用文件夹...", "Add favorite folder..."),
+    menu_rename_folder: ("重命名文件夹...", "Rename folder..."),
+    menu_sort_by_name: ("按名称排序", "Sort by name"),
+    menu_sort_by_modified: ("按修改时间排序", "Sort by modified"),
     menu_move_up: ("上移一位", "Move up one"),
     menu_move_down: ("下移一位", "Move down one"),
     menu_remove_folder: ("从 ★ 移除此文件夹", "Remove ★ folder"),
@@ -299,6 +302,7 @@ define_ui_texts! {
     menu_collapse_panel: ("收起面板", "Collapse panel"),
 
     search_placeholder: ("搜索应用 / 拼音首字母...", "Search apps / initials..."),
+    rename_folder_placeholder: ("输入新文件夹名称...", "Enter folder name..."),
     hotkey_record_prompt: ("按下新组合键 (如 Alt+Z)...", "Press keys (e.g. Alt+Z)..."),
     home_header_favorites: ("★ 常用", "★ Favorites"),
     home_header_preview: ("快速预览 · 右键固定到 ★ 常用", "Quick Preview · Right-click to pin"),
