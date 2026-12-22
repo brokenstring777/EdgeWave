@@ -4,6 +4,32 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.1.1] - 2026-12-22
+
+### 新增 Added
+
+- **顶部玻璃胶囊原生单行光标编辑与 Win32 IME 候选窗跟随（A4）**：新增 `src/core/text_edit.rs`、`src/platform/ime.rs`、`src/render/window/text_input.rs` 与 `src/render/painter/editor_field_painter.rs`，顶部玻璃胶囊支持原生单行光标编辑：`←` / `→`、`Home` / `End`、点击文字定位光标、`Delete`、`Ctrl+Backspace`、`Ctrl+A` / `Ctrl+C` / `Ctrl+X` / `Ctrl+V`，超长文本横向滚动并按可视区裁切；通过 Win32 IMM32 以 `CFS_POINT` / `CFS_EXCLUDE` 锚定组合窗与候选窗并跟随光标，全选后可继续输入中文直接覆盖。
+- **空列表可交互与一键切换「应用模式」胶囊按钮（A1）**：空列表状态不再只是被动提示，可正常响应交互；并新增「切换为应用模式」胶囊按钮，空列表时一键切换到应用模式。
+- **英文 Windows 首次启动默认文件夹本地化（A4）**：英文界面的 Windows 首次启动自动生成的默认文件夹名称本地化为 `Downloads` / `Documents` / `Pictures`；仅在 `config.toml` 尚不存在时生效，已有配置不受影响。
+
+### 优化与重构 Changed
+
+- **常驻内存与资源真实压降（M1–M5）**：隐藏冷启动与收起态自动将 SwapChain 缩容至 `1×1` 并执行 `ClearState` / `Flush` + `IDXGIDevice3::Trim()`；`ScrimOverlay` 收起即释放 DIB 后备位图；青音折射着色器改为按需延迟编译（`minimal` 档永不触发 `D3DCompile`）；折射抓屏升级为 `CreateDIBSection` + `GdiFlush` 单缓冲直传并消除 7.94 MiB 冗余拷贝；`BitmapCache` 改为首页优先预解码、快照剪枝与收起态回收非首页图标。
+- **文件夹重命名原位轻量保存（A2）**：重命名改为原位轻量保存与局部布局更新，不再触发全量应用与图标重扫。
+- **混合 DPI 与异位任务栏适配（D4–D5）**：混合 DPI 下按显示器缩放归一化边缘触发带宽度；适配左/右竖直异位任务栏与 4K 200% 任务栏托盘区豁免。
+- 版本号由 `1.1.0` 升级至 `1.1.1`，同步双语 README、`AGENTS.md` 与 `docs/02-ARCHITECTURE-AND-CONTRACTS.md`；权威性能表待 `v1.1.1` Release Build CI 产物同口径重测后刷新。
+
+### 修复 Fixed
+
+- **统一命中区域与空白穿透区点击收起（A1）**：统一 `SetWindowRgn` 精确控件区域与 `edge_watcher` 外部点击判定，点击面板空白穿透区立即收起面板，彻底解决 `TOPMOST` 悬空；空列表提示区纳入交互区域，修复「右键此处」穿透死锁。
+- **拆分顶部胶囊输入区与右侧操作区（A2–A3）**：搜索非空点击清空、空搜索点击退回/收起、重命名点击提交，修复点击输入框清空搜索词或打断重命名的缺陷；补齐 `WM_ACTIVATE`（`WA_INACTIVE`）失焦清理与焦点归还闭环。
+- **已展开弹出文件夹行再次左键折叠（A3）**：已展开弹出文件夹行再次左键改为折叠关闭，并抑制原地瞬时重开；右上角「打开文件夹」与右键仍可打开目录。
+- **混合 DPI 双屏副屏展开被拉回主屏（D1）**：修复混合 DPI 双屏下在副屏贴边展开时被 `WM_DPICHANGED` → `refresh_monitors()` 拉回主屏的问题。
+- **异位任务栏工作区锚点与滚动偏移（D2）**：修复左/右/顶异位任务栏下工作区锚点、列表滚动偏移保留与同侧任务栏展开防误收起。
+- **隐藏态误扩容 `1×1` SwapChain（D3）**：修复隐藏态 `WM_SIZE` / `WM_DPICHANGED` 误扩容 `1×1` SwapChain。
+
+**English summary**: v1.1.1 adds native single-line cursor editing to the top glass capsule with Win32 IME candidate-window anchoring, an interactive empty list with a one-click switch to Apps mode, and localized default folder names on first English-language launch; it cuts resident memory and resources by shrinking hidden/collapsed swapchains to 1×1 with GPU trim, releasing the scrim DIB, compiling the glass shader lazily (`minimal` never triggers `D3DCompile`), replacing refraction capture with a zero-copy single-buffer DIB upload, and predecoding first-page icons with snapshot pruning; folder renaming is now saved in place, edge trigger bands scale per monitor on mixed-DPI setups, and vertical/top taskbars are supported. Fixes cover click-through dismissal and hit regions, top-bar input/action separation, focus cleanup, collapse-on-second-click for expanded folders, secondary-monitor snapping under mixed DPI, workspace anchors, and hidden-state swapchain growth.
+
 ## [v1.1.0] - 2026-12-22
 
 ### 新增 Added
@@ -81,6 +107,7 @@
 
 **English summary**: Initial public pre-release (rc.1) of the pure-Rust native liquid-glass edge launcher with local-only, zero-telemetry defaults.
 
+[v1.1.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.1
 [v1.1.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.0
 [v1.0.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.0.1
 [v1.0.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.0.0
