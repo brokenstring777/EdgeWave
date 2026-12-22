@@ -28,6 +28,10 @@
 - **异位任务栏工作区锚点与滚动偏移（D2）**：修复左/右/顶异位任务栏下工作区锚点、列表滚动偏移保留与同侧任务栏展开防误收起。
 - **隐藏态误扩容 `1×1` SwapChain（D3）**：修复隐藏态 `WM_SIZE` / `WM_DPICHANGED` 误扩容 `1×1` SwapChain。
 
+### 发布 Release
+
+- 版本号由 `1.1.0` 升至 `1.1.1`。权威 Release Build CI（MSVC，run `51050429485`，job `157620876799`）产物：`EdgeWave-v1.1.1-windows-x64.zip` 955,922 字节 / 0.91 MiB（SHA-256 `770e6634394341bafdfb508998cecc0484bb319a5adc5284ff54c68d3085794f`），包内 `EdgeWave.exe` 2,361,856 字节 / 2.25 MiB（SHA-256 `eccd6711e23074c5748a9b8ab626c02721fd70b76e105707b01709b926eddd42`），`SHA256SUMS.txt` 205 字节（SHA-256 `eab1abf09772ed051f91dc739095d30e30ffcc878f6cf69fe9ef2889ca9146fa`）。GitHub Release 已发布为 Latest（Release ID `492755748`，published `2026-12-22T11:55:30Z`）。
+
 **English summary**: v1.1.1 adds native single-line cursor editing to the top glass capsule with Win32 IME candidate-window anchoring, an interactive empty list with a one-click switch to Apps mode, and localized default folder names on first English-language launch; it cuts resident memory and resources by shrinking hidden/collapsed swapchains to 1×1 with GPU trim, releasing the scrim DIB, compiling the glass shader lazily (`minimal` never triggers `D3DCompile`), replacing refraction capture with a zero-copy single-buffer DIB upload, and predecoding first-page icons with snapshot pruning; folder renaming is now saved in place, edge trigger bands scale per monitor on mixed-DPI setups, and vertical/top taskbars are supported. Fixes cover click-through dismissal and hit regions, top-bar input/action separation, focus cleanup, collapse-on-second-click for expanded folders, secondary-monitor snapping under mixed DPI, workspace anchors, and hidden-state swapchain growth.
 
 ## [v1.1.0] - 2026-12-22

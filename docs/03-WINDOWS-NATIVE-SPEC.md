@@ -6,7 +6,7 @@
 
 ## 一、DirectComposition + Direct2D 1.1 无框透明渲染管线（`src/render/dcomp_device.rs`）
 
-这是让 EdgeWave 实现 **“像素级羽化渐变、0 矩形边框感、120fps 丝滑波浪”** 的核心底座。常驻内存按 `v1.0.1` 实测口径记录：隐藏静置工作集约 **65.27 MiB**、私有约 **64.91 MiB**；早期 `~15 MB` 内存目标未达成，详见 README「实测性能」。严格按以下 7 步初始化：
+这是让 EdgeWave 实现 **“像素级羽化渐变、0 矩形边框感、120fps 丝滑波浪”** 的核心底座。Release 单 `.exe` 权威实测约 **2.25 MiB**（`v1.1.1` 正式包 `2,361,856` 字节）；常驻内存按 `v1.1.1` 实测口径记录：隐藏冷启动静置工作集约 **61.70 MiB**、私有约 **59.86 MiB**；早期 `~15 MB` 内存目标未达成，详见 README「实测性能」。严格按以下 7 步初始化：
 
 ### 1.1 进程 DPI 与窗口创建（`src/main.rs` & `src/render/window.rs`）
 1. `main()` **第一行**调用：
@@ -64,7 +64,7 @@
 
 ### 1.3 按需渲染帧循环（隐藏停帧；边缘监控仍为 30Hz 轮询）
 - **Collapsed 态**：`ShowWindow(hwnd, SW_HIDE)`，杀死动画定时器 `KillTimer(hwnd, TIMER_ANIM)`，主线程彻底阻塞在 `GetMessageW`。
-- 主线程停帧不等于整进程 0% CPU：独立边缘监控线程仍以约 30 Hz 执行 `GetCursorPos` 轮询（`v1.0.1` 实测隐藏静置 CPU 时间增量约 `63 ms / 12.0 s`，见 README「实测性能」）。
+- 主线程停帧不等于整进程 0% CPU：独立边缘监控线程仍以约 30 Hz 执行 `GetCursorPos` 轮询（`v1.1.1` 实测隐藏冷启动静置 CPU 时间增量读数 `0.000 ms / 12.002 s`，单核/整机占比读数 `0.000%`；低于本机 15.625 ms 记账粒度 1 tick，理论上限单核 `<0.130%`，不代表绝对 0% CPU/GPU，见 README「实测性能」）。
 - **Expanded 态**：
   - 每次 `WM_MOUSEMOVE`、状态变更或刚显示时，调用 `request_frame()` 启动高频定时器（如 `8ms`，配合 `Present(1, ...)` 自动锁定显示器原生 VSync 60/120/144Hz）。
   - 在每一帧绘制结束后检查 `wave.is_settled() && entrance_anim.is_settled()`：一旦全部收敛，立刻 `KillTimer(hwnd, TIMER_ANIM)` 进入静息等待！
