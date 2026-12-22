@@ -8,11 +8,11 @@
 
 Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.10%20MiB-0F766E?style=flat-square" alt="Size: 2.10 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.12%20MiB-0F766E?style=flat-square" alt="Size: 2.12 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
-简体中文 · [English](./README.en.md) | [下载体验](#快速开始) · [实测性能](#实测性能) · [隐私说明](#隐私与数据) · [源码构建](#从源码构建)
+简体中文 · [English](./README.en.md) | [下载体验](#快速开始) · [实测性能](#实测性能) · [隐私说明](#隐私与数据) · [源码构建](#从源码构建) · [更新日志](./CHANGELOG.md)
 
 </div>
 
@@ -130,22 +130,22 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 实测性能
 
-> 底层采用 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下数据为 `v1.0.0-rc.1` Release 产物的实机隔离采样结果：隐藏态完全停帧休眠，但独立边缘监控仍以约 30 Hz 轮询，因此不等同于“绝对 0% CPU/GPU”；常驻内存也不是 10–20 MB 级低占用，实测数字如下。
+> 底层采用 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下数据为 `v1.0.1` 正式版 **Release Build CI 权威产物**（MSVC 构建，自 Release 附件下载的 `EdgeWave-v1.0.1-windows-x64.zip`，SHA-256 `8e35cf90…d4350ba`）的实机隔离采样结果：隐藏态完全停帧休眠，但独立边缘监控仍以约 30 Hz 轮询，因此不等同于“绝对 0% CPU/GPU”；常驻内存也不是 10–20 MB 级低占用，实测数字如下。
 
-- **测试环境**：Windows 11 家庭版 x64（Build 26300）· 2560×1600 @ 192 DPI（200%）· AMD Ryzen 7 8845H（16 逻辑核心）· D3D11 硬件加速已启用（Radeon 780M / RTX 4070 Laptop GPU，桌面存在动态壁纸实时帧）
-- **采样配置说明**：基准采样时启用了 `glass_density = "crystal"`、`glass_reflection = "crystal"`、`theme = "auto"`、`follow_wallpaper_accent = true`；当前默认开箱配置已定稿为 `glass_density = "crystal"`、`glass_reflection = "soft"`、`follow_wallpaper_accent = false`（均可在托盘「外观与玻璃」子菜单实时切换）。
+- **测试环境**：Windows 11 家庭版 x64（Build 26300）· 2560×1600 @ 192 DPI（200%，单显示器）· AMD Ryzen 7 8845H（16 逻辑核心）· D3D11 硬件加速已启用（Radeon 780M / RTX 4070 Laptop GPU，桌面存在动态壁纸实时帧）
+- **采样配置说明**：使用全新空配置的默认开箱设置：`glass_density = "crystal"`、`glass_reflection = "soft"`、`theme = "auto"`、`follow_wallpaper_accent = false`、`live_backdrop_refresh = false`（已核对自动生成的 `config.toml`；均可在托盘「外观与玻璃」子菜单实时切换）。采样全程使用隔离的临时 `APPDATA` / `LOCALAPPDATA`，不读写本机日常配置；隐藏静置不加 `--show`，在隔离环境以 `--smoke-ms 30000` 启动（跳过单实例唤醒守卫与首次欢迎引导），并在定时器到点前主动发送 `WM_CLOSE` 结束。
 
-> **体积与常驻口径**：单文件体积约 `1.89 MiB`，属于小体积原生应用；这不代表低常驻内存。隐藏静置仍约 `57.04 MiB` 工作集（私有约 `61.67 MiB`），本页标题中的“小体积”只指磁盘体积，不替常驻数字背书。
+> **体积与常驻口径**：`v1.0.1` 权威 CI 正式包单文件体积 `2.12 MiB`（`2,217,984` 字节），属于小体积原生应用；这不代表低常驻内存。隐藏静置仍约 `65.27 MiB` 工作集（私有约 `64.91 MiB`），本页标题中的“小体积”只指磁盘体积，不替常驻数字背书。
 
 | 指标 | 实测值 | 说明 |
 | :--- | :--- | :--- |
-| `.exe` 单文件体积 | `1.89 MiB`（`1,981,952` 字节） | `opt-level = "s"`, `lto = true`, `strip = true` |
-| 发布压缩包 `.zip` 体积 | 约 `0.84 MiB` | 含 `EdgeWave.exe`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`；精确字节数与 SHA-256 见 Release 附件中的 `SHA256SUMS.txt` |
-| 展开冒烟工作集内存（`--smoke-ms 4000 --show`） | `90.85 MiB`（Private `89.37 MiB`） | 全新空配置启动（扫描 18 项桌面图标）并展开面板中段采样 |
-| 隐藏静置工作集内存 | `57.04 MiB`（Private `61.67 MiB`） | 隐藏态停帧休眠，12.0 秒采样前后无增长 |
-| 隐藏静置 CPU 时间增量 | `62.5 ms / 12.0 s` | 占单核约 `0.52%`（16 逻辑核心总计约 `0.033%`），仅维持 30 Hz 边缘轮询与默认壁纸监听 |
-| GDI / USER 句柄数 | `49 / 11`（展开态 USER `15`） | 12.0 秒静置采样增量 `ΔGDI = 0, ΔUSER = 0` |
-| `WM_CLOSE` 退出残留 | `64 ms` 干净退出（`ExitCode = 0`） | 无残留新进程，默认日志脱敏检查命中 `0` 条个人路径 |
+| `.exe` 单文件体积 | `2.12 MiB`（`2,217,984` 字节） | Release Build CI（MSVC）权威包内 `EdgeWave.exe`；`opt-level = "s"`, `lto = true`, `strip = true` |
+| 发布压缩包 `.zip` 体积 | 约 `0.85 MiB`（`893,020` 字节） | 含 `EdgeWave.exe`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`；精确字节数与 SHA-256 见 Release 附件中的 `SHA256SUMS.txt` |
+| 展开冒烟工作集内存（`--smoke-ms 4000 --show`） | `106.13 MiB`（Private `96.32 MiB`） | 全新空配置启动（扫描 39 项桌面图标）并展开面板中段（+2.0 s）采样；此时主窗与 `ScrimOverlay` 均可见 |
+| 隐藏静置工作集内存 | `65.27 MiB`（Private `64.91 MiB`） | 隐藏态停帧休眠；稳定后间隔 12.0 秒前后采样：工作集 `65.24 → 65.27 MiB`（+28,672 B），私有内存 `64.91 → 64.91 MiB`（Δ 0 B） |
+| 隐藏静置 CPU 时间增量 | `63 ms / 12.0 s`（实际间隔 12.03 s） | 占单核约 `0.52%`（16 逻辑核心总计约 `0.033%`），仅维持 30 Hz 边缘轮询与默认壁纸监听 |
+| GDI / USER 句柄数 | 隐藏态 `51 / 14`（展开态 `55 / 18`） | 12.0 秒静置采样增量 `ΔGDI = 0, ΔUSER = 0`；展开态增量对应独立底层羽化幕 `ScrimOverlay`（内存 DC + DIB 与分层窗口对象） |
+| `WM_CLOSE` 退出残留 | `52.36 ms` 干净退出（`ExitCode = 0`） | 无残留新进程，默认日志脱敏检查命中 `0` 条个人路径（两份日志各含 1 处 `[已脱敏]` 标记） |
 
 ---
 

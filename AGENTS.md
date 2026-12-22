@@ -4,7 +4,7 @@
 > **EdgeWave** 是一个 **100% 纯 Rust 原生（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）** 构建的 Windows 11 无框羽化边缘波浪启动器——单 `.exe`、零 WebView2、零 Electron、兼容 WinRust、极致展示桌面壁纸与美学细节。
 > 开始任何编码任务前，**必须先阅读本文件与当前里程碑对应的规格文档**，严格遵守以下架构边界与红线。
 
-**视觉与隐私定位**：玻璃质感由青音液态玻璃 2.0 的原生 D3D11 / HLSL 真实折射与 Direct2D / DirectComposition 透明合成实现。抓屏只存在两条独立路径：`crystal` / `balanced` 档在面板展开前抓取触发侧 620 DIP 宽、显示器全高的单帧折射背景，仅驻留内存并在面板隐藏时释放，`minimal` 关闭这条折射抓屏路径；壁纸主题取色则由主题设置独立控制（`theme = "auto"` 默认开启，`minimal` 不关闭）。未知或非法玻璃密度必须 fail-closed 回退 `minimal`，全局热键仅在显式 `hotkey_enabled = true` 且键位有效时启用；完整说明以中英文 README 的「隐私与数据 / Privacy and Data」为准。
+**视觉与隐私定位**：玻璃质感由青音液态玻璃 2.0 的原生 D3D11 / HLSL 真实折射与 Direct2D / DirectComposition 透明合成实现。抓屏只存在两条独立路径：一是**玻璃折射背景采样**，仅 `crystal` / `balanced` 档在面板展开前抓取触发侧 620 DIP 宽、显示器全高的单帧折射背景，并在展开期间按需零闪烁刷新（`v1.0.1` 起：底层窗口切换/最小化、切换壁纸时，或显式开启 `live_backdrop_refresh = true`（默认关闭 `false`，约 850ms 节拍）时，优先通过临时 `WDA_EXCLUDEFROMCAPTURE` 抓屏，不支持时仅事件触发路径回退临时隐藏，并原地复用 GPU 纹理），抓屏仅驻留内存并在面板隐藏时释放，`minimal` 关闭这条折射抓屏路径（即使开启 `live_backdrop_refresh` 也不抓屏）；二是**壁纸主题取色**，由主题设置独立控制（`theme = "auto"` 默认开启，`minimal` 不关闭）。未知或非法玻璃密度必须 fail-closed 回退 `minimal`，全局热键仅在显式 `hotkey_enabled = true` 且键位有效时启用；完整说明以中英文 README 的「隐私与数据 / Privacy and Data」为准。
 
 ---
 
@@ -26,12 +26,12 @@
 ## 二、不可违背的 10 条工程红线
 
 1. **100% 纯 Rust 原生，零前端/WebView 依赖**：严禁引入 Node.js、Tauri、WebView2、Electron 或任何第三方重型 GUI 框架。全部图形渲染统一走 `windows` crate 的 **Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite**；真实折射走 D3D11 / HLSL，纯逻辑与 `unsafe` 的边界不得打破。
-2. **绝不触碰系统外壳**：不修改 `HKLM`、不替换 `explorer.exe`、不与 WinRust 争抢任务栏。窗口必须设置 `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`（绝不混用 `WS_EX_LAYERED`）。
+2. **绝不触碰系统外壳**：不修改 `HKLM`、不替换 `explorer.exe`、不与 WinRust 争抢任务栏。主交互窗口必须严格设置 `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`（绝不混用 `WS_EX_LAYERED`）；底层纯视觉羽化幕由独立窗口 `ScrimOverlay`（`src/render/window/scrim_layer.rs`，`WS_EX_LAYERED | WS_EX_TRANSPARENT`，不带 `WS_EX_NOREDIRECTIONBITMAP`）承担，始终鼠标穿透且不接收交互，不属于主交互窗口，不得误判为违背本红线。
 3. **严禁使用全局低级鼠标钩子（`WH_MOUSE_LL`）**：边缘唤醒、自动收起与外部点击检测统一由 `platform/edge_watcher.rs` 的 30Hz `GetCursorPos` 轮询线程通过 `PostMessageW` 驱动，保证零杀软误报、零鼠标卡顿。
 4. **纯逻辑与 `unsafe` 彻底物理隔离**：
    - `src/core/` 目录下**禁止出现任何 `unsafe` 代码或 `windows` crate 导入**！波浪物理、斜向移出锁、布局坐标与命中测试、拼音分组、图标视觉归一化、玻璃档位与配置读写全部位于 `core/`，必须可脱离 Windows GUI 直接通过 `cargo test` 完整测试。
    - 全部 `unsafe` Win32/COM/D2D/D3D11 调用严格收口在 `src/platform/` 与 `src/render/` 内。
-5. **按需渲染：隐藏停帧 + 30Hz 边缘轮询**：面板收起态（`Collapsed`）必须 `SW_HIDE` 且停止渲染定时器；展开态仅在波浪/入场动画未收敛时以帧循环驱动，所有弹簧/阻尼进入误差阈值（`0.05px`）后**立刻停帧休眠**，禁止后台空转 `Present`。隐藏停帧不等于整进程“静默 0% CPU/GPU”：独立边缘监控线程仍以约 30 Hz 轮询 `GetCursorPos` 并检查全屏/配置状态；实测口径见 README「实测性能」，不得再宣称绝对 0% CPU/GPU，也不得把常驻内存描述为 10–20 MB 级低占用。
+5. **按需渲染：隐藏停帧 + 30Hz 边缘轮询**：面板收起态（`Collapsed`）必须 `SW_HIDE` 且停止渲染定时器；展开态仅在波浪/入场动画未收敛时以帧循环驱动，所有弹簧/阻尼进入误差阈值（`0.05px`）后**立刻停帧休眠**，禁止后台空转 `Present`。隐藏停帧不等于整进程“静默 0% CPU/GPU”：独立边缘监控线程仍以约 30 Hz 轮询 `GetCursorPos` 并检查全屏/配置状态；实测口径以 README「实测性能」的 `v1.0.1` 实测数字为准（隐藏静置工作集约 `65.27 MiB`、私有约 `64.91 MiB`，12.0 s CPU 时间增量约 `63 ms`，占单核约 `0.52%`），不得再宣称绝对 0% CPU/GPU，也不得把常驻内存描述为 10–20 MB 级低占用。
 6. **GDI / COM / DXGI 资源零泄漏与安全 Resize**：
    - `IShellItemImageFactory::GetImage` 返回的 `HBITMAP` 必须立即用 RAII `HBitmapGuard` 包装并在 `Drop` 时 `DeleteObject`。
    - 调用 `IDXGISwapChain::ResizeBuffers` 前**必须**先 `d2d_ctx.SetTarget(None)` 并释放旧目标 `ID2D1Bitmap1`。
@@ -49,7 +49,7 @@
 ## 三、代码体量与风格约束
 
 - **文件体量：500 行软上限，入口与历史大文件例外。** 新增或重构的生产代码模块以 **500 行**为软上限，优先按职责拆成内聚子模块；超过时须在评审中说明原因。以下情况可超过：只保留公共类型、模块接线与薄编排的入口/公共门面（如 `src/main.rs`、`src/render/window.rs`、`src/app.rs`、`src/core/config.rs`），独立测试模块（如 `src/core/config/tests.rs`，只放测试、不承载生产逻辑），以及尚未获得拆分授权的历史大文件（如 `src/core/layout.rs`、`src/core/icon_normalize.rs`、`src/platform/tray.rs` 等）。入口文件不得借例外回填已拆出的实现，历史大文件只做局部修改。
-- **局部修改优先，不整文件重写。** V1.1-A/B/C 后，`src/render/painter.rs` 约 200 行、`src/render/window.rs` 约 180 行、`src/app.rs` 约 85 行、`src/core/config.rs` 约 240 行；具体实现位于 `src/render/painter/`、`src/render/window/`、`src/app/`、`src/core/config/` 子模块，玻璃渲染位于 `src/render/glass/`。对既有大文件与已拆分入口均只改当前任务必要的最小 hunk，禁止以“拆分为名”顺手重排、重命名或重写整个文件，也禁止借局部修复翻新整文件换行符或格式；新增功能优先落在职责单一的新小模块中。
+- **局部修改优先，不整文件重写。** V1.1-A/B/C 后，`src/render/painter.rs` 约 200 行、`src/render/window.rs` 约 180 行、`src/app.rs` 约 85 行、`src/core/config.rs` 约 240 行；具体实现位于 `src/render/painter/`、`src/render/window/`（含独立底层羽化幕 `src/render/window/scrim_layer.rs` 的 `ScrimOverlay`）、`src/app/`、`src/core/config/` 子模块，玻璃渲染位于 `src/render/glass/`。对既有大文件与已拆分入口均只改当前任务必要的最小 hunk，禁止以“拆分为名”顺手重排、重命名或重写整个文件，也禁止借局部修复翻新整文件换行符或格式；新增功能优先落在职责单一的新小模块中。
 - **格式约束尊重历史现状**：仓库存在已知历史 `rustfmt` 漂移，格式化另行决策；局部修复只处理自己改动的必要区域，不顺手全仓格式化。
 - **控制依赖数量**：`Cargo.toml` 保持极致精简（直接依赖仅 `serde`、`toml`、`pinyin`、`png`、`windows` 五个 crate），未经架构审查角色批准不得私自新增依赖；传递依赖清单以 `Cargo.lock` 与 `THIRD-PARTY-NOTICES.txt` 为准。
 - **不猜 API 签名**：写 `windows` crate 调用时若不确定 0.58.x 具体参数类型（如 `Option` / `PCWSTR` / `BOOL`），以本地 `cargo check` 编译器反馈为准小步验证，禁止盲写大段未编译代码。

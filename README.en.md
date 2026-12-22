@@ -8,11 +8,11 @@
 
 Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.10%20MiB-0F766E?style=flat-square" alt="Size: 2.10 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.12%20MiB-0F766E?style=flat-square" alt="Size: 2.12 MiB" /> <img src="https://img.shields.io/badge/Release-v1.0.1-1E40AF?style=flat-square" alt="Release: v1.0.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
-[简体中文](./README.md) · English | [Download](#quick-start) · [Performance](#measured-performance) · [Privacy](#privacy-and-data) · [Build](#build-from-source)
+[简体中文](./README.md) · English | [Download](#quick-start) · [Performance](#measured-performance) · [Privacy](#privacy-and-data) · [Build](#build-from-source) · [Changelog](./CHANGELOG.md)
 
 </div>
 
@@ -130,22 +130,22 @@ Right-click the EdgeWave blue wave badge in the notification area (UI copy is cu
 
 ## Measured Performance
 
-> Built with pure Rust (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) using a `WS_EX_NOREDIRECTIONBITMAP` frameless window. Measured on an isolated `v1.0.0-rc.1` Release run: the hidden panel stops frame rendering, but independent edge monitoring still polls at about 30 Hz, so this is not "literally 0% CPU/GPU"; resident memory is also not a 10–20 MB low-residency footprint. The measured figures are below.
+> Built with pure Rust (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) using a `WS_EX_NOREDIRECTIONBITMAP` frameless window. Measured on the `v1.0.1` stable release using the **authoritative Release Build CI artifact** (MSVC build; `EdgeWave-v1.0.1-windows-x64.zip` downloaded from the Release assets, SHA-256 `8e35cf90…d4350ba`) in an isolated run: the hidden panel stops frame rendering, but independent edge monitoring still polls at about 30 Hz, so this is not "literally 0% CPU/GPU"; resident memory is also not a 10–20 MB low-residency footprint. The measured figures are below.
 
-- **Test Environment**: Windows 11 Home x64 (Build 26300) · 2560×1600 @ 192 DPI (200%) · AMD Ryzen 7 8845H (16 logical cores) · D3D11 hardware acceleration enabled (Radeon 780M / RTX 4070 Laptop GPU, live wallpaper active)
-- **Sampling Config**: Baseline sample ran with `glass_density = "crystal"`, `glass_reflection = "crystal"`, `theme = "auto"`, and `follow_wallpaper_accent = true`. Current default out-of-the-box config is `glass_density = "crystal"`, `glass_reflection = "soft"`, `follow_wallpaper_accent = false` (all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu).
+- **Test Environment**: Windows 11 Home x64 (Build 26300) · 2560×1600 @ 192 DPI (200%, single display) · AMD Ryzen 7 8845H (16 logical cores) · D3D11 hardware acceleration enabled (Radeon 780M / RTX 4070 Laptop GPU, live wallpaper active)
+- **Sampling Config**: A fresh empty config with out-of-the-box defaults: `glass_density = "crystal"`, `glass_reflection = "soft"`, `theme = "auto"`, `follow_wallpaper_accent = false`, `live_backdrop_refresh = false` (verified against the generated `config.toml`; all switchable live under the tray **"外观与玻璃" (Appearance & Glass)** submenu). Sampling used isolated temporary `APPDATA` / `LOCALAPPDATA` directories and never touched the daily local configuration. The hidden-idle run was started without `--show` but with `--smoke-ms 30000` (in the isolated setup this skips the single-instance wake guard and first-run onboarding) and ended by an explicit `WM_CLOSE` before the timer fired.
 
-> **Size vs. residency**: The single executable is about `1.89 MiB`, a small native footprint on disk; that does not imply low memory residency. Hidden idle still uses about `57.04 MiB` working set (private about `61.67 MiB`). "Small-footprint" in the heading refers only to disk size and does not vouch for resident memory.
+> **Size vs. residency**: The authoritative `v1.0.1` CI release executable is `2.12 MiB` (`2,217,984` bytes), a small native footprint on disk; that does not imply low memory residency. Hidden idle still uses about `65.27 MiB` working set (private about `64.91 MiB`). "Small-footprint" in the heading refers only to disk size and does not vouch for resident memory.
 
 | Metric | Measured | Notes |
 | :--- | :--- | :--- |
-| Single `.exe` size | `1.89 MiB` (`1,981,952` bytes) | `opt-level = "s"`, `lto = true`, `strip = true` |
-| Release `.zip` size | ~`0.84 MiB` | Includes `EdgeWave.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`; exact bytes & SHA-256 in the Release asset `SHA256SUMS.txt` |
-| Expanded smoke working set (`--smoke-ms 4000 --show`) | `90.85 MiB` (Private `89.37 MiB`) | Fresh empty config (18 desktop icons), mid-run expanded sample |
-| Hidden idle working set | `57.04 MiB` (Private `61.67 MiB`) | Rendering stopped, unchanged across 12.0 s sample |
-| Hidden idle CPU time delta | `62.5 ms / 12.0 s` | ~`0.52%` of 1 core (~`0.033%` total across 16 logical cores) with 30 Hz edge polling & default wallpaper listener |
-| GDI / USER handles | `49 / 11` (expanded USER `15`) | Zero growth over 12.0 s idle (`ΔGDI = 0, ΔUSER = 0`) |
-| `WM_CLOSE` exit check | Clean exit in `64 ms` (`ExitCode = 0`) | Zero leftover processes; redacted default-log check found `0` personal-path hits |
+| Single `.exe` size | `2.12 MiB` (`2,217,984` bytes) | `EdgeWave.exe` inside the authoritative Release Build CI (MSVC) package; `opt-level = "s"`, `lto = true`, `strip = true` |
+| Release `.zip` size | ~`0.85 MiB` (`893,020` bytes) | Includes `EdgeWave.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`; exact bytes & SHA-256 in the Release asset `SHA256SUMS.txt` |
+| Expanded smoke working set (`--smoke-ms 4000 --show`) | `106.13 MiB` (Private `96.32 MiB`) | Fresh empty config (39 desktop icons), mid-run (+2.0 s) expanded sample; both the main window and `ScrimOverlay` were visible |
+| Hidden idle working set | `65.27 MiB` (Private `64.91 MiB`) | Rendering stopped; sampled 12.0 s apart after stabilization: working set `65.24 → 65.27 MiB` (+28,672 B), private `64.91 → 64.91 MiB` (Δ 0 B) |
+| Hidden idle CPU time delta | `63 ms / 12.0 s` (actual interval 12.03 s) | ~`0.52%` of 1 core (~`0.033%` total across 16 logical cores) with 30 Hz edge polling & default wallpaper listener |
+| GDI / USER handles | hidden `51 / 14`, expanded `55 / 18` | Zero growth over 12.0 s idle (`ΔGDI = 0, ΔUSER = 0`); the expanded-state increment corresponds to the separate bottom feathered scrim `ScrimOverlay` (memory DC + DIB and layered-window objects) |
+| `WM_CLOSE` exit check | Clean exit in `52.36 ms` (`ExitCode = 0`) | Zero leftover processes; redacted default-log check found `0` personal-path hits (each log contains one redaction marker) |
 
 ---
 

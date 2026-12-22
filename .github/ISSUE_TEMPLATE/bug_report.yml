@@ -1,0 +1,96 @@
+name: 🐞 Bug 报告 / Bug Report
+description: 报告 EdgeWave 的异常或回归问题（中文或 English 均可）/ Report a reproducible bug or regression.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 提交前请先搜索现有 Issue，并确认使用的是[最新 Release](https://github.com/brokenstring777/EdgeWave/releases)。
+        > Please search existing issues first and confirm you are running the latest Release.
+  - type: input
+    id: version
+    attributes:
+      label: EdgeWave 版本 / EdgeWave version
+      description: 例如 `v1.0.1`（见 Release 标签、解压目录名或 exe 文件属性）。
+      placeholder: "v1.0.1"
+    validations:
+      required: true
+  - type: input
+    id: windows_build
+    attributes:
+      label: Windows 11 Build
+      description: “设置 → 系统 → 关于”中的版本与内部版本号，或 `winver` / `cmd /c ver` 的输出。
+      placeholder: "例如 Windows 11 家庭版 10.0.26300"
+    validations:
+      required: true
+  - type: input
+    id: displays_dpi
+    attributes:
+      label: 显示器数量与 DPI 缩放 / Displays & DPI scaling
+      description: 请写明显示器数量、分辨率、缩放比例（100% / 150% / 200% 等），以及是否多屏或混合 DPI。
+      placeholder: "例如 1 台 2560×1600 @ 200%（192 DPI）；或 2 台：主屏 2560×1600 @ 200% + 副屏 1920×1080 @ 100%"
+    validations:
+      required: true
+  - type: dropdown
+    id: glass_density
+    attributes:
+      label: 玻璃密度 / Glass density (`glass_density`)
+      description: 可在托盘「外观与玻璃」子菜单或 `%APPDATA%\EdgeWave\config.toml` 中查看。
+      options:
+        - crystal（晶莹玻璃，默认）
+        - balanced（轻盈玻璃）
+        - minimal（极简羽化）
+        - 不确定 / Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: live_backdrop_refresh
+    attributes:
+      label: 动态壁纸实时跟随 / Live backdrop refresh (`live_backdrop_refresh`)
+      description: 该项默认关闭；可在托盘「外观与玻璃」子菜单或 `config.toml` 中确认当前值。
+      options:
+        - "false（默认，关闭）"
+        - "true（已开启）"
+        - 不确定 / Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 请按顺序写下从启动到问题出现的最小可复现操作。
+      placeholder: |
+        1. 启动 EdgeWave v1.0.1 ...
+        2. 将鼠标移到屏幕左 / 右边缘 ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 / Expected behavior
+      placeholder: 你期望看到什么结果？
+    validations:
+      required: false
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为 / Actual behavior
+      placeholder: 实际发生了什么？如有报错弹窗或截图可一并粘贴。
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        ### 日志 / Logs
+        请尽量附带默认日志 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`（可直接把文件拖入下方评论框）。
+        该日志**默认已对个人路径脱敏**（个人路径显示为 `[已脱敏]`），无需额外处理即可上传；若你曾手动开启 `diagnostic_logging = true` 或设置了 `EDGEWAVE_DIAGNOSTIC=1`，请先自行检查日志内容再提交。
+        Please attach the default log `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`. User paths are redacted by default (shown as `[已脱敏]`); if you enabled `diagnostic_logging = true`, review the log yourself before uploading.
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他信息 / Additional context
+      description: 可选。例如 GPU 与驱动版本、壁纸类型（静态 / 幻灯片 / 动态）、是否开启跟随壁纸主题色、问题是否稳定复现。
+      placeholder: 可选 / optional
+    validations:
+      required: false

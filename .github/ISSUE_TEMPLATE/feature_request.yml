@@ -1,0 +1,55 @@
+name: ✨ 功能建议 / Feature Request
+description: 为 EdgeWave 提出新功能或体验改进建议（中文或 English 均可）/ Suggest a feature or UX improvement.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        EdgeWave 坚持 **离线、轻量、100% 纯 Rust 原生** 的定位：单 `.exe`、零 WebView2 / Electron / 重型 GUI 框架、零遥测零联网请求，渲染基于 Direct3D 11 + Direct2D 1.1 + DirectComposition + DirectWrite。
+        请优先提出符合这一定位的建议；涉及联网、遥测、引入 WebView / 前端运行时，或明显增大常驻内存与安装体积的方案通常不会采纳。
+        EdgeWave stays **offline, lightweight, and 100% pure-Rust native** (single `.exe`, no WebView2 / Electron / heavy GUI framework, zero telemetry or network requests). Suggestions aligned with this positioning are the most likely to be adopted.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与痛点 / Problem or use case
+      description: 你遇到了什么不便？为什么现有功能无法满足？
+      placeholder: 描述具体场景与期望解决的问题。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案 / Proposed solution
+      description: 你希望 EdgeWave 如何解决？可描述交互流程或视觉预期。
+      placeholder: 描述你设想的方案。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案 / Alternatives considered
+      placeholder: 可选 / optional
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: 相关领域 / Area
+      options:
+        - 视觉与液态玻璃 / Visuals & Glass
+        - 交互与手感 / Interaction & Feel
+        - 搜索、分组与弹出文件夹 / Search, Grouping & Pop-out Folders
+        - 托盘与设置 / Tray & Settings
+        - 性能与内存 / Performance & Memory
+        - 文档、发布与社区 / Docs, Release & Community
+        - 其他 / Other
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 对离线轻量定位的影响 / Impact on the offline & lightweight positioning
+      description: 是否涉及联网、新依赖、常驻内存、启动时间或安装体积变化？如不确定可留空。
+      placeholder: 可选 / optional
+    validations:
+      required: false
