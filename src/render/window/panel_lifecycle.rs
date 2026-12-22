@@ -107,7 +107,7 @@ impl WindowHost {
             desktop_exposed: false,
             ambient_clock_running: false,
             wallpaper_poll_running: false,
-            live_backdrop_running: false,
+            live_backdrop_interval_ms: None,
             tray,
             monitors,
             active_monitor,

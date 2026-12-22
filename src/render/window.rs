@@ -9,6 +9,7 @@ mod msg_handlers;
 mod panel_lifecycle;
 mod scrim_layer;
 mod text_input;
+mod tray_actions;
 mod tray_hotkey;
 
 pub use self::host_lifecycle::run_app;
@@ -80,7 +81,7 @@ struct WindowHost {
     desktop_exposed: bool,
     ambient_clock_running: bool,
     wallpaper_poll_running: bool,
-    live_backdrop_running: bool,
+    live_backdrop_interval_ms: Option<u64>,
     tray: TrayIcon,
     monitors: Vec<MonitorInfo>,
     active_monitor: usize,

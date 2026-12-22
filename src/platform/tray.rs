@@ -4,7 +4,7 @@ mod menu;
 #[cfg(test)]
 mod tests;
 
-use crate::core::config::{SensitivityPreset, SourcePreset};
+use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset};
 use crate::core::i18n::{self, LanguagePref, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -31,6 +31,7 @@ pub struct TrayMenuState<'a> {
     pub desktop_ambient: bool,
     pub wallpaper_accent: bool,
     pub live_backdrop_refresh: bool,
+    pub live_backdrop_interval_preset: Option<LiveBackdropIntervalPreset>,
     pub liquid_glass_icons: bool,
     pub source_preset: Option<SourcePreset>,
     pub uwp_enabled: bool,
@@ -63,6 +64,7 @@ pub enum TrayAction {
     ToggleDesktopAmbient,
     ToggleWallpaperAccent,
     ToggleLiveBackdrop,
+    SetLiveBackdropInterval(LiveBackdropIntervalPreset),
     SetDesktopMode,
     SetAppsMode,
     ToggleUwp,

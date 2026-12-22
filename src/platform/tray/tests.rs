@@ -1,6 +1,6 @@
 use super::commands::*;
 use super::TrayAction;
-use crate::core::config::SensitivityPreset;
+use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset};
 use crate::core::i18n::LanguagePref;
 use crate::core::layout::PanelSide;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -90,6 +90,24 @@ fn map_command_covers_submenus_and_hidden_bounds() {
     assert_eq!(
         map_command(CMD_TOGGLE_LIVE_BACKDROP, 0, 0, 0),
         Some(TrayAction::ToggleLiveBackdrop)
+    );
+    assert_eq!(
+        map_command(CMD_LIVE_INT_FAST, 0, 0, 0),
+        Some(TrayAction::SetLiveBackdropInterval(
+            LiveBackdropIntervalPreset::Fast
+        ))
+    );
+    assert_eq!(
+        map_command(CMD_LIVE_INT_STANDARD, 0, 0, 0),
+        Some(TrayAction::SetLiveBackdropInterval(
+            LiveBackdropIntervalPreset::Standard
+        ))
+    );
+    assert_eq!(
+        map_command(CMD_LIVE_INT_ECO, 0, 0, 0),
+        Some(TrayAction::SetLiveBackdropInterval(
+            LiveBackdropIntervalPreset::Eco
+        ))
     );
     assert_eq!(
         map_command(CMD_LANG_AUTO, 0, 0, 0),

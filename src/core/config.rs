@@ -4,7 +4,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-pub use self::ops::custom_app_display_name;
+pub use self::ops::{custom_app_display_name, LiveBackdropIntervalPreset};
 // 保持 `crate::core::config::*` 原路径兼容；部分类型由子模块或测试使用。
 #[allow(unused_imports)]
 pub use self::schema::{

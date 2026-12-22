@@ -115,9 +115,9 @@ pub(super) unsafe extern "system" fn wnd_proc(
                     let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
                     host.wallpaper_poll_running = false;
                 }
-                if host.live_backdrop_running {
+                if host.live_backdrop_interval_ms.is_some() {
                     let _ = KillTimer(hwnd, TIMER_LIVE_BACKDROP);
-                    host.live_backdrop_running = false;
+                    host.live_backdrop_interval_ms = None;
                 }
                 if let Some(scrim) = &mut host.scrim {
                     scrim.hide();

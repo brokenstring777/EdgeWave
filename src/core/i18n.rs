@@ -153,10 +153,10 @@ impl UiLang {
 
     pub fn tray_quiet_list_root(self, count: usize) -> String {
         match (self, count) {
-            (Self::ZhCn, 0) => "免打扰名单".to_string(),
-            (Self::ZhCn, n) => format!("免打扰名单 ({n})"),
-            (Self::EnUs, 0) => "Quiet List".to_string(),
-            (Self::EnUs, n) => format!("Quiet List ({n})"),
+            (Self::ZhCn, 0) => "全屏与免打扰".to_string(),
+            (Self::ZhCn, n) => format!("全屏与免打扰 ({n})"),
+            (Self::EnUs, 0) => "Fullscreen & Quiet".to_string(),
+            (Self::EnUs, n) => format!("Fullscreen & Quiet ({n})"),
         }
     }
 
@@ -257,6 +257,14 @@ define_ui_texts! {
     tray_show: ("立即展开面板", "Show Panel Now"),
     tray_pause: ("暂停边缘唤醒", "Pause Edge Activation"),
     tray_fullscreen_quiet: ("全屏免打扰", "Fullscreen Quiet Mode"),
+    tray_hotkey_submenu: ("搜索与热键", "Search & Hotkey"),
+    tray_content_submenu: ("内容与快捷方式", "Content & Shortcuts"),
+    tray_system_submenu: ("系统与维护", "System & Maintenance"),
+    tray_appearance_advanced_submenu: ("高级细节", "Advanced Details"),
+    tray_live_interval_submenu: ("动态跟随频率", "Live Sync Interval"),
+    tray_live_interval_fast: ("流畅 (500ms)", "Fast (500 ms)"),
+    tray_live_interval_standard: ("标准 (850ms · 默认)", "Standard (850 ms · Default)"),
+    tray_live_interval_eco: ("省电 (1500ms)", "Power Saver (1500 ms)"),
     tray_change_hotkey: ("更改搜索热键...", "Change Search Hotkey..."),
     tray_add_shortcut_favorites: ("添加快捷方式到 ★ 常用...", "Add Shortcut to ★ Favorites..."),
     tray_add_shortcut_panel: ("添加快捷方式到面板...", "Add Shortcut to Panel..."),
@@ -489,10 +497,10 @@ mod tests {
 
     #[test]
     fn quiet_list_formatted_texts_follow_language() {
-        assert_eq!(UiLang::ZhCn.tray_quiet_list_root(0), "免打扰名单");
-        assert_eq!(UiLang::EnUs.tray_quiet_list_root(0), "Quiet List");
-        assert_eq!(UiLang::ZhCn.tray_quiet_list_root(3), "免打扰名单 (3)");
-        assert_eq!(UiLang::EnUs.tray_quiet_list_root(3), "Quiet List (3)");
+        assert_eq!(UiLang::ZhCn.tray_quiet_list_root(0), "全屏与免打扰");
+        assert_eq!(UiLang::EnUs.tray_quiet_list_root(0), "Fullscreen & Quiet");
+        assert_eq!(UiLang::ZhCn.tray_quiet_list_root(3), "全屏与免打扰 (3)");
+        assert_eq!(UiLang::EnUs.tray_quiet_list_root(3), "Fullscreen & Quiet (3)");
         assert_eq!(UiLang::ZhCn.tray_quiet_add_fg("Code.exe"), "静默当前应用: Code.exe");
         assert_eq!(UiLang::EnUs.tray_quiet_add_fg("Code.exe"), "Silence Current: Code.exe");
         assert_eq!(

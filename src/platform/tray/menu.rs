@@ -1,6 +1,6 @@
 use super::commands::*;
 use super::{TrayAction, TrayMenuState};
-use crate::core::config::{SensitivityPreset, SourcePreset};
+use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset};
 use crate::core::i18n::{self, LanguagePref, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -35,12 +35,16 @@ pub(super) fn show_context_menu(hwnd: HWND, state: &TrayMenuState<'_>) -> Option
 
         append_item(guard.0, CMD_SHOW, t.tray_show);
         append_check(guard.0, CMD_PAUSE, t.tray_pause, state.paused);
-        append_check(
-            guard.0,
-            CMD_TOGGLE_FULLSCREEN,
-            t.tray_fullscreen_quiet,
-            state.ignore_fullscreen,
+        let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
+
+        let hk_text = state.ui_lang.tray_toggle_hotkey(
+            state.hotkey_label,
+            state.hotkey_enabled && state.hotkey_conflict,
         );
+        attach_submenu(guard.0, t.tray_hotkey_submenu, |sub| {
+            append_check(sub, CMD_TOGGLE_HOTKEY, &hk_text, state.hotkey_enabled);
+            append_item(sub, CMD_CHANGE_HOTKEY, t.tray_change_hotkey);
+        });
         let shown_blacklist_count = state
             .fullscreen_blacklist
             .len()
@@ -49,33 +53,13 @@ pub(super) fn show_context_menu(hwnd: HWND, state: &TrayMenuState<'_>) -> Option
             .ui_lang
             .tray_quiet_list_root(state.fullscreen_blacklist.len());
         attach_submenu(guard.0, &quiet_root, |sub| {
-            populate_quiet_list_submenu(sub, state, shown_blacklist_count);
+            populate_fullscreen_quiet_submenu(sub, state, shown_blacklist_count);
         });
-        let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
-
-        let hk_text = state.ui_lang.tray_toggle_hotkey(
-            state.hotkey_label,
-            state.hotkey_enabled && state.hotkey_conflict,
-        );
-        append_check(guard.0, CMD_TOGGLE_HOTKEY, &hk_text, state.hotkey_enabled);
-        append_item(guard.0, CMD_CHANGE_HOTKEY, t.tray_change_hotkey);
-        let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
-
-        append_item(guard.0, CMD_ADD_FAV, t.tray_add_shortcut_favorites);
-        append_item(guard.0, CMD_ADD_PANEL, t.tray_add_shortcut_panel);
-        append_item(guard.0, CMD_ADD_FOLDER, t.tray_add_folder);
         let shown_custom_count = state.custom_apps.len().min(MAX_CUSTOM_MENU_ITEMS);
-        if !state.custom_apps.is_empty() {
-            let root_label = state.ui_lang.tray_remove_custom_root(state.custom_apps.len());
-            attach_submenu(guard.0, &root_label, |sub| {
-                populate_custom_apps_submenu(
-                    sub,
-                    state.custom_apps,
-                    shown_custom_count,
-                    state.ui_lang,
-                );
-            });
-        }
+        let shown_hidden_count = state.hidden_apps.len().min(MAX_UNHIDE_MENU_ITEMS);
+        attach_submenu(guard.0, t.tray_content_submenu, |sub| {
+            populate_content_submenu(sub, state, shown_custom_count, shown_hidden_count);
+        });
         let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
         attach_submenu(guard.0, t.tray_source_submenu, |sub| {
@@ -87,32 +71,9 @@ pub(super) fn show_context_menu(hwnd: HWND, state: &TrayMenuState<'_>) -> Option
         attach_submenu(guard.0, t.tray_edge_submenu, |sub| {
             populate_edge_submenu(sub, state);
         });
-        attach_submenu(guard.0, t.tray_language_submenu, |sub| {
-            populate_language_submenu(sub, state.language_pref, state.ui_lang);
+        attach_submenu(guard.0, t.tray_system_submenu, |sub| {
+            populate_system_submenu(sub, state);
         });
-        let shown_hidden_count = state.hidden_apps.len().min(MAX_UNHIDE_MENU_ITEMS);
-        if !state.hidden_apps.is_empty() {
-            let root_label = state.ui_lang.tray_restore_hidden_root(state.hidden_apps.len());
-            attach_submenu(guard.0, &root_label, |sub| {
-                populate_hidden_submenu(
-                    sub,
-                    state.hidden_apps,
-                    shown_hidden_count,
-                    state.ui_lang,
-                );
-            });
-        }
-        let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
-
-        append_item(guard.0, CMD_RESCAN, t.tray_refresh);
-        append_item(guard.0, CMD_OPEN_CONFIG, t.tray_open_config);
-        append_item(guard.0, CMD_OPEN_LOGS_DIR, t.tray_open_logs);
-        append_check(
-            guard.0,
-            CMD_AUTOSTART,
-            t.tray_autostart,
-            state.autostart_enabled,
-        );
         let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
         append_item(guard.0, CMD_EXIT, t.tray_exit);
 
@@ -201,8 +162,68 @@ unsafe fn populate_source_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
 
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
+unsafe fn populate_content_submenu(
+    sub: HMENU,
+    state: &TrayMenuState<'_>,
+    shown_custom_count: usize,
+    shown_hidden_count: usize,
+) {
+    let t = i18n::texts(state.ui_lang);
+    append_item(sub, CMD_ADD_FAV, t.tray_add_shortcut_favorites);
+    append_item(sub, CMD_ADD_PANEL, t.tray_add_shortcut_panel);
+    append_item(sub, CMD_ADD_FOLDER, t.tray_add_folder);
+    if !state.custom_apps.is_empty() || !state.hidden_apps.is_empty() {
+        let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    }
+    if !state.custom_apps.is_empty() {
+        let root_label = state.ui_lang.tray_remove_custom_root(state.custom_apps.len());
+        attach_submenu(sub, &root_label, |child| {
+            populate_custom_apps_submenu(
+                child,
+                state.custom_apps,
+                shown_custom_count,
+                state.ui_lang,
+            );
+        });
+    }
+    if !state.hidden_apps.is_empty() {
+        let root_label = state.ui_lang.tray_restore_hidden_root(state.hidden_apps.len());
+        attach_submenu(sub, &root_label, |child| {
+            populate_hidden_submenu(
+                child,
+                state.hidden_apps,
+                shown_hidden_count,
+                state.ui_lang,
+            );
+        });
+    }
+}
+
+/// # Safety
+/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
+unsafe fn populate_system_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
+    let t = i18n::texts(state.ui_lang);
+    append_item(sub, CMD_RESCAN, t.tray_refresh);
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_item(sub, CMD_OPEN_CONFIG, t.tray_open_config);
+    append_item(sub, CMD_OPEN_LOGS_DIR, t.tray_open_logs);
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    attach_submenu(sub, t.tray_language_submenu, |child| {
+        populate_language_submenu(child, state.language_pref, state.ui_lang);
+    });
+    append_check(
+        sub,
+        CMD_AUTOSTART,
+        t.tray_autostart,
+        state.autostart_enabled,
+    );
+}
+
+/// # Safety
+/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
 unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     let t = i18n::texts(state.ui_lang);
+    // 快速预设：密度 + 主题
     append_check(
         sub,
         CMD_DENSITY_MINIMAL,
@@ -222,6 +243,24 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
         state.glass_density == GlassDensity::Crystal,
     );
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    let theme_norm = match state.theme_mode.trim().to_ascii_lowercase().as_str() {
+        "light" => "light",
+        "dark" => "dark",
+        _ => "auto",
+    };
+    append_check(sub, CMD_THEME_AUTO, t.tray_theme_auto, theme_norm == "auto");
+    append_check(sub, CMD_THEME_LIGHT, t.tray_theme_light, theme_norm == "light");
+    append_check(sub, CMD_THEME_DARK, t.tray_theme_dark, theme_norm == "dark");
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    attach_submenu(sub, t.tray_appearance_advanced_submenu, |adv| {
+        populate_appearance_advanced_submenu(adv, state);
+    });
+}
+
+/// # Safety
+/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
+unsafe fn populate_appearance_advanced_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
+    let t = i18n::texts(state.ui_lang);
     append_check(
         sub,
         CMD_REFL_CRYSTAL,
@@ -241,20 +280,6 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
         state.glass_reflection == GlassReflection::Subtle,
     );
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
-    let theme_norm = match state.theme_mode.trim().to_ascii_lowercase().as_str() {
-        "light" => "light",
-        "dark" => "dark",
-        _ => "auto",
-    };
-    append_check(
-        sub,
-        CMD_THEME_AUTO,
-        t.tray_theme_auto,
-        theme_norm == "auto",
-    );
-    append_check(sub, CMD_THEME_LIGHT, t.tray_theme_light, theme_norm == "light");
-    append_check(sub, CMD_THEME_DARK, t.tray_theme_dark, theme_norm == "dark");
-    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_check(
         sub,
         CMD_TOGGLE_GLASS,
@@ -269,16 +294,37 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     );
     append_check(
         sub,
-        CMD_TOGGLE_LIVE_BACKDROP,
-        t.tray_live_backdrop,
-        state.live_backdrop_refresh,
-    );
-    append_check(
-        sub,
         CMD_TOGGLE_AMBIENT,
         t.tray_ambient,
         state.desktop_ambient,
     );
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_check(
+        sub,
+        CMD_TOGGLE_LIVE_BACKDROP,
+        t.tray_live_backdrop,
+        state.live_backdrop_refresh,
+    );
+    attach_submenu(sub, t.tray_live_interval_submenu, |child| {
+        append_check(
+            child,
+            CMD_LIVE_INT_FAST,
+            t.tray_live_interval_fast,
+            state.live_backdrop_interval_preset == Some(LiveBackdropIntervalPreset::Fast),
+        );
+        append_check(
+            child,
+            CMD_LIVE_INT_STANDARD,
+            t.tray_live_interval_standard,
+            state.live_backdrop_interval_preset == Some(LiveBackdropIntervalPreset::Standard),
+        );
+        append_check(
+            child,
+            CMD_LIVE_INT_ECO,
+            t.tray_live_interval_eco,
+            state.live_backdrop_interval_preset == Some(LiveBackdropIntervalPreset::Eco),
+        );
+    });
 }
 
 /// # Safety
@@ -333,12 +379,19 @@ unsafe fn populate_edge_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
 
 /// # Safety
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
-unsafe fn populate_quiet_list_submenu(
+unsafe fn populate_fullscreen_quiet_submenu(
     sub: HMENU,
     state: &TrayMenuState<'_>,
     shown_blacklist_count: usize,
 ) {
     let t = i18n::texts(state.ui_lang);
+    append_check(
+        sub,
+        CMD_TOGGLE_FULLSCREEN,
+        t.tray_fullscreen_quiet,
+        state.ignore_fullscreen,
+    );
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     if state.foreground_app_exe.is_none() && state.fullscreen_blacklist.is_empty() {
         append_disabled(sub, t.tray_quiet_list_empty_hint);
         return;

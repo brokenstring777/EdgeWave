@@ -676,6 +676,45 @@ fn live_backdrop_refresh_defaults_false_and_toggles_roundtrip() {
 }
 
 #[test]
+fn live_backdrop_interval_defaults_clamps_and_roundtrips() {
+    let from_default: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置可解析");
+    assert!(!from_default.appearance.live_backdrop_refresh);
+    assert_eq!(from_default.resolved_live_backdrop_interval_ms(), 850);
+    assert_eq!(
+        from_default.live_backdrop_interval_preset(),
+        Some(LiveBackdropIntervalPreset::Standard)
+    );
+
+    let legacy: AppConfig = toml::from_str("[appearance]\ntheme = \"dark\"\n").expect("旧配置兼容");
+    assert_eq!(legacy.resolved_live_backdrop_interval_ms(), 850);
+
+    let mut cfg = AppConfig::default();
+    cfg.appearance.live_backdrop_interval_ms = 0;
+    assert_eq!(cfg.resolved_live_backdrop_interval_ms(), 850);
+    cfg.appearance.live_backdrop_interval_ms = 50;
+    assert_eq!(
+        cfg.resolved_live_backdrop_interval_ms(),
+        super::ops::MIN_LIVE_BACKDROP_INTERVAL_MS
+    );
+    cfg.appearance.live_backdrop_interval_ms = 99999;
+    assert_eq!(
+        cfg.resolved_live_backdrop_interval_ms(),
+        super::ops::MAX_LIVE_BACKDROP_INTERVAL_MS
+    );
+
+    cfg.set_live_backdrop_interval_ms(LiveBackdropIntervalPreset::Eco.interval_ms());
+    assert!(!cfg.appearance.live_backdrop_refresh);
+    assert_eq!(
+        cfg.live_backdrop_interval_preset(),
+        Some(LiveBackdropIntervalPreset::Eco)
+    );
+    let ser = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let reparsed: AppConfig = toml::from_str(&ser).expect("反序列化成功");
+    assert_eq!(reparsed.resolved_live_backdrop_interval_ms(), 1500);
+    assert!(!reparsed.appearance.live_backdrop_refresh);
+}
+
+#[test]
 fn primary_monitor_only_defaults_false_and_roundtrips() {
     let from_default_toml: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置可解析");
     assert!(!from_default_toml.edge.primary_monitor_only);

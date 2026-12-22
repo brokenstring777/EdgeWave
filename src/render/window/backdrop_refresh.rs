@@ -134,18 +134,21 @@ impl WindowHost {
         let should_run = self.app.is_visible()
             && self.app.config.appearance.live_backdrop_refresh
             && self.ensure_glass_ready();
-        if should_run && !self.live_backdrop_running {
-            // SAFETY: 仅在展开或壁纸欣赏态且用户显式开启动态壁纸实时跟随时按 850ms 刷新。
-            unsafe {
-                let _ = SetTimer(self.hwnd, TIMER_LIVE_BACKDROP, 850, None);
+        let desired_ms = self.app.config.resolved_live_backdrop_interval_ms();
+        if should_run {
+            if self.live_backdrop_interval_ms != Some(desired_ms) {
+                // SAFETY: 仅在展开或壁纸欣赏态且用户显式开启动态壁纸实时跟随时按配置节拍刷新。
+                unsafe {
+                    let _ = SetTimer(self.hwnd, TIMER_LIVE_BACKDROP, desired_ms as u32, None);
+                }
+                self.live_backdrop_interval_ms = Some(desired_ms);
             }
-            self.live_backdrop_running = true;
-        } else if !should_run && self.live_backdrop_running {
+        } else if self.live_backdrop_interval_ms.is_some() {
             // SAFETY: 停止动态壁纸实时跟随定时器。
             unsafe {
                 let _ = KillTimer(self.hwnd, TIMER_LIVE_BACKDROP);
             }
-            self.live_backdrop_running = false;
+            self.live_backdrop_interval_ms = None;
         }
     }
 

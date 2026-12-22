@@ -1,5 +1,5 @@
 use super::TrayAction;
-use crate::core::config::SensitivityPreset;
+use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset};
 use crate::core::i18n::LanguagePref;
 use crate::core::layout::PanelSide;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -46,6 +46,9 @@ pub(super) const CMD_SENS_STANDARD: usize = 1057;
 pub(super) const CMD_SENS_GUARDED: usize = 1058;
 pub(super) const CMD_BLACKLIST_TOGGLE_FG: usize = 1059;
 pub(super) const CMD_BLACKLIST_CLEAR: usize = 1060;
+pub(super) const CMD_LIVE_INT_FAST: usize = 1061;
+pub(super) const CMD_LIVE_INT_STANDARD: usize = 1062;
+pub(super) const CMD_LIVE_INT_ECO: usize = 1063;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -81,6 +84,15 @@ pub(super) fn map_command(
         CMD_TOGGLE_AMBIENT => Some(TrayAction::ToggleDesktopAmbient),
         CMD_TOGGLE_ACCENT => Some(TrayAction::ToggleWallpaperAccent),
         CMD_TOGGLE_LIVE_BACKDROP => Some(TrayAction::ToggleLiveBackdrop),
+        CMD_LIVE_INT_FAST => Some(TrayAction::SetLiveBackdropInterval(
+            LiveBackdropIntervalPreset::Fast,
+        )),
+        CMD_LIVE_INT_STANDARD => Some(TrayAction::SetLiveBackdropInterval(
+            LiveBackdropIntervalPreset::Standard,
+        )),
+        CMD_LIVE_INT_ECO => Some(TrayAction::SetLiveBackdropInterval(
+            LiveBackdropIntervalPreset::Eco,
+        )),
         CMD_MODE_DESKTOP => Some(TrayAction::SetDesktopMode),
         CMD_MODE_APPS => Some(TrayAction::SetAppsMode),
         CMD_TOGGLE_UWP => Some(TrayAction::ToggleUwp),

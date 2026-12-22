@@ -6,6 +6,45 @@ use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 use crate::core::search::HotkeySpec;
 use std::path::Path;
 
+pub const DEFAULT_LIVE_BACKDROP_INTERVAL_MS: u64 = 850;
+pub const MIN_LIVE_BACKDROP_INTERVAL_MS: u64 = 250;
+pub const MAX_LIVE_BACKDROP_INTERVAL_MS: u64 = 5000;
+
+/// 动态壁纸实时跟随节拍预设（仅在显式开启 `live_backdrop_refresh` 且非 `minimal` 档位下生效）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveBackdropIntervalPreset {
+    Fast,
+    Standard,
+    Eco,
+}
+
+impl LiveBackdropIntervalPreset {
+    pub fn from_ms(ms: u64) -> Option<Self> {
+        match ms {
+            500 => Some(Self::Fast),
+            850 => Some(Self::Standard),
+            1500 => Some(Self::Eco),
+            _ => None,
+        }
+    }
+
+    pub fn interval_ms(self) -> u64 {
+        match self {
+            Self::Fast => 500,
+            Self::Standard => DEFAULT_LIVE_BACKDROP_INTERVAL_MS,
+            Self::Eco => 1500,
+        }
+    }
+}
+
+pub fn normalize_live_backdrop_interval_ms(ms: u64) -> u64 {
+    if ms == 0 {
+        DEFAULT_LIVE_BACKDROP_INTERVAL_MS
+    } else {
+        ms.clamp(MIN_LIVE_BACKDROP_INTERVAL_MS, MAX_LIVE_BACKDROP_INTERVAL_MS)
+    }
+}
+
 impl AppConfig {
     pub fn is_hotkey_enabled(&self) -> bool {
         // 隐私默认关闭：只有显式写入 true 且键位可解析时才启用；缺字段/None 不注册全局热键。
@@ -65,6 +104,18 @@ impl AppConfig {
     pub fn toggle_live_backdrop_refresh(&mut self) -> bool {
         self.appearance.live_backdrop_refresh = !self.appearance.live_backdrop_refresh;
         self.appearance.live_backdrop_refresh
+    }
+
+    pub fn resolved_live_backdrop_interval_ms(&self) -> u64 {
+        normalize_live_backdrop_interval_ms(self.appearance.live_backdrop_interval_ms)
+    }
+
+    pub fn live_backdrop_interval_preset(&self) -> Option<LiveBackdropIntervalPreset> {
+        LiveBackdropIntervalPreset::from_ms(self.resolved_live_backdrop_interval_ms())
+    }
+
+    pub fn set_live_backdrop_interval_ms(&mut self, ms: u64) {
+        self.appearance.live_backdrop_interval_ms = normalize_live_backdrop_interval_ms(ms);
     }
 
     pub fn set_theme(&mut self, theme: &str) {
