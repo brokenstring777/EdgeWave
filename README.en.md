@@ -8,7 +8,7 @@
 
 Windows 11 · Small-footprint Pure-Rust Native Edge Launcher · Zero WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.32%20MiB-0F766E?style=flat-square" alt="Size: 2.32 MiB" /> <img src="https://img.shields.io/badge/Release-v1.2.1-1E40AF?style=flat-square" alt="Release: v1.2.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.36%20MiB-0F766E?style=flat-square" alt="Size: 2.36 MiB" /> <img src="https://img.shields.io/badge/Release-v1.2.1-1E40AF?style=flat-square" alt="Release: v1.2.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -149,52 +149,50 @@ Right-click the EdgeWave blue wave badge in the notification area. Since `v1.2.1
 
 ## Measured Performance
 
-> Built with pure Rust (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) using a `WS_EX_NOREDIRECTIONBITMAP` frameless window. Measured on the `v1.2.0` stable release using the **authoritative Release Build CI artifact** (MSVC build, run `51245488760`, job `158291933910`; `EdgeWave-v1.2.0-windows-x64.zip` downloaded from the Release assets, SHA-256 `4970bd31acd59599415ed7a5a9ba9824e7bda43ea19150870cc8e0640a37b3d1`) in isolated runs, with no local build artifact mixed in: the hidden panel stops frame rendering, but independent edge monitoring still polls at about 30 Hz, and this run measured a CPU delta of two accounting ticks while hidden and idle, so this is not "literally 0% CPU/GPU"; resident memory is also not a 10–20 MB low-residency footprint. The measured figures are below.
+> Built with pure Rust (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) using a `WS_EX_NOREDIRECTIONBITMAP` frameless window. Measured on the `v1.2.1` stable release using the **authoritative Release Build CI artifact** (MSVC build, run `51350932786`, job `158646087891`; `EdgeWave-v1.2.1-windows-x64.zip` downloaded from the Release assets, SHA-256 `14124a9c7acc13018de286739c083a982f45e5d05556c46a319aae72f5f3afda`) in isolated runs, with no local build artifact mixed in: the hidden panel stops frame rendering, but independent edge monitoring still polls at about 30 Hz, and this run measured a CPU delta of two accounting ticks while hidden and idle, so this is not "literally 0% CPU/GPU"; resident memory is also not a 10–20 MB low-residency footprint. The measured figures are below.
 
 - **Test Environment**: Windows 11 Home x64 (Build 26300) · 2560×1600 @ 192 DPI (200%, single display) · AMD Ryzen 7 8845H (8 cores, 16 logical processors) · D3D11 hardware acceleration enabled (Radeon 780M / RTX 4070 Laptop GPU, live wallpaper active)
-- **Sampling Config & Isolation**: A fresh empty config with out-of-the-box defaults: `glass_density = "crystal"`, `glass_reflection = "soft"`, `theme = "auto"`, `follow_wallpaper_accent = false`, `live_backdrop_refresh = false`, `live_backdrop_interval_ms = 850` (the three generated `config.toml` files were identical with the same SHA-256: `617d19db11537a52df9aff0502ddc67d07b16d6c57801114c75877c6058b82f1`). Runs A / B / C each used their own brand-new isolated `APPDATA` / `LOCALAPPDATA` under `%TEMP%` and never touched the daily local configuration; all were started with `--smoke-ms` (skipping the single-instance wake guard and first-run onboarding). Run A (`--smoke-ms 4000 --show`) exited normally on its smoke timer. Run B (`--smoke-ms 30000`, without `--show`) was actively ended via `PostMessageW(WM_CLOSE)` after T1 and before the timer fired. Run C (`--smoke-ms 25000 --show`) collapsed at about +3.0 s after expansion via `PostMessageW(main_hwnd, WM_KEYDOWN=0x0100, wParam=VK_ESCAPE=0x1B, lParam=1)`, then received `WM_CLOSE` at +10.0 s after collapse.
+- **Sampling Config & Isolation**: A fresh empty config with out-of-the-box defaults: `glass_density = "crystal"`, `glass_reflection = "soft"`, `theme = "auto"`, `follow_wallpaper_accent = false`, `live_backdrop_refresh = false`, `live_backdrop_interval_ms = 850`, `rail_scrub_bubble = false` (the three generated `config.toml` files were identical with the same SHA-256: `600ed67d7521259915bde484c7d4140d9c73d1df33971c107c780724ee5de7ff`, 4,184 bytes each). Runs A / B / C each used their own brand-new isolated `APPDATA` / `LOCALAPPDATA` under `%TEMP%` and never touched the daily local configuration; all were started with `--smoke-ms` (skipping the single-instance wake guard and first-run onboarding). Run A (`--smoke-ms 4000 --show`) exited normally on its smoke timer. Run B (`--smoke-ms 30000`, without `--show`) was actively ended via `PostMessageW(WM_CLOSE)` after T1 and before the timer fired. Run C (`--smoke-ms 25000 --show`) collapsed at about +3.0 s after expansion via `PostMessageW(main_hwnd, WM_KEYDOWN=0x0100, wParam=VK_ESCAPE=0x1B, lParam=1)`, then received `WM_CLOSE` at +10.0 s after collapse.
 
-> **Size vs. residency**: The authoritative `v1.2.0` CI release executable is `2.32 MiB` (`2,430,464` bytes), a small native footprint on disk; that does not imply low memory residency. Hidden cold-start idle uses about `61.75 MiB` working set (private about `59.90 MiB`). "Small-footprint" in the heading refers only to disk size and does not vouch for resident memory.
+> **Size vs. residency**: The authoritative `v1.2.1` CI release executable is `2.36 MiB` (`2,477,056` bytes), a small native footprint on disk; that does not imply low memory residency. Hidden cold-start idle uses about `61.74 MiB` working set (private about `59.16 MiB`). "Small-footprint" in the heading refers only to disk size and does not vouch for resident memory.
 
 | Metric | Measured | Notes |
 | :--- | :--- | :--- |
-| Single `.exe` size | `2.32 MiB` (`2,430,464` bytes) | `EdgeWave.exe` inside the authoritative Release Build CI (MSVC) package, SHA-256 `0e0ce31bb15a8f2e530bef936a48b3add3885cca1b8988892a8a2b4c67ba4988`; `opt-level = "s"`, `lto = true`, `strip = true` |
-| Release `.zip` size | ~`0.94 MiB` (`987,755` bytes) | Includes `EdgeWave.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`; `SHA256SUMS.txt` is 205 bytes; ZIP SHA-256 `4970bd31acd59599415ed7a5a9ba9824e7bda43ea19150870cc8e0640a37b3d1`, all three SHA-256 digests are in the Release assets |
-| Expanded smoke working set (Run A, `--smoke-ms 4000 --show`) | +2.0 s mid-run main value `105.21 MiB` (Private `94.41 MiB`) | Fresh empty config (42 desktop icons scanned) and expanded panel; both the main window and `ScrimOverlay` were visible. +1.0 s: `104.95 / 94.35 MiB`; +3.0 s: `105.21 / 94.41 MiB` (WorkingSet / Private) |
-| Hidden cold-start idle (Run B, `--smoke-ms 30000`) | T0 / T1 both `61.75 MiB` (Private `59.90 MiB`) | Main window and `ScrimOverlay` both invisible (`ScrimOverlay` rect 1×1); T0 at about +10.008 s, T1 at about +22.000 s, actual interval 11.992 s; working set, private bytes, handles, and threads showed zero growth |
-| Hidden idle CPU time delta (Run B) | measured `31.250 ms / 11.992 s` (`0.2606%` of 1 core; `0.01629%` across 16 logical cores) | `GetProcessTimes` (kernel + user); this host's accounting quantum is 15.625 ms and the delta is exactly two ticks, which is not "literally 0% CPU/GPU" |
-| Expand-then-collapse recovery (Run C, `--smoke-ms 25000 --show`) | Working set `104.88 → 92.43 MiB` (reclaimed `12.45 MiB`); Private `93.23 → 67.36 MiB` (reclaimed `25.88 MiB`) | Expanded +3.0 s baseline → collapse via posted `VK_ESCAPE` (main window and `ScrimOverlay` both invisible 8.42 ms later) → +10.0 s after collapse; at +0.5 s after collapse: WorkingSet `92.58 MiB` / Private `67.52 MiB`, GDI/USER `54 / 15`, Handles `641`, Threads `35`; still hidden at +10.0 s |
-| GDI / USER handles | Hidden cold start `51 / 13`; expanded +2.0 s `55 / 17` (+3.0 s `55 / 17`); collapsed +10.0 s `54 / 15` | Run B over 11.992 s: `ΔGDI = 0`, `ΔUSER = 0`, Handles stayed 569 and Threads stayed 22. Run C expanded: Handles `646` / Threads `36`; after collapse: `641` / `35` |
-| `WM_CLOSE` exit time | Run B `61.77 ms`, Run C `80.96 ms` (both `ExitCode = 0`) | `PostMessageW(WM_CLOSE)` → process exit; both are below 200 ms and each exit log has 0 `[WARN]` entries (C1 cooperative cancellation and bounded capture in effect) |
+| Single `.exe` size | `2.36 MiB` (`2,477,056` bytes) | `EdgeWave.exe` inside the authoritative Release Build CI (MSVC) package, SHA-256 `7591a66d6d49b81597c1140d550405c9873c8bf8f48c9dd262733373ef3dbcb7`; `opt-level = "s"`, `lto = true`, `strip = true` |
+| Release `.zip` size | ~`0.96 MiB` (`1,007,145` bytes) | Includes `EdgeWave.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`; `SHA256SUMS.txt` is 205 bytes; ZIP SHA-256 `14124a9c7acc13018de286739c083a982f45e5d05556c46a319aae72f5f3afda`, all three SHA-256 digests are in the Release assets |
+| Expanded smoke working set (Run A, `--smoke-ms 4000 --show`) | +2.0 s mid-run main value `108.94 MiB` (Private `94.83 MiB`) | Fresh empty config (42 desktop icons scanned) and expanded panel; both the main window and `ScrimOverlay` were visible. +1.0 s: `108.93 / 94.83 MiB`; +3.0 s: `108.94 / 94.83 MiB` (WorkingSet / Private) |
+| Hidden cold-start idle (Run B, `--smoke-ms 30000`) | T0 / T1 both `61.74 MiB` (Private `59.16 MiB`) | Main window and `ScrimOverlay` both invisible (`ScrimOverlay` rect 1×1); T0 at about +10.014 s, T1 at about +22.012 s, actual interval 11.998 s; working set, private bytes, handles, and threads showed zero growth |
+| Hidden idle CPU time delta (Run B) | measured `31.250 ms / 11.998 s` (`0.2605%` of 1 core; `0.01628%` across 16 logical cores) | `GetProcessTimes` (kernel + user); this host's accounting quantum is 15.625 ms and the delta is exactly two ticks, which is not "literally 0% CPU/GPU" |
+| Expand-then-collapse recovery (Run C, `--smoke-ms 25000 --show`) | Working set `110,268,416 → 97,189,888 B` (reclaimed `13,078,528 B / 12.47 MiB`); Private `97,861,632 → 70,746,112 B` (reclaimed `27,115,520 B / 25.86 MiB`) | Expanded +3.0 s baseline → collapse via posted `VK_ESCAPE` (main window and `ScrimOverlay` both invisible 3.87 ms later) → +10.0 s after collapse; at +0.5 s after collapse: WorkingSet `97,366,016 B (92.86 MiB)` / Private `70,926,336 B (67.64 MiB)`, GDI/USER `54 / 15`, Handles `627`, Threads `34`; still hidden at +10.0 s |
+| GDI / USER handles | Hidden cold start `51 / 13`; expanded +2.0 s `55 / 17` (+3.0 s `55 / 17`); collapsed +10.0 s `54 / 15` | Run B over 11.998 s: `ΔGDI = 0`, `ΔUSER = 0`, Handles stayed 558 and Threads stayed 22. Run C expanded: Handles `632` / Threads `35`; after collapse: `627` / `34` |
+| `WM_CLOSE` exit time | Run B `52.37 ms`, Run C `58.05 ms` (both `ExitCode = 0`) | `PostMessageW(WM_CLOSE)` → process exit; both are below 200 ms and each exit log has 0 `[WARN]` entries (C1 cooperative cancellation and bounded capture in effect) |
 | Default-log redaction & health | Personal/temp path scan: `0` hits; `[ERROR]` 0, `[WARN]` 0 | A/B/C logs were 1,138 bytes/11 lines, 1,050 bytes/10 lines, and 1,138 bytes/11 lines, each containing one `[已脱敏]` marker; scanned local user profile, repository, build-cache, and temp paths: all 0 hits; no leftover test processes |
 
 **Run A: Expanded smoke (sampled after the main window became visible; both main window and `ScrimOverlay` visible at all three points)**
 
 | Sample (after main window visible) | WorkingSet | Private Bytes | Cumulative CPU | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| +1.0 s (actual +1.008 s; +1.656 s after process start) | 110,047,232 B (104.95 MiB) | 98,934,784 B (94.35 MiB) | 1,609.375 ms | 55 | 18 | 647 | 35 |
-| **+2.0 s (mid-run main value; actual +2.002 s; +2.650 s after process start)** | **110,325,760 B (105.21 MiB)** | **98,996,224 B (94.41 MiB)** | **1,687.500 ms** | **55** | **17** | **647** | **35** |
-| +3.0 s (actual +3.001 s; +3.649 s after process start) | 110,325,760 B (105.21 MiB) | 98,996,224 B (94.41 MiB) | 1,718.750 ms | 55 | 17 | 647 | 35 |
+| +1.0 s (actual +1,667.98 ms; +13.23 ms after the window became visible) | 114,221,056 B (108.93 MiB) | 99,438,592 B (94.83 MiB) | 1,703.125 ms | 55 | 18 | 638 | 37 |
+| **+2.0 s (mid-run main value; actual +2,668.16 ms; +13.41 ms after the window became visible)** | **114,229,248 B (108.94 MiB)** | **99,438,592 B (94.83 MiB)** | **1,718.750 ms** | **55** | **17** | **638** | **37** |
+| +3.0 s (actual +3,667.11 ms; +12.37 ms after the window became visible) | 114,233,344 B (108.94 MiB) | 99,438,592 B (94.83 MiB) | 1,765.625 ms | 55 | 17 | 638 | 37 |
 
 **Run B: Hidden cold-start idle (`--smoke-ms 30000`, without `--show`; main window and `ScrimOverlay` both `visible=False`)**
 
 | Sample (after process start) | WorkingSet | Private Bytes | Cumulative CPU | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| T0 @ +10.008 s | 64,753,664 B (61.75 MiB) | 62,808,064 B (59.90 MiB) | 1,218.750 ms | 51 | 13 | 569 | 22 |
-| T1 @ +22.000 s | 64,753,664 B (61.75 MiB) | 62,808,064 B (59.90 MiB) | 1,250.000 ms | 51 | 13 | 569 | 22 |
-| **Δ (actual interval 11.992 s)** | **0 B** | **0 B** | **+31.250 ms** | **0** | **0** | **0** | **0** |
+| T0 @ +10.014 s | 64,737,280 B (61.74 MiB) | 62,029,824 B (59.16 MiB) | 1,125.000 ms | 51 | 13 | 558 | 22 |
+| T1 @ +22.012 s | 64,737,280 B (61.74 MiB) | 62,029,824 B (59.16 MiB) | 1,156.250 ms | 51 | 13 | 558 | 22 |
+| **Δ (actual interval 11.998 s)** | **0 B** | **0 B** | **+31.250 ms** | **0** | **0** | **0** | **0** |
 
 **Run C: Expand-then-collapse idle (`--smoke-ms 25000 --show`; collapse trigger as described above)**
 
 | Sample | WorkingSet | Private Bytes | Cumulative CPU | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Expanded +3.0 s (actual +3.009 s; +3.604 s after process start) | 109,973,504 B (104.88 MiB) | 97,763,328 B (93.23 MiB) | 1,640.625 ms | 55 | 17 | 646 | 36 |
-| Collapsed +0.5 s (actual +0.501 s; main window and Scrim both invisible) | 97,075,200 B (92.58 MiB) | 70,795,264 B (67.52 MiB) | 1,671.875 ms | 54 | 15 | 641 | 35 |
-| Collapsed +10.0 s (actual +10.000 s; still invisible) | 96,915,456 B (92.43 MiB) | 70,631,424 B (67.36 MiB) | 1,671.875 ms | 54 | 15 | 641 | 35 |
+| Expanded +3.0 s (actual +3,563.05 ms) | 110,268,416 B (105.16 MiB) | 97,861,632 B (93.33 MiB) | 1,671.875 ms | 55 | 17 | 632 | 35 |
+| Collapsed +0.5 s (actual +4,078.14 ms; main window/Scrim both invisible) | 97,366,016 B (92.86 MiB) | 70,926,336 B (67.64 MiB) | 1,671.875 ms | 54 | 15 | 627 | 34 |
+| Collapsed +10.0 s (actual +13,578.95 ms; still invisible) | 97,189,888 B (92.69 MiB) | 70,746,112 B (67.47 MiB) | 1,687.500 ms | 54 | 15 | 627 | 34 |
 
-Reclaimed at +10.0 s after collapse vs. the expanded baseline: working set 13,058,048 B (12.45 MiB), Private 27,131,904 B (25.88 MiB). Measured window extended styles: main window `0x08200088` (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`, without `WS_EX_LAYERED`); `ScrimOverlay` `0x080800A8` (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`, without `WS_EX_NOREDIRECTIONBITMAP`), matching red line 2 of `AGENTS.md`. Run B at T0/T1 and Run C after collapse both confirm the main window and `ScrimOverlay` are invisible; in Run B the `ScrimOverlay` rectangle is `1×1`.
-
----
+Reclaimed at +10.0 s after collapse vs. the expanded baseline: working set 13,078,528 B (12.47 MiB), Private 27,115,520 B (25.86 MiB). Measured window extended styles: main window `0x08200088` (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`, without `WS_EX_LAYERED`); `ScrimOverlay` `0x080800A8` (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`, without `WS_EX_NOREDIRECTIONBITMAP`), matching red line 2 of `AGENTS.md`. Run B at T0/T1 and Run C after collapse both confirm the main window and `ScrimOverlay` are invisible; in Run B the `ScrimOverlay` rectangle is `1×1`.
 
 ## Unsigned Binary Notice
 

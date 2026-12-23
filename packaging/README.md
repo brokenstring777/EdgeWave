@@ -23,15 +23,15 @@
 ```powershell
 # 校验已发布版本（示例：用 CI SHA256SUMS.txt + ZIP 双重核验并调用 winget validate）
 pwsh -File .\scripts\validate-manifests.ps1 `
-  -Version 1.2.0 `
+  -Version 1.2.1 `
   -ReleaseDate 2026-12-23 `
   -SumsFile <path-to-SHA256SUMS.txt> `
-  -ZipPath <path-to-EdgeWave-v1.2.0-windows-x64.zip> `
+  -ZipPath <path-to-EdgeWave-v1.2.1-windows-x64.zip> `
   -RunWingetValidate
 
 # 输出可提交的清单文件到 dist/manifests/（dist/ 已在 .gitignore 中）
 pwsh -File .\scripts\validate-manifests.ps1 `
-  -Version 1.2.0 `
+  -Version 1.2.1 `
   -ReleaseDate 2026-12-23 `
   -SumsFile <path-to-SHA256SUMS.txt> `
   -OutDir .\dist\manifests `
