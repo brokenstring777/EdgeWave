@@ -1,6 +1,7 @@
 mod alias_editor;
 mod ambient_theme;
 mod backdrop_refresh;
+mod backup_actions;
 mod context_actions;
 mod drag_reorder;
 mod event_pump;

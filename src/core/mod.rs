@@ -1,6 +1,7 @@
 pub mod app_dedup;
 pub mod ambient_clock;
 pub mod config;
+pub mod config_backup;
 pub mod context_menu;
 pub mod drag_reorder;
 pub mod edge_guard;

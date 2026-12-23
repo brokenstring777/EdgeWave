@@ -61,6 +61,10 @@ pub(super) const CMD_AMBIENT_CLOCK_AUTO: usize = 1069;
 pub(super) const CMD_AMBIENT_CLOCK_24H: usize = 1070;
 pub(super) const CMD_AMBIENT_CLOCK_12H: usize = 1071;
 pub(super) const CMD_TOGGLE_AUTO_POWER_SAVER: usize = 1072;
+pub(super) const CMD_BACKUP_EXPORT: usize = 1073;
+pub(super) const CMD_BACKUP_IMPORT: usize = 1074;
+pub(super) const CMD_BACKUP_RESTORE: usize = 1075;
+pub(super) const CMD_BACKUP_CHECK_PATHS: usize = 1076;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -142,6 +146,10 @@ pub(super) fn map_command(
         CMD_RESCAN => Some(TrayAction::Rescan),
         CMD_OPEN_CONFIG => Some(TrayAction::OpenConfig),
         CMD_OPEN_LOGS_DIR => Some(TrayAction::OpenLogsDir),
+        CMD_BACKUP_EXPORT => Some(TrayAction::ExportConfigBackup),
+        CMD_BACKUP_IMPORT => Some(TrayAction::ImportConfigBackup),
+        CMD_BACKUP_RESTORE => Some(TrayAction::RestorePreImportBackup),
+        CMD_BACKUP_CHECK_PATHS => Some(TrayAction::CheckMissingPaths),
         CMD_UNHIDE_ALL => Some(TrayAction::UnhideAllApps),
         c if (CMD_UNHIDE_BASE..CMD_UNHIDE_BASE + shown_hidden_count).contains(&c) => {
             Some(TrayAction::UnhideApp(c - CMD_UNHIDE_BASE))

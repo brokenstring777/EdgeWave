@@ -319,6 +319,10 @@ impl WindowHost {
                     }
                 }
             }
+            TrayAction::ExportConfigBackup => self.export_config_backup(),
+            TrayAction::ImportConfigBackup => self.import_config_backup(),
+            TrayAction::RestorePreImportBackup => self.restore_pre_import_backup(),
+            TrayAction::CheckMissingPaths => self.check_and_relocate_missing_paths(),
             TrayAction::UnhideApp(idx) => {
                 if let Some(name) = hidden_apps.get(idx) {
                     let mut cfg = self.app.config.clone();

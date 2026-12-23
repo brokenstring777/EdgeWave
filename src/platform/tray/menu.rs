@@ -213,6 +213,9 @@ unsafe fn populate_system_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_item(sub, CMD_OPEN_CONFIG, t.tray_open_config);
     append_item(sub, CMD_OPEN_LOGS_DIR, t.tray_open_logs);
+    attach_submenu(sub, t.tray_backup_submenu, |child| {
+        populate_backup_submenu(child, state);
+    });
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_check(
         sub,
@@ -229,6 +232,21 @@ unsafe fn populate_system_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
         t.tray_autostart,
         state.autostart_enabled,
     );
+}
+
+/// # Safety
+/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
+unsafe fn populate_backup_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
+    let t = i18n::texts(state.ui_lang);
+    append_item(sub, CMD_BACKUP_EXPORT, t.tray_backup_export);
+    append_item(sub, CMD_BACKUP_IMPORT, t.tray_backup_import);
+    if state.has_pre_import_backup {
+        append_item(sub, CMD_BACKUP_RESTORE, t.tray_backup_restore);
+    } else {
+        append_disabled(sub, t.tray_backup_restore);
+    }
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_item(sub, CMD_BACKUP_CHECK_PATHS, t.tray_backup_check_paths);
 }
 
 /// # Safety

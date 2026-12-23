@@ -1,5 +1,6 @@
 pub mod app_scanner;
 pub mod autostart;
+pub mod backup_dialogs;
 pub mod desktop_watcher;
 pub mod edge_watcher;
 pub mod fullscreen;

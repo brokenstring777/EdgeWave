@@ -298,3 +298,35 @@ fn energy_saver_tray_and_toast_texts_are_bilingual() {
         );
     }
 }
+
+#[test]
+fn backup_tray_texts_are_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.tray_backup_submenu, "配置备份与迁移");
+    assert_eq!(en.tray_backup_submenu, "Config Backup & Migration");
+    assert_eq!(zh.tray_backup_export, "导出配置备份...");
+    assert_eq!(en.tray_backup_export, "Export Config Backup...");
+    assert_eq!(zh.tray_backup_import, "导入配置备份...");
+    assert_eq!(en.tray_backup_import, "Import Config Backup...");
+    assert_eq!(zh.tray_backup_restore, "恢复导入前备份...");
+    assert_eq!(en.tray_backup_restore, "Restore Pre-Import Backup...");
+    assert_eq!(zh.tray_backup_check_paths, "检查并修复失效路径...");
+    assert_eq!(
+        en.tray_backup_check_paths,
+        "Check & Relocate Missing Paths..."
+    );
+    for text in [
+        en.tray_backup_submenu,
+        en.tray_backup_export,
+        en.tray_backup_import,
+        en.tray_backup_restore,
+        en.tray_backup_check_paths,
+    ] {
+        assert!(!text.trim().is_empty());
+        assert!(
+            !contains_cjk_or_fullwidth(text),
+            "unexpected CJK/fullwidth in EnUs: {text:?}"
+        );
+    }
+}

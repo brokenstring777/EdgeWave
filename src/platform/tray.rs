@@ -55,6 +55,7 @@ pub struct TrayMenuState<'a> {
     pub language_pref: LanguagePref,
     pub ui_lang: UiLang,
     pub autostart_enabled: bool,
+    pub has_pre_import_backup: bool,
     pub hidden_apps: &'a [String],
     pub custom_apps: &'a [(String, bool)],
 }
@@ -95,6 +96,10 @@ pub enum TrayAction {
     Rescan,
     OpenConfig,
     OpenLogsDir,
+    ExportConfigBackup,
+    ImportConfigBackup,
+    RestorePreImportBackup,
+    CheckMissingPaths,
     UnhideApp(usize),
     UnhideAllApps,
     RemoveCustomApp(usize),

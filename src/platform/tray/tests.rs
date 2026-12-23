@@ -343,6 +343,11 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         t.tray_refresh,
         t.tray_open_config,
         t.tray_open_logs,
+        t.tray_backup_submenu,
+        t.tray_backup_export,
+        t.tray_backup_import,
+        t.tray_backup_restore,
+        t.tray_backup_check_paths,
         t.tray_language_submenu,
         t.tray_language_auto,
         t.tray_language_zh,
@@ -445,4 +450,41 @@ fn map_command_covers_auto_power_saver_toggle() {
         map_command(CMD_TOGGLE_AUTO_POWER_SAVER, 5, 5, 5),
         Some(TrayAction::RemoveBlacklistItem(0))
     );
+}
+
+#[test]
+fn map_command_covers_backup_migration_submenu_without_id_overlap() {
+    assert_eq!(
+        map_command(CMD_BACKUP_EXPORT, 0, 0, 0),
+        Some(TrayAction::ExportConfigBackup)
+    );
+    assert_eq!(
+        map_command(CMD_BACKUP_IMPORT, 0, 0, 0),
+        Some(TrayAction::ImportConfigBackup)
+    );
+    assert_eq!(
+        map_command(CMD_BACKUP_RESTORE, 0, 0, 0),
+        Some(TrayAction::RestorePreImportBackup)
+    );
+    assert_eq!(
+        map_command(CMD_BACKUP_CHECK_PATHS, 0, 0, 0),
+        Some(TrayAction::CheckMissingPaths)
+    );
+    assert_eq!(tray_cmd_id(CMD_BACKUP_EXPORT), 1073);
+    assert_eq!(tray_cmd_id(CMD_BACKUP_IMPORT), 1074);
+    assert_eq!(tray_cmd_id(CMD_BACKUP_RESTORE), 1075);
+    assert_eq!(tray_cmd_id(CMD_BACKUP_CHECK_PATHS), 1076);
+    let mut ids = vec![
+        CMD_TOGGLE_AUTO_POWER_SAVER,
+        CMD_BACKUP_EXPORT,
+        CMD_BACKUP_IMPORT,
+        CMD_BACKUP_RESTORE,
+        CMD_BACKUP_CHECK_PATHS,
+        CMD_UNHIDE_BASE,
+        CMD_REMOVE_CUSTOM_BASE,
+        CMD_BLACKLIST_REMOVE_BASE,
+    ];
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 8, "backup tray command ids must stay unique");
 }

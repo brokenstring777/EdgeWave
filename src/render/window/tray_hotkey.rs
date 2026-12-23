@@ -1,5 +1,6 @@
 use super::{WindowHost, HOTKEY_ID_SEARCH};
 use crate::core::config;
+use crate::core::config_backup;
 use crate::core::edge_guard::TempPauseClickIntent;
 use crate::core::icon_normalize::IconStyle;
 use crate::core::logger;
@@ -150,6 +151,10 @@ impl WindowHost {
                 let hotkey_label = self.app.config.hotkey_display_label();
                 let auto_on = autostart::is_enabled();
                 let hidden_apps = self.app.config.hidden_apps().to_vec();
+                let has_pre_import_backup = config_backup::latest_pre_import_backup(
+                    &config_backup::pre_import_backup_dir(),
+                )
+                .is_some();
                 let fg_exe = fullscreen::query_foreground_app_exe(self.hwnd.0 as isize)
                     .or_else(|| self.watcher.last_foreground_exe())
                     .or_else(|| fullscreen::query_topmost_normal_app_exe(self.hwnd.0 as isize));
@@ -202,6 +207,7 @@ impl WindowHost {
                     language_pref: self.app.config.resolved_language_pref(),
                     ui_lang: self.app.ui_lang,
                     autostart_enabled: auto_on,
+                    has_pre_import_backup,
                     hidden_apps: &hidden_apps,
                     custom_apps: &custom_menu_items,
                 };
