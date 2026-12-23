@@ -4,6 +4,35 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.2.0] - 2026-12-23
+
+### 新增 Added
+
+- **弹出文件夹可滚动化（C2）**：弹出文件夹不再在历史默认 15 项处硬截断——配置值 `0` / `15` 自动放宽至 80 项，显式自定义值保留并夹紧在 `1..=200`（硬上限 200）；`StaWorker` 仅预解码前 20 项图标。弹出层支持独立滚轮路由（不穿透主列表）、`↑` / `↓` / `Home` / `End` 键盘跟随滚动、顶部/底部柔和渐隐与极细滚动指示条，并在布局中新增 `list_clip_rect` / `scroll_offset` / `max_scroll` 视口裁切与命中。
+- **玻璃轻量停帧 Toast（C2）**：新增纯逻辑 `src/core/toast.rs` 与绘制器 `src/render/painter/toast_painter.rs`，生命周期为 `FadeIn → Holding（停帧，一次性定时器 1600ms 后触发淡出）→ FadeOut`；与 `edge_watcher` 穿透判定解耦（不进入交互命中区，消失后回收窗口绘制区域），接入 12 条中英双语高频操作反馈（复制路径、隐藏、排序、固定/移除常用、文件夹重命名、切换应用模式、刷新等；C3 再为分组与置顶/置底补充 6 条，当前合计 18 条）。
+- **虚拟应用分组 `app_group` 原生闭环（C3）**：新增 `add_app_group` / `toggle_app_in_group_by_id` / `remove_app_from_group_by_id` 与重命名防重名；新增 `TopBarMode::CreateAppGroup` 复用顶部玻璃胶囊单行编辑器与 IME 锚点。面板空白处、文件夹与应用行（含 UWP）右键可新建分组、一键加入/移出（最多展示 6 个分组）或「新建分组并加入...」；虚拟分组内隐藏「移至回收站」并提供「从当前分组移除」。分组增删改采用原位轻量保存，不重扫全盘。
+- **收藏 / 文件夹右键「置顶 / 置底」（C3）**：常用应用与文件夹右键补齐「置顶 / 置底」快排与 Toast 反馈。
+- **托盘菜单任务化重组与动态跟随频率档位（C4）**：托盘菜单按任务重组为 10 个顶层项（立即展开面板、暂停边缘唤醒、搜索与热键 ▸、全屏与免打扰 ▸、内容与快捷方式 ▸、应用来源 ▸、外观与玻璃 ▸、边缘与触发 ▸、系统与维护 ▸、退出 EdgeWave）；「外观与玻璃」拆为 6 个快速预设（3 档密度 + 3 档主题）+「高级细节 ▸」。新增 `appearance.live_backdrop_interval_ms`（默认 `850`，夹紧 `250~5000`，`0` 回退 `850`），托盘提供流畅 `500ms` / 标准 `850ms`（默认）/ 省电 `1500ms` 三档预设；`live_backdrop_refresh` 默认仍关闭，`minimal` 档零抓屏红线不变。
+- **Scoop / WinGet 清单模板与校验脚本（C5）**：新增 `packaging/` 下 Scoop 与 WinGet 1.9.0 清单模板（说明见 `packaging/README.md`）及 `scripts/validate-manifests.ps1`，以 CI MSVC `SHA256SUMS.txt` 为权威校验和来源，校验占位符、JSON/YAML 结构、URL/哈希、ZIP 内 EXE 与路径脱敏；不引入任何内置联网更新器。
+
+### 优化与重构 Changed
+
+- **StaWorker 协作式退出取消与动态壁纸有界抓帧（C1）**：`WorkerSync` 新增 `shutdown: AtomicBool`，`ScanApps` / `ReadFolder` / `SampleWallpaper` 接入协作式取消；`wallpaper.rs` 以 `SendMessageTimeoutW(WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK, 120ms)` 探活动态壁纸宿主窗口树，抓帧隔离到短命线程并设 `400ms` 上限 / `20ms` 取消片与单次在途熔断，超时回退 DWM/系统主题，避免跨进程 `PrintWindow` 拖死 STA 线程。
+- **四处大模块拆瘦（C1/C3/C4）**：`src/platform/tray.rs` 拆出 `tray/{commands,icon,menu,tests}.rs`；`src/render/window/msg_handlers.rs` 拆出 `msg_handlers/{pointer,keyboard,system}.rs`；右键动作分发拆出 `src/render/window/context_actions.rs`；托盘动作分发拆出 `src/render/window/tray_actions.rs`。
+- 版本号由 `1.1.1` 升至 `1.2.0`，同步 `Cargo.lock`（仅 `edgewave` 自身条目）、双语 README、`AGENTS.md` 与 `docs/02-ARCHITECTURE-AND-CONTRACTS.md`；`v1.1.1` 实测体积、性能与页首 `Size-2.25 MiB` 徽章本轮原样保留。
+
+### 修复 Fixed
+
+- **退出阶段 STA 线程阻塞（C1）**：退出信号发出后，进行中的扫描、目录读取与壁纸采样可在取消片内及时中止，缩短 `WM_CLOSE` 收尾等待；卡死或无响应的动态壁纸宿主不再长期占住 STA 工作线程。
+- **弹出文件夹内容被静默截断且不可滚动（C2）**：历史默认配置只读取前 15 项；现默认放宽至 80 项（硬上限 200），超出视口的内容可通过独立滚轮或键盘滚动查看。
+- **虚拟应用分组重名与误删风险（C3）**：新建与重命名 `app_group` 时拒绝重名；虚拟分组内不提供「移至回收站」，仅允许移出分组，避免把分组关系误当文件删除。
+
+### 发布说明
+
+- 权威 Release Build CI 校验和（ZIP / EXE / `SHA256SUMS.txt`）与实测性能表待 `v1.2.0` CI 产物实测后，于发布同步提交中回填；本轮不预填任何体积、哈希或新性能数据。
+
+**English summary**: v1.2.0 adds a scrollable pop-out folder (legacy default 15 lifted to 80, hard cap 200, first 20 icons predecoded, independent wheel routing, keyboard follow, edge fades and a thin scrollbar), a lightweight glass action toast that pauses its animation while holding and stays decoupled from click-through hit testing, native virtual app groups (`app_group`) with top/bottom sorting, a task-grouped 10-item tray menu with configurable `appearance.live_backdrop_interval_ms` (default 850 ms, clamped 250–5000 ms; `live_backdrop_refresh` still off by default), and Scoop / WinGet 1.9.0 manifest templates with a checksum-bound validation script and no built-in updater; it also makes the STA worker exit cooperatively, bounds dynamic-wallpaper probing (120 ms) and capture (400 ms), and splits oversized tray, message-handler, context-action, and tray-action modules. Authoritative CI checksums and measured performance will be filled in by the release-sync commit once the v1.2.0 CI artifacts are measured.
+
 ## [v1.1.1] - 2026-12-22
 
 ### 新增 Added
@@ -111,6 +140,7 @@
 
 **English summary**: Initial public pre-release (rc.1) of the pure-Rust native liquid-glass edge launcher with local-only, zero-telemetry defaults.
 
+[v1.2.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.2.0
 [v1.1.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.1
 [v1.1.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.0
 [v1.0.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.0.1

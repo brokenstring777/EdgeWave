@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.1.1"
+version = "1.2.0"
 edition = "2021"
 
 [dependencies]
@@ -62,42 +62,58 @@ strip = true
 ```text
 edgewave/
 ├── AGENTS.md                        # 角色分工、工程红线与协作流程
+├── CHANGELOG.md                     # 更新日志（Keep a Changelog）
 ├── README.md                        # 中文公开说明
 ├── README.en.md                     # 英文公开说明
 ├── LICENSE                          # MIT 许可证
 ├── THIRD-PARTY-NOTICES.txt          # 第三方许可声明
 ├── build.rs                         # 从 Cargo.toml 版本派生并嵌入图标与 Windows 版本资源
 ├── assets/                          # 图标与由 build.rs 填充的 .rc 模板
+├── packaging/                       # C5：外部包管理器清单模板（不含内置更新器）
+│   ├── README.md
+│   ├── scoop/edgewave.json.template
+│   └── winget/brokenstring777.EdgeWave.{yaml,installer.yaml,locale.en-US.yaml,locale.zh-CN.yaml}.template
 ├── .github/workflows/               # CI 与仅上传 artifact 的发版构建
 │   ├── ci.yml
 │   └── release-build.yml
 ├── scripts/
-│   └── build-release.ps1            # 先校验后压缩的本地路径脱敏打包脚本
+│   ├── build-release.ps1            # 先校验后压缩的本地路径脱敏打包脚本
+│   └── validate-manifests.ps1       # C5：Scoop/WinGet 模板渲染与权威校验和/脱敏校验（PS 5.1/7+）
 ├── docs/                            # 架构与技术规范文档
 │   ├── 01-PRD-AND-UX.md
 │   ├── 02-ARCHITECTURE-AND-CONTRACTS.md
 │   ├── 03-WINDOWS-NATIVE-SPEC.md
-│   └── screenshots/                 # RC1 实机展示图
+│   └── screenshots/                 # 实机展示图
 ├── Cargo.toml
+├── Cargo.lock
 └── src/
     ├── main.rs                      # #![windows_subsystem = "windows"]、DPI 初始化、装配启动
     ├── app.rs                       # 主 UI 状态协调器（连接 core、platform、render）
+    ├── app/                         # folders / keyboard / pointer / search_state / state_lifecycle / view_layout
     │
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
     │   ├── model.rs                 # AppEntry / FolderSpec / FolderItem / LauncherSnapshot / Rect
     │   ├── app_dedup.rs             # 桌面、开始菜单、UWP 与自定义项的来源优先级去重
-    │   ├── config.rs                # config.toml 读写、环境变量展开、默认配置生成、安全写回
-    │   ├── context_menu.rs          # 右键菜单模型、布局、命中测试与动作裁剪
+    │   ├── config.rs                # config.toml 读写门面、环境变量展开、默认配置生成、安全写回
+    │   ├── config/schema.rs         # AppConfig/AppearanceConfig 等结构、默认值与未知键检测
+    │   ├── config/ops.rs            # 配置操作与 live_backdrop_interval_ms 夹紧/预设（C4）
+    │   ├── config/folders.rs        # 文件夹与 app_group 虚拟分组增删改（C3）
+    │   ├── config/tests.rs          # 配置纯逻辑单测
+    │   ├── context_menu.rs          # 右键菜单模型、布局、命中测试与动作裁剪（含 app_group 菜单项）
+    │   ├── folder_reader.rs         # 目录读取与 app_group 解析；effective_popover_max_items（C2）
+    │   ├── i18n.rs                  # 中英双语文案（含 Toast / 托盘 / 右键）
     │   ├── logger.rs                # 轻量线程安全文件日志（%LOCALAPPDATA%\EdgeWave\logs\）
     │   ├── pinyin_index.rs          # 中英文首字母归类、多音字表、A–Z 分组、拼音过滤
     │   ├── icon_normalize.rs        # 图标光学归一化（幽灵Alpha修复、裁边、方底圆角、居中缩放、软影）
-    │   ├── folder_reader.rs         # 读取真实目录前 N 个文件（按修改时间倒序，滤系统隐藏项）
     │   ├── qyin_glass.rs            # 青音玻璃 2.0 纯逻辑：密度/反光档位、抓屏开关、动效与弹簧状态
+    │   ├── recent_launches.rs       # 最近启动哈希加权
     │   ├── search.rs                # 全局热键解析与拼音/关键词实时搜索
+    │   ├── text_edit.rs             # 顶部胶囊单行光标编辑纯逻辑
     │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤
+    │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
-    │   └── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试 HitTarget）
+    │   └── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试、弹出层滚动视口）
     │
     ├── platform/                    # 【Win32 / COM 系统层，隔离 unsafe】
     │   ├── mod.rs
@@ -105,31 +121,55 @@ edgewave/
     │   ├── fullscreen.rs            # SHQueryUserNotificationState + 全屏窗口/黑名单检测 + 桌面露出检测
     │   ├── edge_watcher.rs          # 30 Hz GetCursorPos 后台线程（唤醒/自动收起/外部点击/配置热重载）
     │   ├── desktop_watcher.rs       # 桌面目录变更通知监听，向重置扫描队列投递事件
-    │   ├── app_scanner.rs           # 开始菜单 .lnk 扫描（M1）+ shell:AppsFolder UWP 扫描（M5）
+    │   ├── app_scanner.rs           # 开始菜单 .lnk 扫描 + shell:AppsFolder UWP 扫描（支持取消）
     │   ├── icon_cache.rs            # IShellItemImageFactory 图标提取、归一化与 PNG 缓存
-    │   ├── worker.rs                # 后台 STA 工作线程、有界合并队列、应用扫描/文件夹/壁纸采样任务
+    │   ├── worker.rs                # 后台 STA 工作线程、有界合并队列、WorkerSync.shutdown 协作取消（C1）
     │   ├── launcher.rs              # ShellExecuteW 启动 / 管理员运行 / 资源管理器定位 / UWP 激活
     │   ├── shell_menu.rs            # IContextMenu 系统右键菜单桥接与命令分发
-    │   ├── tray.rs                  # 原生 Shell_NotifyIconW 托盘图标 + 纯中文 TrackPopupMenuEx
-    │   ├── wallpaper.rs             # 读取当前壁纸边缘平均亮度（theme = "auto" 自适应明暗）
+    │   ├── tray.rs                  # C1 拆瘦后的薄门面（托盘图标/菜单/动作接线）
+    │   ├── tray/commands.rs         # 托盘命令 ID 与 TrayAction 映射
+    │   ├── tray/icon.rs             # Shell_NotifyIconW 图标与提示
+    │   ├── tray/menu.rs             # C4：10 个顶层项的任务化 TrackPopupMenuEx 构建
+    │   ├── tray/tests.rs            # 托盘菜单纯逻辑单测
+    │   ├── tray_zone.rs             # 任务栏托盘区判定
+    │   ├── ime.rs                   # Win32 IMM32 组合窗/候选窗定位
+    │   ├── lang.rs                  # 系统界面语言探测
+    │   ├── wallpaper.rs             # 壁纸明暗/主题色采样；C1 动态壁纸 120ms 探活 + 400ms 有界抓帧熔断
     │   └── autostart.rs             # HKCU\...\Run 开机自启读写
     │
     └── render/                      # 【GPU 图形渲染层，隔离 D3D11/Direct2D/DirectWrite/DirectComposition】
         ├── mod.rs
         ├── dcomp_device.rs          # D3D11 + DXGI SwapChain + DirectComposition + D2D1 DeviceContext
         ├── glass_renderer.rs        # 青音玻璃 2.0 原生 D3D11/HLSL 真实折射、抓屏纹理生命周期
-        ├── text_cache.rs            # DirectWrite Factory + 预创建 TextFormat（zh-cn，Grayscale）
+        ├── glass/                   # mod / capture / pipeline / shaders（按需延迟编译）
+        ├── text_cache.rs            # DirectWrite Factory + 预创建 TextFormat（Grayscale）
         ├── bitmap_cache.rs          # PNG 解码 -> 预乘 BGRA -> ID2D1Bitmap GPU 缓存（自动重建）
         ├── palette.rs               # 深色/浅色无框羽化色板与阴影颜色定义
-        ├── painter.rs               # 无框羽化幕、波浪字母、气泡、列表行、文件夹浮层、右键菜单绘制
-        └── window.rs                # Win32 无焦点置顶窗口创建、WndProc 消息分发、按需帧定时器
+        ├── painter.rs               # 绘制器薄门面
+        ├── painter/toast_painter.rs # C2：列表底部玻璃轻量 Toast 绘制
+        ├── painter/…                # ambient/context_menu/editor_field/glass_lenses/helpers/icons/list/onboarding/popover/rail/surfaces/top_bar
+        ├── window.rs                # Win32 无焦点置顶窗口创建与消息分发薄门面
+        ├── window/context_actions.rs# C3：自绘右键菜单动作分发与 app_group 原位轻量管理
+        ├── window/tray_actions.rs   # C4：托盘动作分发（含 live_backdrop_interval_ms 预设）
+        ├── window/tray_hotkey.rs    # 搜索热键与托盘动作辅助
+        ├── window/msg_handlers.rs   # C1 拆瘦后的消息分发门面
+        ├── window/msg_handlers/{pointer,keyboard,system}.rs  # C1 拆出的指针/键盘/系统消息处理
+        └── window/…                 # ambient_theme/backdrop_refresh/event_pump/frame_render/host_actions/host_lifecycle/panel_lifecycle/scrim_layer/text_input
 ```
+
+### 2.1 `v1.2.0` 新增 / 拆出模块与契约（C1–C5）
+
+- **C1（退出取消与动态壁纸有界化）**：`platform/worker.rs` 的 `WorkerSync` 新增 `shutdown: AtomicBool`（`Shutdown` 入队即置位），`ScanApps` / `ReadFolder` / `SampleWallpaper` 均接收取消标志；`platform/wallpaper.rs` 以 `SendMessageTimeoutW(WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK, 120ms)` 探测动态壁纸宿主窗口树，`PrintWindow` 抓帧放入短命辅助线程，由 `run_bounded_with_cancel` 施加 `400ms` 总上限、`20ms` 取消轮询片与单次在途熔断门，超时/繁忙时回退 DWM 或系统主题。`platform/tray.rs` 拆出 `tray/{commands,icon,menu,tests}.rs`；`render/window/msg_handlers.rs` 拆出 `msg_handlers/{pointer,keyboard,system}.rs`。
+- **C2（弹出文件夹滚动与轻量 Toast）**：`core/folder_reader.rs` 的 `effective_popover_max_items` 将历史默认 `0` / `15` 放宽至 `POPOVER_SCROLL_READ_CAP = 80`，显式自定义值夹紧在 `1..=POPOVER_HARD_READ_CAP(200)`；`platform/worker.rs` 的 `POPOVER_PREDECODE_LIMIT = 20` 仅预解码前 20 项图标。`core/layout.rs` 的 `PopoverLayout` 增加 `list_clip_rect` / `scroll_offset` / `max_scroll`，配合独立滚轮路由、键盘跟随与渐隐/极细滚动条。`core/toast.rs`（纯逻辑，`TOAST_HOLD_MS = 1600`，`FadeIn 0.14s → Holding 停帧 → FadeOut 0.24s`）与 `render/painter/toast_painter.rs` 负责绘制；Toast 不进入 `compute_interactive_rects_px` 交互命中区，但淡出前保留在窗口区域中，消失后回收。
+- **C3（虚拟应用分组与置顶 / 置底）**：`core/config/folders.rs` 提供 `add_app_group` / `toggle_app_in_group_by_id` / `remove_app_from_group_by_id` 与重命名防重名；`TopBarMode::CreateAppGroup` 复用顶部玻璃胶囊编辑器与 IME；`render/window/context_actions.rs` 承载右键动作分发与分组原位轻量保存（不重扫全盘）；`core/context_menu.rs` 负责 `app_group` 菜单裁剪（最多展示 6 个分组、虚拟分组内隐藏回收站并提供「从当前分组移除」）。收藏与文件夹支持「置顶 / 置底」。
+- **C4（任务化托盘与跟随节拍）**：`platform/tray/menu.rs` 将托盘重组为 10 个顶层项，「外观与玻璃」= 6 个快速预设（3 密度 + 3 主题）+「高级细节 ▸」；`render/window/tray_actions.rs` 分发托盘动作并处理 `LiveBackdropIntervalPreset`（500 / 850 / 1500ms）；`config/ops.rs` 的 `normalize_live_backdrop_interval_ms` 实现 `0 → 850`、夹紧 `250..=5000`。
+- **C5（分发清单模板与校验）**：`packaging/` 仅存放 Scoop / WinGet 1.9.0 清单模板与说明；`scripts/validate-manifests.ps1`（兼容 PowerShell 5.1 / 7+）强制以 `-SumsFile` / `-ZipSha256` / `-ZipPath` 绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt`，校验占位符、JSON/YAML、URL、哈希、ZIP 内 EXE 与零本机路径字面量。EdgeWave 本体不引入内置联网更新器。
 
 ---
 
 ## 三、线程模型与通信契约（零死锁、零主线程阻塞）
 
-整个进程严格限制为 **3 条清晰职责的线程**，通过 `std::sync::mpsc::Sender<AppEvent>` + `PostMessageW(hwnd, WM_APP_WAKE, 0, 0)` 单向通知主 UI 线程，绝不使用复杂异步运行时（不需要 Tokio！）：
+整个进程以 **3 条清晰职责的常驻线程**为主（C1 另允许对可能阻塞的跨进程壁纸抓帧派生短命有界辅助线程 `ew-wp-capture`，上限 400ms、退出可取消），通过 `std::sync::mpsc::Sender<AppEvent>` + `PostMessageW(hwnd, WM_APP_WAKE, 0, 0)` 单向通知主 UI 线程，绝不使用复杂异步运行时（不需要 Tokio！）：
 
 | 线程 | 职责 | COM 模式 | 生命周期 |
 | :--- | :--- | :--- | :--- |
@@ -161,6 +201,8 @@ pub enum WorkerTask {
     Shutdown,
 }
 ```
+
+> **C1 退出与壁纸取消契约**：`WorkerTask::Shutdown` 入队即置位 `WorkerSync.shutdown: AtomicBool`；`ScanApps` / `ReadFolder` / `SampleWallpaper` 接收取消标志并协作式提前返回。`SampleWallpaperTone` 对动态壁纸宿主以 `SendMessageTimeoutW(WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK, 120ms)` 探活，`PrintWindow` 抓帧隔离在短命线程并受 `400ms` 上限、`20ms` 取消片与单次在途熔断保护，超时回退 DWM 或系统主题。
 
 > **为什么不用 Tokio？** EdgeWave 没有任何网络请求，全是本地文件、Win32 消息和 GPU 绘制。砍掉 Tokio 后，编译速度大幅提升，二进制再小 ~1 MB，且完全避免 Tokio 多线程工作池与 Windows STA COM 冲突的深坑。
 
@@ -273,61 +315,87 @@ pub enum HitTarget {
 首次启动自动创建并写入带中文注释的默认文件；任何缺失字段通过 `#[serde(default)]` 自动补全。
 
 ```toml
+config_version = 1              # 配置文件结构版本
+onboarding_completed = false    # 首次运行欢迎引导是否已完成（旧配置缺省视为 true）
+diagnostic_logging = false      # 诊断日志开关（默认脱敏；也可设 EDGEWAVE_DIAGNOSTIC=1）
+
 [edge]
 side = "left"                   # "left" | "right"
+primary_monitor_only = false    # false = 全部外边缘；true = 仅主显示器
 trigger_width_px = 2            # 贴边触发区物理宽度 (px)
 vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]
 hover_delay_ms = 100            # 停靠多久后展开 (ms)
 auto_hide_delay_ms = 250        # 离开交互区多久后收起 (ms)
 cooldown_after_launch_ms = 400  # 启动后防重触发冷却 (ms)
 ignore_fullscreen = true        # 全屏游戏/视频自动屏蔽
-fullscreen_blacklist = []       # 额外静默进程名，如 ["cs2.exe"]
-hotkey = ""                     # 可选热键（M6），如 "Alt+Z"，空字符串为禁用
+fullscreen_blacklist = []       # 免打扰名单（额外静默进程名）
+hotkey = "Alt+Z"                # 全局搜索热键
+hotkey_enabled = false          # 是否启用全局搜索热键（默认关闭）
 
 [appearance]
 theme = "auto"                  # "auto" | "dark" | "light"
+language = "auto"               # "auto" | "zh-CN" | "en-US"
 scrim_max_opacity = 0.56        # 贴边最深处羽化幕透明度 (0.2 ~ 0.8)
-normalize_icons = true          # 开启图标视觉归一化（裁边 + 方底微圆角 + 软投影）
-desktop_ambient = false         # 壁纸欣赏模式（M6）：桌面全露时左侧无框显示极简时钟与常用
-wave_max_offset_px = 18.0       # 波浪最大水平弹出距离 (DIP)
+normalize_icons = true          # 图标视觉归一化
+icon_style = "liquid_glass"     # "liquid_glass" | "squircle" | "original"
+glass_density = "crystal"       # "crystal" | "balanced" | "minimal"（minimal 不做折射抓屏）
+glass_reflection = "soft"       # "soft" | "crystal" | "subtle"
+# reduce_motion = true          # 缺省 = 跟随系统；可显式 true / false
+desktop_ambient = false         # 壁纸欣赏模式
+follow_wallpaper_accent = false # 跟随壁纸主题色（默认关闭）
+live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭）
+live_backdrop_interval_ms = 850 # 实时跟随节拍 (ms)，有效范围 250~5000；0 回退 850
+wave_max_offset_px = 6.0        # 波浪最大水平弹出距离 (DIP)
 wave_sigma_px = 46.0            # 波浪高斯扩散半宽 (DIP)
 folder_hover_delay_ms = 150     # 悬停文件夹展开延迟 (ms)
 exit_lock_ms = 180              # 斜向移出安全通道锁定时长 (ms)
 
 [favorites]
-apps = [
-  "Microsoft Edge",
-  "微信",
-  "Visual Studio Code",
-  "Windows Terminal",
-]
+apps = []
 
-# 手动补充的绿色便携软件
 # [[custom_apps]]
 # name = "示例工具"
 # path = "D:\\Tools\\demo.exe"
 
 [[folders]]
-name = "桌面"
+name = "下载"
+kind = "directory"              # "directory" 真实目录 | "app_group" 虚拟应用分组
+path = "%USERPROFILE%\\Downloads"
+max_items = 15                  # 历史默认 15（或 0）运行时自动放宽至 80；硬上限 200
+sort_by = ""                    # ""（默认按修改时间）| "modified" | "name"
+
+[[folders]]
+name = "文档"
 kind = "directory"
-path = "%USERPROFILE%\\Desktop"
+path = "%USERPROFILE%\\Documents"
 max_items = 15
 
 [[folders]]
-name = "下载"
+name = "图片"
 kind = "directory"
-path = "%USERPROFILE%\\Downloads"
+path = "%USERPROFILE%\\Pictures"
 max_items = 15
 
+# C3：虚拟应用分组示例（无 path，按 app_names 引用已扫描应用）
+# [[folders]]
+# name = "工作"
+# kind = "app_group"
+# app_names = ["Visual Studio Code", "Windows Terminal"]
+# max_items = 15
+# sort_by = ""
+
 [filters]
-include_uwp = true              # 是否扫描 Microsoft Store / UWP 应用（M5）
-exclude_keywords = [
-  "Uninstall", "卸载", "Help", "帮助", "README", "说明",
-  "Release Notes", "Documentation", "文档", "Repair", "修复"
-]
-hidden_apps = []                # 右键“隐藏此应用”自动写入此处
+source = "desktop"              # "desktop" | "apps" / "all"（兼容旧值）
+include_uwp = true              # 应用模式下是否扫描 UWP
+exclude_keywords = ["Uninstall", "卸载", "Help", "帮助", "README", "说明", "Release Notes", "Documentation", "文档", "Repair", "修复"]
+hidden_apps = []
 
 [overrides]
-# 按原名覆写展示名或分组字母，例：
 # "NetEase Cloud Music" = { display_name = "网易云音乐", letter = "W" }
 ```
+
+### 5.1 `v1.2.0` Schema 口径补充
+
+- **`appearance.live_backdrop_interval_ms`**：默认 `850`；`0` 回退 `850`，其余夹紧至 `250..=5000`（`config/ops.rs::normalize_live_backdrop_interval_ms`）。仅当显式 `live_backdrop_refresh = true` 且玻璃密度非 `minimal` 时生效；托盘「外观与玻璃 ▸ 高级细节 ▸ 动态跟随频率」提供流畅 `500ms` / 标准 `850ms`（默认）/ 省电 `1500ms` 三档预设。`live_backdrop_refresh` 默认仍为 `false`；`minimal` 档永不抓取折射背景，且永不触发折射着色器的 `D3DCompile`。
+- **`[[folders]] max_items` 有效默认 80**：`core/folder_reader.rs::effective_popover_max_items` 对历史默认 `0` / `15` 返回 `POPOVER_SCROLL_READ_CAP = 80`，其它显式值夹紧至 `1..=POPOVER_HARD_READ_CAP(200)`。`StaWorker` 只预解码前 `POPOVER_PREDECODE_LIMIT = 20` 项图标；读取上限 80/200 不等于全部预解码。弹出层按 `PopoverLayout.list_clip_rect` / `scroll_offset` / `max_scroll` 裁切、命中并滚动。
+- **`app_group` 虚拟分组闭环**：`[[folders]]` 中 `kind = "app_group"`、无 `path`，`app_names` 保存应用显示名；解析时按名称忽略大小写匹配已扫描快照并去重，再按 `effective_popover_max_items(max_items)` 截断。`AppConfig::add_app_group(name, initial_app)` 新建（空名或与已有虚拟分组重名返回 `None`），`toggle_app_in_group_by_id` 加入/移出，`remove_app_from_group_by_id` 移出，`rename_folder_by_id` 对虚拟分组重名拒绝。增删改只原位写回配置并局部更新布局，不触发全盘重扫。右键菜单最多展示 6 个分组；虚拟分组内隐藏「移至回收站」，仅提供「从当前分组移除」。
