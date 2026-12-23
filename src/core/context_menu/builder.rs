@@ -1,0 +1,464 @@
+use super::{
+    AppGroupMenuEntry, ContextMenuAction, ContextMenuItem, ContextMenuTarget,
+    MAX_CONTEXT_APP_GROUPS,
+};
+use crate::core::i18n::{self, UiLang};
+use crate::core::model::FolderSort;
+
+fn item(
+    label: &str,
+    action: ContextMenuAction,
+    separator_before: bool,
+    destructive: bool,
+    has_chevron: bool,
+) -> ContextMenuItem {
+    ContextMenuItem {
+        label: label.to_string(),
+        action,
+        separator_before,
+        destructive,
+        has_chevron,
+    }
+}
+
+fn push_app_group_items(
+    out: &mut Vec<ContextMenuItem>,
+    app_groups: &[AppGroupMenuEntry],
+    lang: UiLang,
+) {
+    let t = i18n::texts(lang);
+    let mut first = true;
+    for (idx, grp) in app_groups.iter().take(MAX_CONTEXT_APP_GROUPS).enumerate() {
+        let label = if grp.contains_app {
+            lang.menu_remove_from_group(&grp.name)
+        } else {
+            lang.menu_add_to_group(&grp.name)
+        };
+        out.push(item(
+            &label,
+            ContextMenuAction::ToggleAppGroup(idx),
+            first,
+            false,
+            false,
+        ));
+        first = false;
+    }
+    out.push(item(
+        t.menu_create_app_group_with,
+        ContextMenuAction::CreateAppGroup,
+        first,
+        false,
+        false,
+    ));
+}
+
+pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem> {
+    let t = i18n::texts(lang);
+    match target {
+        ContextMenuTarget::App {
+            is_favorite,
+            can_move_fav_up,
+            can_move_fav_down,
+            is_custom,
+            is_uwp,
+            can_run_as_admin,
+            app_groups,
+            ..
+        } => {
+            if *is_uwp {
+                let mut out = vec![
+                    item(t.menu_open, ContextMenuAction::Open, false, false, false),
+                    item(
+                        if *is_favorite {
+                            t.menu_remove_favorite
+                        } else {
+                            t.menu_pin_favorite
+                        },
+                        ContextMenuAction::ToggleFavorite,
+                        true,
+                        false,
+                        false,
+                    ),
+                ];
+                if *is_favorite && *can_move_fav_up {
+                    out.push(item(
+                        t.menu_move_fav_up,
+                        ContextMenuAction::MoveFavoriteUp,
+                        false,
+                        false,
+                        false,
+                    ));
+                    out.push(item(
+                        t.menu_move_fav_top,
+                        ContextMenuAction::MoveFavoriteToTop,
+                        false,
+                        false,
+                        false,
+                    ));
+                }
+                if *is_favorite && *can_move_fav_down {
+                    out.push(item(
+                        t.menu_move_fav_down,
+                        ContextMenuAction::MoveFavoriteDown,
+                        false,
+                        false,
+                        false,
+                    ));
+                    out.push(item(
+                        t.menu_move_fav_bottom,
+                        ContextMenuAction::MoveFavoriteToBottom,
+                        false,
+                        false,
+                        false,
+                    ));
+                }
+                push_app_group_items(&mut out, app_groups, lang);
+                out.push(item(t.menu_copy_app_path, ContextMenuAction::CopyPath, true, false, false));
+                if *is_custom {
+                    out.push(item(
+                        t.menu_remove_custom,
+                        ContextMenuAction::RemoveCustom,
+                        true,
+                        true,
+                        false,
+                    ));
+                } else {
+                    out.push(item(
+                        t.menu_hide_app,
+                        ContextMenuAction::HideApp,
+                        true,
+                        false,
+                        false,
+                    ));
+                }
+                return out;
+            }
+
+            let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
+            if *can_run_as_admin {
+                out.push(item(
+                    t.menu_run_as_admin,
+                    ContextMenuAction::RunAsAdmin,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            out.push(item(
+                if *is_favorite {
+                    t.menu_remove_favorite
+                } else {
+                    t.menu_pin_favorite
+                },
+                ContextMenuAction::ToggleFavorite,
+                true,
+                false,
+                false,
+            ));
+            if *is_favorite && *can_move_fav_up {
+                out.push(item(
+                    t.menu_move_fav_up,
+                    ContextMenuAction::MoveFavoriteUp,
+                    false,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_move_fav_top,
+                    ContextMenuAction::MoveFavoriteToTop,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            if *is_favorite && *can_move_fav_down {
+                out.push(item(
+                    t.menu_move_fav_down,
+                    ContextMenuAction::MoveFavoriteDown,
+                    false,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_move_fav_bottom,
+                    ContextMenuAction::MoveFavoriteToBottom,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            push_app_group_items(&mut out, app_groups, lang);
+            out.push(item(
+                t.menu_reveal_in_explorer,
+                ContextMenuAction::RevealInExplorer,
+                true,
+                false,
+                false,
+            ));
+            out.push(item(
+                t.menu_copy_path,
+                ContextMenuAction::CopyPath,
+                false,
+                false,
+                false,
+            ));
+            if *is_custom {
+                out.push(item(
+                    t.menu_remove_custom,
+                    ContextMenuAction::RemoveCustom,
+                    true,
+                    true,
+                    false,
+                ));
+            } else {
+                out.push(item(
+                    t.menu_properties,
+                    ContextMenuAction::Properties,
+                    true,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_hide_app,
+                    ContextMenuAction::HideApp,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            if *is_custom {
+                out.push(item(
+                    t.menu_properties,
+                    ContextMenuAction::Properties,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            out.push(item(
+                t.menu_more_system_options,
+                ContextMenuAction::MoreSystemOptions,
+                true,
+                false,
+                true,
+            ));
+            out
+        }
+        ContextMenuTarget::PopoverFile {
+            is_dir,
+            is_favorite,
+            parent_app_group_id,
+            ..
+        } => {
+            let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
+            if *is_dir {
+                out.push(item(
+                    t.menu_pin_folder,
+                    ContextMenuAction::PinSubfolder,
+                    true,
+                    false,
+                    false,
+                ));
+            } else {
+                out.push(item(
+                    if *is_favorite {
+                        t.menu_remove_favorite
+                    } else {
+                        t.menu_pin_favorite
+                    },
+                    ContextMenuAction::ToggleFavorite,
+                    true,
+                    false,
+                    false,
+                ));
+            }
+            if parent_app_group_id.is_some() {
+                out.push(item(
+                    t.menu_remove_from_current_group,
+                    ContextMenuAction::RemoveFromCurrentGroup,
+                    false,
+                    true,
+                    false,
+                ));
+            }
+            out.push(item(
+                t.menu_reveal_in_explorer,
+                ContextMenuAction::RevealInExplorer,
+                false,
+                false,
+                false,
+            ));
+            out.push(item(t.menu_copy_path, ContextMenuAction::CopyPath, false, false, false));
+            out.push(item(t.menu_properties, ContextMenuAction::Properties, true, false, false));
+            if parent_app_group_id.is_none() {
+                out.push(item(
+                    t.menu_move_to_recycle,
+                    ContextMenuAction::MoveToRecycleBin,
+                    false,
+                    true,
+                    false,
+                ));
+            }
+            out.push(item(
+                t.menu_more_system_options,
+                ContextMenuAction::MoreSystemOptions,
+                true,
+                false,
+                true,
+            ));
+            out
+        }
+        ContextMenuTarget::Folder {
+            path,
+            sort_by,
+            can_move_up,
+            can_move_down,
+            ..
+        } => {
+            let mut out = Vec::new();
+            if path.is_some() {
+                out.push(item(
+                    t.open_folder,
+                    ContextMenuAction::OpenFolder,
+                    false,
+                    false,
+                    false,
+                ));
+                let sort_label = match sort_by {
+                    FolderSort::Modified => t.menu_sort_by_name,
+                    FolderSort::Name => t.menu_sort_by_modified,
+                };
+                out.push(item(
+                    sort_label,
+                    ContextMenuAction::ToggleFolderSort,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            out.push(item(
+                t.menu_rename_folder,
+                ContextMenuAction::RenameFolder,
+                path.is_some(),
+                false,
+                false,
+            ));
+            out.push(item(
+                t.menu_add_folder,
+                ContextMenuAction::AddFolder,
+                false,
+                false,
+                false,
+            ));
+            out.push(item(
+                t.menu_create_app_group,
+                ContextMenuAction::CreateAppGroup,
+                false,
+                false,
+                false,
+            ));
+            if *can_move_up {
+                out.push(item(
+                    t.menu_move_up,
+                    ContextMenuAction::MoveFolderUp,
+                    false,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_move_to_top,
+                    ContextMenuAction::MoveFolderToTop,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            if *can_move_down {
+                out.push(item(
+                    t.menu_move_down,
+                    ContextMenuAction::MoveFolderDown,
+                    false,
+                    false,
+                    false,
+                ));
+                out.push(item(
+                    t.menu_move_to_bottom,
+                    ContextMenuAction::MoveFolderToBottom,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            out.push(item(
+                t.menu_remove_folder,
+                ContextMenuAction::RemoveFolder,
+                true,
+                true,
+                false,
+            ));
+            if path.is_some() {
+                out.push(item(t.menu_copy_path, ContextMenuAction::CopyPath, true, false, false));
+                out.push(item(t.menu_properties, ContextMenuAction::Properties, false, false, false));
+                out.push(item(
+                    t.menu_more_system_options,
+                    ContextMenuAction::MoreSystemOptions,
+                    true,
+                    false,
+                    true,
+                ));
+            }
+            out
+        }
+        ContextMenuTarget::Blank => vec![
+            item(
+                t.menu_add_shortcut_favorites,
+                ContextMenuAction::AddShortcutToFavorites,
+                false,
+                false,
+                false,
+            ),
+            item(
+                t.menu_add_shortcut_panel,
+                ContextMenuAction::AddShortcutToPanel,
+                false,
+                false,
+                false,
+            ),
+            item(
+                t.menu_add_folder,
+                ContextMenuAction::AddFolder,
+                false,
+                false,
+                false,
+            ),
+            item(
+                t.menu_create_app_group,
+                ContextMenuAction::CreateAppGroup,
+                false,
+                false,
+                false,
+            ),
+            item(
+                t.menu_refresh_desktop,
+                ContextMenuAction::Rescan,
+                true,
+                false,
+                false,
+            ),
+            item(
+                t.menu_open_desktop,
+                ContextMenuAction::OpenDesktopDir,
+                false,
+                false,
+                false,
+            ),
+            item(
+                t.menu_collapse_panel,
+                ContextMenuAction::HidePanel,
+                true,
+                false,
+                false,
+            ),
+        ],
+    }
+}
