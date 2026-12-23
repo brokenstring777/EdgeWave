@@ -165,11 +165,12 @@ impl ToastState {
     }
 }
 
-/// 计算 Toast 胶囊在主列表列底部安全区内的逻辑矩形（绝不侵入顶部标题栏与底部任务栏）。
+/// 计算 Toast 胶囊在主列表列安全区内的逻辑矩形（绝不侵入顶部/底部任务栏）。
 pub fn compute_toast_rect(
     width_dip: f32,
     height_dip: f32,
     side: PanelSide,
+    work_inset_top_dip: f32,
     work_inset_bottom_dip: f32,
     text_width_dip: f32,
     slide_y_dip: f32,
@@ -182,10 +183,11 @@ pub fn compute_toast_rect(
     let w = (text_width_dip + TOAST_PAD_X_DIP * 2.0).clamp(TOAST_MIN_WIDTH_DIP, max_w);
     let x = list_x + (LIST_WIDTH_DIP - w) * 0.5;
 
+    let top_limit = 48.0_f32.max(work_inset_top_dip.max(0.0) + 8.0);
     let bottom_limit = (height_dip - work_inset_bottom_dip.max(0.0) - 16.0)
         .min(height_dip * 0.94);
     let base_y = (bottom_limit - TOAST_HEIGHT_DIP).max(height_dip * 0.5);
-    let y = (base_y + slide_y_dip).clamp(48.0, (bottom_limit - TOAST_HEIGHT_DIP).max(48.0));
+    let y = (base_y + slide_y_dip).clamp(top_limit, (bottom_limit - TOAST_HEIGHT_DIP).max(top_limit));
 
     RectF {
         x,
@@ -249,13 +251,34 @@ mod tests {
 
     #[test]
     fn compute_toast_rect_stays_within_list_column_and_above_taskbar() {
-        let left = compute_toast_rect(360.0, 900.0, PanelSide::Left, 48.0, 90.0, 0.0);
+        let left = compute_toast_rect(360.0, 900.0, PanelSide::Left, 0.0, 48.0, 90.0, 0.0);
         assert!(left.x >= RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP - 0.1);
         assert!(left.x + left.w <= RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP + LIST_WIDTH_DIP + 0.1);
         assert!(left.y + left.h <= 900.0 - 48.0 - 15.0);
 
-        let right = compute_toast_rect(360.0, 900.0, PanelSide::Right, 48.0, 90.0, 0.0);
+        let right = compute_toast_rect(360.0, 900.0, PanelSide::Right, 0.0, 48.0, 90.0, 0.0);
         assert!(right.x + right.w <= 360.0 - RAIL_WIDTH_DIP - RAIL_LIST_GAP_DIP + 0.1);
         assert!((left.w - right.w).abs() < 0.01);
+    }
+
+    #[test]
+    fn compute_toast_rect_respects_top_inset_on_short_high_dpi_viewports() {
+        let extreme_short =
+            compute_toast_rect(360.0, 110.0, PanelSide::Left, 60.0, 0.0, 90.0, -3.0);
+        assert!(extreme_short.y >= 68.0 - 0.01);
+
+        let cases = [
+            (1080.0_f32 / 1.75, 60.0_f32, 0.0_f32),
+            (1080.0 / 1.75, 0.0, 60.0),
+            (1600.0 / 2.0, 48.0, 48.0),
+        ];
+        for (h_dip, top_in, bot_in) in cases {
+            for side in [PanelSide::Left, PanelSide::Right] {
+                let r = compute_toast_rect(360.0, h_dip, side, top_in, bot_in, 120.0, 0.0);
+                assert!(r.y >= top_in + 8.0 - 0.01);
+                assert!(r.y + r.h <= h_dip - bot_in - 16.0 + 0.01);
+                assert!(r.x >= 0.0 && r.x + r.w <= 360.0 + 0.01);
+            }
+        }
     }
 }

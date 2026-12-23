@@ -28,7 +28,25 @@ fn push_app_group_items(
 ) {
     let t = i18n::texts(lang);
     let mut first = true;
-    for (idx, grp) in app_groups.iter().take(MAX_CONTEXT_APP_GROUPS).enumerate() {
+    let selected: Vec<(usize, &AppGroupMenuEntry)> =
+        if app_groups.len() <= MAX_CONTEXT_APP_GROUPS {
+            app_groups.iter().enumerate().collect()
+        } else {
+            // 超过上限时优先保留已加入分组，其余按原配置顺序补齐，并严格携带原始下标。
+            app_groups
+                .iter()
+                .enumerate()
+                .filter(|(_, grp)| grp.contains_app)
+                .chain(
+                    app_groups
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, grp)| !grp.contains_app),
+                )
+                .take(MAX_CONTEXT_APP_GROUPS)
+                .collect()
+        };
+    for (orig_idx, grp) in selected {
         let label = if grp.contains_app {
             lang.menu_remove_from_group(&grp.name)
         } else {
@@ -36,7 +54,7 @@ fn push_app_group_items(
         };
         out.push(item(
             &label,
-            ContextMenuAction::ToggleAppGroup(idx),
+            ContextMenuAction::ToggleAppGroup(orig_idx),
             first,
             false,
             false,

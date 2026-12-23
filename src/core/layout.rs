@@ -404,6 +404,9 @@ impl LayoutFrame {
             let new_safe_h = (self.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP * 2.0);
             self.max_scroll = (content_h - new_safe_h).max(0.0);
         }
+        if let Some(ref mut pop) = self.popover {
+            popover::clamp_popover_vertical(pop, self.height_dip, top, bot);
+        }
     }
 
     /// 计算空列表提示块与可选「切换为应用模式」胶囊按钮矩形，供绘制、命中与 SetWindowRgn 共用。

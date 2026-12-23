@@ -294,3 +294,132 @@ fn clamp_vertical_safe_insets_preserves_scroll_offset_and_updates_max_scroll() {
     let expected_safe_h = (top_96.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP * 2.0);
     assert!((top_96.max_scroll - (expected_content_h - expected_safe_h).max(0.0)).abs() < 0.01);
 }
+
+#[test]
+fn clamp_vertical_safe_insets_clamps_popover_and_scroll_for_mixed_dpi_taskbars() {
+    let cases = [
+        (96.0_f32, 1080.0_f32, 48.0_f32, 0.0_f32),
+        (120.0, 1080.0, 0.0, 60.0),
+        (144.0, 1080.0, 60.0, 0.0),
+        (168.0, 1080.0, 60.0, 0.0),
+        (168.0, 1080.0, 0.0, 60.0),
+        (192.0, 1600.0, 96.0, 0.0),
+        (192.0, 1600.0, 0.0, 96.0),
+    ];
+    let folders = vec!["dir1".to_string()];
+    for (dpi, phys_h, top_in, bot_in) in cases {
+        let scale = dpi / 96.0;
+        let h_dip = phys_h / scale;
+        let top_limit = if top_in > 0.0 { top_in + 8.0 } else { 0.0 };
+        let bot_limit = if bot_in > 0.0 { h_dip - bot_in - 8.0 } else { h_dip };
+        for side in [PanelSide::Left, PanelSide::Right] {
+            let pop_top = PopoverInput {
+                folder_id: "dir1",
+                item_count: 30,
+                has_open_dir: true,
+                scroll_offset: 0.0,
+            };
+            let mut f_top = LayoutFrame::compute(
+                POPOVER_PANEL_WIDTH_DIP,
+                h_dip,
+                side,
+                0,
+                false,
+                0.0,
+                &[],
+                &folders,
+                0.0,
+                Some(pop_top),
+                false,
+                false,
+            );
+            f_top.clamp_vertical_safe_insets(top_in, bot_in);
+            let p_top = f_top.popover.as_ref().unwrap();
+            assert!(p_top.panel_rect.y >= top_limit - 0.01, "dpi={dpi} side={side:?}");
+            assert!(
+                p_top.panel_rect.y + p_top.panel_rect.h <= bot_limit + 0.01,
+                "dpi={dpi} side={side:?}"
+            );
+            assert!((p_top.title_rect.y - (p_top.panel_rect.y + 6.0)).abs() < 0.01);
+            assert!((p_top.open_dir_btn.unwrap().y - (p_top.panel_rect.y + 8.0)).abs() < 0.01);
+            assert!((p_top.divider_y - (p_top.panel_rect.y + POPOVER_HEADER_H_DIP)).abs() < 0.01);
+            let r0 = p_top.rows[0].rect;
+            assert!(r0.y >= p_top.list_clip_rect.y - 0.01);
+            assert_eq!(f_top.hit_test(r0.x + 12.0, r0.y + 12.0), HitTarget::PopoverFileRow(0));
+
+            let pop_bot = PopoverInput {
+                folder_id: "dir1",
+                item_count: 30,
+                has_open_dir: true,
+                scroll_offset: 9999.0,
+            };
+            let mut f_bot = LayoutFrame::compute(
+                POPOVER_PANEL_WIDTH_DIP,
+                h_dip,
+                side,
+                0,
+                false,
+                0.0,
+                &[],
+                &folders,
+                0.0,
+                Some(pop_bot),
+                false,
+                false,
+            );
+            f_bot.clamp_vertical_safe_insets(top_in, bot_in);
+            let p_bot = f_bot.popover.as_ref().unwrap();
+            assert!((p_bot.scroll_offset - p_bot.max_scroll).abs() < 0.01);
+            let r_last = p_bot.rows[29].rect;
+            assert!(r_last.y >= p_bot.list_clip_rect.y - 0.01);
+            assert!(r_last.y + r_last.h <= p_bot.list_clip_rect.y + p_bot.list_clip_rect.h + 0.01);
+            assert!(r_last.y + r_last.h <= bot_limit + 0.01);
+            assert_eq!(
+                f_bot.hit_test(r_last.x + 12.0, r_last.y + 12.0),
+                HitTarget::PopoverFileRow(29)
+            );
+        }
+    }
+}
+
+#[test]
+fn clamp_vertical_safe_insets_shrinks_popover_and_clamps_scroll_when_both_edges_tight() {
+    let h_dip = 1080.0_f32 / 1.75; // 168 DPI
+    let folders = vec!["dir1".to_string()];
+    let pop = PopoverInput {
+        folder_id: "dir1",
+        item_count: 30,
+        has_open_dir: true,
+        scroll_offset: 9999.0,
+    };
+    let base = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        h_dip,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(pop),
+        false,
+        false,
+    );
+    let base_max_scroll = base.popover.as_ref().unwrap().max_scroll;
+    let base_h = base.popover.as_ref().unwrap().panel_rect.h;
+
+    let mut clamped = base;
+    clamped.clamp_vertical_safe_insets(60.0, 60.0);
+    let p = clamped.popover.as_ref().unwrap();
+    assert!(p.panel_rect.h < base_h);
+    assert!(p.max_scroll > base_max_scroll);
+    assert!((p.scroll_offset - p.max_scroll).abs() < 0.01);
+    assert!(p.panel_rect.y >= 68.0 - 0.01);
+    assert!(p.panel_rect.y + p.panel_rect.h <= h_dip - 68.0 + 0.01);
+    let r_last = p.rows[29].rect;
+    assert_eq!(
+        clamped.hit_test(r_last.x + 12.0, r_last.y + 12.0),
+        HitTarget::PopoverFileRow(29)
+    );
+}

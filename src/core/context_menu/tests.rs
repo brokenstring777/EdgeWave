@@ -308,3 +308,93 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
         }
     }
 }
+
+fn make_eight_groups(joined_indices: &[usize]) -> Vec<AppGroupMenuEntry> {
+    (0..8)
+        .map(|i| AppGroupMenuEntry {
+            id: format!("g{}", i + 1),
+            name: format!("Group{}", i + 1),
+            contains_app: joined_indices.contains(&i),
+        })
+        .collect()
+}
+
+fn toggle_group_actions(menu: &ContextMenuState) -> Vec<(usize, String)> {
+    menu.items
+        .iter()
+        .filter_map(|item| match item.action {
+            ContextMenuAction::ToggleAppGroup(idx) => Some((idx, item.label.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices() {
+    let groups_tail = make_eight_groups(&[6, 7]);
+    for is_uwp in [false, true] {
+        let target = ContextMenuTarget::App {
+            name: if is_uwp { "Calculator" } else { "Editor" }.to_string(),
+            target: if is_uwp {
+                r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+            } else {
+                r"C:\Tools\editor.exe"
+            }
+            .to_string(),
+            is_favorite: false,
+            can_move_fav_up: false,
+            can_move_fav_down: false,
+            is_custom: false,
+            is_uwp,
+            can_run_as_admin: !is_uwp,
+            app_groups: groups_tail.clone(),
+        };
+        let menu = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+        let actions = toggle_group_actions(&menu);
+        assert_eq!(actions.len(), MAX_CONTEXT_APP_GROUPS);
+        assert_eq!(
+            actions,
+            vec![
+                (6, "Remove: Group7".to_string()),
+                (7, "Remove: Group8".to_string()),
+                (0, "Add to: Group1".to_string()),
+                (1, "Add to: Group2".to_string()),
+                (2, "Add to: Group3".to_string()),
+                (3, "Add to: Group4".to_string()),
+            ]
+        );
+        for (orig_idx, _) in actions {
+            assert_eq!(groups_tail.get(orig_idx).map(|g| g.id.as_str()), Some(format!("g{}", orig_idx + 1).as_str()));
+        }
+        assert!(menu
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::CreateAppGroup));
+    }
+
+    // 同时命中 7 个分组（含第 7/8 组）：严格上限 6 项，保留前 6 个已加入项的原始下标
+    let groups_multi = make_eight_groups(&[1, 2, 3, 4, 5, 6, 7]);
+    let target_multi = ContextMenuTarget::App {
+        name: "Browser".to_string(),
+        target: r"C:\Tools\browser.exe".to_string(),
+        is_favorite: false,
+        can_move_fav_up: false,
+        can_move_fav_down: false,
+        is_custom: false,
+        is_uwp: false,
+        can_run_as_admin: true,
+        app_groups: groups_multi,
+    };
+    let menu_multi = ContextMenuState::open(target_multi, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
+    let multi_actions = toggle_group_actions(&menu_multi);
+    assert_eq!(multi_actions.len(), MAX_CONTEXT_APP_GROUPS);
+    assert_eq!(
+        multi_actions.iter().map(|(idx, _)| *idx).collect::<Vec<_>>(),
+        vec![1, 2, 3, 4, 5, 6]
+    );
+    assert!(multi_actions.iter().all(|(_, label)| label.starts_with("移出分组: ")));
+    assert!(menu_multi
+        .items
+        .iter()
+        .any(|i| i.action == ContextMenuAction::CreateAppGroup));
+}

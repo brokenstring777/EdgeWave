@@ -138,3 +138,63 @@ pub(super) fn build_popover(
         rows,
     }
 }
+
+/// 按显示器上下工作区缩进夹紧弹出层位置与高度，并同步重算标题栏、裁剪区、行坐标与滚动范围。
+pub(super) fn clamp_popover_vertical(
+    pop: &mut PopoverLayout,
+    height_dip: f32,
+    top_inset_dip: f32,
+    bottom_inset_dip: f32,
+) {
+    const SAFE_MARGIN_DIP: f32 = 8.0;
+    let top_limit = if top_inset_dip > 0.0 {
+        top_inset_dip + SAFE_MARGIN_DIP
+    } else {
+        0.0
+    };
+    let bot_limit = if bottom_inset_dip > 0.0 {
+        (height_dip - bottom_inset_dip - SAFE_MARGIN_DIP).max(top_limit)
+    } else {
+        height_dip
+    };
+    if pop.panel_rect.y >= top_limit && pop.panel_rect.y + pop.panel_rect.h <= bot_limit {
+        return;
+    }
+
+    let avail_h = (bot_limit - top_limit).max(0.0);
+    let new_h = pop.panel_rect.h.min(avail_h);
+    let new_y = pop
+        .panel_rect
+        .y
+        .clamp(top_limit, (bot_limit - new_h).max(top_limit));
+    pop.panel_rect.y = new_y;
+    pop.panel_rect.h = new_h;
+    pop.title_rect.y = new_y + 6.0;
+    if let Some(ref mut btn) = pop.open_dir_btn {
+        btn.y = new_y + 8.0;
+    }
+    let divider_y = new_y + POPOVER_HEADER_H_DIP;
+    pop.divider_y = divider_y;
+
+    let was_at_bottom = pop.max_scroll > 0.0 && pop.scroll_offset >= pop.max_scroll - 0.5;
+    let list_top = divider_y + 6.0;
+    let list_bottom = (new_y + new_h - 8.0).max(list_top + POPOVER_ROW_H_DIP);
+    let viewport_h = (list_bottom - list_top).max(POPOVER_ROW_H_DIP);
+    let content_h = pop.rows.len() as f32 * POPOVER_ROW_H_DIP;
+    pop.max_scroll = (content_h - viewport_h).max(0.0);
+    // 若调整前已处于底部，视口收紧时同步跟随新的 max_scroll，避免末尾项被提前截停。
+    pop.scroll_offset = if was_at_bottom {
+        pop.max_scroll
+    } else {
+        pop.scroll_offset.clamp(0.0, pop.max_scroll)
+    };
+    pop.list_clip_rect.y = divider_y + 4.0;
+    pop.list_clip_rect.h = (new_y + new_h - 6.0 - (divider_y + 4.0)).max(POPOVER_ROW_H_DIP);
+
+    for row in &mut pop.rows {
+        let ry = list_top + (row.index as f32) * POPOVER_ROW_H_DIP - pop.scroll_offset;
+        row.rect.y = ry;
+        row.icon_rect.y = ry + (POPOVER_ROW_H_DIP - POPOVER_ICON_SIZE_DIP) * 0.5;
+        row.text_rect.y = ry;
+    }
+}

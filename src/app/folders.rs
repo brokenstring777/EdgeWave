@@ -1,7 +1,5 @@
 use super::AppState;
-use crate::core::context_menu::{
-    AppGroupMenuEntry, ContextMenuState, ContextMenuTarget, MAX_CONTEXT_APP_GROUPS,
-};
+use crate::core::context_menu::{AppGroupMenuEntry, ContextMenuState, ContextMenuTarget};
 use crate::core::folder_reader;
 use crate::core::layout::HitTarget;
 use crate::core::model::{AppKind, FolderItem, FolderKind, WorkerTask};
@@ -35,7 +33,6 @@ impl AppState {
                     .folders
                     .iter()
                     .filter(|f| f.kind == FolderKind::AppGroup)
-                    .take(MAX_CONTEXT_APP_GROUPS)
                     .map(|f| AppGroupMenuEntry {
                         id: f.id.clone(),
                         name: f.name.clone(),

@@ -111,3 +111,67 @@ fn quiet_list_formatted_texts_follow_language() {
     assert_eq!(UiLang::ZhCn.tray_quiet_clear_all(2), "清空名单 (2)");
     assert_eq!(UiLang::EnUs.tray_quiet_clear_all(2), "Clear List (2)");
 }
+
+fn contains_cjk_or_fullwidth(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(
+            c,
+            '\u{3000}'..='\u{303F}'
+                | '\u{3400}'..='\u{4DBF}'
+                | '\u{4E00}'..='\u{9FFF}'
+                | '\u{F900}'..='\u{FAFF}'
+                | '\u{FF00}'..='\u{FFEF}'
+        )
+    })
+}
+
+#[test]
+fn english_texts_and_formatters_have_no_non_whitelist_cjk() {
+    let en = texts(UiLang::EnUs);
+    let whitelist = [en.tray_language_submenu, en.tray_language_zh];
+    assert_eq!(en.tray_language_submenu, "Language (语言)");
+    assert_eq!(en.tray_language_zh, "简体中文");
+
+    for (idx, text) in en.all().iter().enumerate() {
+        if whitelist.contains(text) {
+            continue;
+        }
+        assert!(
+            !contains_cjk_or_fullwidth(text),
+            "unexpected CJK/fullwidth in EnUs static text index={idx}: {text:?}"
+        );
+    }
+
+    let formatted = [
+        UiLang::EnUs.search_count(42),
+        UiLang::EnUs.tray_toggle_hotkey("Alt+Z", false),
+        UiLang::EnUs.tray_toggle_hotkey("Ctrl+Shift+Z", true),
+        UiLang::EnUs.hotkey_active("Alt+Z"),
+        UiLang::EnUs.hotkey_in_use("Alt+Z"),
+        UiLang::EnUs.hotkey_register_failed("Alt+Z"),
+        UiLang::EnUs.autostart_failed(true, "denied"),
+        UiLang::EnUs.autostart_failed(false, "denied"),
+        UiLang::EnUs.tray_remove_custom_root(3),
+        UiLang::EnUs.tray_remove_custom_item("Tool", false),
+        UiLang::EnUs.tray_remove_custom_item("Tool", true),
+        UiLang::EnUs.tray_restore_hidden_root(4),
+        UiLang::EnUs.tray_restore_item("App"),
+        UiLang::EnUs.tray_restore_all(4),
+        UiLang::EnUs.tray_quiet_list_root(0),
+        UiLang::EnUs.tray_quiet_list_root(3),
+        UiLang::EnUs.tray_quiet_add_fg("vlc.exe"),
+        UiLang::EnUs.tray_quiet_remove_fg("vlc.exe"),
+        UiLang::EnUs.tray_quiet_remove_item("vlc.exe"),
+        UiLang::EnUs.tray_quiet_clear_all(3),
+        UiLang::EnUs.menu_add_to_group("Work"),
+        UiLang::EnUs.menu_remove_from_group("Work"),
+        format_ambient_date(12, 23, 3, UiLang::EnUs),
+    ];
+    for text in formatted {
+        assert!(!text.trim().is_empty(), "empty formatted EnUs string");
+        assert!(
+            !contains_cjk_or_fullwidth(&text),
+            "unexpected CJK/fullwidth in EnUs formatted text: {text:?}"
+        );
+    }
+}

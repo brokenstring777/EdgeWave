@@ -231,3 +231,126 @@ fn map_command_covers_remove_custom_and_blacklist_bounds_without_overlap() {
         None
     );
 }
+
+fn has_cjk_or_fullwidth(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(
+            c,
+            '\u{3000}'..='\u{303F}'
+                | '\u{3400}'..='\u{4DBF}'
+                | '\u{4E00}'..='\u{9FFF}'
+                | '\u{F900}'..='\u{FAFF}'
+                | '\u{FF00}'..='\u{FFEF}'
+        )
+    })
+}
+
+#[test]
+fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
+    use crate::core::i18n::{texts, UiLang};
+
+    let t = texts(UiLang::EnUs);
+    let top_level = [
+        t.tray_show.to_string(),
+        t.tray_pause.to_string(),
+        t.tray_hotkey_submenu.to_string(),
+        UiLang::EnUs.tray_quiet_list_root(99),
+        t.tray_content_submenu.to_string(),
+        t.tray_source_submenu.to_string(),
+        t.tray_appearance_submenu.to_string(),
+        t.tray_edge_submenu.to_string(),
+        t.tray_system_submenu.to_string(),
+        t.tray_exit.to_string(),
+    ];
+    assert_eq!(top_level.len(), 10);
+    for label in &top_level {
+        assert!(!label.trim().is_empty());
+        assert!(!has_cjk_or_fullwidth(label), "unexpected CJK in {label:?}");
+        assert!(
+            label.chars().count() <= 32,
+            "top-level tray label too wide: {label:?} ({} chars)",
+            label.chars().count()
+        );
+    }
+
+    let whitelist = [t.tray_language_submenu, t.tray_language_zh];
+    let submenu_static = [
+        t.tray_change_hotkey,
+        t.tray_fullscreen_quiet,
+        t.tray_quiet_list_empty_hint,
+        t.tray_add_shortcut_favorites,
+        t.tray_add_shortcut_panel,
+        t.tray_add_folder,
+        t.tray_source_desktop,
+        t.tray_source_apps,
+        t.tray_source_uwp,
+        t.tray_density_minimal,
+        t.tray_density_balanced,
+        t.tray_density_crystal,
+        t.tray_theme_auto,
+        t.tray_theme_light,
+        t.tray_theme_dark,
+        t.tray_appearance_advanced_submenu,
+        t.tray_reflection_crystal,
+        t.tray_reflection_soft,
+        t.tray_reflection_subtle,
+        t.tray_liquid_glass_icons,
+        t.tray_wallpaper_accent,
+        t.tray_ambient,
+        t.tray_live_backdrop,
+        t.tray_live_interval_submenu,
+        t.tray_live_interval_fast,
+        t.tray_live_interval_standard,
+        t.tray_live_interval_eco,
+        t.tray_side_left,
+        t.tray_side_right,
+        t.tray_monitor_all,
+        t.tray_monitor_primary,
+        t.tray_sens_fast,
+        t.tray_sens_standard,
+        t.tray_sens_guarded,
+        t.tray_refresh,
+        t.tray_open_config,
+        t.tray_open_logs,
+        t.tray_language_submenu,
+        t.tray_language_auto,
+        t.tray_language_zh,
+        t.tray_language_en,
+        t.tray_autostart,
+    ];
+    for label in submenu_static {
+        assert!(!label.trim().is_empty());
+        if !whitelist.contains(&label) {
+            assert!(!has_cjk_or_fullwidth(label), "unexpected CJK in {label:?}");
+        }
+        assert!(
+            label.chars().count() <= 48,
+            "submenu tray label too wide: {label:?} ({} chars)",
+            label.chars().count()
+        );
+    }
+
+    let submenu_formatted = [
+        UiLang::EnUs.tray_toggle_hotkey("Ctrl+Shift+Z", true),
+        UiLang::EnUs.tray_toggle_hotkey("Alt+Z", false),
+        UiLang::EnUs.tray_quiet_list_root(0),
+        UiLang::EnUs.tray_quiet_add_fg("WindowsTerminal.exe"),
+        UiLang::EnUs.tray_quiet_remove_fg("WindowsTerminal.exe"),
+        UiLang::EnUs.tray_quiet_remove_item("WindowsTerminal.exe"),
+        UiLang::EnUs.tray_quiet_clear_all(12),
+        UiLang::EnUs.tray_remove_custom_root(12),
+        UiLang::EnUs.tray_remove_custom_item("PortableApp", true),
+        UiLang::EnUs.tray_restore_hidden_root(12),
+        UiLang::EnUs.tray_restore_item("Calculator"),
+        UiLang::EnUs.tray_restore_all(12),
+    ];
+    for label in submenu_formatted {
+        assert!(!label.trim().is_empty());
+        assert!(!has_cjk_or_fullwidth(&label), "unexpected CJK in {label:?}");
+        assert!(
+            label.chars().count() <= 56,
+            "formatted tray label too wide: {label:?} ({} chars)",
+            label.chars().count()
+        );
+    }
+}

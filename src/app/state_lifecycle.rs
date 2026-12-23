@@ -348,6 +348,7 @@ impl AppState {
             self.width_dip,
             self.height_dip,
             self.side,
+            self.work_inset_top_dip,
             self.work_inset_bottom_dip,
             toast.text_width_dip,
             slide,

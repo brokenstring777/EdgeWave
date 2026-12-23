@@ -711,4 +711,94 @@ mod tests {
         assert!(!point_in_any(&region_after, cx, cy));
         assert_eq!(region_after, interactive);
     }
+
+    #[test]
+    fn mixed_dpi_taskbars_align_popover_and_toast_inside_work_clip() {
+        use crate::core::model::{FolderItem, FolderKind, FolderSort, FolderSpec};
+
+        let cases = [
+            (96.0_f32, 1080_i32, 0_i32, 48_i32),
+            (120.0, 1080, 60, 0),
+            (144.0, 1080, 72, 0),
+            (168.0, 1080, 105, 105),
+            (192.0, 1600, 120, 0),
+        ];
+        for (dpi, win_h_px, top_px, bot_px) in cases {
+            let scale = dpi / 96.0;
+            let win_w_px = (620.0 * scale).round() as i32;
+            let h_dip = win_h_px as f32 / scale;
+            let top_dip = top_px as f32 / scale;
+            let bot_dip = bot_px as f32 / scale;
+            let work_clip = (0, top_px, win_w_px, win_h_px - bot_px);
+
+            for side in [PanelSide::Left, PanelSide::Right] {
+                let mut app = AppState::new(AppConfig::default(), 620.0, h_dip, UiLang::EnUs);
+                app.side = side;
+                app.glass_style.reduce_motion = true;
+                app.set_work_insets_dip(top_dip, bot_dip);
+                app.on_show();
+                app.snapshot.folders = vec![FolderSpec {
+                    id: "f1".to_string(),
+                    name: "Downloads".to_string(),
+                    kind: FolderKind::Directory,
+                    path: Some(r"C:\Test".to_string()),
+                    app_names: Vec::new(),
+                    max_items: 30,
+                    sort_by: FolderSort::Modified,
+                }];
+                app.open_folder_id = Some("f1".to_string());
+                app.popover_items = (0..30)
+                    .map(|i| FolderItem {
+                        name: format!("File {i}"),
+                        path: format!(r"C:\Test\file_{i}.txt"),
+                        is_dir: false,
+                        modified_ts: 0,
+                        icon_path: None,
+                    })
+                    .collect();
+                app.popover_scroll_offset = 9999.0;
+                app.rebuild_layout();
+                assert!(app.show_toast("Path copied", 90.0));
+
+                let pop = app.layout.popover.as_ref().expect("popover layout");
+                assert!((app.popover_scroll_offset - pop.max_scroll).abs() < 0.01);
+                let pop_top_px = (pop.panel_rect.y * scale).floor() as i32;
+                let pop_bot_px = ((pop.panel_rect.y + pop.panel_rect.h) * scale).ceil() as i32;
+                assert!(
+                    pop_top_px >= work_clip.1,
+                    "dpi={dpi} side={side:?} pop_top_px={pop_top_px} < {}",
+                    work_clip.1
+                );
+                assert!(
+                    pop_bot_px <= work_clip.3,
+                    "dpi={dpi} side={side:?} pop_bot_px={pop_bot_px} > {}",
+                    work_clip.3
+                );
+
+                let tr = app.toast_rect().expect("toast rect");
+                let tr_top_px = (tr.y * scale).floor() as i32;
+                let tr_bot_px = ((tr.y + tr.h) * scale).ceil() as i32;
+                assert!(tr_top_px >= work_clip.1);
+                assert!(tr_bot_px <= work_clip.3);
+
+                let interactive =
+                    compute_interactive_rects_px(&app, dpi, win_w_px, win_h_px, work_clip);
+                let region = compute_window_region_rects_px(
+                    &app,
+                    &interactive,
+                    dpi,
+                    win_w_px,
+                    win_h_px,
+                    work_clip,
+                );
+                let cx = ((tr.x + tr.w * 0.5) * scale) as i32;
+                let cy = ((tr.y + tr.h * 0.5) * scale) as i32;
+                assert!(!point_in_any(&interactive, cx, cy));
+                assert!(point_in_any(&region, cx, cy));
+                assert!(region
+                    .iter()
+                    .all(|&(l, t, r, b)| l >= work_clip.0 && t >= work_clip.1 && r <= work_clip.2 && b <= work_clip.3));
+            }
+        }
+    }
 }
