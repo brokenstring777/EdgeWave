@@ -69,10 +69,10 @@ impl UiLang {
 
     pub fn tray_toggle_hotkey(self, label: &str, conflict: bool) -> String {
         match (self, conflict) {
-            (Self::ZhCn, true) => format!("启用搜索热键 ({label} · 冲突)"),
-            (Self::ZhCn, false) => format!("启用搜索热键 ({label})"),
-            (Self::EnUs, true) => format!("Enable Search Hotkey ({label} · conflict)"),
-            (Self::EnUs, false) => format!("Enable Search Hotkey ({label})"),
+            (Self::ZhCn, true) => format!("启用快捷键 ({label} · 冲突)"),
+            (Self::ZhCn, false) => format!("启用快捷键 ({label})"),
+            (Self::EnUs, true) => format!("Enable Shortcut ({label} · conflict)"),
+            (Self::EnUs, false) => format!("Enable Shortcut ({label})"),
         }
     }
 
@@ -93,10 +93,10 @@ impl UiLang {
     pub fn hotkey_register_failed(self, label: &str) -> String {
         match self {
             Self::ZhCn => format!(
-                "全局搜索热键 {label} 注册失败（可能被其他程序占用）。\n\n请右键系统托盘图标，点击「更改搜索热键...」更换其他组合键。"
+                "全局搜索快捷键 {label} 注册失败（可能被其他程序占用）。\n\n请右键系统托盘图标，点击「搜索快捷键 > 更换快捷键...」更换其他组合键。"
             ),
             Self::EnUs => format!(
-                "Could not register global hotkey {label} (it may be in use).\n\nRight-click the tray icon and choose \"Change Search Hotkey...\" to pick another shortcut."
+                "Could not register global shortcut {label} (it may be in use).\n\nRight-click the tray icon and choose \"Search Shortcut > Change Shortcut...\" to pick another shortcut."
             ),
         }
     }
@@ -104,10 +104,10 @@ impl UiLang {
     pub fn autostart_failed(self, enable: bool, err: &str) -> String {
         match (self, enable) {
             (Self::ZhCn, true) => {
-                format!("无法开启「登录 Windows 后自动启动」：\n\n{err}")
+                format!("无法开启「开机自动启动」：\n\n{err}")
             }
             (Self::ZhCn, false) => {
-                format!("无法关闭「登录 Windows 后自动启动」：\n\n{err}")
+                format!("无法关闭「开机自动启动」：\n\n{err}")
             }
             (Self::EnUs, true) => format!("Could not enable \"Start with Windows\":\n\n{err}"),
             (Self::EnUs, false) => format!("Could not disable \"Start with Windows\":\n\n{err}"),
@@ -115,17 +115,18 @@ impl UiLang {
     }
 
     pub fn tray_remove_custom_root(self, count: usize) -> String {
-        match self {
-            Self::ZhCn => format!("移除自定义快捷方式 ({count})"),
-            Self::EnUs => format!("Remove Custom Shortcut ({count})"),
+        match (self, count) {
+            (Self::ZhCn, n) => format!("移除自定义快捷方式 ({n})"),
+            (Self::EnUs, 1) => "Remove Custom Shortcut (1)".to_string(),
+            (Self::EnUs, n) => format!("Remove Custom Shortcuts ({n})"),
         }
     }
 
     pub fn tray_remove_custom_item(self, name: &str, missing: bool) -> String {
         match (self, missing) {
-            (Self::ZhCn, true) => format!("移除: {name}（已失效）"),
+            (Self::ZhCn, true) => format!("移除: {name}（找不到文件）"),
             (Self::ZhCn, false) => format!("移除: {name}"),
-            (Self::EnUs, true) => format!("Remove: {name} (missing)"),
+            (Self::EnUs, true) => format!("Remove: {name} (not found)"),
             (Self::EnUs, false) => format!("Remove: {name}"),
         }
     }
@@ -162,28 +163,28 @@ impl UiLang {
 
     pub fn tray_quiet_add_fg(self, exe: &str) -> String {
         match self {
-            Self::ZhCn => format!("静默当前应用: {exe}"),
-            Self::EnUs => format!("Silence Current: {exe}"),
+            Self::ZhCn => format!("暂不触发: {exe}"),
+            Self::EnUs => format!("Pause for: {exe}"),
         }
     }
 
     pub fn tray_quiet_remove_fg(self, exe: &str) -> String {
         match self {
-            Self::ZhCn => format!("已静默: {exe}（点击移除）"),
-            Self::EnUs => format!("Silenced: {exe} (Click to remove)"),
+            Self::ZhCn => format!("已暂停触发: {exe}（点此恢复）"),
+            Self::EnUs => format!("Paused for: {exe} (Resume)"),
         }
     }
 
     pub fn tray_quiet_remove_item(self, exe: &str) -> String {
         match self {
-            Self::ZhCn => format!("移除: {exe}"),
-            Self::EnUs => format!("Remove: {exe}"),
+            Self::ZhCn => format!("恢复触发: {exe}"),
+            Self::EnUs => format!("Resume: {exe}"),
         }
     }
 
     pub fn tray_quiet_clear_all(self, count: usize) -> String {
         match self {
-            Self::ZhCn => format!("清空名单 ({count})"),
+            Self::ZhCn => format!("清空暂停名单 ({count})"),
             Self::EnUs => format!("Clear List ({count})"),
         }
     }
@@ -199,6 +200,21 @@ impl UiLang {
         match self {
             Self::ZhCn => format!("移出分组: {}", truncate_chars(group_name, 10)),
             Self::EnUs => format!("Remove: {}", truncate_chars(group_name, 12)),
+        }
+    }
+
+    pub fn toast_group_updated(self, count: usize) -> String {
+        match (self, count) {
+            (Self::ZhCn, n) => format!("已更新分组（{n} 项）"),
+            (Self::EnUs, 1) => "Updated group (1 item)".to_string(),
+            (Self::EnUs, n) => format!("Updated group ({n} items)"),
+        }
+    }
+
+    pub fn group_picker_placeholder(self, group_name: &str, count: usize) -> String {
+        match self {
+            Self::ZhCn => format!("{} ({count}) · 筛选...", truncate_chars(group_name, 8)),
+            Self::EnUs => format!("{} ({count}) · Filter...", truncate_chars(group_name, 10)),
         }
     }
 }
@@ -255,47 +271,50 @@ macro_rules! define_ui_texts {
 define_ui_texts! {
     tray_tooltip: ("EdgeWave 边缘启动器", "EdgeWave Edge Launcher"),
     tray_show: ("立即展开面板", "Show Panel Now"),
-    tray_pause: ("暂停边缘唤醒", "Pause Edge Activation"),
-    tray_fullscreen_quiet: ("全屏免打扰", "Fullscreen Quiet Mode"),
-    tray_hotkey_submenu: ("搜索与热键", "Search & Hotkey"),
+    tray_pause: ("暂停贴边唤出", "Pause Edge Trigger"),
+    tray_fullscreen_quiet: ("全屏时自动隐藏", "Auto-Pause in Fullscreen"),
+    tray_hotkey_submenu: ("搜索快捷键", "Search Shortcut"),
     tray_content_submenu: ("内容与快捷方式", "Content & Shortcuts"),
     tray_system_submenu: ("系统与维护", "System & Maintenance"),
-    tray_appearance_advanced_submenu: ("高级细节", "Advanced Details"),
-    tray_live_interval_submenu: ("动态跟随频率", "Live Sync Interval"),
-    tray_live_interval_fast: ("流畅 (500ms)", "Fast (500 ms)"),
-    tray_live_interval_standard: ("标准 (850ms · 默认)", "Standard (850 ms · Default)"),
-    tray_live_interval_eco: ("省电 (1500ms)", "Power Saver (1500 ms)"),
-    tray_change_hotkey: ("更改搜索热键...", "Change Search Hotkey..."),
+    tray_theme_submenu: ("明暗模式", "Color Mode"),
+    tray_density_submenu: ("面板玻璃效果", "Panel Glass Effect"),
+    tray_reflection_submenu: ("边缘高光强弱", "Edge Highlight"),
+    tray_live_mode_submenu: ("动态壁纸玻璃刷新", "Live Wallpaper Blur"),
+    tray_live_mode_off: ("关闭（省电 · 默认）", "Off (Power Saver · Default)"),
+    tray_live_interval_fast: ("流畅 (0.5秒)", "Smooth (0.5 s)"),
+    tray_live_interval_standard: ("标准 (0.85秒)", "Standard (0.85 s)"),
+    tray_live_interval_eco: ("省电 (1.5秒)", "Power Saver (1.5 s)"),
+    tray_change_hotkey: ("更换快捷键...", "Change Shortcut..."),
     tray_add_shortcut_favorites: ("添加快捷方式到 ★ 常用...", "Add Shortcut to ★ Favorites..."),
     tray_add_shortcut_panel: ("添加快捷方式到面板...", "Add Shortcut to Panel..."),
     tray_add_folder: ("添加常用文件夹...", "Add Favorite Folder..."),
     tray_source_submenu: ("应用来源", "App Source"),
-    tray_source_desktop: ("桌面模式（仅桌面图标）", "Desktop Mode (Desktop only)"),
-    tray_source_apps: ("应用模式（桌面 + 开始菜单 + 商店）", "Apps Mode (Desktop + Start Menu + Store)"),
-    tray_source_uwp: ("包含微软商店应用 (UWP)", "Include Microsoft Store Apps (UWP)"),
+    tray_source_desktop: ("仅桌面图标", "Desktop Icons Only"),
+    tray_source_apps: ("全部应用（桌面、开始菜单、商店）", "All Apps (Desktop, Start & Store)"),
+    tray_source_uwp: ("包含微软商店应用", "Include Microsoft Store Apps"),
     tray_appearance_submenu: ("外观与玻璃", "Appearance & Glass"),
-    tray_density_minimal: ("密度：极简羽化（不抓屏）", "Density: Minimal (No Capture)"),
-    tray_density_balanced: ("密度：轻盈玻璃", "Density: Light Glass"),
-    tray_density_crystal: ("密度：晶莹玻璃", "Density: Crystal Glass"),
-    tray_reflection_crystal: ("反光：晶莹", "Reflection: Crystal"),
-    tray_reflection_soft: ("反光：柔和", "Reflection: Soft"),
-    tray_reflection_subtle: ("反光：微光", "Reflection: Subtle"),
-    tray_theme_auto: ("主题：跟随壁纸自动", "Theme: Follow Wallpaper"),
-    tray_theme_light: ("主题：浅色", "Theme: Light"),
-    tray_theme_dark: ("主题：深色", "Theme: Dark"),
-    tray_liquid_glass_icons: ("图标液态玻璃底座", "Liquid Glass Icon Base"),
-    tray_wallpaper_accent: ("跟随壁纸主题色", "Follow Wallpaper Accent"),
-    tray_live_backdrop: ("动态壁纸实时跟随", "Live Wallpaper Sync"),
-    tray_ambient: ("壁纸欣赏模式", "Wallpaper Ambient Mode"),
-    tray_edge_submenu: ("边缘与触发", "Edge & Trigger"),
-    tray_side_left: ("侧边：左侧", "Side: Left"),
-    tray_side_right: ("侧边：右侧", "Side: Right"),
-    tray_monitor_all: ("显示器：全部外边缘", "Monitors: All Outer Edges"),
-    tray_monitor_primary: ("显示器：仅主显示器", "Monitors: Primary Only"),
-    tray_sens_fast: ("灵敏度：敏捷 (60ms)", "Sensitivity: Fast (60 ms)"),
-    tray_sens_standard: ("灵敏度：标准 (100ms)", "Sensitivity: Standard (100 ms)"),
-    tray_sens_guarded: ("灵敏度：防误触 (180ms)", "Sensitivity: Guarded (180 ms)"),
-    tray_quiet_list_empty_hint: ("暂无可添加的前台应用", "No foreground app detected"),
+    tray_density_minimal: ("极简纯色（不抓屏）", "Minimal Solid (No Capture)"),
+    tray_density_balanced: ("轻盈毛玻璃", "Light Frosted Glass"),
+    tray_density_crystal: ("晶莹毛玻璃", "Crystal Frosted Glass"),
+    tray_reflection_crystal: ("明亮", "Bright"),
+    tray_reflection_soft: ("柔和", "Soft"),
+    tray_reflection_subtle: ("微光", "Subtle"),
+    tray_theme_auto: ("自动（随背景明暗）", "Auto (Match Background)"),
+    tray_theme_light: ("浅色", "Light"),
+    tray_theme_dark: ("深色", "Dark"),
+    tray_liquid_glass_icons: ("图标加玻璃底座", "Glass Icon Bases"),
+    tray_rail_scrub_bubble: ("滑动字母显示气泡", "Letter Scrub Bubble"),
+    tray_wallpaper_accent: ("高亮与滚动条随壁纸", "Tint Accents to Wallpaper"),
+    tray_ambient: ("空桌面时钟与常用", "Desktop Clock & Favorites"),
+    tray_edge_submenu: ("贴边唤出", "Edge Trigger"),
+    tray_side_left: ("屏幕左侧", "Left Edge"),
+    tray_side_right: ("屏幕右侧", "Right Edge"),
+    tray_monitor_all: ("全部显示器外边缘", "All Outer Screen Edges"),
+    tray_monitor_primary: ("仅主显示器", "Primary Screen Only"),
+    tray_sens_fast: ("悬停快速展开 (0.06秒)", "Open After 0.06 s (Fast)"),
+    tray_sens_standard: ("悬停适中展开 (0.10秒)", "Open After 0.10 s (Default)"),
+    tray_sens_guarded: ("悬停防误触展开 (0.18秒)", "Open After 0.18 s (Delayed)"),
+    tray_quiet_list_empty_hint: ("未检测到前台应用", "No foreground app detected"),
     tray_language_submenu: ("语言 (Language)", "Language (语言)"),
     tray_language_auto: ("跟随系统 (Auto)", "Follow System (Auto)"),
     tray_language_zh: ("简体中文", "简体中文"),
@@ -303,7 +322,7 @@ define_ui_texts! {
     tray_refresh: ("刷新应用与图标", "Refresh Apps & Icons"),
     tray_open_config: ("打开配置文件", "Open Config File"),
     tray_open_logs: ("打开日志目录", "Open Logs Folder"),
-    tray_autostart: ("登录 Windows 后自动启动", "Start with Windows"),
+    tray_autostart: ("开机自动启动", "Start with Windows"),
     tray_exit: ("退出 EdgeWave", "Exit EdgeWave"),
 
     menu_open: ("打开", "Open"),
@@ -326,8 +345,10 @@ define_ui_texts! {
     menu_add_folder: ("添加常用文件夹...", "Add favorite folder..."),
     menu_create_app_group: ("新建应用分组...", "New app group..."),
     menu_create_app_group_with: ("新建分组并加入...", "New group with app..."),
+    menu_manage_group_members: ("管理成员...", "Manage members..."),
     menu_remove_from_current_group: ("从当前分组移除", "Remove from group"),
     menu_rename_folder: ("重命名文件夹...", "Rename folder..."),
+    menu_rename_group: ("重命名分组...", "Rename group..."),
     menu_sort_by_name: ("按名称排序", "Sort by name"),
     menu_sort_by_modified: ("按修改时间排序", "Sort by modified"),
     menu_move_up: ("上移一位", "Move up one"),
@@ -335,14 +356,17 @@ define_ui_texts! {
     menu_move_to_top: ("置顶", "Move to top"),
     menu_move_to_bottom: ("置底", "Move to bottom"),
     menu_remove_folder: ("从 ★ 移除此文件夹", "Remove ★ folder"),
+    menu_remove_group: ("从 ★ 移除此分组", "Remove ★ group"),
     menu_add_shortcut_favorites: ("添加快捷方式到 ★ 常用...", "Add shortcut to ★..."),
     menu_add_shortcut_panel: ("添加快捷方式到面板...", "Add shortcut to panel..."),
     menu_refresh_desktop: ("刷新桌面图标", "Refresh desktop icons"),
+    menu_refresh_apps: ("刷新应用列表", "Refresh app list"),
     menu_open_desktop: ("打开桌面文件夹", "Open Desktop folder"),
     menu_collapse_panel: ("收起面板", "Collapse panel"),
 
     search_placeholder: ("搜索应用 / 拼音首字母...", "Search apps / initials..."),
     rename_folder_placeholder: ("输入新文件夹名称...", "Enter folder name..."),
+    rename_group_placeholder: ("输入新分组名称...", "Enter group name..."),
     create_group_placeholder: ("输入应用分组名称...", "Enter group name..."),
     hotkey_record_prompt: ("按下新组合键 (如 Alt+Z)...", "Press keys (e.g. Alt+Z)..."),
     home_header_favorites: ("★ 常用", "★ Favorites"),
@@ -355,8 +379,11 @@ define_ui_texts! {
     list_empty_btn_apps: ("切换为应用模式", "Switch to Apps Mode"),
     popover_fallback_title: ("文件夹", "Folder"),
     open_folder: ("打开文件夹", "Open Folder"),
+    popover_manage_group: ("管理", "Manage"),
+    group_picker_done: ("完成", "Done"),
     popover_loading: ("正在读取目录内容...", "Reading folder..."),
     popover_empty: ("此文件夹暂无可展示项目", "This folder is empty"),
+    popover_empty_group: ("分组暂无应用，点右上「管理」添加", "No apps yet. Click Manage to add."),
     badge_folder: ("目", "D"),
     badge_file: ("文", "F"),
 
@@ -383,10 +410,11 @@ define_ui_texts! {
     toast_folder_pinned: ("已固定为常用文件夹", "Pinned as favorite folder"),
     toast_folder_removed: ("已移除常用文件夹", "Folder removed"),
     toast_folder_renamed: ("已重命名文件夹", "Folder renamed"),
+    toast_group_removed: ("已移除应用分组", "Group removed"),
+    toast_group_renamed: ("已重命名分组", "Group renamed"),
     toast_custom_removed: ("已移除自定义快捷方式", "Custom shortcut removed"),
     toast_switched_apps_mode: ("已切换为应用模式", "Switched to Apps Mode"),
     toast_refreshing: ("正在刷新列表...", "Refreshing list..."),
-    toast_group_created: ("已新建应用分组", "App group created"),
     toast_group_exists: ("分组名称已存在", "Group already exists"),
     toast_added_to_group: ("已加入应用分组", "Added to group"),
     toast_removed_from_group: ("已移出应用分组", "Removed from group"),

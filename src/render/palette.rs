@@ -28,6 +28,7 @@ pub struct Palette {
     pub folder_glyph: D2D1_COLOR_F,
     pub divider: D2D1_COLOR_F,
     pub accent: D2D1_COLOR_F,
+    pub scroll_thumb: D2D1_COLOR_F,
 }
 
 const fn rgba(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
@@ -99,6 +100,7 @@ impl Palette {
             folder_glyph: rgba(255, 255, 255, 0.94),
             divider: rgba(255, 255, 255, 0.14),
             accent: rgba(147, 197, 253, 0.96),
+            scroll_thumb: rgba(245, 247, 252, 0.68),
         }
     }
 
@@ -129,6 +131,7 @@ impl Palette {
             folder_glyph: rgba(255, 255, 255, 0.96),
             divider: rgba(20, 24, 34, 0.11),
             accent: rgba(37, 99, 235, 0.95),
+            scroll_thumb: rgba(20, 24, 34, 0.68),
         }
     }
 
@@ -158,6 +161,7 @@ impl Palette {
             b: a[2],
             a: if is_light { 0.96 } else { 0.97 },
         };
+        self.scroll_thumb = with_alpha(self.accent, 0.82);
         self.glass_rim_soft = D2D1_COLOR_F {
             r: a[0],
             g: a[1],
@@ -250,6 +254,7 @@ impl Palette {
             folder_glyph: lerp_color(from.folder_glyph, to.folder_glyph, t),
             divider: lerp_color(from.divider, to.divider, t),
             accent: lerp_color(from.accent, to.accent, t),
+            scroll_thumb: lerp_color(from.scroll_thumb, to.scroll_thumb, t),
         }
     }
 
@@ -274,5 +279,46 @@ impl Palette {
                 color: rgba(r, g, b, 0.0),
             },
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luma(c: D2D1_COLOR_F) -> f32 {
+        0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+    }
+
+    #[test]
+    fn scroll_thumb_distinguishes_themes_and_follows_wallpaper_accent() {
+        let dark = Palette::dark();
+        let light = Palette::light();
+        assert!(dark.scroll_thumb.a >= 0.60);
+        assert!(light.scroll_thumb.a >= 0.60);
+        assert!(
+            luma(dark.scroll_thumb) - luma(light.scroll_thumb) > 0.6,
+            "dark={:?} light={:?}",
+            dark.scroll_thumb,
+            light.scroll_thumb
+        );
+
+        let raw_rgb = [235, 96, 64];
+        let dark_acc = dark.with_wallpaper_accent(raw_rgb, false);
+        assert!((dark_acc.scroll_thumb.r - dark_acc.accent.r).abs() < 1e-4);
+        assert!((dark_acc.scroll_thumb.g - dark_acc.accent.g).abs() < 1e-4);
+        assert!((dark_acc.scroll_thumb.b - dark_acc.accent.b).abs() < 1e-4);
+        assert!(dark_acc.scroll_thumb.a >= 0.60);
+
+        let light_acc = light.with_wallpaper_accent(raw_rgb, true);
+        assert!((light_acc.scroll_thumb.r - light_acc.accent.r).abs() < 1e-4);
+        assert!((light_acc.scroll_thumb.g - light_acc.accent.g).abs() < 1e-4);
+        assert!((light_acc.scroll_thumb.b - light_acc.accent.b).abs() < 1e-4);
+
+        let mid = Palette::lerp(dark, light_acc, 0.5);
+        assert!(
+            (mid.scroll_thumb.r - (dark.scroll_thumb.r + light_acc.scroll_thumb.r) * 0.5).abs()
+                < 1e-4
+        );
     }
 }

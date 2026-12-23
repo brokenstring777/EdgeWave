@@ -607,6 +607,7 @@ mod tests {
             folder_id: "f1",
             item_count: 2,
             has_open_dir: true,
+            has_manage_group: false,
             scroll_offset: 0.0,
         };
         app.layout = LayoutFrame::compute(
@@ -624,7 +625,7 @@ mod tests {
             false,
         );
         app.context_menu = Some(crate::core::context_menu::ContextMenuState::open(
-            ContextMenuTarget::Blank,
+            ContextMenuTarget::Blank { is_desktop_only: true },
             500.0,
             1000.0,
             620.0,

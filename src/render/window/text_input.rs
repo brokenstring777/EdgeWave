@@ -182,7 +182,7 @@ impl WindowHost {
             }
         }
 
-        if content_changed && self.app.is_search_active() {
+        if content_changed && (self.app.is_search_active() || self.app.is_editing_app_group()) {
             self.app.sync_search_after_edit();
         }
         if visual_changed {
@@ -213,7 +213,7 @@ impl WindowHost {
                 changed |= ed.clear_ime_preedit();
             }
         }
-        if content_cleared && self.app.is_search_active() {
+        if content_cleared && (self.app.is_search_active() || self.app.is_editing_app_group()) {
             self.app.sync_search_after_edit();
         }
         if changed {

@@ -1,27 +1,44 @@
 use super::AppState;
+use crate::core::layout::effective_rail_list_gap_dip;
 use crate::core::micro_ui::{
-    compute_list_scroll_cue_rect, compute_rail_bubble_rect, rail_bubble_label,
+    compute_list_scroll_cue_rect, compute_rail_bubble_rect_with_gap, rail_bubble_label,
     RAIL_BUBBLE_MIN_ALPHA,
 };
 use crate::core::model::RectF;
 use crate::core::wave_physics::RAIL_COUNT;
 
 impl AppState {
+    /// 统一获取当前配置与侧边对应的轨-列表有效间距（单一真相源）。
+    pub fn effective_rail_list_gap_dip(&self) -> f32 {
+        effective_rail_list_gap_dip(self.side, self.config.appearance.rail_scrub_bubble)
+    }
+
     pub(super) fn tick_micro_ui(&mut self, dt_sec: f32) -> bool {
         let reduced = self.glass_style.reduce_motion;
-        let bubble_active = self.is_expanded
-            && !self.is_ambient
-            && self.context_menu.is_none()
-            && self.wave.is_scrubbing;
-        let bubble_out = self.rail_bubble.tick(
-            dt_sec,
-            bubble_active,
-            rail_bubble_label(self.active_slot),
-            reduced,
-        );
-        if bubble_out.changed {
-            self.rail_bubble_render_pending = true;
-        }
+        let bubble_animating = if !self.config.appearance.rail_scrub_bubble {
+            if self.rail_bubble.alpha() > 0.0 || self.rail_bubble.display_y().is_some() {
+                self.rail_bubble.reset();
+                self.rail_bubble_render_pending = true;
+            }
+            false
+        } else {
+            let slot = self.active_slot.min(RAIL_COUNT - 1);
+            let bubble_active = self.is_expanded
+                && !self.is_ambient
+                && self.context_menu.is_none()
+                && self.wave.is_scrubbing;
+            let bubble_out = self.rail_bubble.tick_at(
+                dt_sec,
+                bubble_active,
+                rail_bubble_label(slot),
+                Some(self.layout.rail_slot_centers[slot]),
+                reduced,
+            );
+            if bubble_out.changed {
+                self.rail_bubble_render_pending = true;
+            }
+            bubble_out.animating
+        };
 
         if !self.is_expanded
             || self.is_ambient
@@ -39,7 +56,7 @@ impl AppState {
             self.list_scroll_cue_arm_requested = false;
             self.list_scroll_cue_cancel_requested = true;
         }
-        bubble_out.animating || cue_out.animating
+        bubble_animating || cue_out.animating
     }
 
     pub(super) fn reset_micro_ui_on_show(&mut self) {
@@ -106,7 +123,7 @@ impl AppState {
     }
 
     pub fn rail_bubble_alpha(&self) -> f32 {
-        if !self.is_expanded || self.is_ambient {
+        if !self.config.appearance.rail_scrub_bubble || !self.is_expanded || self.is_ambient {
             return 0.0;
         }
         self.rail_bubble.alpha()
@@ -117,13 +134,18 @@ impl AppState {
             return None;
         }
         let slot = self.active_slot.min(RAIL_COUNT - 1);
-        Some(compute_rail_bubble_rect(
+        let center_y = self
+            .rail_bubble
+            .display_y()
+            .unwrap_or(self.layout.rail_slot_centers[slot]);
+        Some(compute_rail_bubble_rect_with_gap(
             self.layout.rail_rect,
-            self.layout.rail_slot_centers[slot],
+            center_y,
             self.wave.offsets[slot],
             self.side,
             self.width_dip,
             self.height_dip,
+            self.effective_rail_list_gap_dip(),
         ))
     }
 
@@ -211,6 +233,7 @@ mod tests {
     #[test]
     fn rail_bubble_shows_while_scrubbing_and_fades_to_silent_rest() {
         let mut app = make_app(360.0, 800.0, 0);
+        app.config.appearance.rail_scrub_bubble = true;
         settle(&mut app);
         assert!(!app.tick(0.016));
         assert!(app.rail_bubble_rect().is_none());
@@ -224,7 +247,7 @@ mod tests {
         assert!((app.rail_bubble_alpha() - 1.0).abs() < 1e-4);
         let rect = app.rail_bubble_rect().expect("scrubbing bubble");
         assert_eq!(app.rail_bubble.label(), "W");
-        assert!((rect.w - 36.0).abs() < 1e-4);
+        assert!((rect.w - 28.0).abs() < 1e-4);
         assert!(!app.tick(0.016));
 
         app.wave.on_leave_rail();
@@ -240,6 +263,20 @@ mod tests {
         app.on_hide();
         assert!(app.rail_bubble_alpha() <= f32::EPSILON);
         assert!(app.rail_bubble_rect().is_none());
+    }
+
+    #[test]
+    fn rail_bubble_disabled_never_activates_or_returns_rect() {
+        let mut app = make_app(360.0, 800.0, 0);
+        assert!(!app.config.appearance.rail_scrub_bubble);
+        settle(&mut app);
+        app.active_slot = 23;
+        app.rebuild_layout();
+        app.wave.is_scrubbing = true;
+        assert!(!app.tick(0.05));
+        assert!(app.rail_bubble_alpha() <= f32::EPSILON);
+        assert!(app.rail_bubble_rect().is_none());
+        assert!(!app.take_rail_bubble_render_pending());
     }
 
     #[test]

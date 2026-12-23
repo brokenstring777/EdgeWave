@@ -179,6 +179,7 @@ impl WindowHost {
                         .live_backdrop_interval_preset(),
                     liquid_glass_icons: self.app.config.resolved_icon_style()
                         == IconStyle::LiquidGlass,
+                    rail_scrub_bubble: self.app.config.appearance.rail_scrub_bubble,
                     source_preset: self.app.config.source_preset(),
                     uwp_enabled: self.app.config.should_scan_uwp(),
                     panel_side: self.app.side,

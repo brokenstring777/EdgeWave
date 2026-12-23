@@ -71,6 +71,9 @@ impl AppState {
                 .find(|r| r.is_folder && &r.id == id)
                 .map(|r| r.rect),
             HitTarget::PopoverOpenDirButton => self.layout.popover.as_ref().and_then(|p| p.open_dir_btn),
+            HitTarget::PopoverManageGroupButton => {
+                self.layout.popover.as_ref().and_then(|p| p.manage_group_btn)
+            }
             HitTarget::PopoverFileRow(idx) => self
                 .layout
                 .popover
@@ -117,7 +120,9 @@ impl AppState {
                     .entry(id.clone())
                     .or_insert_with(|| GlassMotion::new(MotionKind::Button)),
             ),
-            HitTarget::PopoverOpenDirButton => Some(&mut self.popover_btn_motion),
+            HitTarget::PopoverOpenDirButton | HitTarget::PopoverManageGroupButton => {
+                Some(&mut self.popover_btn_motion)
+            }
             HitTarget::PopoverFileRow(idx) => Some(
                 self.popover_row_motions
                     .entry(*idx)
@@ -129,7 +134,7 @@ impl AppState {
     }
 
     pub fn visible_apps(&self) -> &[AppEntry] {
-        if self.is_search_active() {
+        if self.is_search_active() || self.is_editing_app_group() {
             return &self.search_results;
         }
         if self.active_slot == 0 {
@@ -144,7 +149,7 @@ impl AppState {
     }
 
     pub fn visible_folders(&self) -> &[FolderSpec] {
-        if self.is_search_active() {
+        if self.is_search_active() || self.is_editing_app_group() {
             return &[];
         }
         if self.active_slot == 0 {
@@ -184,13 +189,15 @@ impl AppState {
             folder_id: &spec.id,
             item_count: self.popover_items.len(),
             has_open_dir: spec.kind == FolderKind::Directory && spec.path.is_some(),
+            has_manage_group: spec.kind == FolderKind::AppGroup,
             scroll_offset: self.popover_scroll_offset,
         });
 
         let top_bar_active = self.top_bar != TopBarMode::Hidden;
-        let pin_list_to_top = self.is_search_active();
+        let pin_list_to_top = self.is_search_active() || self.is_editing_app_group();
+        let rail_list_gap_dip = self.effective_rail_list_gap_dip();
 
-        self.layout = LayoutFrame::compute(
+        self.layout = LayoutFrame::compute_with_gap(
             self.width_dip,
             self.height_dip,
             self.side,
@@ -203,6 +210,7 @@ impl AppState {
             pop_info,
             top_bar_active,
             pin_list_to_top,
+            rail_list_gap_dip,
         );
         self.layout
             .clamp_vertical_safe_insets(self.work_inset_top_dip, self.work_inset_bottom_dip);
@@ -211,13 +219,22 @@ impl AppState {
             .popover
             .as_ref()
             .map_or(0.0, |p| p.scroll_offset);
-        if !self.scanning && !self.is_search_active() && self.visible_apps().is_empty() {
+        if !self.scanning
+            && !self.is_search_active()
+            && !self.is_editing_app_group()
+            && self.visible_apps().is_empty()
+        {
             let can_switch_apps = self.config.source_preset() == Some(SourcePreset::Desktop);
             self.layout.apply_empty_state(can_switch_apps);
         }
-        self.onboarding_layout = self
-            .onboarding_active
-            .then(|| OnboardingLayout::compute(self.width_dip, self.height_dip, self.side));
+        self.onboarding_layout = self.onboarding_active.then(|| {
+            OnboardingLayout::compute_with_gap(
+                self.width_dip,
+                self.height_dip,
+                self.side,
+                rail_list_gap_dip,
+            )
+        });
         self.sync_list_scroll_cue_after_layout();
     }
 }

@@ -114,13 +114,17 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         can_move_down: true,
     };
     let m = ContextMenuState::open(target, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
-    assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder));
+    assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "重命名文件夹..."));
+    assert!(!m
+        .items
+        .iter()
+        .any(|i| i.action == ContextMenuAction::ManageGroupMembers));
     assert!(m
         .items
         .iter()
         .any(|i| i.action == ContextMenuAction::ToggleFolderSort && i.label == "按名称排序"));
     assert!(m.items.iter().any(|i| i.action == ContextMenuAction::AddFolder));
-    assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder));
+    assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder && i.label == "从 ★ 移除此文件夹"));
     assert!(m.items.iter().any(|i| i.action == ContextMenuAction::MoveFolderDown));
     assert!(!m.items.iter().any(|i| i.action == ContextMenuAction::MoveFolderUp));
     assert!(!m
@@ -143,7 +147,7 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         .any(|i| i.action == ContextMenuAction::ToggleFolderSort
             && i.label == "按修改时间排序"));
 
-    // 虚拟分组（无 path）仍可重命名，但不显示排序切换
+    // 虚拟分组（无 path）：文案明确使用“分组”，且提供“管理成员...”、隐藏排序切换
     let virtual_grp = ContextMenuTarget::Folder {
         id: "g1".to_string(),
         name: "常用".to_string(),
@@ -152,18 +156,52 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         can_move_up: false,
         can_move_down: false,
     };
-    let m3 = ContextMenuState::open(virtual_grp, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
-    assert!(m3.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder));
+    let m3 = ContextMenuState::open(virtual_grp.clone(), 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
+    assert!(m3.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "重命名分组..."));
+    assert!(m3.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder && i.label == "从 ★ 移除此分组"));
+    assert!(m3
+        .items
+        .iter()
+        .any(|i| i.action == ContextMenuAction::ManageGroupMembers && i.label == "管理成员..."));
     assert!(!m3
         .items
         .iter()
         .any(|i| i.action == ContextMenuAction::ToggleFolderSort));
+
+    let m3_en = ContextMenuState::open(virtual_grp, 120.0, 300.0, 360.0, 800.0, UiLang::EnUs);
+    assert!(m3_en.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "Rename group..."));
+    assert!(m3_en.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder && i.label == "Remove ★ group"));
+    assert!(m3_en.items.iter().any(|i| i.action == ContextMenuAction::ManageGroupMembers && i.label == "Manage members..."));
+}
+
+#[test]
+fn blank_menu_distinguishes_desktop_and_apps_refresh_labels() {
+    let zh_desktop = ContextMenuState::open(
+        ContextMenuTarget::Blank { is_desktop_only: true },
+        40.0, 100.0, 360.0, 800.0, UiLang::ZhCn,
+    );
+    let zh_apps = ContextMenuState::open(
+        ContextMenuTarget::Blank { is_desktop_only: false },
+        40.0, 100.0, 360.0, 800.0, UiLang::ZhCn,
+    );
+    let en_desktop = ContextMenuState::open(
+        ContextMenuTarget::Blank { is_desktop_only: true },
+        40.0, 100.0, 360.0, 800.0, UiLang::EnUs,
+    );
+    let en_apps = ContextMenuState::open(
+        ContextMenuTarget::Blank { is_desktop_only: false },
+        40.0, 100.0, 360.0, 800.0, UiLang::EnUs,
+    );
+    assert!(zh_desktop.items.iter().any(|i| i.action == ContextMenuAction::Rescan && i.label == "刷新桌面图标"));
+    assert!(zh_apps.items.iter().any(|i| i.action == ContextMenuAction::Rescan && i.label == "刷新应用列表"));
+    assert!(en_desktop.items.iter().any(|i| i.action == ContextMenuAction::Rescan && i.label == "Refresh desktop icons"));
+    assert!(en_apps.items.iter().any(|i| i.action == ContextMenuAction::Rescan && i.label == "Refresh app list"));
 }
 
 #[test]
 fn hit_test_matches_exact_menu_row() {
     let m = ContextMenuState::open(
-        ContextMenuTarget::Blank,
+        ContextMenuTarget::Blank { is_desktop_only: true },
         40.0,
         100.0,
         360.0,
@@ -285,7 +323,16 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             can_move_up: true,
             can_move_down: true,
         },
-        ContextMenuTarget::Blank,
+        ContextMenuTarget::Folder {
+            id: "g1".to_string(),
+            name: "Group".to_string(),
+            path: None,
+            sort_by: FolderSort::Modified,
+            can_move_up: true,
+            can_move_down: true,
+        },
+        ContextMenuTarget::Blank { is_desktop_only: true },
+        ContextMenuTarget::Blank { is_desktop_only: false },
     ];
     for target in targets {
         let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);

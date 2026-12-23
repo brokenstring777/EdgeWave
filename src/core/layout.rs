@@ -13,8 +13,9 @@ use self::popover::build_popover;
 pub const BASE_PANEL_WIDTH_DIP: f32 = 360.0;
 pub const POPOVER_PANEL_WIDTH_DIP: f32 = 620.0;
 pub const RAIL_WIDTH_DIP: f32 = 44.0;
-pub const RAIL_LIST_GAP_DIP: f32 = 12.0;
+pub const RAIL_LIST_GAP_DIP: f32 = 14.0;
 pub const LIST_WIDTH_DIP: f32 = 256.0;
+pub const ROW_TEXT_RIGHT_PAD_DIP: f32 = 18.0;
 pub const ROW_HEIGHT_DIP: f32 = 42.0;
 pub const ICON_SIZE_DIP: f32 = 26.0;
 pub const RAIL_MAX_WAVE_OFFSET_DIP: f32 = 6.0;
@@ -31,6 +32,18 @@ pub const POPOVER_ICON_SIZE_DIP: f32 = 22.0;
 pub const TOP_BAR_HEIGHT_DIP: f32 = 40.0;
 pub const TOP_BAR_GAP_DIP: f32 = 10.0;
 pub const TOP_BAR_ACTION_WIDTH_DIP: f32 = 44.0;
+
+/// 统一计算字母轨与主列表间距（单一真相源），供布局、引导卡、Toast 与悬浮气泡共用。
+pub fn effective_rail_list_gap_dip(side: PanelSide, rail_scrub_bubble: bool) -> f32 {
+    if !rail_scrub_bubble {
+        RAIL_LIST_GAP_DIP
+    } else {
+        match side {
+            PanelSide::Right => 16.0,
+            PanelSide::Left => 34.0,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelSide {
@@ -70,6 +83,7 @@ pub enum HitTarget {
     AppRow(String),
     FolderRow(String),
     PopoverOpenDirButton,
+    PopoverManageGroupButton,
     PopoverFileRow(usize),
     ContextMenuItem(usize),
     SearchButton,
@@ -137,18 +151,23 @@ pub struct LayoutFrame {
 impl LayoutFrame {
     #[allow(clippy::too_many_arguments)]
     pub fn compute(
-        width_dip: f32,
-        height_dip: f32,
-        side: PanelSide,
-        active_slot: usize,
-        _is_scrubbing: bool,
-        _wave_offset_active: f32,
-        app_ids: &[String],
-        folder_ids: &[String],
-        scroll_offset: f32,
-        popover_input: Option<PopoverInput<'_>>,
-        top_bar_active: bool,
-        pin_list_to_top: bool,
+        width_dip: f32, height_dip: f32, side: PanelSide, active_slot: usize,
+        is_scrubbing: bool, wave_offset_active: f32, app_ids: &[String], folder_ids: &[String],
+        scroll_offset: f32, popover_input: Option<PopoverInput<'_>>, top_bar_active: bool, pin_list_to_top: bool,
+    ) -> Self {
+        Self::compute_with_gap(
+            width_dip, height_dip, side, active_slot, is_scrubbing, wave_offset_active,
+            app_ids, folder_ids, scroll_offset, popover_input, top_bar_active, pin_list_to_top,
+            RAIL_LIST_GAP_DIP,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_with_gap(
+        width_dip: f32, height_dip: f32, side: PanelSide, active_slot: usize,
+        _is_scrubbing: bool, _wave_offset_active: f32, app_ids: &[String], folder_ids: &[String],
+        scroll_offset: f32, popover_input: Option<PopoverInput<'_>>, top_bar_active: bool,
+        pin_list_to_top: bool, rail_list_gap_dip: f32,
     ) -> Self {
         let rail_x = match side {
             PanelSide::Left => 0.0,
@@ -171,8 +190,8 @@ impl LayoutFrame {
         };
 
         let list_x = match side {
-            PanelSide::Left => RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP,
-            PanelSide::Right => (rail_x - RAIL_LIST_GAP_DIP - LIST_WIDTH_DIP).max(0.0),
+            PanelSide::Left => RAIL_WIDTH_DIP + rail_list_gap_dip,
+            PanelSide::Right => (rail_x - rail_list_gap_dip - LIST_WIDTH_DIP).max(0.0),
         };
         let top_safe = height_dip * 0.12;
         let bottom_safe = height_dip * 0.88;
@@ -463,7 +482,7 @@ pub(super) fn build_row(id: String, list_x: f32, y: f32, is_folder: bool) -> Row
     let text_rect = RectF {
         x: icon_rect.x + icon_rect.w + 12.0,
         y,
-        w: LIST_WIDTH_DIP - (8.0 + ICON_SIZE_DIP + 12.0 + 18.0),
+        w: LIST_WIDTH_DIP - (8.0 + ICON_SIZE_DIP + 12.0 + ROW_TEXT_RIGHT_PAD_DIP),
         h: ROW_HEIGHT_DIP,
     };
     RowLayout {

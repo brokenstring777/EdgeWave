@@ -88,26 +88,30 @@ fn map_command_covers_submenus_and_hidden_bounds() {
         Some(TrayAction::OpenLogsDir)
     );
     assert_eq!(
-        map_command(CMD_TOGGLE_LIVE_BACKDROP, 0, 0, 0),
-        Some(TrayAction::ToggleLiveBackdrop)
+        map_command(CMD_LIVE_OFF, 0, 0, 0),
+        Some(TrayAction::SetLiveBackdropMode(None))
     );
     assert_eq!(
         map_command(CMD_LIVE_INT_FAST, 0, 0, 0),
-        Some(TrayAction::SetLiveBackdropInterval(
+        Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Fast
-        ))
+        )))
     );
     assert_eq!(
         map_command(CMD_LIVE_INT_STANDARD, 0, 0, 0),
-        Some(TrayAction::SetLiveBackdropInterval(
+        Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Standard
-        ))
+        )))
     );
     assert_eq!(
         map_command(CMD_LIVE_INT_ECO, 0, 0, 0),
-        Some(TrayAction::SetLiveBackdropInterval(
+        Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Eco
-        ))
+        )))
+    );
+    assert_eq!(
+        map_command(CMD_TOGGLE_RAIL_BUBBLE, 0, 0, 0),
+        Some(TrayAction::ToggleRailScrubBubble)
     );
     assert_eq!(
         map_command(CMD_LANG_AUTO, 0, 0, 0),
@@ -284,21 +288,24 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         t.tray_source_desktop,
         t.tray_source_apps,
         t.tray_source_uwp,
-        t.tray_density_minimal,
-        t.tray_density_balanced,
-        t.tray_density_crystal,
+        t.tray_theme_submenu,
         t.tray_theme_auto,
         t.tray_theme_light,
         t.tray_theme_dark,
-        t.tray_appearance_advanced_submenu,
+        t.tray_density_submenu,
+        t.tray_density_minimal,
+        t.tray_density_balanced,
+        t.tray_density_crystal,
+        t.tray_reflection_submenu,
         t.tray_reflection_crystal,
         t.tray_reflection_soft,
         t.tray_reflection_subtle,
         t.tray_liquid_glass_icons,
+        t.tray_rail_scrub_bubble,
         t.tray_wallpaper_accent,
         t.tray_ambient,
-        t.tray_live_backdrop,
-        t.tray_live_interval_submenu,
+        t.tray_live_mode_submenu,
+        t.tray_live_mode_off,
         t.tray_live_interval_fast,
         t.tray_live_interval_standard,
         t.tray_live_interval_eco,
@@ -338,6 +345,7 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         UiLang::EnUs.tray_quiet_remove_fg("WindowsTerminal.exe"),
         UiLang::EnUs.tray_quiet_remove_item("WindowsTerminal.exe"),
         UiLang::EnUs.tray_quiet_clear_all(12),
+        UiLang::EnUs.tray_remove_custom_root(1),
         UiLang::EnUs.tray_remove_custom_root(12),
         UiLang::EnUs.tray_remove_custom_item("PortableApp", true),
         UiLang::EnUs.tray_restore_hidden_root(12),

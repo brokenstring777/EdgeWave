@@ -1,4 +1,5 @@
 use super::AppState;
+use crate::core::config::SourcePreset;
 use crate::core::context_menu::{AppGroupMenuEntry, ContextMenuState, ContextMenuTarget};
 use crate::core::folder_reader;
 use crate::core::layout::HitTarget;
@@ -96,7 +97,9 @@ impl AppState {
                     can_move_down: idx + 1 < total,
                 }
             }
-            _ => ContextMenuTarget::Blank,
+            _ => ContextMenuTarget::Blank {
+                is_desktop_only: self.config.source_preset() == Some(SourcePreset::Desktop),
+            },
         };
 
         self.context_menu = Some(ContextMenuState::open(

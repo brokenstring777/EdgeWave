@@ -101,9 +101,24 @@ impl AppConfig {
         self.appearance.follow_wallpaper_accent
     }
 
-    pub fn toggle_live_backdrop_refresh(&mut self) -> bool {
-        self.appearance.live_backdrop_refresh = !self.appearance.live_backdrop_refresh;
-        self.appearance.live_backdrop_refresh
+    /// 4 选 1 动态壁纸玻璃刷新：`None` 关闭并保留原间隔，`Some(preset)` 开启并同步间隔；返回是否有变更。
+    pub fn set_live_backdrop_mode(&mut self, mode: Option<LiveBackdropIntervalPreset>) -> bool {
+        match mode {
+            None => std::mem::replace(&mut self.appearance.live_backdrop_refresh, false),
+            Some(preset) => {
+                let ms = preset.interval_ms();
+                let changed = !self.appearance.live_backdrop_refresh
+                    || self.resolved_live_backdrop_interval_ms() != ms;
+                self.appearance.live_backdrop_refresh = true;
+                self.set_live_backdrop_interval_ms(ms);
+                changed
+            }
+        }
+    }
+
+    pub fn toggle_rail_scrub_bubble(&mut self) -> bool {
+        self.appearance.rail_scrub_bubble = !self.appearance.rail_scrub_bubble;
+        self.appearance.rail_scrub_bubble
     }
 
     pub fn resolved_live_backdrop_interval_ms(&self) -> u64 {

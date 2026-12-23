@@ -99,7 +99,9 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         }
         let is_active_folder =
             row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
-        let is_kb_selected = (app.is_search_active() && !row.is_folder && idx == app.search_selected)
+        let is_kb_selected = ((app.is_search_active() || app.is_editing_app_group())
+            && !row.is_folder
+            && idx == app.search_selected)
             || match &app.keyboard_focus {
                 Some(HitTarget::AppRow(id)) => !row.is_folder && id == &row.id,
                 Some(HitTarget::FolderRow(id)) => row.is_folder && id == &row.id,
@@ -138,9 +140,15 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         }
         lenses.push(card);
 
-        if let Some(btn) = pop.open_dir_btn {
-            let hovered = app.hover == HitTarget::PopoverOpenDirButton
-                || app.keyboard_focus == Some(HitTarget::PopoverOpenDirButton);
+        let header_btn = pop
+            .open_dir_btn
+            .map(|b| (b, HitTarget::PopoverOpenDirButton))
+            .or_else(|| {
+                pop.manage_group_btn
+                    .map(|b| (b, HitTarget::PopoverManageGroupButton))
+            });
+        if let Some((btn, target)) = header_btn {
+            let hovered = app.hover == target || app.keyboard_focus == Some(target);
             let m = &app.popover_btn_motion;
             if !only_active_rows || hovered || m.pressure > 0.02 {
                 let tx = if reduced { 0.0 } else { m.dx * 12.0 };

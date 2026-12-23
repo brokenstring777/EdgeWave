@@ -35,7 +35,7 @@ pub(super) const CMD_THEME_LIGHT: usize = 1046;
 pub(super) const CMD_THEME_DARK: usize = 1047;
 pub(super) const CMD_TOGGLE_FULLSCREEN: usize = 1048;
 pub(super) const CMD_OPEN_LOGS_DIR: usize = 1049;
-pub(super) const CMD_TOGGLE_LIVE_BACKDROP: usize = 1050;
+pub(super) const CMD_LIVE_OFF: usize = 1050;
 pub(super) const CMD_LANG_AUTO: usize = 1051;
 pub(super) const CMD_LANG_ZH: usize = 1052;
 pub(super) const CMD_LANG_EN: usize = 1053;
@@ -49,6 +49,7 @@ pub(super) const CMD_BLACKLIST_CLEAR: usize = 1060;
 pub(super) const CMD_LIVE_INT_FAST: usize = 1061;
 pub(super) const CMD_LIVE_INT_STANDARD: usize = 1062;
 pub(super) const CMD_LIVE_INT_ECO: usize = 1063;
+pub(super) const CMD_TOGGLE_RAIL_BUBBLE: usize = 1064;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -81,18 +82,19 @@ pub(super) fn map_command(
         CMD_REFL_SOFT => Some(TrayAction::SetGlassReflection(GlassReflection::Soft)),
         CMD_REFL_SUBTLE => Some(TrayAction::SetGlassReflection(GlassReflection::Subtle)),
         CMD_TOGGLE_GLASS => Some(TrayAction::ToggleLiquidGlassIcons),
+        CMD_TOGGLE_RAIL_BUBBLE => Some(TrayAction::ToggleRailScrubBubble),
         CMD_TOGGLE_AMBIENT => Some(TrayAction::ToggleDesktopAmbient),
         CMD_TOGGLE_ACCENT => Some(TrayAction::ToggleWallpaperAccent),
-        CMD_TOGGLE_LIVE_BACKDROP => Some(TrayAction::ToggleLiveBackdrop),
-        CMD_LIVE_INT_FAST => Some(TrayAction::SetLiveBackdropInterval(
+        CMD_LIVE_OFF => Some(TrayAction::SetLiveBackdropMode(None)),
+        CMD_LIVE_INT_FAST => Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Fast,
-        )),
-        CMD_LIVE_INT_STANDARD => Some(TrayAction::SetLiveBackdropInterval(
+        ))),
+        CMD_LIVE_INT_STANDARD => Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Standard,
-        )),
-        CMD_LIVE_INT_ECO => Some(TrayAction::SetLiveBackdropInterval(
+        ))),
+        CMD_LIVE_INT_ECO => Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Eco,
-        )),
+        ))),
         CMD_MODE_DESKTOP => Some(TrayAction::SetDesktopMode),
         CMD_MODE_APPS => Some(TrayAction::SetAppsMode),
         CMD_TOGGLE_UWP => Some(TrayAction::ToggleUwp),

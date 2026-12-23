@@ -11,8 +11,10 @@ use crate::core::layout::{HitTarget, PanelSide};
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
-use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, D2D1_ROUNDED_RECT};
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D_POINT_2F, D2D_RECT_F};
+use windows::Win32::Graphics::Direct2D::{
+    ID2D1DeviceContext, D2D1_ELLIPSE, D2D1_ROUNDED_RECT,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) unsafe fn draw_list_area(
@@ -85,7 +87,10 @@ pub(super) unsafe fn draw_list_area(
         );
     }
 
-    if app.is_search_active() && apps.is_empty() && !app.search_query().is_empty() {
+    if (app.is_search_active() || app.is_editing_app_group())
+        && apps.is_empty()
+        && !app.search_query().is_empty()
+    {
         let msg_rect = D2D_RECT_F {
             left: app.layout.list_clip_rect.x + 24.0,
             top: app.layout.list_clip_rect.y + 18.0,
@@ -195,7 +200,9 @@ pub(super) unsafe fn draw_list_area(
 
         let is_active_folder =
             row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
-        let is_search_sel = app.is_search_active() && !row.is_folder && idx == app.search_selected;
+        let is_group_picker = app.is_editing_app_group();
+        let is_search_sel =
+            (app.is_search_active() || is_group_picker) && !row.is_folder && idx == app.search_selected;
         let is_kb_focused = match &app.keyboard_focus {
             Some(HitTarget::AppRow(id)) => !row.is_folder && id == &row.id,
             Some(HitTarget::FolderRow(id)) => row.is_folder && id == &row.id,
@@ -313,15 +320,60 @@ pub(super) unsafe fn draw_list_area(
                 let id = identity_matrix();
                 ctx.SetTransform(&id);
             }
+            let drawn_text_rect = if is_group_picker {
+                D2D_RECT_F {
+                    right: (text_rect.right - 14.0).max(text_rect.left),
+                    ..text_rect
+                }
+            } else {
+                text_rect
+            };
             draw_text_with_shadow(
                 ctx,
                 sb,
                 &entry.name,
                 &text.row_name,
-                text_rect,
+                drawn_text_rect,
                 with_alpha(palette.text_primary, alpha),
                 with_alpha(palette.text_shadow, alpha),
             );
+            if is_group_picker {
+                let checked = app.is_app_in_active_group(&entry.name);
+                let cx = row_rect.right - 16.0;
+                let cy = (row_rect.top + row_rect.bottom) * 0.5;
+                let ellipse = D2D1_ELLIPSE {
+                    point: D2D_POINT_2F { x: cx, y: cy },
+                    radiusX: 7.5,
+                    radiusY: 7.5,
+                };
+                if checked {
+                    sb.set(with_alpha(palette.accent, alpha));
+                    ctx.FillEllipse(&ellipse, &sb.as_brush);
+                    let mark_color = if palette.is_light() {
+                        D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: alpha }
+                    } else {
+                        D2D1_COLOR_F { r: 0.05, g: 0.06, b: 0.09, a: alpha }
+                    };
+                    sb.set(mark_color);
+                    ctx.DrawLine(
+                        D2D_POINT_2F { x: cx - 3.3, y: cy + 0.1 },
+                        D2D_POINT_2F { x: cx - 0.8, y: cy + 2.7 },
+                        &sb.as_brush,
+                        1.6,
+                        None,
+                    );
+                    ctx.DrawLine(
+                        D2D_POINT_2F { x: cx - 0.8, y: cy + 2.7 },
+                        D2D_POINT_2F { x: cx + 3.6, y: cy - 2.4 },
+                        &sb.as_brush,
+                        1.6,
+                        None,
+                    );
+                } else {
+                    sb.set(with_alpha(palette.text_secondary, alpha * 0.55));
+                    ctx.DrawEllipse(&ellipse, &sb.as_brush, 1.3, None);
+                }
+            }
         }
     }
 

@@ -30,6 +30,7 @@ fn hit_test_distinguishes_rail_apps_folders_and_popover() {
         folder_id: "dir1",
         item_count: 3,
         has_open_dir: true,
+        has_manage_group: false,
         scroll_offset: 0.0,
     };
     let left = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &folders, 0.0, Some(pop), false, false);
@@ -52,6 +53,7 @@ fn popover_open_folder_button_fits_english_label_without_title_overlap() {
         folder_id: "dir1",
         item_count: 1,
         has_open_dir: true,
+        has_manage_group: false,
         scroll_offset: 0.0,
     };
     let frame = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &[], &["dir1".to_string()], 0.0, Some(pop), false, false);
@@ -67,6 +69,7 @@ fn popover_scroll_keeps_all_items_and_clips_hit_test_to_viewport() {
         folder_id: "dir1",
         item_count: 30,
         has_open_dir: true,
+        has_manage_group: false,
         scroll_offset: 0.0,
     };
     let f_top = LayoutFrame::compute(
@@ -96,6 +99,7 @@ fn popover_scroll_keeps_all_items_and_clips_hit_test_to_viewport() {
         folder_id: "dir1",
         item_count: 30,
         has_open_dir: true,
+        has_manage_group: false,
         scroll_offset: p_top.max_scroll + 200.0,
     };
     let f_bot = LayoutFrame::compute(
@@ -317,6 +321,7 @@ fn clamp_vertical_safe_insets_clamps_popover_and_scroll_for_mixed_dpi_taskbars()
                 folder_id: "dir1",
                 item_count: 30,
                 has_open_dir: true,
+                has_manage_group: false,
                 scroll_offset: 0.0,
             };
             let mut f_top = LayoutFrame::compute(
@@ -351,6 +356,7 @@ fn clamp_vertical_safe_insets_clamps_popover_and_scroll_for_mixed_dpi_taskbars()
                 folder_id: "dir1",
                 item_count: 30,
                 has_open_dir: true,
+                has_manage_group: false,
                 scroll_offset: 9999.0,
             };
             let mut f_bot = LayoutFrame::compute(
@@ -390,6 +396,7 @@ fn clamp_vertical_safe_insets_shrinks_popover_and_clamps_scroll_when_both_edges_
         folder_id: "dir1",
         item_count: 30,
         has_open_dir: true,
+        has_manage_group: false,
         scroll_offset: 9999.0,
     };
     let base = LayoutFrame::compute(
@@ -422,4 +429,47 @@ fn clamp_vertical_safe_insets_shrinks_popover_and_clamps_scroll_when_both_edges_
         clamped.hit_test(r_last.x + 12.0, r_last.y + 12.0),
         HitTarget::PopoverFileRow(29)
     );
+}
+
+#[test]
+fn effective_rail_list_gap_and_app_group_manage_button_work_cleanly() {
+    assert!((effective_rail_list_gap_dip(PanelSide::Left, false) - 14.0).abs() < 1e-4);
+    assert!((effective_rail_list_gap_dip(PanelSide::Right, false) - 14.0).abs() < 1e-4);
+    assert!((effective_rail_list_gap_dip(PanelSide::Right, true) - 16.0).abs() < 1e-4);
+    assert!((effective_rail_list_gap_dip(PanelSide::Left, true) - 34.0).abs() < 1e-4);
+
+    let pop = PopoverInput {
+        folder_id: "grp1",
+        item_count: 1,
+        has_open_dir: false,
+        has_manage_group: true,
+        scroll_offset: 0.0,
+    };
+    for side in [PanelSide::Left, PanelSide::Right] {
+        let gap = effective_rail_list_gap_dip(side, true);
+        let frame = LayoutFrame::compute_with_gap(
+            POPOVER_PANEL_WIDTH_DIP,
+            800.0,
+            side,
+            0,
+            false,
+            0.0,
+            &[],
+            &["grp1".to_string()],
+            0.0,
+            Some(pop),
+            false,
+            false,
+            gap,
+        );
+        let p = frame.popover.as_ref().expect("popover");
+        assert!(p.open_dir_btn.is_none());
+        let btn = p.manage_group_btn.expect("manage group button");
+        assert_eq!(
+            frame.hit_test(btn.x + 10.0, btn.y + 10.0),
+            HitTarget::PopoverManageGroupButton
+        );
+        assert!(p.panel_rect.x >= 12.0 - 0.01);
+        assert!(p.panel_rect.x + p.panel_rect.w <= POPOVER_PANEL_WIDTH_DIP - 12.0 + 0.01);
+    }
 }

@@ -1,13 +1,16 @@
 //! D1 微交互纯逻辑：字母轨滑选悬浮气泡与主列表滚动位置指示条。
 //! 纯 Rust 逻辑，仅负责状态机、透明度与几何计算，不触碰任何平台调用。
 
-use crate::core::layout::{clamp_rail_wave_offset, PanelSide};
+use crate::core::layout::{clamp_rail_wave_offset, PanelSide, ROW_TEXT_RIGHT_PAD_DIP};
 use crate::core::model::RectF;
 use crate::core::wave_physics::{RAIL_COUNT, RAIL_LABELS};
 
-pub const RAIL_BUBBLE_DIAMETER_DIP: f32 = 36.0;
-pub const RAIL_BUBBLE_RADIUS_DIP: f32 = 18.0;
-pub const RAIL_BUBBLE_OFFSET_DIP: f32 = 30.0;
+pub const RAIL_BUBBLE_DIAMETER_DIP: f32 = 28.0;
+pub const RAIL_BUBBLE_RADIUS_DIP: f32 = 14.0;
+const RAIL_BUBBLE_CORRIDOR_PAD_DIP: f32 = 3.0;
+pub const RAIL_BUBBLE_SCALE_MIN: f32 = 0.84;
+const RAIL_BUBBLE_Y_FOLLOW_RATE: f32 = 24.0;
+const RAIL_BUBBLE_Y_SNAP_EPS: f32 = 0.15;
 pub const RAIL_BUBBLE_FADE_IN_SEC: f32 = 0.10;
 pub const RAIL_BUBBLE_FADE_OUT_SEC: f32 = 0.14;
 pub const RAIL_BUBBLE_MIN_ALPHA: f32 = 0.01;
@@ -39,6 +42,7 @@ pub struct RailBubbleTickOutcome {
 pub struct RailBubbleState {
     alpha: f32,
     label: &'static str,
+    display_y: Option<f32>,
 }
 
 impl Default for RailBubbleState {
@@ -52,6 +56,7 @@ impl RailBubbleState {
         Self {
             alpha: 0.0,
             label: RAIL_LABELS[0],
+            display_y: None,
         }
     }
 
@@ -63,6 +68,19 @@ impl RailBubbleState {
         self.label
     }
 
+    pub fn display_y(&self) -> Option<f32> {
+        self.display_y
+    }
+
+    /// 气泡出现缩放系数：`0.84 -> 1.0`；减少动态效果下恒为 `1.0`。
+    pub fn scale(&self, reduce_motion: bool) -> f32 {
+        if reduce_motion {
+            return 1.0;
+        }
+        let eased = 1.0 - (1.0 - self.alpha.clamp(0.0, 1.0)).powi(2);
+        RAIL_BUBBLE_SCALE_MIN + (1.0 - RAIL_BUBBLE_SCALE_MIN) * eased
+    }
+
     #[cfg(test)]
     pub fn is_visible(&self) -> bool {
         self.alpha > RAIL_BUBBLE_MIN_ALPHA
@@ -70,9 +88,11 @@ impl RailBubbleState {
 
     pub fn reset(&mut self) {
         self.alpha = 0.0;
+        self.display_y = None;
     }
 
-    /// `active` 由面板展开态、非欣赏态、无右键菜单与 `wave.is_scrubbing` 共同决定。
+    /// `active` 由开关、面板展开态、非欣赏态、无右键菜单与 `wave.is_scrubbing` 共同决定。
+    #[cfg(test)]
     pub fn tick(
         &mut self,
         dt_sec: f32,
@@ -80,34 +100,71 @@ impl RailBubbleState {
         label: &'static str,
         reduce_motion: bool,
     ) -> RailBubbleTickOutcome {
+        self.tick_at(dt_sec, active, label, None, reduce_motion)
+    }
+
+    /// 带目标槽位 Y 的平滑更新；`alpha` 与 `display_y` 均收敛后返回 `animating = false` 停帧。
+    pub fn tick_at(
+        &mut self,
+        dt_sec: f32,
+        active: bool,
+        label: &'static str,
+        target_y: Option<f32>,
+        reduce_motion: bool,
+    ) -> RailBubbleTickOutcome {
         let old_alpha = self.alpha;
+        let old_y = self.display_y;
+        let dt = dt_sec.max(0.0);
         if active {
             self.label = label;
         }
         if reduce_motion {
             self.alpha = if active { 1.0 } else { 0.0 };
+        } else if active {
+            self.alpha = (self.alpha + dt / RAIL_BUBBLE_FADE_IN_SEC).min(1.0);
         } else {
-            let dt = dt_sec.max(0.0);
-            if active {
-                self.alpha = (self.alpha + dt / RAIL_BUBBLE_FADE_IN_SEC).min(1.0);
-            } else {
-                self.alpha = (self.alpha - dt / RAIL_BUBBLE_FADE_OUT_SEC).max(0.0);
-            }
+            self.alpha = (self.alpha - dt / RAIL_BUBBLE_FADE_OUT_SEC).max(0.0);
         }
-        let animating = if active {
+
+        let mut y_animating = false;
+        if active {
+            if let Some(ty) = target_y {
+                if reduce_motion || old_alpha <= RAIL_BUBBLE_MIN_ALPHA || self.display_y.is_none() {
+                    self.display_y = Some(ty);
+                } else if let Some(cur_y) = self.display_y {
+                    let k = 1.0 - (-RAIL_BUBBLE_Y_FOLLOW_RATE * dt).exp();
+                    let next_y = cur_y + (ty - cur_y) * k;
+                    if (ty - next_y).abs() <= RAIL_BUBBLE_Y_SNAP_EPS {
+                        self.display_y = Some(ty);
+                    } else {
+                        self.display_y = Some(next_y);
+                        y_animating = true;
+                    }
+                }
+            }
+        } else if self.alpha <= 0.0 {
+            self.display_y = None;
+        }
+
+        let alpha_animating = if active {
             self.alpha < 1.0
         } else {
             self.alpha > 0.0
         };
+        let y_changed = match (old_y, self.display_y) {
+            (Some(a), Some(b)) => (a - b).abs() > 1e-4,
+            (None, None) => false,
+            _ => true,
+        };
         RailBubbleTickOutcome {
-            animating,
-            changed: (self.alpha - old_alpha).abs() > f32::EPSILON,
+            animating: alpha_animating || y_animating,
+            changed: (self.alpha - old_alpha).abs() > f32::EPSILON || y_changed,
         }
     }
 }
 
-/// 计算 36×36 DIP 圆形气泡矩形：跟随激活槽位中心、同步轨道波浪位移，
-/// 左右面板镜像偏移，并夹紧在窗口水平与 `rail_rect`/窗口垂直安全区内。
+/// 计算 28×28 DIP 轻量化气泡矩形（默认使用气泡开启态的统一间距）。
+#[cfg(test)]
 pub fn compute_rail_bubble_rect(
     rail_rect: RectF,
     slot_center_y: f32,
@@ -116,16 +173,63 @@ pub fn compute_rail_bubble_rect(
     width_dip: f32,
     height_dip: f32,
 ) -> RectF {
-    let rail_cx = rail_rect.x + rail_rect.w * 0.5;
-    let desired_cx = rail_cx
-        + clamp_rail_wave_offset(active_wave_offset)
-        + side.dir() * RAIL_BUBBLE_OFFSET_DIP;
+    compute_rail_bubble_rect_with_gap(
+        rail_rect,
+        slot_center_y,
+        active_wave_offset,
+        side,
+        width_dip,
+        height_dip,
+        crate::core::layout::effective_rail_list_gap_dip(side, true),
+    )
+}
+
+/// 按统一 `rail_list_gap_dip` 计算 28×28 DIP 气泡矩形：
+/// 左侧居中在字母轨与列表之间的独立走廊 `[rail_right+3+r, list_x-3-r]`；
+/// 右侧居中落在行尾文字安全界 `text_rect.right` 与 `rail_left` 之间的空白带。
+pub fn compute_rail_bubble_rect_with_gap(
+    rail_rect: RectF,
+    slot_center_y: f32,
+    active_wave_offset: f32,
+    side: PanelSide,
+    width_dip: f32,
+    height_dip: f32,
+    rail_list_gap_dip: f32,
+) -> RectF {
+    let (corridor_min_raw, corridor_max_raw) = match side {
+        PanelSide::Left => {
+            let rail_right = rail_rect.x + rail_rect.w;
+            let list_x = rail_right + rail_list_gap_dip;
+            (
+                rail_right + RAIL_BUBBLE_CORRIDOR_PAD_DIP + RAIL_BUBBLE_RADIUS_DIP,
+                list_x - RAIL_BUBBLE_CORRIDOR_PAD_DIP - RAIL_BUBBLE_RADIUS_DIP,
+            )
+        }
+        PanelSide::Right => {
+            let rail_left = rail_rect.x;
+            let list_right = rail_left - rail_list_gap_dip;
+            let text_right = list_right - ROW_TEXT_RIGHT_PAD_DIP;
+            (
+                text_right + RAIL_BUBBLE_CORRIDOR_PAD_DIP + RAIL_BUBBLE_RADIUS_DIP,
+                rail_left - RAIL_BUBBLE_CORRIDOR_PAD_DIP - RAIL_BUBBLE_RADIUS_DIP,
+            )
+        }
+    };
+    let (corridor_min_cx, corridor_max_cx) = if corridor_min_raw <= corridor_max_raw {
+        (corridor_min_raw, corridor_max_raw)
+    } else {
+        let mid = (corridor_min_raw + corridor_max_raw) * 0.5;
+        (mid, mid)
+    };
+    let desired_cx =
+        (corridor_min_cx + corridor_max_cx) * 0.5 + clamp_rail_wave_offset(active_wave_offset) * 0.5;
+    let corridor_cx = desired_cx.clamp(corridor_min_cx, corridor_max_cx);
     let width = width_dip.max(RAIL_BUBBLE_DIAMETER_DIP);
     let margin = RAIL_BUBBLE_EDGE_MARGIN_DIP
         .min(((width - RAIL_BUBBLE_DIAMETER_DIP) * 0.5).max(0.0));
     let min_cx = RAIL_BUBBLE_RADIUS_DIP + margin;
     let max_cx = (width - RAIL_BUBBLE_RADIUS_DIP - margin).max(min_cx);
-    let cx = desired_cx.clamp(min_cx, max_cx);
+    let cx = corridor_cx.clamp(min_cx, max_cx);
 
     let vertical_top = rail_rect.y.max(0.0);
     let vertical_bottom = (rail_rect.y + rail_rect.h)

@@ -25,6 +25,7 @@ impl AppState {
             || self.is_recording_hotkey()
             || self.is_renaming_folder()
             || self.is_creating_app_group()
+            || self.is_editing_app_group()
     }
 
     pub fn search_query(&self) -> &str {
@@ -33,7 +34,7 @@ impl AppState {
 
     pub fn active_editor(&self) -> Option<&SingleLineEditor> {
         match &self.top_bar {
-            TopBarMode::Search => Some(&self.search_editor),
+            TopBarMode::Search | TopBarMode::EditAppGroup { .. } => Some(&self.search_editor),
             TopBarMode::RenameFolder { editor, .. }
             | TopBarMode::CreateAppGroup { editor, .. } => Some(editor),
             TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
@@ -42,7 +43,7 @@ impl AppState {
 
     pub fn active_editor_mut(&mut self) -> Option<&mut SingleLineEditor> {
         match &mut self.top_bar {
-            TopBarMode::Search => Some(&mut self.search_editor),
+            TopBarMode::Search | TopBarMode::EditAppGroup { .. } => Some(&mut self.search_editor),
             TopBarMode::RenameFolder { editor, .. }
             | TopBarMode::CreateAppGroup { editor, .. } => Some(editor),
             TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
@@ -53,7 +54,11 @@ impl AppState {
         self.search_selected = 0;
         self.scroll_offset = 0.0;
         self.cancel_list_scroll_cue();
-        self.refresh_search_results();
+        if self.is_editing_app_group() {
+            self.refresh_group_picker_results();
+        } else {
+            self.refresh_search_results();
+        }
         self.rebuild_layout();
     }
 
@@ -183,7 +188,9 @@ impl AppState {
     }
 
     pub fn on_search_char(&mut self, ch: char) -> bool {
-        if !self.is_search_active() || !self.search_editor.insert_char(ch) {
+        if !(self.is_search_active() || self.is_editing_app_group())
+            || !self.search_editor.insert_char(ch)
+        {
             return false;
         }
         self.sync_search_after_edit();
@@ -191,7 +198,7 @@ impl AppState {
     }
 
     pub fn clear_search_query(&mut self) -> bool {
-        if !self.is_search_active() || !self.search_editor.clear() {
+        if !(self.is_search_active() || self.is_editing_app_group()) || !self.search_editor.clear() {
             return false;
         }
         self.sync_search_after_edit();
@@ -199,7 +206,9 @@ impl AppState {
     }
 
     pub fn on_search_move_selection(&mut self, delta: isize) -> bool {
-        if !self.is_search_active() || self.search_results.is_empty() {
+        if !(self.is_search_active() || self.is_editing_app_group())
+            || self.search_results.is_empty()
+        {
             return false;
         }
         let len = self.search_results.len() as isize;

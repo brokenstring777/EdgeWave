@@ -45,7 +45,7 @@ impl TextCache {
             let rail_bubble = create_format(
                 &factory,
                 locale_ptr,
-                19.0,
+                15.5,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,

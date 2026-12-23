@@ -5,7 +5,7 @@ use crate::core::wave_physics::RAIL_COUNT;
 impl AppState {
     /// 键盘方向键 / Home / End 移动当前焦点行（支持主列表、弹出文件夹与壁纸欣赏态）。
     pub fn on_keyboard_move_vertical(&mut self, delta: isize) -> bool {
-        if self.is_search_active() {
+        if self.is_search_active() || self.is_editing_app_group() {
             return self.on_search_move_selection(delta);
         }
         // 若焦点在字母轨，上下键直接在有效字母槽间连续切换
@@ -17,6 +17,8 @@ impl AppState {
             let mut targets: Vec<HitTarget> = Vec::new();
             if pop.open_dir_btn.is_some() {
                 targets.push(HitTarget::PopoverOpenDirButton);
+            } else if pop.manage_group_btn.is_some() {
+                targets.push(HitTarget::PopoverManageGroupButton);
             }
             for r in &pop.rows {
                 targets.push(HitTarget::PopoverFileRow(r.index));
@@ -24,7 +26,11 @@ impl AppState {
             if !targets.is_empty()
                 && matches!(
                     self.keyboard_focus,
-                    Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_))
+                    Some(
+                        HitTarget::PopoverOpenDirButton
+                            | HitTarget::PopoverManageGroupButton
+                            | HitTarget::PopoverFileRow(_)
+                    )
                 )
             {
                 let cur = self
@@ -37,7 +43,9 @@ impl AppState {
                 self.keyboard_focus = Some(next_target.clone());
                 match next_target {
                     HitTarget::PopoverFileRow(row_idx) => self.ensure_popover_row_visible(row_idx),
-                    HitTarget::PopoverOpenDirButton => self.popover_scroll_offset = 0.0,
+                    HitTarget::PopoverOpenDirButton | HitTarget::PopoverManageGroupButton => {
+                        self.popover_scroll_offset = 0.0
+                    }
                     _ => {}
                 }
                 self.rebuild_layout();
@@ -87,7 +95,7 @@ impl AppState {
     }
 
     pub fn on_keyboard_home_end(&mut self, to_end: bool) -> bool {
-        if self.is_search_active() {
+        if self.is_search_active() || self.is_editing_app_group() {
             if self.search_results.is_empty() {
                 return false;
             }
@@ -106,7 +114,11 @@ impl AppState {
         if let Some(pop) = &self.layout.popover {
             if matches!(
                 self.keyboard_focus,
-                Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_))
+                Some(
+                    HitTarget::PopoverOpenDirButton
+                        | HitTarget::PopoverManageGroupButton
+                        | HitTarget::PopoverFileRow(_)
+                )
             ) && !pop.rows.is_empty()
             {
                 let row_idx = if to_end {
@@ -159,6 +171,8 @@ impl AppState {
         if let Some(pop) = &self.layout.popover {
             if pop.open_dir_btn.is_some() {
                 zones.push(HitTarget::PopoverOpenDirButton);
+            } else if pop.manage_group_btn.is_some() {
+                zones.push(HitTarget::PopoverManageGroupButton);
             } else if let Some(r0) = pop.rows.first() {
                 zones.push(HitTarget::PopoverFileRow(r0.index));
             }
@@ -169,7 +183,11 @@ impl AppState {
         let cur_zone = match &self.keyboard_focus {
             Some(HitTarget::RailSlot(_)) => Some(0),
             Some(HitTarget::AppRow(_) | HitTarget::FolderRow(_)) => Some(1),
-            Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_)) => Some(2),
+            Some(
+                HitTarget::PopoverOpenDirButton
+                | HitTarget::PopoverManageGroupButton
+                | HitTarget::PopoverFileRow(_),
+            ) => Some(2),
             _ => None,
         };
         let next_zone = match cur_zone {
@@ -220,6 +238,11 @@ impl AppState {
 
     /// 回车 / 空格激活当前键盘焦点项并触发青音标准轻点脉冲。
     pub fn on_keyboard_activate(&mut self) -> ClickOutcome {
+        if self.is_editing_app_group() {
+            return self
+                .selected_group_picker_app_name()
+                .map_or(ClickOutcome::None, ClickOutcome::ToggleGroupMember);
+        }
         if self.is_search_active() {
             if let Some(target) = self.selected_search_target() {
                 return ClickOutcome::LaunchAndHide(target);

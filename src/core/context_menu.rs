@@ -43,7 +43,9 @@ pub enum ContextMenuTarget {
         can_move_up: bool,
         can_move_down: bool,
     },
-    Blank,
+    Blank {
+        is_desktop_only: bool,
+    },
 }
 
 impl ContextMenuTarget {
@@ -52,7 +54,7 @@ impl ContextMenuTarget {
             Self::App { target, .. } => Some(target.as_str()),
             Self::PopoverFile { path, .. } => Some(path.as_str()),
             Self::Folder { path, .. } => path.as_deref(),
-            Self::Blank => None,
+            Self::Blank { .. } => None,
         }
     }
 }
@@ -68,6 +70,7 @@ pub enum ContextMenuAction {
     MoveFavoriteToBottom,
     ToggleAppGroup(usize),
     CreateAppGroup,
+    ManageGroupMembers,
     RemoveFromCurrentGroup,
     PinSubfolder,
     HideApp,

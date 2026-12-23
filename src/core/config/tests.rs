@@ -51,6 +51,7 @@ fn default_toml_parses_cleanly() {
     assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
     assert!(!cfg.appearance.follow_wallpaper_accent);
     assert!(!cfg.appearance.live_backdrop_refresh);
+    assert!(!cfg.appearance.rail_scrub_bubble);
     assert_eq!(cfg.resolved_icon_style(), IconStyle::LiquidGlass);
     assert!((cfg.appearance.wave_max_offset_px - 6.0).abs() < 0.001);
     assert_eq!(cfg.folders.len(), 3);
@@ -78,8 +79,14 @@ side = "right"
     assert_eq!(cfg.resolved_glass_reflection(), GlassReflection::Soft);
     assert!(!cfg.appearance.follow_wallpaper_accent);
     assert!(!cfg.appearance.live_backdrop_refresh);
+    assert!(!cfg.appearance.rail_scrub_bubble);
     assert!((cfg.appearance.scrim_max_opacity - 0.56).abs() < 0.001);
     assert!(cfg.filters.include_uwp);
+    let mut toggled = cfg;
+    assert!(toggled.toggle_rail_scrub_bubble());
+    assert!(toggled.appearance.rail_scrub_bubble);
+    assert!(!toggled.toggle_rail_scrub_bubble());
+    assert!(!toggled.appearance.rail_scrub_bubble);
 }
 
 #[test]
@@ -657,22 +664,32 @@ fn folder_rename_and_sort_toggle_roundtrip() {
 }
 
 #[test]
-fn live_backdrop_refresh_defaults_false_and_toggles_roundtrip() {
+fn live_backdrop_mode_defaults_off_preserves_interval_and_roundtrips() {
     let mut cfg = AppConfig::default();
     assert!(!cfg.appearance.live_backdrop_refresh);
+    assert_eq!(cfg.resolved_live_backdrop_interval_ms(), 850);
+    assert!(!cfg.set_live_backdrop_mode(None));
 
-    assert!(cfg.toggle_live_backdrop_refresh());
+    // 开启并切到流畅档 (500ms)
+    assert!(cfg.set_live_backdrop_mode(Some(LiveBackdropIntervalPreset::Fast)));
     assert!(cfg.appearance.live_backdrop_refresh);
+    assert_eq!(cfg.resolved_live_backdrop_interval_ms(), 500);
+    assert!(!cfg.set_live_backdrop_mode(Some(LiveBackdropIntervalPreset::Fast)));
+
     let serialized = toml::to_string_pretty(&cfg).expect("序列化必须成功");
     let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化必须成功");
     assert!(reparsed.appearance.live_backdrop_refresh);
+    assert_eq!(reparsed.resolved_live_backdrop_interval_ms(), 500);
 
+    // 关闭时保留原间隔 (500ms)
     let mut off = reparsed;
-    assert!(!off.toggle_live_backdrop_refresh());
+    assert!(off.set_live_backdrop_mode(None));
     assert!(!off.appearance.live_backdrop_refresh);
+    assert_eq!(off.resolved_live_backdrop_interval_ms(), 500);
     let serialized_off = toml::to_string_pretty(&off).expect("序列化必须成功");
     let reparsed_off: AppConfig = toml::from_str(&serialized_off).expect("反序列化必须成功");
     assert!(!reparsed_off.appearance.live_backdrop_refresh);
+    assert_eq!(reparsed_off.resolved_live_backdrop_interval_ms(), 500);
 }
 
 #[test]

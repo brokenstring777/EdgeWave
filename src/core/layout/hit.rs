@@ -39,6 +39,11 @@ impl LayoutFrame {
                     return HitTarget::PopoverOpenDirButton;
                 }
             }
+            if let Some(btn) = pop.manage_group_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::PopoverManageGroupButton;
+                }
+            }
             if pop.list_clip_rect.contains(x, y) {
                 for row in &pop.rows {
                     if row.rect.contains(x, y) {

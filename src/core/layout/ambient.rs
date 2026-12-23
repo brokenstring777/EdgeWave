@@ -1,6 +1,6 @@
 use super::{
-    build_row, LayoutFrame, PanelSide, RectF, RowLayout, LIST_WIDTH_DIP, RAIL_LIST_GAP_DIP,
-    RAIL_WIDTH_DIP, ROW_HEIGHT_DIP,
+    build_row, LayoutFrame, PanelSide, RectF, RowLayout, LIST_WIDTH_DIP, RAIL_WIDTH_DIP,
+    ROW_HEIGHT_DIP,
 };
 
 #[derive(Debug, Clone)]
@@ -13,12 +13,24 @@ pub struct OnboardingLayout {
 }
 
 impl OnboardingLayout {
+    #[cfg(test)]
     pub fn compute(width_dip: f32, height_dip: f32, side: PanelSide) -> Self {
+        Self::compute_with_gap(width_dip, height_dip, side, super::RAIL_LIST_GAP_DIP)
+    }
+
+    pub fn compute_with_gap(
+        width_dip: f32,
+        height_dip: f32,
+        side: PanelSide,
+        rail_list_gap_dip: f32,
+    ) -> Self {
         let card_w = 276.0_f32.min((width_dip - RAIL_WIDTH_DIP - 18.0).max(200.0));
         let card_h = 224.0;
         let list_x = match side {
-            PanelSide::Left => RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP,
-            PanelSide::Right => (width_dip - RAIL_WIDTH_DIP - RAIL_LIST_GAP_DIP - LIST_WIDTH_DIP).max(8.0),
+            PanelSide::Left => RAIL_WIDTH_DIP + rail_list_gap_dip,
+            PanelSide::Right => {
+                (width_dip - RAIL_WIDTH_DIP - rail_list_gap_dip - LIST_WIDTH_DIP).max(8.0)
+            }
         };
         let raw_x = list_x - 6.0;
         let min_x = match side {

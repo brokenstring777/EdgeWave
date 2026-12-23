@@ -3,6 +3,7 @@ mod backdrop_refresh;
 mod context_actions;
 mod event_pump;
 mod frame_render;
+mod group_picker;
 mod host_actions;
 mod host_lifecycle;
 mod msg_handlers;

@@ -363,9 +363,9 @@ impl AppState {
         if matches!(pressed, Some(HitTarget::RailSlot(_))) {
             let slot = self.layout.rail_slot_for_y(y);
             let switched = self.wave.slot_has_items(slot)
-                && (slot != self.active_slot || self.is_search_active());
+                && (slot != self.active_slot || self.is_search_active() || self.is_editing_app_group());
             if switched {
-                if self.is_search_active() {
+                if self.is_search_active() || self.is_editing_app_group() {
                     self.top_bar = TopBarMode::Hidden;
                     self.search_editor.clear();
                     self.search_results.clear();
@@ -409,9 +409,11 @@ impl AppState {
         match target {
             HitTarget::RailSlot(slot) => {
                 if self.wave.slot_has_items(slot)
-                    && (slot != self.active_slot || self.is_search_active())
+                    && (slot != self.active_slot
+                        || self.is_search_active()
+                        || self.is_editing_app_group())
                 {
-                    if self.is_search_active() {
+                    if self.is_search_active() || self.is_editing_app_group() {
                         self.top_bar = TopBarMode::Hidden;
                         self.search_editor.clear();
                         self.search_results.clear();
@@ -436,7 +438,11 @@ impl AppState {
             }
             HitTarget::AppRow(id) => {
                 if let Some(app) = self.find_app(&id) {
-                    ClickOutcome::LaunchAndHide(app.target.clone())
+                    if self.is_editing_app_group() {
+                        ClickOutcome::ToggleGroupMember(app.name.clone())
+                    } else {
+                        ClickOutcome::LaunchAndHide(app.target.clone())
+                    }
                 } else {
                     ClickOutcome::None
                 }
@@ -457,6 +463,16 @@ impl AppState {
                     ClickOutcome::None
                 }
             }
+            HitTarget::PopoverManageGroupButton => {
+                if let Some(spec) = self
+                    .open_folder_spec()
+                    .filter(|f| f.kind == crate::core::model::FolderKind::AppGroup)
+                {
+                    ClickOutcome::ManageAppGroup(spec.id.clone())
+                } else {
+                    ClickOutcome::None
+                }
+            }
             HitTarget::PopoverFileRow(idx) => {
                 if let Some(item) = self.popover_items.get(idx) {
                     ClickOutcome::LaunchAndHide(item.path.clone())
@@ -468,6 +484,7 @@ impl AppState {
             HitTarget::TopBarField => ClickOutcome::FocusTopBar(0.0),
             HitTarget::TopBarAction => ClickOutcome::TopBarAction,
             HitTarget::EmptySwitchAppsMode => ClickOutcome::SwitchToAppsMode,
+            HitTarget::None if self.is_editing_app_group() => ClickOutcome::TopBarAction,
             _ => ClickOutcome::None,
         }
     }

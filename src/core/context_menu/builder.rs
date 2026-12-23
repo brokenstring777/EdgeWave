@@ -353,9 +353,21 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     false,
                     false,
                 ));
+            } else {
+                out.push(item(
+                    t.menu_manage_group_members,
+                    ContextMenuAction::ManageGroupMembers,
+                    false,
+                    false,
+                    false,
+                ));
             }
             out.push(item(
-                t.menu_rename_folder,
+                if path.is_some() {
+                    t.menu_rename_folder
+                } else {
+                    t.menu_rename_group
+                },
                 ContextMenuAction::RenameFolder,
                 path.is_some(),
                 false,
@@ -408,7 +420,11 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                 ));
             }
             out.push(item(
-                t.menu_remove_folder,
+                if path.is_some() {
+                    t.menu_remove_folder
+                } else {
+                    t.menu_remove_group
+                },
                 ContextMenuAction::RemoveFolder,
                 true,
                 true,
@@ -427,56 +443,20 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
             }
             out
         }
-        ContextMenuTarget::Blank => vec![
+        ContextMenuTarget::Blank { is_desktop_only } => vec![
+            item(t.menu_add_shortcut_favorites, ContextMenuAction::AddShortcutToFavorites, false, false, false),
+            item(t.menu_add_shortcut_panel, ContextMenuAction::AddShortcutToPanel, false, false, false),
+            item(t.menu_add_folder, ContextMenuAction::AddFolder, false, false, false),
+            item(t.menu_create_app_group, ContextMenuAction::CreateAppGroup, false, false, false),
             item(
-                t.menu_add_shortcut_favorites,
-                ContextMenuAction::AddShortcutToFavorites,
-                false,
-                false,
-                false,
-            ),
-            item(
-                t.menu_add_shortcut_panel,
-                ContextMenuAction::AddShortcutToPanel,
-                false,
-                false,
-                false,
-            ),
-            item(
-                t.menu_add_folder,
-                ContextMenuAction::AddFolder,
-                false,
-                false,
-                false,
-            ),
-            item(
-                t.menu_create_app_group,
-                ContextMenuAction::CreateAppGroup,
-                false,
-                false,
-                false,
-            ),
-            item(
-                t.menu_refresh_desktop,
+                if *is_desktop_only { t.menu_refresh_desktop } else { t.menu_refresh_apps },
                 ContextMenuAction::Rescan,
                 true,
                 false,
                 false,
             ),
-            item(
-                t.menu_open_desktop,
-                ContextMenuAction::OpenDesktopDir,
-                false,
-                false,
-                false,
-            ),
-            item(
-                t.menu_collapse_panel,
-                ContextMenuAction::HidePanel,
-                true,
-                false,
-                false,
-            ),
+            item(t.menu_open_desktop, ContextMenuAction::OpenDesktopDir, false, false, false),
+            item(t.menu_collapse_panel, ContextMenuAction::HidePanel, true, false, false),
         ],
     }
 }

@@ -10,6 +10,7 @@ use super::surfaces::{
 use crate::app::AppState;
 use crate::core::i18n;
 use crate::core::layout::{HitTarget, PopoverLayout};
+use crate::core::model::FolderKind;
 use crate::core::qyin_glass::GlassDensity;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
@@ -70,13 +71,20 @@ pub(super) unsafe fn draw_popover(
         with_alpha(palette.text_shadow, panel_alpha),
     );
 
-    if let Some(btn) = pop.open_dir_btn {
+    let header_btn = pop
+        .open_dir_btn
+        .map(|btn| (btn, HitTarget::PopoverOpenDirButton, t.open_folder))
+        .or_else(|| {
+            pop.manage_group_btn
+                .map(|btn| (btn, HitTarget::PopoverManageGroupButton, t.popover_manage_group))
+        });
+    if let Some((btn, target, label)) = header_btn {
         let m = &app.popover_btn_motion;
         let tx = if reduced { 0.0 } else { m.dx * 12.0 };
         let ty = if reduced { 0.0 } else { m.dy * 8.0 };
         let btn_rect = to_d2d_rect(shift_rect_xy(btn, tx, ty));
-        let kb_focused = app.keyboard_focus == Some(HitTarget::PopoverOpenDirButton);
-        let hovered = kb_focused || app.hover == HitTarget::PopoverOpenDirButton;
+        let kb_focused = app.keyboard_focus == Some(target.clone());
+        let hovered = kb_focused || app.hover == target;
         let show_full = hovered || m.pressure > 0.02;
         match app.glass_style.density {
             GlassDensity::Minimal => {
@@ -134,7 +142,7 @@ pub(super) unsafe fn draw_popover(
         draw_text_with_shadow(
             ctx,
             sb,
-            t.open_folder,
+            label,
             &text.badge,
             btn_rect,
             with_alpha(palette.text_primary, panel_alpha),
@@ -172,10 +180,18 @@ pub(super) unsafe fn draw_popover(
     }
 
     if pop.rows.is_empty() {
+        let is_group = app
+            .open_folder_spec()
+            .is_some_and(|f| f.kind == FolderKind::AppGroup);
+        let empty_text = if is_group {
+            t.popover_empty_group
+        } else {
+            t.popover_empty
+        };
         draw_text_with_shadow(
             ctx,
             sb,
-            t.popover_empty,
+            empty_text,
             &text.subtitle,
             D2D_RECT_F {
                 left: card_rect.left + 16.0,
@@ -387,7 +403,7 @@ unsafe fn draw_popover_scroll_cues(
         sb,
         thumb_rect,
         1.25,
-        with_alpha(palette.text_secondary, panel_alpha * 0.42),
+        with_alpha(palette.scroll_thumb, panel_alpha),
         None,
     );
 }

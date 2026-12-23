@@ -87,6 +87,55 @@ pub(super) unsafe fn handle_keydown(
             return LRESULT(0);
         }
 
+        if host.app.is_editing_app_group() {
+            if vk == u32::from(VK_ESCAPE.0) {
+                if host.app.clear_group_picker_filter_if_non_empty() {
+                    host.sync_ime_anchor();
+                    host.dirty = true;
+                    host.request_frame();
+                } else {
+                    host.exit_group_picker(true);
+                }
+            } else if vk == u32::from(VK_RETURN.0)
+                || (vk == u32::from(VK_SPACE.0)
+                    && (host.app.search_editor.text().is_empty()
+                        || matches!(host.app.keyboard_focus, Some(HitTarget::AppRow(_)))))
+            {
+                if let Some(name) = host.app.selected_group_picker_app_name() {
+                    host.toggle_group_picker_app(&name);
+                }
+            } else if vk == u32::from(VK_UP.0) {
+                if host.app.on_search_move_selection(-1) {
+                    host.dirty = true;
+                    host.request_frame();
+                }
+            } else if vk == u32::from(VK_DOWN.0) {
+                if host.app.on_search_move_selection(1) {
+                    host.dirty = true;
+                    host.request_frame();
+                }
+            } else if (vk == u32::from(VK_HOME.0) || vk == u32::from(VK_END.0))
+                && host.app.search_editor.text().is_empty()
+            {
+                if host.app.on_keyboard_home_end(vk == u32::from(VK_END.0)) {
+                    host.dirty = true;
+                    host.request_frame();
+                }
+            } else {
+                let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
+                if host.handle_editor_keydown(vk, ctrl) {
+                    return LRESULT(0);
+                }
+                drop(host);
+                return if msg == WM_SYSKEYDOWN {
+                    LRESULT(0)
+                } else {
+                    DefWindowProcW(hwnd, msg, wparam, lparam)
+                };
+            }
+            return LRESULT(0);
+        }
+
         if vk == u32::from(VK_ESCAPE.0) {
             if host.app.close_context_menu() {
                 host.watcher
@@ -105,7 +154,11 @@ pub(super) unsafe fn handle_keydown(
             } else if host.app.open_folder_id.is_some()
                 && matches!(
                     host.app.keyboard_focus,
-                    Some(HitTarget::PopoverOpenDirButton | HitTarget::PopoverFileRow(_))
+                    Some(
+                        HitTarget::PopoverOpenDirButton
+                            | HitTarget::PopoverManageGroupButton
+                            | HitTarget::PopoverFileRow(_)
+                    )
                 )
             {
                 if let Some(fid) = host.app.open_folder_id.clone() {
@@ -179,7 +232,19 @@ pub(super) unsafe fn handle_keydown(
                 if towards_list {
                     if let Some(HitTarget::FolderRow(fid)) = host.app.keyboard_focus.clone() {
                         host.open_folder_popover(&fid);
-                        host.app.keyboard_focus = Some(HitTarget::PopoverOpenDirButton);
+                        host.app.keyboard_focus = Some(
+                            if host
+                                .app
+                                .layout
+                                .popover
+                                .as_ref()
+                                .is_some_and(|p| p.manage_group_btn.is_some())
+                            {
+                                HitTarget::PopoverManageGroupButton
+                            } else {
+                                HitTarget::PopoverOpenDirButton
+                            },
+                        );
                         host.dirty = true;
                         host.request_frame();
                     } else if host.app.on_keyboard_tab(false) {
@@ -200,9 +265,27 @@ pub(super) unsafe fn handle_keydown(
                     }
                     ClickOutcome::OpenFolder(fid) => {
                         host.open_folder_popover(&fid);
-                        host.app.keyboard_focus = Some(HitTarget::PopoverOpenDirButton);
+                        host.app.keyboard_focus = Some(
+                            if host
+                                .app
+                                .layout
+                                .popover
+                                .as_ref()
+                                .is_some_and(|p| p.manage_group_btn.is_some())
+                            {
+                                HitTarget::PopoverManageGroupButton
+                            } else {
+                                HitTarget::PopoverOpenDirButton
+                            },
+                        );
                         host.dirty = true;
                         host.request_frame();
+                    }
+                    ClickOutcome::ManageAppGroup(gid) => {
+                        host.open_app_group_manage(&gid);
+                    }
+                    ClickOutcome::ToggleGroupMember(name) => {
+                        host.toggle_group_picker_app(&name);
                     }
                     ClickOutcome::NeedFrame => {
                         host.dirty = true;
@@ -229,7 +312,8 @@ pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESUL
         if msg == WM_CHAR
             && (host.app.is_search_active()
                 || host.app.is_renaming_folder()
-                || host.app.is_creating_app_group())
+                || host.app.is_creating_app_group()
+                || host.app.is_editing_app_group())
         {
             let code = (wparam.0 & 0xFFFF) as u16;
             let ch_opt = if (0xD800..=0xDBFF).contains(&code) {

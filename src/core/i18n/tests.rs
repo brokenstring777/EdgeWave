@@ -83,11 +83,20 @@ fn formatted_status_texts_follow_language() {
     assert_eq!(UiLang::ZhCn.hotkey_in_use("Alt+Z"), "Alt+Z 已被占用，请换组合键");
     assert_eq!(UiLang::EnUs.hotkey_in_use("Alt+Z"), "Alt+Z is in use");
     assert!(UiLang::ZhCn.tray_toggle_hotkey("Alt+Z", true).contains("冲突"));
+    assert!(UiLang::ZhCn
+        .hotkey_register_failed("Alt+Z")
+        .contains("搜索快捷键 > 更换快捷键..."));
     assert!(UiLang::EnUs
         .hotkey_register_failed("Alt+Z")
-        .contains("Change Search Hotkey..."));
+        .contains("Search Shortcut > Change Shortcut..."));
+    assert!(UiLang::ZhCn.autostart_failed(true, "denied").contains("开机自动启动"));
     assert!(UiLang::EnUs.autostart_failed(false, "denied").contains("disable"));
-    assert!(UiLang::EnUs.tray_remove_custom_item("Tool", true).contains("missing"));
+    assert_eq!(UiLang::EnUs.tray_remove_custom_root(1), "Remove Custom Shortcut (1)");
+    assert_eq!(UiLang::EnUs.tray_remove_custom_root(3), "Remove Custom Shortcuts (3)");
+    assert!(UiLang::ZhCn.tray_remove_custom_item("Tool", true).contains("找不到文件"));
+    assert!(UiLang::EnUs.tray_remove_custom_item("Tool", true).contains("not found"));
+    assert_eq!(UiLang::EnUs.toast_group_updated(1), "Updated group (1 item)");
+    assert_eq!(UiLang::EnUs.toast_group_updated(3), "Updated group (3 items)");
 }
 
 #[test]
@@ -96,19 +105,19 @@ fn quiet_list_formatted_texts_follow_language() {
     assert_eq!(UiLang::EnUs.tray_quiet_list_root(0), "Fullscreen & Quiet");
     assert_eq!(UiLang::ZhCn.tray_quiet_list_root(3), "全屏与免打扰 (3)");
     assert_eq!(UiLang::EnUs.tray_quiet_list_root(3), "Fullscreen & Quiet (3)");
-    assert_eq!(UiLang::ZhCn.tray_quiet_add_fg("Code.exe"), "静默当前应用: Code.exe");
-    assert_eq!(UiLang::EnUs.tray_quiet_add_fg("Code.exe"), "Silence Current: Code.exe");
+    assert_eq!(UiLang::ZhCn.tray_quiet_add_fg("Code.exe"), "暂不触发: Code.exe");
+    assert_eq!(UiLang::EnUs.tray_quiet_add_fg("Code.exe"), "Pause for: Code.exe");
     assert_eq!(
         UiLang::ZhCn.tray_quiet_remove_fg("Code.exe"),
-        "已静默: Code.exe（点击移除）"
+        "已暂停触发: Code.exe（点此恢复）"
     );
     assert_eq!(
         UiLang::EnUs.tray_quiet_remove_fg("Code.exe"),
-        "Silenced: Code.exe (Click to remove)"
+        "Paused for: Code.exe (Resume)"
     );
-    assert_eq!(UiLang::ZhCn.tray_quiet_remove_item("vlc.exe"), "移除: vlc.exe");
-    assert_eq!(UiLang::EnUs.tray_quiet_remove_item("vlc.exe"), "Remove: vlc.exe");
-    assert_eq!(UiLang::ZhCn.tray_quiet_clear_all(2), "清空名单 (2)");
+    assert_eq!(UiLang::ZhCn.tray_quiet_remove_item("vlc.exe"), "恢复触发: vlc.exe");
+    assert_eq!(UiLang::EnUs.tray_quiet_remove_item("vlc.exe"), "Resume: vlc.exe");
+    assert_eq!(UiLang::ZhCn.tray_quiet_clear_all(2), "清空暂停名单 (2)");
     assert_eq!(UiLang::EnUs.tray_quiet_clear_all(2), "Clear List (2)");
 }
 
@@ -151,6 +160,7 @@ fn english_texts_and_formatters_have_no_non_whitelist_cjk() {
         UiLang::EnUs.hotkey_register_failed("Alt+Z"),
         UiLang::EnUs.autostart_failed(true, "denied"),
         UiLang::EnUs.autostart_failed(false, "denied"),
+        UiLang::EnUs.tray_remove_custom_root(1),
         UiLang::EnUs.tray_remove_custom_root(3),
         UiLang::EnUs.tray_remove_custom_item("Tool", false),
         UiLang::EnUs.tray_remove_custom_item("Tool", true),
@@ -165,6 +175,9 @@ fn english_texts_and_formatters_have_no_non_whitelist_cjk() {
         UiLang::EnUs.tray_quiet_clear_all(3),
         UiLang::EnUs.menu_add_to_group("Work"),
         UiLang::EnUs.menu_remove_from_group("Work"),
+        UiLang::EnUs.toast_group_updated(1),
+        UiLang::EnUs.toast_group_updated(3),
+        UiLang::EnUs.group_picker_placeholder("Work", 3),
         format_ambient_date(12, 23, 3, UiLang::EnUs),
     ];
     for text in formatted {

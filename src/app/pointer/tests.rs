@@ -87,6 +87,7 @@ fn clicking_top_bar_field_preserves_folder_rename_draft() {
 #[test]
 fn clicking_open_folder_collapses_and_suppresses_immediate_hover_reopen() {
     let mut app = make_app_state();
+    app.on_resize(620.0, 800.0);
     let _ = app.open_folder("dir1");
     assert_eq!(app.open_folder_id.as_deref(), Some("dir1"));
 

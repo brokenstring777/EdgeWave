@@ -6,7 +6,7 @@
 //!    仅依赖一次性低开销 Win32 定时器唤醒淡出；
 //! 3. `FadeOut`（0.24s）：柔和淡出至 0 后自动销毁并回收窗口绘制区域。
 
-use crate::core::layout::{PanelSide, LIST_WIDTH_DIP, RAIL_LIST_GAP_DIP, RAIL_WIDTH_DIP};
+use crate::core::layout::{PanelSide, LIST_WIDTH_DIP, RAIL_WIDTH_DIP};
 use crate::core::model::RectF;
 
 /// Toast 静止保持时长（毫秒），供一次性定时器触发淡出。
@@ -166,6 +166,8 @@ impl ToastState {
 }
 
 /// 计算 Toast 胶囊在主列表列安全区内的逻辑矩形（绝不侵入顶部/底部任务栏）。
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub fn compute_toast_rect(
     width_dip: f32,
     height_dip: f32,
@@ -175,9 +177,32 @@ pub fn compute_toast_rect(
     text_width_dip: f32,
     slide_y_dip: f32,
 ) -> RectF {
+    compute_toast_rect_with_gap(
+        width_dip,
+        height_dip,
+        side,
+        work_inset_top_dip,
+        work_inset_bottom_dip,
+        text_width_dip,
+        slide_y_dip,
+        crate::core::layout::RAIL_LIST_GAP_DIP,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compute_toast_rect_with_gap(
+    width_dip: f32,
+    height_dip: f32,
+    side: PanelSide,
+    work_inset_top_dip: f32,
+    work_inset_bottom_dip: f32,
+    text_width_dip: f32,
+    slide_y_dip: f32,
+    rail_list_gap_dip: f32,
+) -> RectF {
     let list_x = match side {
-        PanelSide::Left => RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP,
-        PanelSide::Right => (width_dip - RAIL_WIDTH_DIP - RAIL_LIST_GAP_DIP - LIST_WIDTH_DIP).max(0.0),
+        PanelSide::Left => RAIL_WIDTH_DIP + rail_list_gap_dip,
+        PanelSide::Right => (width_dip - RAIL_WIDTH_DIP - rail_list_gap_dip - LIST_WIDTH_DIP).max(0.0),
     };
     let max_w = LIST_WIDTH_DIP.min((width_dip - 16.0).max(TOAST_MIN_WIDTH_DIP));
     let w = (text_width_dip + TOAST_PAD_X_DIP * 2.0).clamp(TOAST_MIN_WIDTH_DIP, max_w);
@@ -251,6 +276,7 @@ mod tests {
 
     #[test]
     fn compute_toast_rect_stays_within_list_column_and_above_taskbar() {
+        use crate::core::layout::RAIL_LIST_GAP_DIP;
         let left = compute_toast_rect(360.0, 900.0, PanelSide::Left, 0.0, 48.0, 90.0, 0.0);
         assert!(left.x >= RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP - 0.1);
         assert!(left.x + left.w <= RAIL_WIDTH_DIP + RAIL_LIST_GAP_DIP + LIST_WIDTH_DIP + 0.1);

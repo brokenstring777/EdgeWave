@@ -193,24 +193,26 @@ impl WindowHost {
                 self.update_wallpaper_poll_timer();
                 logger::info(&format!("托盘切换跟随壁纸主题色: enabled={enabled}"));
             }
-            TrayAction::ToggleLiveBackdrop => {
+            TrayAction::SetLiveBackdropMode(mode) => {
                 let mut cfg = self.app.config.clone();
-                let enabled = cfg.toggle_live_backdrop_refresh();
-                self.apply_saved_config(cfg, "动态壁纸实时跟随开关");
-                self.update_live_backdrop_timer();
-                if enabled && self.app.is_visible() && self.ensure_glass_ready() {
-                    let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
-                }
-                logger::info(&format!("托盘切换动态壁纸实时跟随: enabled={enabled}"));
-            }
-            TrayAction::SetLiveBackdropInterval(preset) => {
-                let ms = preset.interval_ms();
-                if self.app.config.resolved_live_backdrop_interval_ms() != ms {
-                    let mut cfg = self.app.config.clone();
-                    cfg.set_live_backdrop_interval_ms(ms);
-                    self.apply_saved_config(cfg, "动态壁纸跟随频率");
+                if cfg.set_live_backdrop_mode(mode) {
+                    self.apply_saved_config(cfg, "动态壁纸玻璃刷新");
                     self.update_live_backdrop_timer();
-                    logger::info(&format!("托盘切换动态壁纸跟随频率: {ms}ms"));
+                    if mode.is_some()
+                        && self.app.is_visible()
+                        && self
+                            .app
+                            .config
+                            .resolved_glass_density()
+                            .allows_backdrop_capture()
+                        && self.ensure_glass_ready()
+                    {
+                        let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
+                    }
+                    logger::info(&format!(
+                        "托盘切换动态壁纸玻璃刷新: mode={mode:?}, interval_ms={}",
+                        self.app.config.resolved_live_backdrop_interval_ms()
+                    ));
                 }
             }
             TrayAction::ToggleLiquidGlassIcons => {
@@ -221,6 +223,20 @@ impl WindowHost {
                     cfg.appearance.icon_style
                 ));
                 self.persist_and_rescan(cfg);
+            }
+            TrayAction::ToggleRailScrubBubble => {
+                let mut cfg = self.app.config.clone();
+                let enabled = cfg.toggle_rail_scrub_bubble();
+                self.apply_saved_config(cfg, "字母轨悬浮气泡");
+                if !enabled {
+                    self.app.rail_bubble.reset();
+                }
+                if self.app.is_visible() {
+                    self.sync_panel_geometry(false, None);
+                    self.dirty = true;
+                    self.request_frame();
+                }
+                logger::info(&format!("托盘切换字母轨悬浮气泡: enabled={enabled}"));
             }
             TrayAction::SetDesktopMode => {
                 let mut cfg = self.app.config.clone();
@@ -298,9 +314,7 @@ impl WindowHost {
                 let enable = !auto_on;
                 if let Err(err) = autostart::set_enabled(enable) {
                     let action_label = if enable { "开启" } else { "关闭" };
-                    logger::error(&format!(
-                        "{action_label}「登录 Windows 后自动启动」失败: {err}"
-                    ));
+                    logger::error(&format!("{action_label}「开机自动启动」失败: {err}"));
                     let message = self.app.ui_lang.autostart_failed(enable, &err);
                     self.notify_warning(&message);
                 }

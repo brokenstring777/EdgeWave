@@ -31,6 +31,7 @@ fn scrollable_snapshot(count: usize) -> LauncherSnapshot {
 #[test]
 fn rail_bubble_is_region_only_while_visible_and_reclaimed_after_fade() {
     let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
+    app.config.appearance.rail_scrub_bubble = true;
     app.on_show();
     app.active_slot = 23;
     app.rebuild_layout();

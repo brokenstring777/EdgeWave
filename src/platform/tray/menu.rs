@@ -223,107 +223,39 @@ unsafe fn populate_system_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
 /// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
 unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     let t = i18n::texts(state.ui_lang);
-    // 快速预设：密度 + 主题
-    append_check(
-        sub,
-        CMD_DENSITY_MINIMAL,
-        t.tray_density_minimal,
-        state.glass_density == GlassDensity::Minimal,
-    );
-    append_check(
-        sub,
-        CMD_DENSITY_BALANCED,
-        t.tray_density_balanced,
-        state.glass_density == GlassDensity::Balanced,
-    );
-    append_check(
-        sub,
-        CMD_DENSITY_CRYSTAL,
-        t.tray_density_crystal,
-        state.glass_density == GlassDensity::Crystal,
-    );
-    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     let theme_norm = match state.theme_mode.trim().to_ascii_lowercase().as_str() {
         "light" => "light",
         "dark" => "dark",
         _ => "auto",
     };
-    append_check(sub, CMD_THEME_AUTO, t.tray_theme_auto, theme_norm == "auto");
-    append_check(sub, CMD_THEME_LIGHT, t.tray_theme_light, theme_norm == "light");
-    append_check(sub, CMD_THEME_DARK, t.tray_theme_dark, theme_norm == "dark");
-    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
-    attach_submenu(sub, t.tray_appearance_advanced_submenu, |adv| {
-        populate_appearance_advanced_submenu(adv, state);
+    attach_submenu(sub, t.tray_theme_submenu, |child| {
+        append_check(child, CMD_THEME_AUTO, t.tray_theme_auto, theme_norm == "auto");
+        append_check(child, CMD_THEME_LIGHT, t.tray_theme_light, theme_norm == "light");
+        append_check(child, CMD_THEME_DARK, t.tray_theme_dark, theme_norm == "dark");
     });
-}
-
-/// # Safety
-/// `sub` 必须是由 `CreatePopupMenu` 创建且仍有效的子菜单句柄。
-unsafe fn populate_appearance_advanced_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
-    let t = i18n::texts(state.ui_lang);
-    append_check(
-        sub,
-        CMD_REFL_CRYSTAL,
-        t.tray_reflection_crystal,
-        state.glass_reflection == GlassReflection::Crystal,
-    );
-    append_check(
-        sub,
-        CMD_REFL_SOFT,
-        t.tray_reflection_soft,
-        state.glass_reflection == GlassReflection::Soft,
-    );
-    append_check(
-        sub,
-        CMD_REFL_SUBTLE,
-        t.tray_reflection_subtle,
-        state.glass_reflection == GlassReflection::Subtle,
-    );
+    attach_submenu(sub, t.tray_density_submenu, |child| {
+        append_check(child, CMD_DENSITY_MINIMAL, t.tray_density_minimal, state.glass_density == GlassDensity::Minimal);
+        append_check(child, CMD_DENSITY_BALANCED, t.tray_density_balanced, state.glass_density == GlassDensity::Balanced);
+        append_check(child, CMD_DENSITY_CRYSTAL, t.tray_density_crystal, state.glass_density == GlassDensity::Crystal);
+    });
+    attach_submenu(sub, t.tray_reflection_submenu, |child| {
+        append_check(child, CMD_REFL_SUBTLE, t.tray_reflection_subtle, state.glass_reflection == GlassReflection::Subtle);
+        append_check(child, CMD_REFL_SOFT, t.tray_reflection_soft, state.glass_reflection == GlassReflection::Soft);
+        append_check(child, CMD_REFL_CRYSTAL, t.tray_reflection_crystal, state.glass_reflection == GlassReflection::Crystal);
+    });
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
-    append_check(
-        sub,
-        CMD_TOGGLE_GLASS,
-        t.tray_liquid_glass_icons,
-        state.liquid_glass_icons,
-    );
-    append_check(
-        sub,
-        CMD_TOGGLE_ACCENT,
-        t.tray_wallpaper_accent,
-        state.wallpaper_accent,
-    );
-    append_check(
-        sub,
-        CMD_TOGGLE_AMBIENT,
-        t.tray_ambient,
-        state.desktop_ambient,
-    );
+    append_check(sub, CMD_TOGGLE_GLASS, t.tray_liquid_glass_icons, state.liquid_glass_icons);
+    append_check(sub, CMD_TOGGLE_RAIL_BUBBLE, t.tray_rail_scrub_bubble, state.rail_scrub_bubble);
+    append_check(sub, CMD_TOGGLE_ACCENT, t.tray_wallpaper_accent, state.wallpaper_accent);
+    append_check(sub, CMD_TOGGLE_AMBIENT, t.tray_ambient, state.desktop_ambient);
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
-    append_check(
-        sub,
-        CMD_TOGGLE_LIVE_BACKDROP,
-        t.tray_live_backdrop,
-        state.live_backdrop_refresh,
-    );
-    attach_submenu(sub, t.tray_live_interval_submenu, |child| {
-        append_check(
-            child,
-            CMD_LIVE_INT_FAST,
-            t.tray_live_interval_fast,
-            state.live_backdrop_interval_preset == Some(LiveBackdropIntervalPreset::Fast),
-        );
-        append_check(
-            child,
-            CMD_LIVE_INT_STANDARD,
-            t.tray_live_interval_standard,
-            state.live_backdrop_interval_preset == Some(LiveBackdropIntervalPreset::Standard),
-        );
-        append_check(
-            child,
-            CMD_LIVE_INT_ECO,
-            t.tray_live_interval_eco,
-            state.live_backdrop_interval_preset == Some(LiveBackdropIntervalPreset::Eco),
-        );
+    let live_on = state.live_backdrop_refresh;
+    let live_preset = state.live_backdrop_interval_preset;
+    attach_submenu(sub, t.tray_live_mode_submenu, |child| {
+        append_check(child, CMD_LIVE_OFF, t.tray_live_mode_off, !live_on);
+        append_check(child, CMD_LIVE_INT_ECO, t.tray_live_interval_eco, live_on && live_preset == Some(LiveBackdropIntervalPreset::Eco));
+        append_check(child, CMD_LIVE_INT_STANDARD, t.tray_live_interval_standard, live_on && live_preset == Some(LiveBackdropIntervalPreset::Standard));
+        append_check(child, CMD_LIVE_INT_FAST, t.tray_live_interval_fast, live_on && live_preset == Some(LiveBackdropIntervalPreset::Fast));
     });
 }
 

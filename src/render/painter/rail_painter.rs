@@ -79,13 +79,22 @@ pub(super) unsafe fn draw_rail(
         };
         let alpha = (app.wave.opacities[i] * panel_alpha).clamp(0.0, 1.0);
 
+        let dim_for_bubble =
+            is_active && app.config.appearance.rail_scrub_bubble && app.rail_bubble_alpha() > 0.5;
         let base_color = if is_active {
             palette.accent
         } else {
             palette.text_primary
         };
-        let fg = with_alpha(base_color, if is_active { panel_alpha } else { alpha });
-        let shadow = with_alpha(palette.text_shadow, alpha);
+        let fg_alpha = if dim_for_bubble {
+            panel_alpha * 0.28
+        } else if is_active {
+            panel_alpha
+        } else {
+            alpha
+        };
+        let fg = with_alpha(base_color, fg_alpha);
+        let shadow = with_alpha(palette.text_shadow, if dim_for_bubble { alpha * 0.28 } else { alpha });
 
         let rect = D2D_RECT_F {
             left: cx - 16.0,

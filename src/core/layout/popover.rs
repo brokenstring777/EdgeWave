@@ -16,6 +16,7 @@ pub struct PopoverLayout {
     pub panel_rect: RectF,
     pub title_rect: RectF,
     pub open_dir_btn: Option<RectF>,
+    pub manage_group_btn: Option<RectF>,
     pub divider_y: f32,
     pub list_clip_rect: RectF,
     pub scroll_offset: f32,
@@ -29,6 +30,7 @@ pub struct PopoverInput<'a> {
     pub folder_id: &'a str,
     pub item_count: usize,
     pub has_open_dir: bool,
+    pub has_manage_group: bool,
     pub scroll_offset: f32,
 }
 
@@ -66,13 +68,15 @@ pub(super) fn build_popover(
         h: panel_h,
     };
 
-    let open_dir_btn = input.has_open_dir.then_some(RectF {
+    let header_btn_rect = RectF {
         x: pop_x + POPOVER_WIDTH_DIP - 98.0,
         y: panel_y + 8.0,
         w: 88.0,
         h: 24.0,
-    });
-    let title_w = if input.has_open_dir {
+    };
+    let open_dir_btn = input.has_open_dir.then_some(header_btn_rect);
+    let manage_group_btn = (!input.has_open_dir && input.has_manage_group).then_some(header_btn_rect);
+    let title_w = if input.has_open_dir || input.has_manage_group {
         POPOVER_WIDTH_DIP - 122.0
     } else {
         POPOVER_WIDTH_DIP - 24.0
@@ -131,6 +135,7 @@ pub(super) fn build_popover(
         panel_rect,
         title_rect,
         open_dir_btn,
+        manage_group_btn,
         divider_y,
         list_clip_rect,
         scroll_offset,
@@ -171,6 +176,9 @@ pub(super) fn clamp_popover_vertical(
     pop.panel_rect.h = new_h;
     pop.title_rect.y = new_y + 6.0;
     if let Some(ref mut btn) = pop.open_dir_btn {
+        btn.y = new_y + 8.0;
+    }
+    if let Some(ref mut btn) = pop.manage_group_btn {
         btn.y = new_y + 8.0;
     }
     let divider_y = new_y + POPOVER_HEADER_H_DIP;

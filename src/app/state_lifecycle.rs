@@ -7,7 +7,7 @@ use crate::core::model::{LauncherSnapshot, RectF};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
-use crate::core::toast::{compute_toast_rect, ToastState};
+use crate::core::toast::{compute_toast_rect_with_gap, ToastState};
 use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
 use std::collections::HashMap;
 
@@ -160,6 +160,9 @@ impl AppState {
             config.appearance.exit_lock_ms,
             self.side == PanelSide::Right,
         );
+        if !config.appearance.rail_scrub_bubble {
+            self.rail_bubble.reset();
+        }
         self.config = config;
         self.sync_glass_style();
         self.close_context_menu();
@@ -198,6 +201,12 @@ impl AppState {
 
         if self.is_search_active() {
             self.refresh_search_results();
+        } else if let Some(gid) = self.active_group_picker_id().map(str::to_string) {
+            if self.snapshot.folders.iter().any(|f| f.id == gid) {
+                self.refresh_group_picker_results();
+            } else {
+                let _ = self.exit_group_picker();
+            }
         }
 
         let mut non_empty = [false; RAIL_COUNT];
@@ -344,7 +353,7 @@ impl AppState {
             return None;
         }
         let slide = toast.slide_y_dip(self.glass_style.reduce_motion);
-        Some(compute_toast_rect(
+        Some(compute_toast_rect_with_gap(
             self.width_dip,
             self.height_dip,
             self.side,
@@ -352,6 +361,7 @@ impl AppState {
             self.work_inset_bottom_dip,
             toast.text_width_dip,
             slide,
+            self.effective_rail_list_gap_dip(),
         ))
     }
 

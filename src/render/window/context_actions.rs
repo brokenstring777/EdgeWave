@@ -6,7 +6,7 @@ use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::folder_reader;
 use crate::core::i18n;
 use crate::core::logger;
-use crate::core::model::{FolderKind, FolderSort, FolderSpec, WorkerTask};
+use crate::core::model::{FolderKind, FolderSort, WorkerTask};
 use crate::platform::{app_scanner, launcher, shell_menu};
 
 impl WindowHost {
@@ -153,6 +153,11 @@ impl WindowHost {
                 self.render();
                 self.request_frame();
             }
+            ContextMenuAction::ManageGroupMembers => {
+                if let ContextMenuTarget::Folder { id, .. } = target {
+                    self.open_app_group_manage(&id);
+                }
+            }
             ContextMenuAction::RemoveFromCurrentGroup => {
                 if let ContextMenuTarget::PopoverFile {
                     name,
@@ -213,12 +218,19 @@ impl WindowHost {
                 }
             }
             ContextMenuAction::RemoveFolder => {
-                if let ContextMenuTarget::Folder { id, .. } = target {
+                if let ContextMenuTarget::Folder { id, path, .. } = target {
+                    let is_group = path.is_none();
                     let mut cfg = self.app.config.clone();
                     if cfg.remove_folder_by_id(&id) {
-                        logger::info(&format!("已从 ★ 移除常用文件夹 (id={id})"));
+                        let kind = if is_group { "应用分组" } else { "常用文件夹" };
+                        logger::info(&format!("已从 ★ 移除{kind} (id={id})"));
                         self.persist_and_rescan(cfg);
-                        self.show_toast(i18n::texts(self.app.ui_lang).toast_folder_removed);
+                        let t = i18n::texts(self.app.ui_lang);
+                        self.show_toast(if is_group {
+                            t.toast_group_removed
+                        } else {
+                            t.toast_folder_removed
+                        });
                     }
                 }
             }
@@ -356,11 +368,16 @@ impl WindowHost {
         };
         let mut cfg = self.app.config.clone();
         if let Some(new_id) = cfg.rename_folder_by_id(&fid, &new_name) {
-            logger::info(&format!(
-                "重命名常用文件夹 (id={fid} -> {new_id}): {new_name}"
-            ));
+            let is_group = self
+                .app
+                .snapshot
+                .folders
+                .iter()
+                .any(|f| f.id == fid && f.kind == FolderKind::AppGroup);
+            let kind = if is_group { "应用分组" } else { "常用文件夹" };
+            logger::info(&format!("重命名{kind} (id={fid} -> {new_id}): {new_name}"));
             // 轻量原位保存：不调用会关闭弹出层/全量重扫的 persist_and_rescan。
-            self.save_config_noted(&cfg, "文件夹重命名");
+            self.save_config_noted(&cfg, if is_group { "分组重命名" } else { "文件夹重命名" });
             self.app.config = cfg.clone();
             self.watcher
                 .update_config_and_monitors(cfg, self.monitors.clone());
@@ -372,44 +389,12 @@ impl WindowHost {
                 self.app.open_folder_id = Some(new_id);
             }
             self.app.rebuild_layout();
-            self.show_toast(i18n::texts(self.app.ui_lang).toast_folder_renamed);
-        } else {
-            self.show_toast(i18n::texts(self.app.ui_lang).toast_group_exists);
-        }
-        self.exit_interactive_focus(true);
-        self.dirty = true;
-        self.request_frame();
-    }
-
-    pub(super) fn commit_create_app_group(&mut self) {
-        let Some((group_name, initial_app)) = self.app.take_create_app_group_submission() else {
-            return;
-        };
-        let mut cfg = self.app.config.clone();
-        if let Some(new_id) = cfg.add_app_group(group_name.clone(), initial_app.as_deref()) {
-            logger::info(&format!(
-                "新建虚拟应用分组 (id={new_id}): {group_name}, initial_app={:?}",
-                initial_app
-            ));
-            self.save_config_noted(&cfg, "新建应用分组");
-            self.app.config = cfg.clone();
-            self.watcher
-                .update_config_and_monitors(cfg, self.monitors.clone());
-            let mut app_names = Vec::new();
-            if let Some(app) = initial_app.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                app_names.push(app.to_string());
-            }
-            self.app.snapshot.folders.push(FolderSpec {
-                id: new_id,
-                name: group_name,
-                kind: FolderKind::AppGroup,
-                path: None,
-                app_names,
-                max_items: 15,
-                sort_by: FolderSort::Modified,
+            let t = i18n::texts(self.app.ui_lang);
+            self.show_toast(if is_group {
+                t.toast_group_renamed
+            } else {
+                t.toast_folder_renamed
             });
-            self.app.rebuild_layout();
-            self.show_toast(i18n::texts(self.app.ui_lang).toast_group_created);
         } else {
             self.show_toast(i18n::texts(self.app.ui_lang).toast_group_exists);
         }

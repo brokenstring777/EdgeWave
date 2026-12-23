@@ -119,6 +119,8 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                         host.commit_folder_rename();
                     } else if host.app.is_creating_app_group() {
                         host.commit_create_app_group();
+                    } else if host.app.is_editing_app_group() {
+                        host.exit_group_picker(true);
                     } else if host.app.is_recording_hotkey() {
                         host.hide_panel_ex(0, true);
                     }
@@ -139,6 +141,15 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                         host.complete_onboarding();
                     }
                     host.open_folder_popover(&fid);
+                }
+                ClickOutcome::ManageAppGroup(gid) => {
+                    if host.app.onboarding_active {
+                        host.complete_onboarding();
+                    }
+                    host.open_app_group_manage(&gid);
+                }
+                ClickOutcome::ToggleGroupMember(app_name) => {
+                    host.toggle_group_picker_app(&app_name);
                 }
                 ClickOutcome::ContextMenuExecuted { target, action } => {
                     host.execute_context_menu_action(target, action);

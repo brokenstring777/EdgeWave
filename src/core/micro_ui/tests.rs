@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::layout::effective_rail_list_gap_dip;
 
 fn rail(side: PanelSide) -> RectF {
     RectF {
@@ -11,13 +12,120 @@ fn rail(side: PanelSide) -> RectF {
 
 #[test]
 fn rail_bubble_mirrors_geometry_and_syncs_wave_offset() {
+    let left_mid = compute_rail_bubble_rect(rail(PanelSide::Left), 400.0, 0.0, PanelSide::Left, 360.0, 800.0);
+    let right_mid = compute_rail_bubble_rect(rail(PanelSide::Right), 400.0, 0.0, PanelSide::Right, 360.0, 800.0);
+    assert!((left_mid.w - 28.0).abs() < 1e-4 && (left_mid.h - 28.0).abs() < 1e-4);
+    assert!((left_mid.x + left_mid.w * 0.5 - 61.0).abs() < 1e-4);
+    assert!((right_mid.x + right_mid.w * 0.5 - 299.0).abs() < 1e-4);
+    assert!((left_mid.y - 386.0).abs() < 1e-4);
+    assert!((right_mid.y - 386.0).abs() < 1e-4);
+
     let left = compute_rail_bubble_rect(rail(PanelSide::Left), 400.0, 6.0, PanelSide::Left, 360.0, 800.0);
     let right = compute_rail_bubble_rect(rail(PanelSide::Right), 400.0, -6.0, PanelSide::Right, 360.0, 800.0);
-    assert!((left.w - 36.0).abs() < 1e-4 && (left.h - 36.0).abs() < 1e-4);
-    assert!((left.x + left.w * 0.5 - 58.0).abs() < 1e-4);
-    assert!((right.x + right.w * 0.5 - 302.0).abs() < 1e-4);
-    assert!((left.x - (360.0 - right.x - right.w)).abs() < 1e-4);
-    assert!((left.y - 382.0).abs() < 1e-4);
+    assert!((left.x + left.w * 0.5 - 61.0).abs() < 1e-4);
+    assert!((right.x + right.w * 0.5 - 299.0).abs() < 1e-4);
+}
+
+fn rects_overlap(a: RectF, b: RectF) -> bool {
+    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+#[test]
+fn rail_bubble_never_overlaps_rail_row_or_icon_at_max_wave_offsets() {
+    use crate::core::layout::LayoutFrame;
+    let apps = vec!["a1".to_string(), "a2".to_string()];
+    for side in [PanelSide::Left, PanelSide::Right] {
+        let gap = effective_rail_list_gap_dip(side, true);
+        let frame = LayoutFrame::compute_with_gap(
+            360.0,
+            800.0,
+            side,
+            5,
+            true,
+            0.0,
+            &apps,
+            &[],
+            0.0,
+            None,
+            false,
+            false,
+            gap,
+        );
+        let row = &frame.rows[0];
+        let slot_y = row.rect.y + row.rect.h * 0.5;
+        for wave_offset in [-6.0_f32, 0.0, 6.0] {
+            let bubble = compute_rail_bubble_rect_with_gap(
+                frame.rail_rect,
+                slot_y,
+                wave_offset,
+                side,
+                360.0,
+                800.0,
+                gap,
+            );
+            assert!(
+                !rects_overlap(bubble, frame.rail_rect),
+                "bubble overlapped rail: side={side:?} offset={wave_offset} bubble={bubble:?} rail={:?}",
+                frame.rail_rect
+            );
+            assert!(
+                !rects_overlap(bubble, row.icon_rect),
+                "bubble overlapped icon: side={side:?} offset={wave_offset} bubble={bubble:?} icon={:?}",
+                row.icon_rect
+            );
+            assert!(
+                !rects_overlap(bubble, row.text_rect),
+                "bubble overlapped text: side={side:?} offset={wave_offset} bubble={bubble:?} text={:?}",
+                row.text_rect
+            );
+            match side {
+                PanelSide::Left => {
+                    assert!(!rects_overlap(bubble, row.rect));
+                    assert!(bubble.x >= frame.rail_rect.x + frame.rail_rect.w + 3.0 - 1e-4);
+                    assert!(bubble.x + bubble.w <= row.rect.x - 3.0 + 1e-4);
+                }
+                PanelSide::Right => {
+                    assert!(bubble.x >= row.text_rect.x + row.text_rect.w + 3.0 - 1e-4);
+                    assert!(bubble.x + bubble.w <= frame.rail_rect.x - 3.0 + 1e-4);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn rail_bubble_scale_pop_and_smooth_y_settle_without_spinning() {
+    let mut bubble = RailBubbleState::new();
+    assert!((bubble.scale(false) - RAIL_BUBBLE_SCALE_MIN).abs() < 1e-4);
+    assert!((bubble.scale(true) - 1.0).abs() < 1e-4);
+
+    // 首次出现立即吸附目标 Y，避免从窗口顶部飞入
+    let first = bubble.tick_at(0.10, true, "A", Some(200.0), false);
+    assert!(!first.animating);
+    assert!((bubble.display_y().unwrap() - 200.0).abs() < 1e-4);
+    assert!((bubble.scale(false) - 1.0).abs() < 1e-4);
+
+    // 移动目标 Y 时平滑过渡并在收敛后停止动画帧
+    let moving = bubble.tick_at(0.016, true, "W", Some(400.0), false);
+    assert!(moving.animating && moving.changed);
+    let mid_y = bubble.display_y().unwrap();
+    assert!(mid_y > 200.0 && mid_y < 400.0);
+
+    let mut settled = false;
+    for _ in 0..40 {
+        if !bubble.tick_at(0.016, true, "W", Some(400.0), false).animating {
+            settled = true;
+            break;
+        }
+    }
+    assert!(settled);
+    assert!((bubble.display_y().unwrap() - 400.0).abs() < 1e-4);
+
+    // reduce_motion 下 Y 与缩放立即直达终值
+    let reduced = bubble.tick_at(0.0, true, "Z", Some(620.0), true);
+    assert!(!reduced.animating);
+    assert!((bubble.display_y().unwrap() - 620.0).abs() < 1e-4);
+    assert!((bubble.scale(true) - 1.0).abs() < 1e-4);
 }
 
 #[test]

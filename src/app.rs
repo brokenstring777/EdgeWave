@@ -1,4 +1,5 @@
 mod folders;
+mod group_picker;
 mod keyboard;
 mod micro_ui;
 mod pointer;
@@ -38,6 +39,11 @@ pub enum TopBarMode {
         initial_app: Option<String>,
         editor: SingleLineEditor,
     },
+    EditAppGroup {
+        group_id: String,
+        group_name: String,
+        initial_count: usize,
+    },
 }
 
 #[derive(Debug)]
@@ -45,6 +51,8 @@ pub enum ClickOutcome {
     None,
     LaunchAndHide(String),
     OpenFolder(String),
+    ManageAppGroup(String),
+    ToggleGroupMember(String),
     EnterSearch,
     FocusTopBar(f32),
     TopBarAction,

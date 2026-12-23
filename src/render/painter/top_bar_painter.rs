@@ -6,6 +6,7 @@ use super::surfaces::{draw_liquid_glass_surface, draw_minimal_surface};
 use crate::app::{AppState, TopBarMode};
 use crate::core::i18n;
 use crate::core::layout::HitTarget;
+use crate::core::model::FolderKind;
 use crate::core::qyin_glass::GlassDensity;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
@@ -57,35 +58,45 @@ pub(super) unsafe fn draw_top_bar(
     };
 
     match &app.top_bar {
-        TopBarMode::Search => {
-            // 左侧极简矢量放大镜
+        TopBarMode::Search | TopBarMode::EditAppGroup { .. } => {
+            let group_info = app.active_group_picker_info();
             sb.set(with_alpha(palette.accent, panel_alpha));
-            ctx.DrawEllipse(
-                &D2D1_ELLIPSE {
-                    point: D2D_POINT_2F {
-                        x: icon_cx - 1.5,
-                        y: cy - 1.5,
+            if group_info.is_some() {
+                // 左侧极简矢量对勾图标（快速勾选模式）
+                ctx.DrawLine(
+                    D2D_POINT_2F { x: icon_cx - 4.8, y: cy + 0.2 },
+                    D2D_POINT_2F { x: icon_cx - 1.2, y: cy + 3.8 },
+                    &sb.as_brush,
+                    1.7,
+                    None,
+                );
+                ctx.DrawLine(
+                    D2D_POINT_2F { x: icon_cx - 1.2, y: cy + 3.8 },
+                    D2D_POINT_2F { x: icon_cx + 5.2, y: cy - 3.6 },
+                    &sb.as_brush,
+                    1.7,
+                    None,
+                );
+            } else {
+                // 左侧极简矢量放大镜
+                ctx.DrawEllipse(
+                    &D2D1_ELLIPSE {
+                        point: D2D_POINT_2F { x: icon_cx - 1.5, y: cy - 1.5 },
+                        radiusX: 5.0,
+                        radiusY: 5.0,
                     },
-                    radiusX: 5.0,
-                    radiusY: 5.0,
-                },
-                &sb.as_brush,
-                1.5,
-                None,
-            );
-            ctx.DrawLine(
-                D2D_POINT_2F {
-                    x: icon_cx + 2.2,
-                    y: cy + 2.2,
-                },
-                D2D_POINT_2F {
-                    x: icon_cx + 5.8,
-                    y: cy + 5.8,
-                },
-                &sb.as_brush,
-                1.6,
-                None,
-            );
+                    &sb.as_brush,
+                    1.5,
+                    None,
+                );
+                ctx.DrawLine(
+                    D2D_POINT_2F { x: icon_cx + 2.2, y: cy + 2.2 },
+                    D2D_POINT_2F { x: icon_cx + 5.8, y: cy + 5.8 },
+                    &sb.as_brush,
+                    1.6,
+                    None,
+                );
+            }
 
             let (in_left, in_w) = top_bar_input_bounds(rect.left, rect.right - rect.left);
             let input_rect = D2D_RECT_F {
@@ -94,11 +105,13 @@ pub(super) unsafe fn draw_top_bar(
                 right: in_left + in_w,
                 bottom: rect.bottom,
             };
+            let placeholder = group_info
+                .map(|(_, name, count)| app.ui_lang.group_picker_placeholder(name, count));
             draw_editor_field(
                 ctx,
                 sb,
                 &app.search_editor,
-                t.search_placeholder,
+                placeholder.as_deref().unwrap_or(t.search_placeholder),
                 input_rect,
                 palette,
                 text,
@@ -121,22 +134,20 @@ pub(super) unsafe fn draw_top_bar(
                     Some(with_alpha(palette.pill_border, panel_alpha * 0.45)),
                 );
             }
-            let (hint_text, hint_color) = if app.search_editor.is_empty_visual() {
+            let (hint_text, hint_color) = if group_info.is_some() {
+                (
+                    t.group_picker_done.to_string(),
+                    if action_hovered { palette.accent } else { palette.text_primary },
+                )
+            } else if app.search_editor.is_empty_visual() {
                 (
                     "Esc".to_string(),
-                    if action_hovered {
-                        palette.accent
-                    } else {
-                        palette.text_secondary
-                    },
+                    if action_hovered { palette.accent } else { palette.text_secondary },
                 )
             } else if action_hovered {
                 ("×".to_string(), palette.accent)
             } else {
-                (
-                    app.ui_lang.search_count(app.visible_apps().len()),
-                    palette.text_secondary,
-                )
+                (app.ui_lang.search_count(app.visible_apps().len()), palette.text_secondary)
             };
             draw_text_plain(
                 ctx,
@@ -324,10 +335,14 @@ pub(super) unsafe fn draw_top_bar(
                 right: in_left + in_w,
                 bottom: rect.bottom,
             };
-            let placeholder = if is_create {
-                t.create_group_placeholder
-            } else {
-                t.rename_folder_placeholder
+            let placeholder = match &app.top_bar {
+                TopBarMode::CreateAppGroup { .. } => t.create_group_placeholder,
+                TopBarMode::RenameFolder { folder_id, .. }
+                    if app.snapshot.folders.iter().any(|f| f.id == *folder_id && f.kind == FolderKind::AppGroup) =>
+                {
+                    t.rename_group_placeholder
+                }
+                _ => t.rename_folder_placeholder,
             };
             draw_editor_field(
                 ctx,

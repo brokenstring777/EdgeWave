@@ -1,5 +1,7 @@
-use super::helpers::{draw_pill, draw_text_with_shadow, to_d2d_rect, SharedBrush};
-use super::surfaces::draw_liquid_glass_pill;
+use super::helpers::{
+    draw_pill, draw_text_with_shadow, identity_matrix, rect_center, scale_around, to_d2d_rect,
+    SharedBrush,
+};
 use crate::app::AppState;
 use crate::core::micro_ui::{
     LIST_SCROLL_CUE_RADIUS_DIP, RAIL_BUBBLE_MIN_ALPHA, RAIL_BUBBLE_RADIUS_DIP,
@@ -41,7 +43,7 @@ unsafe fn draw_list_scroll_cue(
         sb,
         to_d2d_rect(rect),
         LIST_SCROLL_CUE_RADIUS_DIP,
-        with_alpha(palette.accent, panel_alpha * alpha * 0.46),
+        with_alpha(palette.scroll_thumb, panel_alpha * alpha),
         None,
     );
 }
@@ -64,43 +66,39 @@ unsafe fn draw_rail_bubble(
     let d2d_rect = to_d2d_rect(rect);
     let paint_alpha = (alpha * panel_alpha).clamp(0.0, 1.0);
     let density = app.glass_style.density;
-
-    if density == GlassDensity::Minimal {
-        draw_pill(
-            ctx,
-            sb,
-            d2d_rect,
-            RAIL_BUBBLE_RADIUS_DIP,
-            with_alpha(palette.pill_fill_hover, paint_alpha * 0.88),
-            Some(with_alpha(palette.pill_border, paint_alpha * 0.42)),
-        );
-    } else {
-        let cursor = app
-            .cursor_dip
-            .filter(|_| !app.glass_style.reduce_motion);
-        draw_liquid_glass_pill(
-            ctx,
-            sb,
-            d2d_rect,
-            RAIL_BUBBLE_RADIUS_DIP,
-            palette,
-            paint_alpha,
-            cursor,
-        );
+    let bubble_scale = app.rail_bubble.scale(app.glass_style.reduce_motion);
+    let (cx, cy) = rect_center(d2d_rect);
+    let scaled = (bubble_scale - 1.0).abs() > 0.002;
+    if scaled {
+        let xform = scale_around(cx, cy, bubble_scale);
+        ctx.SetTransform(&xform);
     }
 
-    let foreground = if density == GlassDensity::Minimal {
-        palette.text_primary
+    // 轻量化磨砂圆底 + 极细描边（不使用厚白边重玻璃圈，零抓屏零着色器编译）。
+    let (fill, border) = if density == GlassDensity::Minimal {
+        (
+            with_alpha(palette.pill_fill_hover, paint_alpha * 0.88),
+            with_alpha(palette.pill_border, paint_alpha * 0.42),
+        )
     } else {
-        palette.accent
+        (
+            with_alpha(palette.glass_bottom, paint_alpha * 0.82),
+            with_alpha(palette.pill_border, paint_alpha * 0.36),
+        )
     };
+    draw_pill(ctx, sb, d2d_rect, RAIL_BUBBLE_RADIUS_DIP, fill, Some(border));
+
     draw_text_with_shadow(
         ctx,
         sb,
         app.rail_bubble.label(),
         &text.rail_bubble,
         d2d_rect,
-        with_alpha(foreground, paint_alpha * 0.98),
+        with_alpha(palette.text_primary, paint_alpha * 0.98),
         with_alpha(palette.text_shadow, paint_alpha * 0.46),
     );
+    if scaled {
+        let id = identity_matrix();
+        ctx.SetTransform(&id);
+    }
 }
