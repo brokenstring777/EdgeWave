@@ -19,7 +19,7 @@
 
 - **StaWorker 协作式退出取消与动态壁纸有界抓帧（C1）**：`WorkerSync` 新增 `shutdown: AtomicBool`，`ScanApps` / `ReadFolder` / `SampleWallpaper` 接入协作式取消；`wallpaper.rs` 以 `SendMessageTimeoutW(WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK, 120ms)` 探活动态壁纸宿主窗口树，抓帧隔离到短命线程并设 `400ms` 上限 / `20ms` 取消片与单次在途熔断，超时回退 DWM/系统主题，避免跨进程 `PrintWindow` 拖死 STA 线程。
 - **四处大模块拆瘦（C1/C3/C4）**：`src/platform/tray.rs` 拆出 `tray/{commands,icon,menu,tests}.rs`；`src/render/window/msg_handlers.rs` 拆出 `msg_handlers/{pointer,keyboard,system}.rs`；右键动作分发拆出 `src/render/window/context_actions.rs`；托盘动作分发拆出 `src/render/window/tray_actions.rs`。
-- 版本号由 `1.1.1` 升至 `1.2.0`，同步 `Cargo.lock`（仅 `edgewave` 自身条目）、双语 README、`AGENTS.md` 与 `docs/02-ARCHITECTURE-AND-CONTRACTS.md`；`v1.1.1` 实测体积、性能与页首 `Size-2.25 MiB` 徽章本轮原样保留。
+- 版本号由 `1.1.1` 升至 `1.2.0`，同步 `Cargo.lock`（仅 `edgewave` 自身条目）、双语 README、`AGENTS.md` 与 `docs/02-ARCHITECTURE-AND-CONTRACTS.md`。
 
 ### 修复 Fixed
 
@@ -27,11 +27,11 @@
 - **弹出文件夹内容被静默截断且不可滚动（C2）**：历史默认配置只读取前 15 项；现默认放宽至 80 项（硬上限 200），超出视口的内容可通过独立滚轮或键盘滚动查看。
 - **虚拟应用分组重名与误删风险（C3）**：新建与重命名 `app_group` 时拒绝重名；虚拟分组内不提供「移至回收站」，仅允许移出分组，避免把分组关系误当文件删除。
 
-### 发布说明
+### 发布 Release
 
-- 权威 Release Build CI 校验和（ZIP / EXE / `SHA256SUMS.txt`）与实测性能表待 `v1.2.0` CI 产物实测后，于发布同步提交中回填；本轮不预填任何体积、哈希或新性能数据。
+- 版本号由 `1.1.1` 升至 `1.2.0`。权威 Release Build CI（MSVC，run `51245488760`，job `158291933910`）产物：`EdgeWave-v1.2.0-windows-x64.zip` 987,755 字节 / 0.94 MiB（SHA-256 `4970bd31acd59599415ed7a5a9ba9824e7bda43ea19150870cc8e0640a37b3d1`），包内 `EdgeWave.exe` 2,430,464 字节 / 2.32 MiB（SHA-256 `0e0ce31bb15a8f2e530bef936a48b3add3885cca1b8988892a8a2b4c67ba4988`），`SHA256SUMS.txt` 205 字节（SHA-256 `f5d400750fd4a68495e6a87e38f1c6f58c7ff2a366dfbc4db7a9505702bbdbda`）。GitHub Release 已发布为 Latest（Release ID `494021060`，published `2026-12-23T04:42:03Z`）。
 
-**English summary**: v1.2.0 adds a scrollable pop-out folder (legacy default 15 lifted to 80, hard cap 200, first 20 icons predecoded, independent wheel routing, keyboard follow, edge fades and a thin scrollbar), a lightweight glass action toast that pauses its animation while holding and stays decoupled from click-through hit testing, native virtual app groups (`app_group`) with top/bottom sorting, a task-grouped 10-item tray menu with configurable `appearance.live_backdrop_interval_ms` (default 850 ms, clamped 250–5000 ms; `live_backdrop_refresh` still off by default), and Scoop / WinGet 1.9.0 manifest templates with a checksum-bound validation script and no built-in updater; it also makes the STA worker exit cooperatively, bounds dynamic-wallpaper probing (120 ms) and capture (400 ms), and splits oversized tray, message-handler, context-action, and tray-action modules. Authoritative CI checksums and measured performance will be filled in by the release-sync commit once the v1.2.0 CI artifacts are measured.
+**English summary**: v1.2.0 adds a scrollable pop-out folder (legacy default 15 lifted to 80, hard cap 200, first 20 icons predecoded, independent wheel routing, keyboard follow, edge fades and a thin scrollbar), a lightweight glass action toast that pauses its animation while holding and stays decoupled from click-through hit testing, native virtual app groups (`app_group`) with top/bottom sorting, a task-grouped 10-item tray menu with configurable `appearance.live_backdrop_interval_ms` (default 850 ms, clamped 250–5000 ms; `live_backdrop_refresh` still off by default), and Scoop / WinGet 1.9.0 manifest templates with a checksum-bound validation script and no built-in updater; it also makes the STA worker exit cooperatively, bounds dynamic-wallpaper probing (120 ms) and capture (400 ms), and splits oversized tray, message-handler, context-action, and tray-action modules.
 
 ## [v1.1.1] - 2026-12-22
 
