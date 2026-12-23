@@ -4,6 +4,34 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.2.1] - 2026-12-23
+
+### 新增 Added
+
+- **虚拟应用分组「快速勾选组建模式」（Group Picker，D2）**：新建虚拟应用分组后**自动进入**该分组的快速勾选模式；弹出层右上角新增「管理」入口，分组右键新增「管理成员...」，两条路径均可进入。模式内顶部胶囊支持拼音 / 多词空格分词实时筛选，**已加入项恒置顶**（组内稳定顺序），连续勾选即原位轻量保存（不重扫全盘），退出时给出完成汇总 Toast（「已更新分组（N 项）」）。
+- **主列表 2 秒极细滚动指示条（D1）**：主列表滚动时在远离字母轨一侧的内缘显示极细滚动指示条（左面板在右缘、右面板在左缘），2 秒后自动淡出；复用停帧一次性定时器实现（与 `edge_watcher` 穿透判定解耦，不进入交互命中区，不空转帧循环）。
+- **可选「滑动字母显示气泡」（D2）**：新增配置项 `appearance.rail_scrub_bubble`（**默认关闭 `false`**）。开启后沿字母轨滑动时显示当前字母气泡：右侧面板紧凑贴合不压文字，左侧为独立走廊不压图标；轻量化磨砂圆底、平滑跟随与缩放弹出，激活时压暗轨道内对应激活字母，避免重复显示同字母视觉。
+
+### 优化与重构 Changed
+
+- **托盘菜单全量信息架构精简与中英双语白话化（D2）**：拆掉「高级细节」多余中转层，整棵菜单**压回 3 层以内**，消除高 DPI 下的菜单折返；「动态壁纸玻璃刷新」合并为 **关闭 / 省电 1.5s / 标准 0.85s / 流畅 0.5s 四选一互斥单选**（关闭为默认）；「面板玻璃效果 / 明暗模式 / 边缘高光强弱 / 高亮与滚动条随壁纸 / 空桌面时钟与常用 / 贴边唤出 / 全屏与免打扰」等全量去黑话，改用中英双语白话文案；`minimal` 档明确为「极简纯色」，零抓屏且永不触发 `D3DCompile`。
+- **统一主列表与弹出层滚动条配色（D2）**：滚动条颜色统一取自 `Palette.scroll_thumb`，随深 / 浅明暗主题与壁纸强调色平滑联动（过渡插值与主题切换一致）。
+- **历史大文件零行为变化拆瘦（D3-A / D3-B）**：`i18n.rs`、`pointer.rs`、`context_menu.rs`、`layout.rs`、`wallpaper.rs` 全部落回 **500 行软上限以内**，拆分过程中业务行为零变化。
+
+### 修复 Fixed
+
+- **修复动态壁纸有界抓帧熔断门竞态（D3-B）**：修复 `wallpaper::bounded::run_bounded_with_cancel` 的熔断门在 `tx.send` 之后才释放所留下的竞态窗口。
+- **修复超过 6 个 `app_group` 时上游提前截断（D5）**：右键菜单在分组数超过 6 时不再由上游提前截断，改为**优先展示已加入的分组**，并严格保留原始下标 `orig_idx`，避免加入 / 移出操作作用到错误的分组。
+- **修复混合 DPI 与异位任务栏下的弹出层与 Toast 越界（D5）**：修复混合 DPI 以及顶部 / 底部异位任务栏下弹出层未随工作区缩进夹紧、滚动到底部提前截停的问题；修复极矮高 DPI 屏幕上 Toast 顶部安全区未夹紧的问题。
+- **修正分组相关文案错位与英文单复数（D5）**：修正虚拟分组右键菜单、空状态提示、重命名与移除 Toast 中把「分组」误称为「文件夹」的文案错位，并修正英文单复数。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.2.0` 升至 `1.2.1`。
+- **权威 Release Build CI 校验和与实测性能表待 `v1.2.1` CI 产物实测后于发布同步提交中回填**；本条不预填任何新体积、SHA-256 或性能数据。README 的 `Size-2.32%20MiB` 徽章与「实测性能 / Measured Performance」整节保留 `v1.2.0` CI MSVC 权威口径，待 R4 刷新。
+
+**English summary**: v1.2.1 adds a Group Picker for virtual app groups — newly created groups open straight into a fast check-and-build mode, reachable from the pop-out "Manage" button or the group's "Manage members..." context entry, with pinyin / multi-word live filtering, joined items pinned to the top, in-place lightweight saves on every toggle, and a completion toast; it also adds a 2-second ultra-thin main-list scroll indicator (reusing the stop-frame one-shot timer, decoupled from `edge_watcher` hit testing) and an optional Letter Scrub Bubble (`appearance.rail_scrub_bubble`, off by default) that stays compact on the right and uses a dedicated corridor on the left. The tray menu is rebuilt into a plain-language bilingual IA collapsed back to at most three levels, the live-wallpaper glass refresh becomes a four-way exclusive choice (off / 1.5 s / 0.85 s / 0.5 s), and scrollbar colors now follow the theme and wallpaper accent through `Palette.scroll_thumb`; five oversized modules (`i18n`, `pointer`, `context_menu`, `layout`, `wallpaper`) are slimmed below the 500-line soft cap with zero behavior change. Fixes cover the bounded-capture circuit-breaker race released after `tx.send`, upstream truncation of more than six `app_group` entries (joined groups now take priority and `orig_idx` is preserved), mixed-DPI / non-bottom-taskbar popover clamping and bottom scroll truncation, Toast top safe-area clamping on very short high-DPI screens, and group-vs-folder wording mix-ups with English singular/plural corrections. The authoritative Release Build CI checksums and measured-performance table are to be backfilled after the `v1.2.1` CI artifacts are measured.
+
 ## [v1.2.0] - 2026-12-23
 
 ### 新增 Added
@@ -140,6 +168,7 @@
 
 **English summary**: Initial public pre-release (rc.1) of the pure-Rust native liquid-glass edge launcher with local-only, zero-telemetry defaults.
 
+[v1.2.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.2.1
 [v1.2.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.2.0
 [v1.1.1]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.1
 [v1.1.0]: https://github.com/brokenstring777/EdgeWave/releases/tag/v1.1.0

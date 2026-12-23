@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 
 [dependencies]
@@ -89,7 +89,7 @@ edgewave/
 └── src/
     ├── main.rs                      # #![windows_subsystem = "windows"]、DPI 初始化、装配启动
     ├── app.rs                       # 主 UI 状态协调器（连接 core、platform、render）
-    ├── app/                         # folders / keyboard / pointer / search_state / state_lifecycle / view_layout
+    ├── app/                         # folders / group_picker / keyboard / micro_ui / pointer / search_state / state_lifecycle / view_layout
     │
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
@@ -100,10 +100,15 @@ edgewave/
     │   ├── config/ops.rs            # 配置操作与 live_backdrop_interval_ms 夹紧/预设（C4）
     │   ├── config/folders.rs        # 文件夹与 app_group 虚拟分组增删改（C3）
     │   ├── config/tests.rs          # 配置纯逻辑单测
-    │   ├── context_menu.rs          # 右键菜单模型、布局、命中测试与动作裁剪（含 app_group 菜单项）
+    │   ├── context_menu.rs          # C3：右键菜单模型门面（含 app_group 菜单项裁剪）
+    │   ├── context_menu/builder.rs  # D3-A：右键菜单条目构建与动作裁剪实现
+    │   ├── context_menu/tests.rs    # 右键菜单纯逻辑单测
     │   ├── folder_reader.rs         # 目录读取与 app_group 解析；effective_popover_max_items（C2）
     │   ├── i18n.rs                  # 中英双语文案（含 Toast / 托盘 / 右键）
+    │   ├── i18n/tests.rs            # D3-A：文案与单复数/一致性单测
     │   ├── logger.rs                # 轻量线程安全文件日志（%LOCALAPPDATA%\EdgeWave\logs\）
+    │   ├── micro_ui.rs              # D1：滑动字母气泡与主列表滚动指示条纯状态逻辑
+    │   ├── micro_ui/tests.rs        # micro_ui 纯逻辑单测
     │   ├── pinyin_index.rs          # 中英文首字母归类、多音字表、A–Z 分组、拼音过滤
     │   ├── icon_normalize.rs        # 图标光学归一化（幽灵Alpha修复、裁边、方底圆角、居中缩放、软影）
     │   ├── qyin_glass.rs            # 青音玻璃 2.0 纯逻辑：密度/反光档位、抓屏开关、动效与弹簧状态
@@ -113,7 +118,11 @@ edgewave/
     │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤
     │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
-    │   └── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试、弹出层滚动视口）
+    │   ├── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试、弹出层滚动视口）
+    │   ├── layout/ambient.rs        # D3-A：引导卡与壁纸欣赏态布局子模块（OnboardingLayout / AmbientLayout）
+    │   ├── layout/hit.rs            # D3-A：命中测试子模块
+    │   ├── layout/popover.rs        # D3-A + D5：弹出层视口裁切与滚动到底部夹紧
+    │   └── layout/tests.rs          # 布局纯逻辑单测
     │
     ├── platform/                    # 【Win32 / COM 系统层，隔离 unsafe】
     │   ├── mod.rs
@@ -129,12 +138,15 @@ edgewave/
     │   ├── tray.rs                  # C1 拆瘦后的薄门面（托盘图标/菜单/动作接线）
     │   ├── tray/commands.rs         # 托盘命令 ID 与 TrayAction 映射
     │   ├── tray/icon.rs             # Shell_NotifyIconW 图标与提示
-    │   ├── tray/menu.rs             # C4：10 个顶层项的任务化 TrackPopupMenuEx 构建
+    │   ├── tray/menu.rs             # D2：3 层白话托盘菜单 TrackPopupMenuEx 构建
     │   ├── tray/tests.rs            # 托盘菜单纯逻辑单测
     │   ├── tray_zone.rs             # 任务栏托盘区判定
     │   ├── ime.rs                   # Win32 IMM32 组合窗/候选窗定位
     │   ├── lang.rs                  # 系统界面语言探测
-    │   ├── wallpaper.rs             # 壁纸明暗/主题色采样；C1 动态壁纸 120ms 探活 + 400ms 有界抓帧熔断
+    │   ├── wallpaper.rs             # 壁纸明暗/主题色采样门面
+    │   ├── wallpaper/bounded.rs     # D3-B：有界抓帧熔断门 run_bounded_with_cancel
+    │   ├── wallpaper/dynamic.rs     # D3-B：动态壁纸宿主探测与抓帧
+    │   ├── wallpaper/tests.rs       # 壁纸子模块单测
     │   └── autostart.rs             # HKCU\...\Run 开机自启读写
     │
     └── render/                      # 【GPU 图形渲染层，隔离 D3D11/Direct2D/DirectWrite/DirectComposition】
@@ -144,12 +156,14 @@ edgewave/
         ├── glass/                   # mod / capture / pipeline / shaders（按需延迟编译）
         ├── text_cache.rs            # DirectWrite Factory + 预创建 TextFormat（Grayscale）
         ├── bitmap_cache.rs          # PNG 解码 -> 预乘 BGRA -> ID2D1Bitmap GPU 缓存（自动重建）
-        ├── palette.rs               # 深色/浅色无框羽化色板与阴影颜色定义
+        ├── palette.rs               # 深色/浅色无框羽化色板与阴影颜色定义（含 scroll_thumb）
         ├── painter.rs               # 绘制器薄门面
+        ├── painter/micro_ui_painter.rs # D1：滑动字母气泡与滚动指示条绘制
         ├── painter/toast_painter.rs # C2：列表底部玻璃轻量 Toast 绘制
         ├── painter/…                # ambient/context_menu/editor_field/glass_lenses/helpers/icons/list/onboarding/popover/rail/surfaces/top_bar
         ├── window.rs                # Win32 无焦点置顶窗口创建与消息分发薄门面
         ├── window/context_actions.rs# C3：自绘右键菜单动作分发与 app_group 原位轻量管理
+        ├── window/group_picker.rs   # D2：分组快速勾选组建模式宿主动作
         ├── window/tray_actions.rs   # C4：托盘动作分发（含 live_backdrop_interval_ms 预设）
         ├── window/tray_hotkey.rs    # 搜索热键与托盘动作辅助
         ├── window/msg_handlers.rs   # C1 拆瘦后的消息分发门面
@@ -164,6 +178,14 @@ edgewave/
 - **C3（虚拟应用分组与置顶 / 置底）**：`core/config/folders.rs` 提供 `add_app_group` / `toggle_app_in_group_by_id` / `remove_app_from_group_by_id` 与重命名防重名；`TopBarMode::CreateAppGroup` 复用顶部玻璃胶囊编辑器与 IME；`render/window/context_actions.rs` 承载右键动作分发与分组原位轻量保存（不重扫全盘）；`core/context_menu.rs` 负责 `app_group` 菜单裁剪（最多展示 6 个分组、虚拟分组内隐藏回收站并提供「从当前分组移除」）。收藏与文件夹支持「置顶 / 置底」。
 - **C4（任务化托盘与跟随节拍）**：`platform/tray/menu.rs` 将托盘重组为 10 个顶层项，「外观与玻璃」= 6 个快速预设（3 密度 + 3 主题）+「高级细节 ▸」；`render/window/tray_actions.rs` 分发托盘动作并处理 `LiveBackdropIntervalPreset`（500 / 850 / 1500ms）；`config/ops.rs` 的 `normalize_live_backdrop_interval_ms` 实现 `0 → 850`、夹紧 `250..=5000`。
 - **C5（分发清单模板与校验）**：`packaging/` 仅存放 Scoop / WinGet 1.9.0 清单模板与说明；`scripts/validate-manifests.ps1`（兼容 PowerShell 5.1 / 7+）强制以 `-SumsFile` / `-ZipSha256` / `-ZipPath` 绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt`，校验占位符、JSON/YAML、URL、哈希、ZIP 内 EXE 与零本机路径字面量。EdgeWave 本体不引入内置联网更新器。
+
+### 2.2 `v1.2.1` 新增 / 拆出模块与契约（D1–D5）
+
+- **D1（滑动字母气泡与主列表滚动指示条）**：`core/micro_ui.rs` 提供 `RailBubbleState`（`RAIL_BUBBLE_DIAMETER_DIP = 28`、缩放下限 `0.84`、淡入 `0.10s` / 淡出 `0.14s`、跟随速率 `24.0`）与 `compute_rail_bubble_rect_with_gap`：面板在右侧时气泡紧凑贴合右缘、不压列表文字；面板在左侧时走独立走廊、不压字母轨图标。同文件提供 `ListScrollCueState`（`LIST_SCROLL_CUE_HOLD_MS = 2000`、淡入 `0.10s` / 淡出 `0.25s`、条宽 `2.5 DIP`）与 `compute_list_scroll_cue_rect`：主列表滚动时在列表侧缘显示极细滚动指示条，2 秒后自动淡出；该状态复用停帧一次性定时器驱动，与 `edge_watcher` 穿透判定完全解耦，不进入交互命中区。绘制位于 `render/painter/micro_ui_painter.rs`，交互接线位于 `app/micro_ui.rs`。
+- **D2（分组快速勾选组建模式、可选字母气泡、主题滚动条与 3 层白话托盘）**：`app/group_picker.rs` 提供 `enter_group_picker` / `exit_group_picker` / `refresh_group_picker_results`：`TopBarMode::EditAppGroup { group_id, group_name, initial_count }` 为快速勾选模式的唯一状态载体；空查询时按「已加入（组内稳定顺序）→ 未加入（拼音/名称序）」排列，非空查询复用拼音与多词空格分词过滤，**已加入项恒置顶**；每次勾选原位写回配置（不重扫全盘），退出时比较 `initial_count` 与最终成员数并在变化时给出汇总 Toast。`render/window/group_picker.rs` 负责宿主动作：新建分组成功后**自动进入**该模式，弹出层右上角「管理」与分组右键「管理成员...」均复用 `open_app_group_manage` 进入同一模式。`appearance.rail_scrub_bubble`（默认 `false`）控制字母气泡开关。`render/palette.rs` 新增 `scroll_thumb` 字段，主列表与弹出层滚动条统一取该值，随深/浅明暗与壁纸强调色平滑联动。`platform/tray/menu.rs` 将托盘菜单压回 **3 层以内**并全量白话化，「动态壁纸玻璃刷新」合并为 关闭 / 省电 1.5s / 标准 0.85s / 流畅 0.5s 的**四选一互斥单选**（关闭为默认）。
+- **D3-A（i18n / pointer / context_menu / layout 拆瘦）**：`core/i18n.rs` 拆出 `i18n/tests.rs`；`app/pointer.rs` 拆出 `pointer/tests.rs`；`core/context_menu.rs` 拆出 `context_menu/{builder,tests}.rs`；`core/layout.rs` 拆出 `layout/{ambient,hit,popover,tests}.rs`。**纯拆瘦、零行为变化**，各文件均落回 500 行软上限以内。
+- **D3-B（wallpaper 拆瘦与有界抓帧熔断竞态修复）**：`platform/wallpaper.rs` 拆出 `wallpaper/{bounded,dynamic,tests}.rs`；`bounded::run_bounded_with_cancel` 的熔断门改为在 `tx.send` **之前**释放，消除原先「发送完成后才释放」留下的竞态窗口。
+- **D5（>6 分组索引、混合 DPI 夹紧与文案一致性）**：`core/context_menu/builder.rs` 修复分组数超过 6 时由上游提前截断的问题——右键菜单**优先展示已加入的分组**，并严格保留原始下标 `orig_idx`，确保加入/移出作用于正确分组；`core/layout/popover.rs` 在混合 DPI 与顶部/底部异位任务栏下按工作区缩进夹紧弹出层并修复滚动到底部提前截停；`core/toast.rs` 修复极矮高 DPI 屏上 Toast 顶部安全区未夹紧；`core/i18n.rs` 修正虚拟分组右键、空状态、重命名与移除 Toast 中把「分组」误称为「文件夹」的文案错位，并修正英文单复数。
 
 ---
 
@@ -345,6 +367,7 @@ desktop_ambient = false         # 壁纸欣赏模式
 follow_wallpaper_accent = false # 跟随壁纸主题色（默认关闭）
 live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭）
 live_backdrop_interval_ms = 850 # 实时跟随节拍 (ms)，有效范围 250~5000；0 回退 850
+rail_scrub_bubble = false       # 滑动字母显示气泡（默认关闭；托盘「外观与玻璃」可开关）
 wave_max_offset_px = 6.0        # 波浪最大水平弹出距离 (DIP)
 wave_sigma_px = 46.0            # 波浪高斯扩散半宽 (DIP)
 folder_hover_delay_ms = 150     # 悬停文件夹展开延迟 (ms)
@@ -396,6 +419,12 @@ hidden_apps = []
 
 ### 5.1 `v1.2.0` Schema 口径补充
 
-- **`appearance.live_backdrop_interval_ms`**：默认 `850`；`0` 回退 `850`，其余夹紧至 `250..=5000`（`config/ops.rs::normalize_live_backdrop_interval_ms`）。仅当显式 `live_backdrop_refresh = true` 且玻璃密度非 `minimal` 时生效；托盘「外观与玻璃 ▸ 高级细节 ▸ 动态跟随频率」提供流畅 `500ms` / 标准 `850ms`（默认）/ 省电 `1500ms` 三档预设。`live_backdrop_refresh` 默认仍为 `false`；`minimal` 档永不抓取折射背景，且永不触发折射着色器的 `D3DCompile`。
+- **`appearance.live_backdrop_interval_ms`**：默认 `850`；`0` 回退 `850`，其余夹紧至 `250..=5000`（`config/ops.rs::normalize_live_backdrop_interval_ms`）。仅当显式 `live_backdrop_refresh = true` 且玻璃密度非 `minimal` 时生效；托盘「外观与玻璃 ▸ 动态壁纸玻璃刷新」提供关闭 / 省电 1.5s / 标准 0.85s（默认）/ 流畅 0.5s 的**四选一互斥单选**。`live_backdrop_refresh` 默认仍为 `false`；`minimal` 档永不抓取折射背景，且永不触发折射着色器的 `D3DCompile`。
 - **`[[folders]] max_items` 有效默认 80**：`core/folder_reader.rs::effective_popover_max_items` 对历史默认 `0` / `15` 返回 `POPOVER_SCROLL_READ_CAP = 80`，其它显式值夹紧至 `1..=POPOVER_HARD_READ_CAP(200)`。`StaWorker` 只预解码前 `POPOVER_PREDECODE_LIMIT = 20` 项图标；读取上限 80/200 不等于全部预解码。弹出层按 `PopoverLayout.list_clip_rect` / `scroll_offset` / `max_scroll` 裁切、命中并滚动。
 - **`app_group` 虚拟分组闭环**：`[[folders]]` 中 `kind = "app_group"`、无 `path`，`app_names` 保存应用显示名；解析时按名称忽略大小写匹配已扫描快照并去重，再按 `effective_popover_max_items(max_items)` 截断。`AppConfig::add_app_group(name, initial_app)` 新建（空名或与已有虚拟分组重名返回 `None`），`toggle_app_in_group_by_id` 加入/移出，`remove_app_from_group_by_id` 移出，`rename_folder_by_id` 对虚拟分组重名拒绝。增删改只原位写回配置并局部更新布局，不触发全盘重扫。右键菜单最多展示 6 个分组；虚拟分组内隐藏「移至回收站」，仅提供「从当前分组移除」。
+
+### 5.2 `v1.2.1` Schema 口径补充
+
+- **`appearance.rail_scrub_bubble`**：默认 `false`（**默认关闭**）；`config/ops.rs::toggle_rail_scrub_bubble` 原地取反并返回新值，托盘「外观与玻璃 ▸ 滑动字母显示气泡」为可勾选项。该开关仅控制字母轨滑选时是否显示当前字母气泡（`core/micro_ui.rs::RailBubbleState`），不影响波浪聚焦本身；关闭时不激活、不占动画帧、不进入绘制与窗口区域（`SetWindowRgn`）。
+- **分组快速勾选组建模式（Group Picker）**：不引入新的配置键。模式由 `TopBarMode::EditAppGroup { group_id, group_name, initial_count }` 承载，进入路径为「新建分组成功 → 自动进入」与「弹出层右上角『管理』/ 分组右键『管理成员...』」；`initial_count` 用于退出时判断成员数是否变化，变化时才输出汇总 Toast（「已更新分组（N 项）」，英文按 1 / N 区分单复数）。组内成员顺序稳定，勾选与取消均为原位轻量保存，不触发全盘重扫。
+- **`>6 app_group` 的菜单裁剪口径**：分组总数超过 6 时**不**由上游提前截断分组列表；右键菜单优先展示当前已加入的分组，并严格保留各分组的原始下标 `orig_idx`，确保「加入 / 移出」作用于正确分组。
