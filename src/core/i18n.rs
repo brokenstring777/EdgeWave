@@ -217,6 +217,16 @@ impl UiLang {
             Self::EnUs => format!("{} ({count}) · Filter...", truncate_chars(group_name, 10)),
         }
     }
+
+    /// 托盘「暂停 30 分钟 / 取消 30 分钟暂停」动态文案；`remaining_minutes` 为 `None` 表示当前不在临时暂停。
+    pub fn tray_temp_pause(self, remaining_minutes: Option<u64>) -> String {
+        match (self, remaining_minutes) {
+            (Self::ZhCn, None) => texts(Self::ZhCn).tray_temp_pause.to_string(),
+            (Self::ZhCn, Some(m)) => format!("取消 30 分钟暂停（剩余 {m} 分钟）"),
+            (Self::EnUs, None) => texts(Self::EnUs).tray_temp_pause.to_string(),
+            (Self::EnUs, Some(m)) => format!("Resume from 30-min Pause ({m}m left)"),
+        }
+    }
 }
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -272,6 +282,7 @@ define_ui_texts! {
     tray_tooltip: ("EdgeWave 边缘启动器", "EdgeWave Edge Launcher"),
     tray_show: ("立即展开面板", "Show Panel Now"),
     tray_pause: ("暂停贴边唤出", "Pause Edge Trigger"),
+    tray_temp_pause: ("暂停 30 分钟", "Pause for 30 Minutes"),
     tray_fullscreen_quiet: ("全屏时自动隐藏", "Auto-Pause in Fullscreen"),
     tray_hotkey_submenu: ("搜索快捷键", "Search Shortcut"),
     tray_content_submenu: ("内容与快捷方式", "Content & Shortcuts"),
@@ -314,6 +325,8 @@ define_ui_texts! {
     tray_sens_fast: ("悬停快速展开 (0.06秒)", "Open After 0.06 s (Fast)"),
     tray_sens_standard: ("悬停适中展开 (0.10秒)", "Open After 0.10 s (Default)"),
     tray_sens_guarded: ("悬停防误触展开 (0.18秒)", "Open After 0.18 s (Delayed)"),
+    tray_trigger_zone_standard: ("触发区范围：常规（16%–84%）", "Trigger Zone: Standard (16%-84%)"),
+    tray_trigger_zone_center: ("触发区范围：仅中部防误触（28%–72%）", "Trigger Zone: Center Guard (28%-72%)"),
     tray_quiet_list_empty_hint: ("未检测到前台应用", "No foreground app detected"),
     tray_language_submenu: ("语言 (Language)", "Language (语言)"),
     tray_language_auto: ("跟随系统 (Auto)", "Follow System (Auto)"),

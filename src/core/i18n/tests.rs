@@ -121,6 +121,31 @@ fn quiet_list_formatted_texts_follow_language() {
     assert_eq!(UiLang::EnUs.tray_quiet_clear_all(2), "Clear List (2)");
 }
 
+#[test]
+fn temp_pause_label_follows_language_and_remaining_minutes() {
+    assert_eq!(UiLang::ZhCn.tray_temp_pause(None), "暂停 30 分钟");
+    assert_eq!(
+        UiLang::ZhCn.tray_temp_pause(Some(24)),
+        "取消 30 分钟暂停（剩余 24 分钟）"
+    );
+    assert_eq!(
+        UiLang::ZhCn.tray_temp_pause(Some(1)),
+        "取消 30 分钟暂停（剩余 1 分钟）"
+    );
+    assert_eq!(UiLang::EnUs.tray_temp_pause(None), "Pause for 30 Minutes");
+    assert_eq!(
+        UiLang::EnUs.tray_temp_pause(Some(24)),
+        "Resume from 30-min Pause (24m left)"
+    );
+    assert_eq!(
+        UiLang::EnUs.tray_temp_pause(Some(1)),
+        "Resume from 30-min Pause (1m left)"
+    );
+    // 静态文案与格式化文案同源：中文静态项与无倒计时主文案一致。
+    assert_eq!(texts(UiLang::ZhCn).tray_temp_pause, "暂停 30 分钟");
+    assert_eq!(texts(UiLang::EnUs).tray_temp_pause, "Pause for 30 Minutes");
+}
+
 fn contains_cjk_or_fullwidth(s: &str) -> bool {
     s.chars().any(|c| {
         matches!(
@@ -173,6 +198,9 @@ fn english_texts_and_formatters_have_no_non_whitelist_cjk() {
         UiLang::EnUs.tray_quiet_remove_fg("vlc.exe"),
         UiLang::EnUs.tray_quiet_remove_item("vlc.exe"),
         UiLang::EnUs.tray_quiet_clear_all(3),
+        UiLang::EnUs.tray_temp_pause(None),
+        UiLang::EnUs.tray_temp_pause(Some(1)),
+        UiLang::EnUs.tray_temp_pause(Some(24)),
         UiLang::EnUs.menu_add_to_group("Work"),
         UiLang::EnUs.menu_remove_from_group("Work"),
         UiLang::EnUs.toast_group_updated(1),

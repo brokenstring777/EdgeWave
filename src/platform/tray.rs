@@ -4,7 +4,9 @@ mod menu;
 #[cfg(test)]
 mod tests;
 
-use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset};
+use crate::core::config::{
+    LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset, TriggerZonePreset,
+};
 use crate::core::i18n::{self, LanguagePref, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -20,7 +22,10 @@ use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, LoadIconW, HICON, IDI
 const TRAY_UID: u32 = 1;
 
 pub struct TrayMenuState<'a> {
+    /// 手动长期暂停（复选框状态）；临时暂停由 `temp_pause_remaining_minutes` 表达。
     pub paused: bool,
+    /// 临时暂停剩余分钟数（向上取整、至少 1）；`None` 时显示「暂停 30 分钟」。
+    pub temp_pause_remaining_minutes: Option<u64>,
     pub ignore_fullscreen: bool,
     pub hotkey_enabled: bool,
     pub hotkey_conflict: bool,
@@ -39,6 +44,7 @@ pub struct TrayMenuState<'a> {
     pub panel_side: PanelSide,
     pub primary_monitor_only: bool,
     pub sensitivity_preset: Option<SensitivityPreset>,
+    pub trigger_zone_preset: Option<TriggerZonePreset>,
     pub foreground_app_exe: Option<&'a str>,
     pub fullscreen_blacklist: &'a [String],
     pub language_pref: LanguagePref,
@@ -52,6 +58,7 @@ pub struct TrayMenuState<'a> {
 pub enum TrayAction {
     ShowPanel,
     TogglePause,
+    ToggleTemporaryPause,
     ToggleIgnoreFullscreen,
     ToggleHotkey,
     ChangeHotkey,
@@ -72,6 +79,7 @@ pub enum TrayAction {
     SetSide(PanelSide),
     SetPrimaryMonitorOnly(bool),
     SetSensitivityPreset(SensitivityPreset),
+    SetTriggerZonePreset(TriggerZonePreset),
     ToggleForegroundBlacklist,
     RemoveBlacklistItem(usize),
     ClearBlacklist,

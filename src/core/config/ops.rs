@@ -1,5 +1,8 @@
 use super::expand_env_vars;
-use super::schema::{AppConfig, CustomAppConfig, SensitivityPreset, SourcePreset};
+use super::schema::{
+    normalize_release_guard_ms, AppConfig, CustomAppConfig, SensitivityPreset, SourcePreset,
+    TriggerZonePreset,
+};
 use crate::core::i18n::LanguagePref;
 use crate::core::icon_normalize::IconStyle;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -155,6 +158,15 @@ impl AppConfig {
     }
     pub fn set_sensitivity_preset(&mut self, preset: SensitivityPreset) {
         self.edge.hover_delay_ms = preset.hover_delay_ms();
+    }
+    pub fn trigger_zone_preset(&self) -> Option<TriggerZonePreset> {
+        TriggerZonePreset::from_vertical_range(self.edge.vertical_range)
+    }
+    pub fn set_trigger_zone_preset(&mut self, preset: TriggerZonePreset) {
+        self.edge.vertical_range = preset.vertical_range();
+    }
+    pub fn resolved_release_guard_ms(&self) -> u64 {
+        normalize_release_guard_ms(self.edge.release_guard_ms)
     }
     pub fn is_in_fullscreen_blacklist(&self, exe_name: &str) -> bool {
         let needle = exe_name.trim();

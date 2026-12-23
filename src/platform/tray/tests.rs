@@ -1,6 +1,8 @@
 use super::commands::*;
 use super::TrayAction;
-use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset};
+use crate::core::config::{
+    LiveBackdropIntervalPreset, SensitivityPreset, TriggerZonePreset,
+};
 use crate::core::i18n::LanguagePref;
 use crate::core::layout::PanelSide;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -58,6 +60,20 @@ fn map_command_covers_submenus_and_hidden_bounds() {
     assert_eq!(
         map_command(CMD_SENS_GUARDED, 0, 0, 0),
         Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Guarded))
+    );
+    assert_eq!(
+        map_command(CMD_TRIGGER_ZONE_STANDARD, 0, 0, 0),
+        Some(TrayAction::SetTriggerZonePreset(TriggerZonePreset::Standard))
+    );
+    assert_eq!(
+        map_command(CMD_TRIGGER_ZONE_CENTER, 0, 0, 0),
+        Some(TrayAction::SetTriggerZonePreset(
+            TriggerZonePreset::CenterGuarded
+        ))
+    );
+    assert_eq!(
+        map_command(CMD_TEMP_PAUSE, 0, 0, 0),
+        Some(TrayAction::ToggleTemporaryPause)
     );
     assert_eq!(
         map_command(CMD_BLACKLIST_TOGGLE_FG, 0, 0, 0),
@@ -316,6 +332,9 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         t.tray_sens_fast,
         t.tray_sens_standard,
         t.tray_sens_guarded,
+        t.tray_trigger_zone_standard,
+        t.tray_trigger_zone_center,
+        t.tray_temp_pause,
         t.tray_refresh,
         t.tray_open_config,
         t.tray_open_logs,
@@ -351,6 +370,9 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         UiLang::EnUs.tray_restore_hidden_root(12),
         UiLang::EnUs.tray_restore_item("Calculator"),
         UiLang::EnUs.tray_restore_all(12),
+        UiLang::EnUs.tray_temp_pause(None),
+        UiLang::EnUs.tray_temp_pause(Some(1)),
+        UiLang::EnUs.tray_temp_pause(Some(24)),
     ];
     for label in submenu_formatted {
         assert!(!label.trim().is_empty());

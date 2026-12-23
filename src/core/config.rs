@@ -9,10 +9,11 @@ pub use self::ops::{custom_app_display_name, LiveBackdropIntervalPreset};
 #[allow(unused_imports)]
 pub use self::schema::{
     default_config_toml_for_lang, find_unknown_config_keys, invalid_glass_config_warnings,
-    invalid_language_config_warnings, warn_invalid_glass_config, warn_invalid_language_config,
-    warn_unknown_config_keys, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION, CustomAppConfig,
-    DEFAULT_CONFIG_TOML, EdgeConfig, FavoritesConfig, FiltersConfig, FolderConfig, OverrideEntry,
-    SensitivityPreset, SourcePreset,
+    invalid_language_config_warnings, normalize_release_guard_ms, warn_invalid_glass_config,
+    warn_invalid_language_config, warn_unknown_config_keys, AppConfig, AppearanceConfig,
+    CURRENT_CONFIG_VERSION, CustomAppConfig, DEFAULT_CONFIG_TOML, DEFAULT_RELEASE_GUARD_MS,
+    EdgeConfig, FavoritesConfig, FiltersConfig, FolderConfig, MAX_RELEASE_GUARD_MS, OverrideEntry,
+    SensitivityPreset, SourcePreset, TriggerZonePreset,
 };
 
 use crate::core::i18n::UiLang;

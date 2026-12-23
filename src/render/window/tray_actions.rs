@@ -2,6 +2,7 @@
 
 use super::WindowHost;
 use crate::core::config::{self, SourcePreset};
+use crate::core::edge_guard::TempPauseClickIntent;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::platform::tray::TrayAction;
@@ -17,6 +18,7 @@ impl WindowHost {
         auto_on: bool,
         fg_exe: Option<&str>,
         hidden_apps: &[String],
+        temp_pause_intent: TempPauseClickIntent,
     ) {
         match act {
             TrayAction::ShowPanel => {
@@ -30,6 +32,14 @@ impl WindowHost {
                     self.hide_panel(0);
                 }
                 logger::info(&format!("托盘切换暂停边缘唤醒: {next}"));
+            }
+            TrayAction::ToggleTemporaryPause => {
+                if self.watcher.apply_temporary_pause_click(temp_pause_intent) {
+                    self.hide_panel(0);
+                    logger::info("托盘开启 30 分钟临时暂停（仅本次运行生效，不改写配置）");
+                } else {
+                    logger::info("托盘取消 30 分钟临时暂停，恢复边缘唤醒");
+                }
             }
             TrayAction::ToggleIgnoreFullscreen => {
                 let mut cfg = self.app.config.clone();
@@ -154,6 +164,7 @@ impl WindowHost {
             }
             TrayAction::SetPrimaryMonitorOnly(v) => self.set_primary_monitor_only(v),
             TrayAction::SetSensitivityPreset(p) => self.set_sensitivity_preset(p),
+            TrayAction::SetTriggerZonePreset(p) => self.set_trigger_zone_preset(p),
             TrayAction::ToggleForegroundBlacklist => self.toggle_foreground_blacklist(fg_exe),
             TrayAction::RemoveBlacklistItem(i) => self.remove_blacklist_item(i),
             TrayAction::ClearBlacklist => self.clear_blacklist(),

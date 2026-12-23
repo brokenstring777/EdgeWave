@@ -1,11 +1,14 @@
 use super::TrayAction;
-use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset};
+use crate::core::config::{
+    LiveBackdropIntervalPreset, SensitivityPreset, TriggerZonePreset,
+};
 use crate::core::i18n::LanguagePref;
 use crate::core::layout::PanelSide;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 
 pub(super) const CMD_SHOW: usize = 1001;
 pub(super) const CMD_PAUSE: usize = 1002;
+pub(super) const CMD_TEMP_PAUSE: usize = 1065;
 pub(super) const CMD_TOGGLE_HOTKEY: usize = 1003;
 pub(super) const CMD_CHANGE_HOTKEY: usize = 1004;
 pub(super) const CMD_ADD_FAV: usize = 1005;
@@ -50,6 +53,8 @@ pub(super) const CMD_LIVE_INT_FAST: usize = 1061;
 pub(super) const CMD_LIVE_INT_STANDARD: usize = 1062;
 pub(super) const CMD_LIVE_INT_ECO: usize = 1063;
 pub(super) const CMD_TOGGLE_RAIL_BUBBLE: usize = 1064;
+pub(super) const CMD_TRIGGER_ZONE_STANDARD: usize = 1066;
+pub(super) const CMD_TRIGGER_ZONE_CENTER: usize = 1067;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -66,6 +71,7 @@ pub(super) fn map_command(
     match cmd {
         CMD_SHOW => Some(TrayAction::ShowPanel),
         CMD_PAUSE => Some(TrayAction::TogglePause),
+        CMD_TEMP_PAUSE => Some(TrayAction::ToggleTemporaryPause),
         CMD_TOGGLE_FULLSCREEN => Some(TrayAction::ToggleIgnoreFullscreen),
         CMD_TOGGLE_HOTKEY => Some(TrayAction::ToggleHotkey),
         CMD_CHANGE_HOTKEY => Some(TrayAction::ChangeHotkey),
@@ -105,6 +111,12 @@ pub(super) fn map_command(
         CMD_SENS_FAST => Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Fast)),
         CMD_SENS_STANDARD => Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Standard)),
         CMD_SENS_GUARDED => Some(TrayAction::SetSensitivityPreset(SensitivityPreset::Guarded)),
+        CMD_TRIGGER_ZONE_STANDARD => Some(TrayAction::SetTriggerZonePreset(
+            TriggerZonePreset::Standard,
+        )),
+        CMD_TRIGGER_ZONE_CENTER => Some(TrayAction::SetTriggerZonePreset(
+            TriggerZonePreset::CenterGuarded,
+        )),
         CMD_BLACKLIST_TOGGLE_FG => Some(TrayAction::ToggleForegroundBlacklist),
         CMD_BLACKLIST_CLEAR => Some(TrayAction::ClearBlacklist),
         CMD_LANG_AUTO => Some(TrayAction::SetLanguage(LanguagePref::Auto)),

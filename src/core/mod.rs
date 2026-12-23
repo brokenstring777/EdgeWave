@@ -1,6 +1,7 @@
 pub mod app_dedup;
 pub mod config;
 pub mod context_menu;
+pub mod edge_guard;
 pub mod folder_reader;
 pub mod i18n;
 pub mod icon_normalize;

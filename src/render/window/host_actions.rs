@@ -1,5 +1,5 @@
 use super::{WindowHost, TIMER_FOLDER_HOVER, TIMER_LIST_SCROLL_CUE, TIMER_TOAST_DISMISS};
-use crate::core::config::{AppConfig, SensitivityPreset, SourcePreset};
+use crate::core::config::{AppConfig, SensitivityPreset, SourcePreset, TriggerZonePreset};
 use crate::core::i18n;
 use crate::core::logger;
 use crate::core::micro_ui::LIST_SCROLL_CUE_HOLD_MS;
@@ -197,6 +197,18 @@ impl WindowHost {
             logger::info(&format!(
                 "托盘切换触发灵敏度: hover_delay_ms={}",
                 preset.hover_delay_ms()
+            ));
+        }
+    }
+
+    pub(super) fn set_trigger_zone_preset(&mut self, preset: TriggerZonePreset) {
+        if self.app.config.trigger_zone_preset() != Some(preset) {
+            let mut cfg = self.app.config.clone();
+            cfg.set_trigger_zone_preset(preset);
+            self.apply_saved_config(cfg, "触发区范围预设");
+            logger::info(&format!(
+                "托盘切换触发区范围: vertical_range={:?}",
+                preset.vertical_range()
             ));
         }
     }

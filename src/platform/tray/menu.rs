@@ -1,6 +1,8 @@
 use super::commands::*;
 use super::{TrayAction, TrayMenuState};
-use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset};
+use crate::core::config::{
+    LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset, TriggerZonePreset,
+};
 use crate::core::i18n::{self, LanguagePref, UiLang};
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -35,6 +37,10 @@ pub(super) fn show_context_menu(hwnd: HWND, state: &TrayMenuState<'_>) -> Option
 
         append_item(guard.0, CMD_SHOW, t.tray_show);
         append_check(guard.0, CMD_PAUSE, t.tray_pause, state.paused);
+        let temp_pause_label = state
+            .ui_lang
+            .tray_temp_pause(state.temp_pause_remaining_minutes);
+        append_item(guard.0, CMD_TEMP_PAUSE, &temp_pause_label);
         let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
 
         let hk_text = state.ui_lang.tray_toggle_hotkey(
@@ -306,6 +312,19 @@ unsafe fn populate_edge_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
         CMD_SENS_GUARDED,
         t.tray_sens_guarded,
         state.sensitivity_preset == Some(SensitivityPreset::Guarded),
+    );
+    let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_check(
+        sub,
+        CMD_TRIGGER_ZONE_STANDARD,
+        t.tray_trigger_zone_standard,
+        state.trigger_zone_preset == Some(TriggerZonePreset::Standard),
+    );
+    append_check(
+        sub,
+        CMD_TRIGGER_ZONE_CENTER,
+        t.tray_trigger_zone_center,
+        state.trigger_zone_preset == Some(TriggerZonePreset::CenterGuarded),
     );
 }
 

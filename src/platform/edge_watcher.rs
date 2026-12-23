@@ -1,4 +1,6 @@
 use crate::core::config::{config_path, AppConfig};
+use crate::core::edge_guard::{HoverReleaseGuard, PauseState, TempPauseClickIntent};
+use crate::core::logger;
 use crate::core::model::AppEvent;
 use crate::platform::fullscreen;
 use crate::platform::monitor::{is_outer_edge, primary_index, MonitorInfo};
@@ -27,6 +29,8 @@ const INTERACTIVE_PAD_PX: i32 = 12;
 pub struct WatcherShared {
     pub is_expanded: bool,
     pub paused: bool,
+    /// 30 分钟临时暂停到期时间点（纯运行态，绝不写入 config.toml）。
+    pub temp_pause_until: Option<Instant>,
     /// 模态系统弹窗/菜单（托盘菜单、原生右键、文件选择器）期间完全暂停收起检测。
     pub pause_auto_hide: bool,
     /// 自绘右键菜单展开期间暂停离开倒计时，但面板外点击仍可立即收起。
@@ -60,6 +64,7 @@ impl EdgeWatcherHandle {
         let shared = Arc::new(Mutex::new(WatcherShared {
             is_expanded: false,
             paused: false,
+            temp_pause_until: None,
             pause_auto_hide: false,
             pause_leave_timer: false,
             wait_for_entry: false,
@@ -119,12 +124,43 @@ impl EdgeWatcherHandle {
 
     pub fn set_paused(&self, paused: bool) {
         if let Ok(mut g) = self.shared.lock() {
-            g.paused = paused;
+            let state = PauseState::from_parts(g.paused, g.temp_pause_until).set_manual(paused);
+            apply_pause_state(&mut g, state);
         }
     }
 
+    /// 有效暂停态：手动长期暂停或尚未到期的 30 分钟临时暂停。
     pub fn is_paused(&self) -> bool {
+        self.shared
+            .lock()
+            .map(|g| {
+                PauseState::from_parts(g.paused, g.temp_pause_until).is_paused_at(Instant::now())
+            })
+            .unwrap_or(false)
+    }
+
+    /// 托盘「暂停边缘唤醒」复选框只反映手动长期暂停；临时暂停由动态倒计时项表达。
+    pub fn is_manual_paused(&self) -> bool {
         self.shared.lock().map(|g| g.paused).unwrap_or(false)
+    }
+
+    /// 按菜单打开瞬间确定的意图执行临时暂停切换，与点击时的当前倒计时无关；
+    /// 返回是否新开启了临时暂停（决定隐藏面板与日志），绝不改写磁盘配置。
+    pub fn apply_temporary_pause_click(&self, intent: TempPauseClickIntent) -> bool {
+        if let Ok(mut g) = self.shared.lock() {
+            let state = PauseState::from_parts(g.paused, g.temp_pause_until)
+                .apply_temp_pause_click(intent, Instant::now());
+            apply_pause_state(&mut g, state);
+        }
+        matches!(intent, TempPauseClickIntent::Start)
+    }
+
+    /// 临时暂停剩余分钟数（向上取整、至少 1 分钟）；不在临时暂停或已到期返回 `None`。
+    pub fn temp_pause_remaining_minutes(&self) -> Option<u64> {
+        self.shared.lock().ok().and_then(|g| {
+            PauseState::from_parts(g.paused, g.temp_pause_until)
+                .temp_remaining_minutes(Instant::now())
+        })
     }
 
     pub fn last_foreground_exe(&self) -> Option<String> {
@@ -197,6 +233,7 @@ fn watcher_loop(
     let mut leave_start: Option<Instant> = None;
     let mut hide_sent_for_leave = false;
     let mut prev_mouse_down = false;
+    let mut release_guard = HoverReleaseGuard::new();
 
     let cfg_path = config_path();
     let mut last_cfg_check = Instant::now();
@@ -222,6 +259,32 @@ fn watcher_loop(
         };
 
         let now = Instant::now();
+        // 30 分钟临时暂停到期检查：复用现有 30Hz 轮询循环，不新增后台线程或常驻定时器。
+        if let Some(until) = snap.temp_pause_until {
+            if now >= until {
+                let expired = if let Ok(mut g) = shared.lock() {
+                    if g.temp_pause_until == Some(until) {
+                        let state = PauseState::from_parts(g.paused, g.temp_pause_until);
+                        let (next, expired) = state.expire_if_due(now);
+                        apply_pause_state(&mut g, next);
+                        expired
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if expired {
+                    logger::info("30 分钟临时暂停已到期，自动恢复边缘唤醒与桌面欣赏态");
+                }
+            }
+        }
+        let paused_now = shared
+            .lock()
+            .map(|g| {
+                PauseState::from_parts(g.paused, g.temp_pause_until).is_paused_at(now)
+            })
+            .unwrap_or(snap.paused);
         let fg = fullscreen::foreground_hwnd_raw();
         if fg != 0 && fg != last_fg_hwnd {
             last_fg_hwnd = fg;
@@ -270,7 +333,7 @@ fn watcher_loop(
             last_ambient_check = now;
             let exposed = if snap.config.appearance.desktop_ambient
                 && !snap.is_expanded
-                && !snap.paused
+                && !paused_now
             {
                 fullscreen::is_desktop_exposed(hwnd_raw)
             } else {
@@ -307,13 +370,15 @@ fn watcher_loop(
         let mouse_down = is_any_mouse_button_down();
         let just_pressed = mouse_down && !prev_mouse_down;
         prev_mouse_down = mouse_down;
+        let hover_blocked =
+            release_guard.is_blocked(mouse_down, now, snap.config.resolved_release_guard_ms());
 
         if !snap.is_expanded {
             leave_start = None;
             hide_sent_for_leave = false;
 
             let in_cooldown = snap.cooldown_until.is_some_and(|until| now < until);
-            if snap.paused || in_cooldown || mouse_down {
+            if paused_now || in_cooldown || hover_blocked {
                 hover_start = None;
                 trigger_sent_for_hover = false;
                 continue;
@@ -519,6 +584,24 @@ fn extend_deadline(current: Option<Instant>, now: Instant, dur: Duration) -> Ins
     match current {
         Some(existing) if existing > target => existing,
         _ => target,
+    }
+}
+
+/// 将互斥的暂停状态写回共享快照字段，保证手动长期暂停与临时倒计时不会同时残留。
+fn apply_pause_state(shared: &mut WatcherShared, state: PauseState) {
+    match state {
+        PauseState::Active => {
+            shared.paused = false;
+            shared.temp_pause_until = None;
+        }
+        PauseState::Manual => {
+            shared.paused = true;
+            shared.temp_pause_until = None;
+        }
+        PauseState::Temporary { until } => {
+            shared.paused = false;
+            shared.temp_pause_until = Some(until);
+        }
     }
 }
 

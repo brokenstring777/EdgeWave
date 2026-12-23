@@ -1,5 +1,6 @@
 use super::{WindowHost, HOTKEY_ID_SEARCH};
 use crate::core::config;
+use crate::core::edge_guard::TempPauseClickIntent;
 use crate::core::icon_normalize::IconStyle;
 use crate::core::logger;
 use crate::core::search::HotkeySpec;
@@ -139,7 +140,10 @@ impl WindowHost {
                     .extend_outside_click_grace(Duration::from_millis(500));
             }
             WM_RBUTTONUP => {
-                let paused = self.watcher.is_paused();
+                let paused = self.watcher.is_manual_paused();
+                let temp_pause_remaining_minutes = self.watcher.temp_pause_remaining_minutes();
+                let temp_pause_intent =
+                    TempPauseClickIntent::from_menu_remaining(temp_pause_remaining_minutes);
                 let hotkey_label = self.app.config.hotkey_display_label();
                 let auto_on = autostart::is_enabled();
                 let hidden_apps = self.app.config.hidden_apps().to_vec();
@@ -163,6 +167,7 @@ impl WindowHost {
                     .collect();
                 let state = TrayMenuState {
                     paused,
+                    temp_pause_remaining_minutes,
                     ignore_fullscreen: self.app.config.edge.ignore_fullscreen,
                     hotkey_enabled: self.app.config.is_hotkey_enabled(),
                     hotkey_conflict: self.hotkey_conflict,
@@ -185,6 +190,7 @@ impl WindowHost {
                     panel_side: self.app.side,
                     primary_monitor_only: self.app.config.edge.primary_monitor_only,
                     sensitivity_preset: self.app.config.sensitivity_preset(),
+                    trigger_zone_preset: self.app.config.trigger_zone_preset(),
                     foreground_app_exe: fg_exe.as_deref(),
                     fullscreen_blacklist: &self.app.config.edge.fullscreen_blacklist,
                     language_pref: self.app.config.resolved_language_pref(),
@@ -198,7 +204,14 @@ impl WindowHost {
                 self.watcher.set_pause_auto_hide(false);
 
                 if let Some(act) = action {
-                    self.dispatch_tray_action(act, paused, auto_on, fg_exe.as_deref(), &hidden_apps);
+                    self.dispatch_tray_action(
+                        act,
+                        paused,
+                        auto_on,
+                        fg_exe.as_deref(),
+                        &hidden_apps,
+                        temp_pause_intent,
+                    );
                 }
             }
             _ => {}

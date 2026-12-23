@@ -884,3 +884,112 @@ fn app_group_lifecycle_and_quick_sort_top_bottom_work_cleanly() {
     assert_eq!(cfg.resolved_folders().last().unwrap().id, gid2);
     assert!(!cfg.move_folder_to_bottom_by_id(&gid2));
 }
+
+#[test]
+fn trigger_zone_preset_maps_both_presets_and_custom_returns_none() {
+    assert_eq!(TriggerZonePreset::Standard.vertical_range(), [0.16, 0.84]);
+    assert_eq!(TriggerZonePreset::CenterGuarded.vertical_range(), [0.28, 0.72]);
+    assert_eq!(
+        TriggerZonePreset::from_vertical_range([0.16, 0.84]),
+        Some(TriggerZonePreset::Standard)
+    );
+    assert_eq!(
+        TriggerZonePreset::from_vertical_range([0.28, 0.72]),
+        Some(TriggerZonePreset::CenterGuarded)
+    );
+    assert_eq!(TriggerZonePreset::from_vertical_range([0.20, 0.80]), None);
+    assert_eq!(TriggerZonePreset::from_vertical_range([0.16, 0.72]), None);
+
+    let from_default: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置可解析");
+    assert_eq!(from_default.edge.vertical_range, [0.16, 0.84]);
+    assert_eq!(
+        from_default.trigger_zone_preset(),
+        Some(TriggerZonePreset::Standard)
+    );
+
+    let mut cfg = AppConfig::default();
+    assert_eq!(cfg.trigger_zone_preset(), Some(TriggerZonePreset::Standard));
+    cfg.set_trigger_zone_preset(TriggerZonePreset::CenterGuarded);
+    assert_eq!(cfg.edge.vertical_range, [0.28, 0.72]);
+    assert_eq!(
+        cfg.trigger_zone_preset(),
+        Some(TriggerZonePreset::CenterGuarded)
+    );
+    let center_serialized = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let center_reparsed: AppConfig =
+        toml::from_str(&center_serialized).expect("反序列化成功");
+    assert_eq!(
+        center_reparsed.trigger_zone_preset(),
+        Some(TriggerZonePreset::CenterGuarded)
+    );
+    cfg.set_trigger_zone_preset(TriggerZonePreset::Standard);
+    assert_eq!(cfg.edge.vertical_range, [0.16, 0.84]);
+
+    // 用户自定义区间：映射返回 None，读取预设不改写自定义值，序列化往返仍保留。
+    cfg.edge.vertical_range = [0.20, 0.80];
+    assert_eq!(cfg.trigger_zone_preset(), None);
+    assert_eq!(cfg.edge.vertical_range, [0.20, 0.80]);
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化成功");
+    assert_eq!(reparsed.trigger_zone_preset(), None);
+    assert_eq!(reparsed.edge.vertical_range, [0.20, 0.80]);
+}
+
+#[test]
+fn release_guard_defaults_to_350_for_legacy_config_and_clamps() {
+    assert_eq!(
+        EdgeConfig::default().release_guard_ms,
+        DEFAULT_RELEASE_GUARD_MS
+    );
+    assert_eq!(DEFAULT_RELEASE_GUARD_MS, 350);
+    assert_eq!(MAX_RELEASE_GUARD_MS, 2000);
+
+    let from_default: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置可解析");
+    assert_eq!(from_default.edge.release_guard_ms, 350);
+    assert_eq!(from_default.resolved_release_guard_ms(), 350);
+
+    let legacy: AppConfig = toml::from_str(
+        r#"
+[edge]
+side = "right"
+"#,
+    )
+    .expect("老配置缺省 release_guard_ms 应可解析");
+    assert_eq!(legacy.edge.side, "right");
+    assert_eq!(legacy.edge.release_guard_ms, 350);
+    assert_eq!(legacy.resolved_release_guard_ms(), 350);
+
+    let disabled: AppConfig = toml::from_str(
+        r#"
+[edge]
+release_guard_ms = 0
+"#,
+    )
+    .expect("0 应可解析");
+    assert_eq!(disabled.resolved_release_guard_ms(), 0);
+
+    let oversized: AppConfig = toml::from_str(
+        r#"
+[edge]
+release_guard_ms = 99999
+"#,
+    )
+    .expect("超大值应可解析");
+    assert_eq!(oversized.edge.release_guard_ms, 99999);
+    assert_eq!(oversized.resolved_release_guard_ms(), MAX_RELEASE_GUARD_MS);
+    assert_eq!(normalize_release_guard_ms(0), 0);
+    assert_eq!(normalize_release_guard_ms(1), 1);
+    assert_eq!(normalize_release_guard_ms(350), 350);
+    assert_eq!(normalize_release_guard_ms(2000), 2000);
+    assert_eq!(normalize_release_guard_ms(2001), 2000);
+    assert_eq!(normalize_release_guard_ms(u64::MAX), 2000);
+
+    // 新键已加入 schema 白名单：序列化往返不丢值，也不应被报为未知键。
+    let mut cfg = AppConfig::default();
+    cfg.edge.release_guard_ms = 500;
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化成功");
+    assert_eq!(reparsed.edge.release_guard_ms, 500);
+    let unknown = find_unknown_config_keys(&serialized).expect("应可解析为表");
+    assert!(unknown.iter().all(|k| k != "edge.release_guard_ms"));
+}

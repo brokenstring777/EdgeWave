@@ -49,6 +49,53 @@ impl SensitivityPreset {
     }
 }
 
+/// 边缘悬停触发区垂直范围预设档位（对应 `edge.vertical_range`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TriggerZonePreset {
+    /// 常规范围 [0.16, 0.84]（保持现有默认值不变）。
+    Standard,
+    /// 仅中部防误触 [0.28, 0.72]（进一步避开右上角关闭按钮、滚动条两端与任务栏附近）。
+    CenterGuarded,
+}
+
+impl TriggerZonePreset {
+    /// 仅当配置值与某个预设完全一致时返回该预设；用户自定义区间返回 `None`。
+    pub fn from_vertical_range(range: [f32; 2]) -> Option<Self> {
+        if range == Self::Standard.vertical_range() {
+            Some(Self::Standard)
+        } else if range == Self::CenterGuarded.vertical_range() {
+            Some(Self::CenterGuarded)
+        } else {
+            None
+        }
+    }
+
+    pub fn vertical_range(self) -> [f32; 2] {
+        match self {
+            Self::Standard => [0.16, 0.84],
+            Self::CenterGuarded => [0.28, 0.72],
+        }
+    }
+}
+
+/// 鼠标拖放松手短缓冲默认时长 (ms)。
+pub const DEFAULT_RELEASE_GUARD_MS: u64 = 350;
+/// 鼠标拖放松手短缓冲上限 (ms)，防止配置误填超大值导致边缘长时间失灵。
+pub const MAX_RELEASE_GUARD_MS: u64 = 2000;
+
+fn default_release_guard_ms() -> u64 {
+    DEFAULT_RELEASE_GUARD_MS
+}
+
+/// 归一化松手短缓冲：0 表示关闭，非零值夹紧到 [1, MAX_RELEASE_GUARD_MS]。
+pub fn normalize_release_guard_ms(ms: u64) -> u64 {
+    if ms == 0 {
+        0
+    } else {
+        ms.min(MAX_RELEASE_GUARD_MS)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -91,6 +138,9 @@ pub struct EdgeConfig {
     pub primary_monitor_only: bool,
     pub trigger_width_px: i32,
     pub vertical_range: [f32; 2],
+    /// 鼠标按键松开后的短缓冲 (ms)：0 关闭；缺省回退 350；超过上限按 2000 夹紧。
+    #[serde(default = "default_release_guard_ms")]
+    pub release_guard_ms: u64,
     pub hover_delay_ms: u64,
     pub auto_hide_delay_ms: u64,
     pub cooldown_after_launch_ms: u64,
@@ -108,6 +158,7 @@ impl Default for EdgeConfig {
             primary_monitor_only: false,
             trigger_width_px: 2,
             vertical_range: [0.16, 0.84],
+            release_guard_ms: DEFAULT_RELEASE_GUARD_MS,
             hover_delay_ms: 100,
             auto_hide_delay_ms: 250,
             cooldown_after_launch_ms: 400,
@@ -249,6 +300,7 @@ side = "left"                   # "left" | "right"
 primary_monitor_only = false    # false（全部外边缘）| true（仅主显示器触发，无视拼接内侧边）
 trigger_width_px = 2            # 贴边触发区物理宽度 (px)
 vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]
+release_guard_ms = 350          # 鼠标松开后短缓冲 (ms，0 关闭，上限 2000)
 hover_delay_ms = 100            # 停靠多久后展开 (ms)
 auto_hide_delay_ms = 250        # 离开交互区多久后收起 (ms)
 cooldown_after_launch_ms = 400  # 启动后防重触发冷却 (ms)
@@ -345,6 +397,7 @@ const EDGE_KEYS: &[&str] = &[
     "primary_monitor_only",
     "trigger_width_px",
     "vertical_range",
+    "release_guard_ms",
     "hover_delay_ms",
     "auto_hide_delay_ms",
     "cooldown_after_launch_ms",
