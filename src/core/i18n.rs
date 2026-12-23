@@ -341,6 +341,7 @@ define_ui_texts! {
     tray_open_config: ("打开配置文件", "Open Config File"),
     tray_open_logs: ("打开日志目录", "Open Logs Folder"),
     tray_autostart: ("开机自动启动", "Start with Windows"),
+    tray_auto_power_saver: ("电池与节能自动省电", "Auto Power Saver on Battery"),
     tray_exit: ("退出 EdgeWave", "Exit EdgeWave"),
 
     menu_open: ("打开", "Open"),
@@ -450,6 +451,7 @@ define_ui_texts! {
     toast_removed_from_group: ("已移出应用分组", "Removed from group"),
     toast_moved_to_top: ("已置顶", "Moved to top"),
     toast_moved_to_bottom: ("已置底", "Moved to bottom"),
+    toast_energy_saver: ("已进入节能模式，玻璃与动效已降级", "Energy Saver on: glass and motion reduced"),
 }
 
 pub fn texts(lang: UiLang) -> &'static UiTexts {

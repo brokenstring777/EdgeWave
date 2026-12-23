@@ -214,6 +214,12 @@ unsafe fn populate_system_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     append_item(sub, CMD_OPEN_CONFIG, t.tray_open_config);
     append_item(sub, CMD_OPEN_LOGS_DIR, t.tray_open_logs);
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
+    append_check(
+        sub,
+        CMD_TOGGLE_AUTO_POWER_SAVER,
+        t.tray_auto_power_saver,
+        state.auto_power_saver,
+    );
     attach_submenu(sub, t.tray_language_submenu, |child| {
         populate_language_submenu(child, state.language_pref, state.ui_lang);
     });

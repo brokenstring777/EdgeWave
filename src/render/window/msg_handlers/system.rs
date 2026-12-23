@@ -23,12 +23,7 @@ pub(super) unsafe fn handle_display_change(hwnd: HWND) -> LRESULT {
                 glass.clear_backdrop();
             }
             host.sync_panel_geometry(false, None);
-            if host
-                .app
-                .config
-                .resolved_glass_density()
-                .allows_backdrop_capture()
-            {
+            if host.app.effective_glass_density().allows_backdrop_capture() {
                 host.refresh_backdrop_if_visible();
             } else {
                 host.dirty = true;
@@ -106,12 +101,7 @@ pub(super) unsafe fn handle_dpi_changed(hwnd: HWND) -> LRESULT {
                 glass.clear_backdrop();
             }
             host.sync_panel_geometry(false, None);
-            if host
-                .app
-                .config
-                .resolved_glass_density()
-                .allows_backdrop_capture()
-            {
+            if host.app.effective_glass_density().allows_backdrop_capture() {
                 host.refresh_backdrop_if_visible();
             } else {
                 host.dirty = true;

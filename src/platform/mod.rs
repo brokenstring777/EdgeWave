@@ -8,6 +8,7 @@ pub mod ime;
 mod lang;
 pub mod launcher;
 pub mod monitor;
+pub mod power;
 pub mod shell_menu;
 pub mod tray;
 mod tray_zone;

@@ -7,6 +7,11 @@ use crate::core::i18n::LanguagePref;
 use crate::core::layout::PanelSide;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 
+/// 经函数调用取命令 ID，避免常量折叠触发 clippy 的常量断言 lint。
+fn tray_cmd_id(cmd: usize) -> usize {
+    cmd
+}
+
 #[test]
 fn map_command_covers_submenus_and_hidden_bounds() {
     assert_eq!(
@@ -413,8 +418,31 @@ fn map_command_covers_ambient_clock_only_and_format_radios_without_id_overlap() 
         CMD_TEMP_PAUSE,
         CMD_TRIGGER_ZONE_STANDARD,
         CMD_TRIGGER_ZONE_CENTER,
+        CMD_TOGGLE_AUTO_POWER_SAVER,
     ];
     ids.sort_unstable();
     ids.dedup();
-    assert_eq!(ids.len(), 8, "tray command ids must stay unique");
+    assert_eq!(ids.len(), 9, "tray command ids must stay unique");
+}
+#[test]
+fn map_command_covers_auto_power_saver_toggle() {
+    assert_eq!(
+        map_command(CMD_TOGGLE_AUTO_POWER_SAVER, 0, 0, 0),
+        Some(TrayAction::ToggleAutoPowerSaver)
+    );
+    // 命令 ID 固定为 1072（经函数调用避免常量折叠断言）。
+    assert_eq!(tray_cmd_id(CMD_TOGGLE_AUTO_POWER_SAVER), 1072);
+    // 不与其它子菜单命令冲突，且不会被动态区间（隐藏项 / 自定义项 / 黑名单）吞掉。
+    assert_ne!(
+        map_command(CMD_TOGGLE_AUTO_POWER_SAVER, 5, 5, 5),
+        Some(TrayAction::UnhideApp(0))
+    );
+    assert_ne!(
+        map_command(CMD_TOGGLE_AUTO_POWER_SAVER, 5, 5, 5),
+        Some(TrayAction::RemoveCustomApp(0))
+    );
+    assert_ne!(
+        map_command(CMD_TOGGLE_AUTO_POWER_SAVER, 5, 5, 5),
+        Some(TrayAction::RemoveBlacklistItem(0))
+    );
 }

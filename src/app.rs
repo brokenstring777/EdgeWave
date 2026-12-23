@@ -4,6 +4,7 @@ mod group_picker;
 mod keyboard;
 mod micro_ui;
 mod pointer;
+mod power_mode;
 mod search_state;
 mod state_lifecycle;
 mod view_layout;
@@ -15,6 +16,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
 use crate::core::model::{AppEntry, FolderItem, FolderSpec, LauncherSnapshot};
+use crate::core::power_mode::{RuntimePowerTier, SystemPowerSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
@@ -120,6 +122,10 @@ pub struct AppState {
     pub layout: LayoutFrame,
     pub glass_style: GlassStyle,
     pub system_reduce_motion: bool,
+    /// 运行态电源快照（插电 / 电池 / 节能模式），仅运行态生效，绝不写回 `config.toml`。
+    pub power_snapshot: SystemPowerSnapshot,
+    /// 运行态省电档位；与用户保存的玻璃档位（`config.resolved_glass_density()`）严格分离。
+    pub power_tier: RuntimePowerTier,
     pub rail_tab_motion: GlassMotion,
     pub row_motions: HashMap<String, GlassMotion>,
     pub popover_btn_motion: GlassMotion,

@@ -86,6 +86,11 @@ impl WindowHost {
         let mut app = AppState::new(config, w_dip, h_dip, system_lang);
         app.recent_launches = RecentLaunches::load_or_default();
         app.set_system_reduce_motion(query_system_reduce_motion());
+        // 启动期读取真实电源快照：若系统已在节能模式，立即按运行态降级并武装首次展开轻 Toast。
+        let power_snapshot = crate::platform::power::query_system_power();
+        let prev_power_tier = app.power_tier;
+        app.set_power_snapshot(power_snapshot);
+        let next_power_tier = app.power_tier;
         let mut host = Self {
             hwnd,
             app,
@@ -109,7 +114,9 @@ impl WindowHost {
             desktop_exposed: false,
             ambient_clock_running: false,
             wallpaper_poll_running: false,
+            wallpaper_poll_interval_ms: None,
             live_backdrop_interval_ms: None,
+            pending_energy_saver_toast: false,
             tray,
             monitors,
             active_monitor,
@@ -131,6 +138,7 @@ impl WindowHost {
             _desktop_watcher: desktop_watcher,
         };
         host.sync_global_hotkey();
+        host.apply_power_tier_transition(prev_power_tier, next_power_tier);
         Ok(host)
     }
 
@@ -260,6 +268,7 @@ impl WindowHost {
         }
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
+        self.flush_pending_energy_saver_toast();
         self.request_frame();
     }
 
@@ -325,6 +334,7 @@ impl WindowHost {
             self.sync_panel_geometry(false, Some(true));
             self.dirty = false;
             self.render();
+            self.flush_pending_energy_saver_toast();
             self.request_frame();
             return;
         }
@@ -360,6 +370,7 @@ impl WindowHost {
         self.sync_scrim_overlay();
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
+        self.flush_pending_energy_saver_toast();
         self.request_frame();
     }
 

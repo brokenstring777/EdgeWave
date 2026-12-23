@@ -12,6 +12,7 @@ pub mod layout;
 pub mod logger;
 pub mod micro_ui;
 pub mod model;
+pub mod power_mode;
 pub mod pinyin_index;
 pub mod qyin_glass;
 pub mod quick_actions;

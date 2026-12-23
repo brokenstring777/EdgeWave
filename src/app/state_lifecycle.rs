@@ -5,6 +5,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
 use crate::core::model::{LauncherSnapshot, RectF};
+use crate::core::power_mode::{self, SystemPowerSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
@@ -22,10 +23,21 @@ impl AppState {
             config.appearance.exit_lock_ms,
             side == PanelSide::Right,
         );
+        // 运行态电源档位：初始快照未知（按插电处理），宿主初始化后立即同步真实快照。
+        let power_snapshot = SystemPowerSnapshot::default();
+        let power_tier =
+            power_mode::resolve_power_tier(config.appearance.auto_power_saver, power_snapshot);
         let glass_style = GlassStyle {
-            density: config.resolved_glass_density(),
+            density: power_mode::effective_glass_density(
+                config.resolved_glass_density(),
+                power_tier,
+            ),
             reflection: config.resolved_glass_reflection(),
-            reduce_motion: config.appearance.reduce_motion.unwrap_or(false),
+            reduce_motion: power_mode::effective_reduce_motion(
+                config.appearance.reduce_motion,
+                false,
+                power_tier,
+            ),
             ..GlassStyle::default()
         };
         let mut rail_tab_motion = GlassMotion::new(MotionKind::Tabs);
@@ -88,6 +100,8 @@ impl AppState {
             ),
             glass_style,
             system_reduce_motion: false,
+            power_snapshot,
+            power_tier,
             rail_tab_motion,
             row_motions: HashMap::new(),
             popover_btn_motion: GlassMotion::new(MotionKind::Button),
@@ -161,13 +175,17 @@ impl AppState {
     }
 
     pub fn sync_glass_style(&mut self) {
-        self.glass_style.density = self.config.resolved_glass_density();
+        // 运行态有效玻璃档位：用户保存档位经省电档位解析，绝不回写 config.toml。
+        self.glass_style.density = power_mode::effective_glass_density(
+            self.config.resolved_glass_density(),
+            self.power_tier,
+        );
         self.glass_style.reflection = self.config.resolved_glass_reflection();
-        self.glass_style.reduce_motion = self
-            .config
-            .appearance
-            .reduce_motion
-            .unwrap_or(self.system_reduce_motion);
+        self.glass_style.reduce_motion = power_mode::effective_reduce_motion(
+            self.config.appearance.reduce_motion,
+            self.system_reduce_motion,
+            self.power_tier,
+        );
     }
 
     pub fn set_system_reduce_motion(&mut self, reduced: bool) {
@@ -188,6 +206,11 @@ impl AppState {
             self.rail_bubble.reset();
         }
         self.config = config;
+        // 配置热重载后按最新总开关重新解析运行态省电档位（临时省电状态永不写回配置）。
+        self.power_tier = power_mode::resolve_power_tier(
+            self.config.appearance.auto_power_saver,
+            self.power_snapshot,
+        );
         self.sync_glass_style();
         self.clear_drag_state();
         self.close_context_menu();

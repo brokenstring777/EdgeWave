@@ -32,6 +32,7 @@ ambient_clock_only = false      # 空桌面纯时钟档：true 只显示时钟�
 follow_wallpaper_accent = false # 跟随静态/幻灯片/动态壁纸主题色（默认关闭，托盘可一键开启）
 live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭，开启后展开态零闪烁同步折射与取色）
 live_backdrop_interval_ms = 850 # 动态壁纸实时跟随节拍 (ms，范围 250~5000，仅在开启且非 minimal 档生效)
+auto_power_saver = true         # 电池与节能自动省电（默认开启；电池供电放慢动态刷新与取色轮询，系统节能模式强制极简玻璃并暂停动态刷新；绝不改写上方 glass_density 保存值）
 rail_scrub_bubble = false       # 字母轨滑选悬浮气泡（默认关闭，托盘「外观与玻璃」可开关）
 wave_max_offset_px = 6.0        # 波浪最大水平弹出距离 (DIP，收敛在字母轨玻璃滑块内)
 wave_sigma_px = 46.0            # 波浪高斯扩散半宽 (DIP)

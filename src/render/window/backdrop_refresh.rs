@@ -103,12 +103,7 @@ pub(super) fn decide_visible_refresh(
 impl WindowHost {
     /// 按需延迟初始化青音 D3D11 折射着色器；`minimal` 档位下永不触发 `D3DCompile`。
     pub(super) fn ensure_glass_ready(&mut self) -> bool {
-        if !self
-            .app
-            .config
-            .resolved_glass_density()
-            .allows_backdrop_capture()
-        {
+        if !self.app.effective_glass_density().allows_backdrop_capture() {
             return false;
         }
         if self.glass.is_some() {
@@ -131,24 +126,28 @@ impl WindowHost {
     }
 
     pub(super) fn update_live_backdrop_timer(&mut self) {
-        let should_run = self.app.is_visible()
-            && self.app.config.appearance.live_backdrop_refresh
-            && self.ensure_glass_ready();
-        let desired_ms = self.app.config.resolved_live_backdrop_interval_ms();
-        if should_run {
-            if self.live_backdrop_interval_ms != Some(desired_ms) {
-                // SAFETY: 仅在展开或壁纸欣赏态且用户显式开启动态壁纸实时跟随时按配置节拍刷新。
+        // 运行态有效节拍：省电档位可能抬到 1500ms 或直接暂停（None）。
+        let desired_ms = self.app.effective_live_backdrop_interval_ms();
+        let should_run =
+            desired_ms.is_some() && self.app.is_visible() && self.ensure_glass_ready();
+        let target = if should_run { desired_ms } else { None };
+        match (target, self.live_backdrop_interval_ms) {
+            (Some(ms), Some(current)) if ms == current => {}
+            (Some(ms), _) => {
+                // SAFETY: 仅在展开或壁纸欣赏态且用户显式开启动态壁纸实时跟随时按运行态节拍刷新。
                 unsafe {
-                    let _ = SetTimer(self.hwnd, TIMER_LIVE_BACKDROP, desired_ms as u32, None);
+                    let _ = SetTimer(self.hwnd, TIMER_LIVE_BACKDROP, ms as u32, None);
                 }
-                self.live_backdrop_interval_ms = Some(desired_ms);
+                self.live_backdrop_interval_ms = Some(ms);
             }
-        } else if self.live_backdrop_interval_ms.is_some() {
-            // SAFETY: 停止动态壁纸实时跟随定时器。
-            unsafe {
-                let _ = KillTimer(self.hwnd, TIMER_LIVE_BACKDROP);
+            (None, Some(_)) => {
+                // SAFETY: 停止动态壁纸实时跟随定时器。
+                unsafe {
+                    let _ = KillTimer(self.hwnd, TIMER_LIVE_BACKDROP);
+                }
+                self.live_backdrop_interval_ms = None;
             }
-            self.live_backdrop_interval_ms = None;
+            (None, None) => {}
         }
     }
 
@@ -156,7 +155,7 @@ impl WindowHost {
         if self.anim_running
             || self.app.context_menu.is_some()
             || !self.app.is_visible()
-            || !self.app.config.appearance.live_backdrop_refresh
+            || self.app.effective_live_backdrop_interval_ms().is_none()
             || !self.ensure_glass_ready()
         {
             return;
@@ -240,11 +239,7 @@ impl WindowHost {
     }
 
     pub(super) fn capture_backdrop_if_hidden(&mut self) {
-        let allows = self
-            .app
-            .config
-            .resolved_glass_density()
-            .allows_backdrop_capture();
+        let allows = self.app.effective_glass_density().allows_backdrop_capture();
         // SAFETY: 仅查询窗口可见状态；可见态绝不执行 BitBlt，彻底杜绝自捕获。
         let window_visible = unsafe { IsWindowVisible(self.hwnd).as_bool() };
         let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
@@ -272,11 +267,7 @@ impl WindowHost {
         want_thumb_64x36: bool,
     ) -> Option<Vec<u8>> {
         let app_visible = self.app.is_visible();
-        let allows = self
-            .app
-            .config
-            .resolved_glass_density()
-            .allows_backdrop_capture();
+        let allows = self.app.effective_glass_density().allows_backdrop_capture();
         // SAFETY: 查询窗口或羽化幕可见状态以决定是否需要零闪烁排除捕获或回退临时隐藏。
         let window_visible = unsafe { IsWindowVisible(self.hwnd).as_bool() }
             || self.scrim.as_ref().is_some_and(ScrimOverlay::is_visible);

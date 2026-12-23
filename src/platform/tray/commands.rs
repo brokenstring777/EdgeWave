@@ -60,6 +60,7 @@ pub(super) const CMD_TOGGLE_AMBIENT_CLOCK_ONLY: usize = 1068;
 pub(super) const CMD_AMBIENT_CLOCK_AUTO: usize = 1069;
 pub(super) const CMD_AMBIENT_CLOCK_24H: usize = 1070;
 pub(super) const CMD_AMBIENT_CLOCK_12H: usize = 1071;
+pub(super) const CMD_TOGGLE_AUTO_POWER_SAVER: usize = 1072;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -94,6 +95,7 @@ pub(super) fn map_command(
         CMD_REFL_SUBTLE => Some(TrayAction::SetGlassReflection(GlassReflection::Subtle)),
         CMD_TOGGLE_GLASS => Some(TrayAction::ToggleLiquidGlassIcons),
         CMD_TOGGLE_RAIL_BUBBLE => Some(TrayAction::ToggleRailScrubBubble),
+        CMD_TOGGLE_AUTO_POWER_SAVER => Some(TrayAction::ToggleAutoPowerSaver),
         CMD_TOGGLE_AMBIENT => Some(TrayAction::ToggleDesktopAmbient),
         CMD_TOGGLE_AMBIENT_CLOCK_ONLY => Some(TrayAction::ToggleAmbientClockOnly),
         CMD_AMBIENT_CLOCK_AUTO => Some(TrayAction::SetAmbientClockFormat(

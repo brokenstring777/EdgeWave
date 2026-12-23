@@ -1,5 +1,6 @@
 use crate::core::config::AppConfig;
 use crate::core::icon_normalize::IconStyle;
+use crate::core::power_mode::SystemPowerSnapshot;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -201,6 +202,8 @@ pub enum AppEvent {
         is_dynamic: bool,
         source: String,
     },
+    /// 系统电源状态变化（插电 / 电池 / 节能模式），仅运行态生效，绝不写回配置。
+    PowerStatusChanged(SystemPowerSnapshot),
 }
 
 #[derive(Debug)]

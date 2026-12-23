@@ -11,6 +11,7 @@ mod host_lifecycle;
 mod icon_actions;
 mod msg_handlers;
 mod panel_lifecycle;
+mod power_mode;
 mod quick_actions;
 mod scrim_layer;
 mod text_input;
@@ -89,7 +90,11 @@ struct WindowHost {
     desktop_exposed: bool,
     ambient_clock_running: bool,
     wallpaper_poll_running: bool,
+    /// 当前动态壁纸取色轮询间隔 (ms)；`None` 表示轮询已暂停。
+    wallpaper_poll_interval_ms: Option<u32>,
     live_backdrop_interval_ms: Option<u64>,
+    /// 已武装「首次进入节能模式」轻 Toast，待面板下次展开时弹一次。
+    pending_energy_saver_toast: bool,
     tray: TrayIcon,
     monitors: Vec<MonitorInfo>,
     active_monitor: usize,

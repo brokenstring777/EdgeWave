@@ -100,7 +100,8 @@ impl WindowHost {
                     cfg.set_glass_density(density);
                     self.apply_saved_config(cfg, "视觉密度档位");
                     self.update_live_backdrop_timer();
-                    if density.allows_backdrop_capture() {
+                    // 用运行态有效档位判断（节能态强制 minimal），避免误入可见刷新分支。
+                    if self.app.effective_glass_density().allows_backdrop_capture() {
                         if self.app.is_visible() {
                             self.refresh_backdrop_if_visible();
                         }
@@ -147,12 +148,7 @@ impl WindowHost {
                     self.request_wallpaper_sample();
                     if self.app.is_visible() {
                         self.sync_panel_geometry(false, None);
-                        if self
-                            .app
-                            .config
-                            .resolved_glass_density()
-                            .allows_backdrop_capture()
-                        {
+                        if self.app.effective_glass_density().allows_backdrop_capture() {
                             self.refresh_backdrop_if_visible();
                         } else {
                             self.dirty = true;
@@ -229,11 +225,7 @@ impl WindowHost {
                     self.update_live_backdrop_timer();
                     if mode.is_some()
                         && self.app.is_visible()
-                        && self
-                            .app
-                            .config
-                            .resolved_glass_density()
-                            .allows_backdrop_capture()
+                        && self.app.effective_glass_density().allows_backdrop_capture()
                         && self.ensure_glass_ready()
                     {
                         let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
@@ -266,6 +258,19 @@ impl WindowHost {
                     self.request_frame();
                 }
                 logger::info(&format!("托盘切换字母轨悬浮气泡: enabled={enabled}"));
+            }
+            TrayAction::ToggleAutoPowerSaver => {
+                let mut cfg = self.app.config.clone();
+                // 与「空桌面纯时钟档」一致，直接就地翻转唯一字段，不额外扩张配置操作层。
+                cfg.appearance.auto_power_saver = !cfg.appearance.auto_power_saver;
+                let enabled = cfg.appearance.auto_power_saver;
+                let prev_power_tier = self.app.power_tier;
+                self.apply_saved_config(cfg, "电池与节能自动省电");
+                let next_power_tier = self.app.power_tier;
+                if next_power_tier != prev_power_tier {
+                    self.apply_power_tier_transition(prev_power_tier, next_power_tier);
+                }
+                logger::info(&format!("托盘切换电池与节能自动省电: enabled={enabled}"));
             }
             TrayAction::SetDesktopMode => {
                 let mut cfg = self.app.config.clone();

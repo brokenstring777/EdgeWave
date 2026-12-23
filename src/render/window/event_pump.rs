@@ -41,22 +41,25 @@ impl WindowHost {
                     logger::set_diagnostic_enabled(new_cfg.diagnostic_logging);
                     let prev_side = self.app.side;
                     let prev_width_dip = self.app.desired_panel_width_dip();
-                    let prev_allows_capture = self
-                        .app
-                        .config
-                        .resolved_glass_density()
-                        .allows_backdrop_capture();
+                    // 运行态有效抓屏资格（含省电降级），而非用户保存的玻璃档位。
+                    let prev_allows_capture =
+                        self.app.effective_glass_density().allows_backdrop_capture();
+                    let prev_power_tier = self.app.power_tier;
                     let new_side = PanelSide::from_config(&new_cfg.edge.side);
-                    let new_allows_capture = new_cfg
-                        .resolved_glass_density()
-                        .allows_backdrop_capture();
                     let side_changed = prev_side != new_side;
-                    let should_clear_backdrop = !new_allows_capture || side_changed;
                     let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
-                    let need_refresh_backdrop =
-                        new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
+                    let new_allows_capture =
+                        self.app.effective_glass_density().allows_backdrop_capture();
+                    let should_clear_backdrop = !new_allows_capture || side_changed;
+                    let need_refresh_backdrop =
+                        new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
+                    let next_power_tier = self.app.power_tier;
+                    if next_power_tier != prev_power_tier {
+                        self.apply_power_tier_transition(prev_power_tier, next_power_tier);
+                    }
+                    self.sync_watcher_effective_backdrop();
                     self.sync_drag_auto_hide_lock();
                     self.tray.update_tooltip(self.app.ui_lang);
                     if self.app.is_ambient {
@@ -126,6 +129,9 @@ impl WindowHost {
                     {
                         let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
                     }
+                }
+                AppEvent::PowerStatusChanged(snap) => {
+                    self.apply_power_snapshot(snap);
                 }
                 AppEvent::SnapshotReady(mut snap) => {
                     let predecoded = std::mem::take(&mut snap.predecoded_icons);

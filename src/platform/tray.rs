@@ -40,6 +40,8 @@ pub struct TrayMenuState<'a> {
     pub wallpaper_accent: bool,
     pub live_backdrop_refresh: bool,
     pub live_backdrop_interval_preset: Option<LiveBackdropIntervalPreset>,
+    /// 「电池与节能自动省电」总开关勾选状态。
+    pub auto_power_saver: bool,
     pub liquid_glass_icons: bool,
     pub rail_scrub_bubble: bool,
     pub source_preset: Option<SourcePreset>,
@@ -78,6 +80,7 @@ pub enum TrayAction {
     SetAmbientClockFormat(AmbientClockFormat),
     ToggleWallpaperAccent,
     SetLiveBackdropMode(Option<LiveBackdropIntervalPreset>),
+    ToggleAutoPowerSaver,
     SetDesktopMode,
     SetAppsMode,
     ToggleUwp,

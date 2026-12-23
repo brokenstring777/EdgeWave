@@ -23,6 +23,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
+/// Win32 电源广播消息（本地定义常量，避免为单一常量改动 `windows` crate 的 feature 集合）。
+const WM_POWERBROADCAST: u32 = 0x0218;
+/// `PBT_APMPOWERSTATUSCHANGE`：系统电源状态（插电 / 电池 / 节能模式）发生变化。
+const PBT_APMPOWERSTATUSCHANGE: usize = 0x000A;
+
 unsafe fn handle_reentrant_message(
     hwnd: HWND,
     slot: *const HostSlot<WindowHost>,
@@ -199,6 +204,18 @@ pub(super) unsafe extern "system" fn wnd_proc(
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_DISPLAYCHANGE => system::handle_display_change(hwnd),
+        WM_POWERBROADCAST => {
+            if wparam.0 == PBT_APMPOWERSTATUSCHANGE {
+                if let Some(mut host) = try_borrow_host(hwnd) {
+                    host.refresh_power_status();
+                }
+                // Win32 规范：处理完 PBT_APMPOWERSTATUSCHANGE 必须返回 TRUE。
+                LRESULT(1)
+            } else {
+                // 其余电源广播子事件交回默认窗口过程，避免误吞其它电源消息。
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+        }
         WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
             system::handle_setting_change(hwnd, msg, wparam)
         }

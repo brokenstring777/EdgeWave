@@ -46,6 +46,9 @@ pub struct WatcherShared {
     pub self_saved_cfg_mtime: Option<SystemTime>,
     pub config: AppConfig,
     pub monitors: Vec<MonitorInfo>,
+    /// 运行态有效抓屏资格（省电态下为 false）：与用户保存的玻璃档位解耦，
+    /// 由宿主层按当前电源档位同步更新。
+    pub effective_allows_backdrop: bool,
     pub last_foreground_exe: Option<String>,
     pub stop: bool,
 }
@@ -63,6 +66,7 @@ impl EdgeWatcherHandle {
         config: AppConfig,
         monitors: Vec<MonitorInfo>,
     ) -> Self {
+        let effective_allows_backdrop = config.resolved_glass_density().allows_backdrop_capture();
         let shared = Arc::new(Mutex::new(WatcherShared {
             is_expanded: false,
             paused: false,
@@ -78,6 +82,7 @@ impl EdgeWatcherHandle {
             self_saved_cfg_mtime: None,
             config,
             monitors,
+            effective_allows_backdrop,
             last_foreground_exe: None,
             stop: false,
         }));
@@ -218,6 +223,13 @@ impl EdgeWatcherHandle {
             g.monitors = monitors;
         }
     }
+
+    /// 同步运行态有效抓屏资格（省电态强制关闭折射抓屏时为 false）。
+    pub fn set_effective_allows_backdrop(&self, allows: bool) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.effective_allows_backdrop = allows;
+        }
+    }
 }
 
 impl Drop for EdgeWatcherHandle {
@@ -255,6 +267,8 @@ fn watcher_loop(
     let mut last_scene_check = Instant::now();
     let mut scene_tracker = fullscreen::BackdropSceneTracker::new();
     let mut last_fg_hwnd: isize = 0;
+    // 电源状态低频复查基线：复用既有 2 秒配置检查节拍，不新增线程或常驻定时器。
+    let mut last_power_snapshot = crate::platform::power::query_system_power();
 
     loop {
         thread::sleep(POLL_INTERVAL);
@@ -328,15 +342,23 @@ fn watcher_loop(
             if should_emit {
                 emit_event(hwnd_raw, wake_msg, &tx, AppEvent::ConfigFileChanged);
             }
+            // 兜底监听：部分 Windows 11 版本切换节能模式不广播 PBT_APMPOWERSTATUSCHANGE，
+            // 这里以 2 秒节拍复查电源快照，仅在真正变化时派发事件。
+            let cur_power = crate::platform::power::query_system_power();
+            if cur_power != last_power_snapshot {
+                last_power_snapshot = cur_power;
+                emit_event(
+                    hwnd_raw,
+                    wake_msg,
+                    &tx,
+                    AppEvent::PowerStatusChanged(cur_power),
+                );
+            }
         }
 
         let should_watch_wp = snap.config.appearance.theme.eq_ignore_ascii_case("auto")
             || snap.config.appearance.follow_wallpaper_accent
-            || (snap.is_expanded
-                && snap
-                    .config
-                    .resolved_glass_density()
-                    .allows_backdrop_capture());
+            || (snap.is_expanded && snap.effective_allows_backdrop);
         if should_watch_wp
             && now.duration_since(last_wp_check) >= wallpaper_check_interval(snap.is_expanded)
         {
@@ -369,9 +391,7 @@ fn watcher_loop(
             }
         }
 
-        if !snap.is_expanded
-            || !snap.config.resolved_glass_density().allows_backdrop_capture()
-        {
+        if !snap.is_expanded || !snap.effective_allows_backdrop {
             scene_tracker.reset();
         } else if !snap.pause_auto_hide
             && now.duration_since(last_scene_check) >= SCENE_CHECK_INTERVAL

@@ -31,6 +31,9 @@ impl WindowHost {
         self.app.apply_config(cfg.clone());
         self.watcher
             .update_config_and_monitors(cfg, self.monitors.clone());
+        // 托盘改玻璃档位等开关后同步边缘监视器的运行态抓屏资格，
+        // 避免 minimal <-> crystal 切换后 watcher 停留在旧值。
+        self.sync_watcher_effective_backdrop();
     }
 
     pub(super) fn hotkey_modifiers(spec: &HotkeySpec) -> HOT_KEY_MODIFIERS {
@@ -184,6 +187,7 @@ impl WindowHost {
                         .app
                         .config
                         .live_backdrop_interval_preset(),
+                    auto_power_saver: self.app.config.appearance.auto_power_saver,
                     liquid_glass_icons: self.app.config.resolved_icon_style()
                         == IconStyle::LiquidGlass,
                     rail_scrub_bubble: self.app.config.appearance.rail_scrub_bubble,

@@ -1283,3 +1283,52 @@ fn anchor_reorder_folders_and_app_groups_reject_directory_members() {
     assert!(!cfg.reorder_app_group_member_relative(&dir_id, "a", None));
     assert!(!cfg.move_app_group_member_step(&dir_id, "a", 1));
 }
+
+#[test]
+fn anchor_auto_power_saver_defaults_true_and_survives_serde_roundtrip() {
+    // 老配置缺省该字段时自动开启（对插电台式机零影响）
+    let old = "[appearance]\ntheme = \"dark\"\n";
+    let old_cfg: AppConfig = toml::from_str(old).expect("old config");
+    assert!(old_cfg.appearance.auto_power_saver);
+    assert!(AppConfig::default().appearance.auto_power_saver);
+
+    // 默认模板含该字段与注释，且 APPEARANCE_KEYS 白名单校验无未知键
+    let defaults = default_config_toml_for_lang(UiLang::ZhCn);
+    assert!(defaults.contains("auto_power_saver = true"));
+    assert!(find_unknown_config_keys(&defaults)
+        .expect("defaults table")
+        .is_empty());
+
+    // 显式解析
+    let raw = "[appearance]\nauto_power_saver = false\n";
+    let parsed: AppConfig = toml::from_str(raw).expect("parse appearance");
+    assert!(!parsed.appearance.auto_power_saver);
+    assert!(find_unknown_config_keys(raw).expect("parse table").is_empty());
+
+    // 非法类型仍由 serde 正常报错
+    assert!(toml::from_str::<AppConfig>("[appearance]\nauto_power_saver = \"yes\"\n").is_err());
+
+    // 序列化往返
+    let mut cfg = AppConfig::default();
+    cfg.appearance.auto_power_saver = false;
+    let dumped = toml::to_string(&cfg).expect("serialize config");
+    let reparsed: AppConfig = toml::from_str(&dumped).expect("reparse config");
+    assert!(!reparsed.appearance.auto_power_saver);
+    cfg.appearance.auto_power_saver = true;
+    let dumped = toml::to_string(&cfg).expect("serialize config");
+    let reparsed: AppConfig = toml::from_str(&dumped).expect("reparse config");
+    assert!(reparsed.appearance.auto_power_saver);
+}
+
+#[test]
+fn anchor_auto_power_saver_toggle_only_flips_that_flag() {
+    let mut cfg = AppConfig::default();
+    assert!(cfg.appearance.auto_power_saver);
+    cfg.appearance.auto_power_saver = false;
+    assert!(!cfg.appearance.auto_power_saver);
+    // 其它外观设置不受影响
+    assert_eq!(cfg.resolved_glass_density(), GlassDensity::Crystal);
+    assert_eq!(cfg.resolved_live_backdrop_interval_ms(), 850);
+    cfg.appearance.auto_power_saver = true;
+    assert!(cfg.appearance.auto_power_saver);
+}

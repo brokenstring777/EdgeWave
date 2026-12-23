@@ -279,3 +279,22 @@ fn icon_repair_ambient_clock_and_tray_submenu_texts_are_bilingual() {
         assert!(!contains_cjk_or_fullwidth(text), "unexpected CJK/fullwidth in EnUs: {text:?}");
     }
 }
+#[test]
+fn energy_saver_tray_and_toast_texts_are_bilingual() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.tray_auto_power_saver, "电池与节能自动省电");
+    assert_eq!(en.tray_auto_power_saver, "Auto Power Saver on Battery");
+    assert_eq!(zh.toast_energy_saver, "已进入节能模式，玻璃与动效已降级");
+    assert_eq!(
+        en.toast_energy_saver,
+        "Energy Saver on: glass and motion reduced"
+    );
+    for text in [en.tray_auto_power_saver, en.toast_energy_saver] {
+        assert!(!text.trim().is_empty());
+        assert!(
+            !contains_cjk_or_fullwidth(text),
+            "unexpected CJK/fullwidth in EnUs: {text:?}"
+        );
+    }
+}

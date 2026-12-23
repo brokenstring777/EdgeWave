@@ -81,18 +81,33 @@ impl WindowHost {
             && self.wallpaper_is_dynamic
             && (self.app.config.appearance.theme.eq_ignore_ascii_case("auto")
                 || self.app.config.appearance.follow_wallpaper_accent);
-        if should_poll && !self.wallpaper_poll_running {
-            // SAFETY: 仅在展开或壁纸欣赏态且存在动态壁纸时按 700ms 刷新动态取色，隐藏后即停。
-            unsafe {
-                let _ = SetTimer(self.hwnd, TIMER_WALLPAPER_POLL, 700, None);
+        // 运行态有效轮询间隔：插电 700ms、电池降级 1500ms、节能态暂停（None）。
+        let interval = if should_poll {
+            self.app.effective_wallpaper_poll_ms()
+        } else {
+            None
+        };
+        match interval {
+            Some(ms) => {
+                if self.wallpaper_poll_interval_ms != Some(ms) || !self.wallpaper_poll_running {
+                    // SAFETY: 仅在展开或壁纸欣赏态且存在动态壁纸时按运行态节拍刷新动态取色，隐藏后即停。
+                    unsafe {
+                        let _ = SetTimer(self.hwnd, TIMER_WALLPAPER_POLL, ms, None);
+                    }
+                    self.wallpaper_poll_interval_ms = Some(ms);
+                    self.wallpaper_poll_running = true;
+                }
             }
-            self.wallpaper_poll_running = true;
-        } else if !should_poll && self.wallpaper_poll_running {
-            // SAFETY: 停用低频动态壁纸取色定时器。
-            unsafe {
-                let _ = KillTimer(self.hwnd, TIMER_WALLPAPER_POLL);
+            None => {
+                if self.wallpaper_poll_running || self.wallpaper_poll_interval_ms.is_some() {
+                    // SAFETY: 停用低频动态壁纸取色定时器。
+                    unsafe {
+                        let _ = KillTimer(self.hwnd, TIMER_WALLPAPER_POLL);
+                    }
+                }
+                self.wallpaper_poll_interval_ms = None;
+                self.wallpaper_poll_running = false;
             }
-            self.wallpaper_poll_running = false;
         }
     }
 

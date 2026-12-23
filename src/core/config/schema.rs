@@ -87,6 +87,11 @@ fn default_release_guard_ms() -> u64 {
     DEFAULT_RELEASE_GUARD_MS
 }
 
+/// 「电池与节能自动省电」默认值：老配置缺省该字段时自动开启（对插电台式机零影响）。
+fn default_auto_power_saver() -> bool {
+    true
+}
+
 /// 归一化松手短缓冲：0 表示关闭，非零值夹紧到 [1, MAX_RELEASE_GUARD_MS]。
 pub fn normalize_release_guard_ms(ms: u64) -> u64 {
     if ms == 0 {
@@ -195,6 +200,9 @@ pub struct AppearanceConfig {
     pub follow_wallpaper_accent: bool,
     pub live_backdrop_refresh: bool,
     pub live_backdrop_interval_ms: u64,
+    /// 电池与节能自动省电总开关：电池供电放慢动态刷新与取色轮询，系统节能模式强制极简玻璃并暂停动态刷新；绝不写回用户保存的玻璃档位。
+    #[serde(default = "default_auto_power_saver")]
+    pub auto_power_saver: bool,
     #[serde(default)]
     pub rail_scrub_bubble: bool,
     pub wave_max_offset_px: f32,
@@ -220,6 +228,7 @@ impl Default for AppearanceConfig {
             follow_wallpaper_accent: false,
             live_backdrop_refresh: false,
             live_backdrop_interval_ms: 850,
+            auto_power_saver: true,
             rail_scrub_bubble: false,
             wave_max_offset_px: 6.0,
             wave_sigma_px: 46.0,
@@ -360,6 +369,7 @@ const APPEARANCE_KEYS: &[&str] = &[
     "follow_wallpaper_accent",
     "live_backdrop_refresh",
     "live_backdrop_interval_ms",
+    "auto_power_saver",
     "rail_scrub_bubble",
     "wave_max_offset_px",
     "wave_sigma_px",
