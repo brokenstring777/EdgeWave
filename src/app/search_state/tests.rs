@@ -313,3 +313,27 @@ fn search_edits_clear_and_exit_top_bar_close_popover_and_restore_base_width() {
         crate::core::layout::BASE_PANEL_WIDTH_DIP
     );
 }
+
+#[test]
+fn ambient_clock_only_config_hides_favorite_rows_but_keeps_clock_and_date() {
+    let mut app = make_search_state();
+    app.enter_ambient("21:30".to_string(), "12月24日  星期四".to_string());
+    let with_rows = app.layout.ambient.as_ref().expect("ambient");
+    assert_eq!(with_rows.rows.len(), 2);
+
+    let mut cfg = app.config.clone();
+    cfg.appearance.ambient_clock_only = true;
+    app.apply_config(cfg);
+    let amb = app.layout.ambient.as_ref().expect("ambient clock only");
+    assert!(amb.rows.is_empty(), "pure clock mode must hide favorite rows");
+    assert!(amb.clock_rect.y >= 800.0 * 0.14);
+    assert!(amb.date_rect.y + amb.date_rect.h <= 800.0 * 0.86);
+    assert!((amb.clock_rect.y + (amb.clock_rect.h + amb.date_rect.h) * 0.5 - 800.0 * 0.46).abs() < 0.01);
+    assert_eq!(app.ambient_time, "21:30");
+    assert!(!app.ambient_date.is_empty());
+    // 关闭纯时钟档后常用行恢复。
+    let mut cfg = app.config.clone();
+    cfg.appearance.ambient_clock_only = false;
+    app.apply_config(cfg);
+    assert_eq!(app.layout.ambient.as_ref().expect("ambient").rows.len(), 2);
+}

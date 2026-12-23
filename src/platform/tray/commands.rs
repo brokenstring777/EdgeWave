@@ -1,4 +1,5 @@
 use super::TrayAction;
+use crate::core::ambient_clock::AmbientClockFormat;
 use crate::core::config::{
     LiveBackdropIntervalPreset, SensitivityPreset, TriggerZonePreset,
 };
@@ -55,6 +56,10 @@ pub(super) const CMD_LIVE_INT_ECO: usize = 1063;
 pub(super) const CMD_TOGGLE_RAIL_BUBBLE: usize = 1064;
 pub(super) const CMD_TRIGGER_ZONE_STANDARD: usize = 1066;
 pub(super) const CMD_TRIGGER_ZONE_CENTER: usize = 1067;
+pub(super) const CMD_TOGGLE_AMBIENT_CLOCK_ONLY: usize = 1068;
+pub(super) const CMD_AMBIENT_CLOCK_AUTO: usize = 1069;
+pub(super) const CMD_AMBIENT_CLOCK_24H: usize = 1070;
+pub(super) const CMD_AMBIENT_CLOCK_12H: usize = 1071;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -90,6 +95,16 @@ pub(super) fn map_command(
         CMD_TOGGLE_GLASS => Some(TrayAction::ToggleLiquidGlassIcons),
         CMD_TOGGLE_RAIL_BUBBLE => Some(TrayAction::ToggleRailScrubBubble),
         CMD_TOGGLE_AMBIENT => Some(TrayAction::ToggleDesktopAmbient),
+        CMD_TOGGLE_AMBIENT_CLOCK_ONLY => Some(TrayAction::ToggleAmbientClockOnly),
+        CMD_AMBIENT_CLOCK_AUTO => Some(TrayAction::SetAmbientClockFormat(
+            AmbientClockFormat::Auto,
+        )),
+        CMD_AMBIENT_CLOCK_24H => Some(TrayAction::SetAmbientClockFormat(
+            AmbientClockFormat::H24,
+        )),
+        CMD_AMBIENT_CLOCK_12H => Some(TrayAction::SetAmbientClockFormat(
+            AmbientClockFormat::H12,
+        )),
         CMD_TOGGLE_ACCENT => Some(TrayAction::ToggleWallpaperAccent),
         CMD_LIVE_OFF => Some(TrayAction::SetLiveBackdropMode(None)),
         CMD_LIVE_INT_FAST => Some(TrayAction::SetLiveBackdropMode(Some(

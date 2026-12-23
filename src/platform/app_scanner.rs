@@ -5,7 +5,9 @@ use crate::core::logger;
 use crate::core::model::{fnv1a64_hex, AppEntry, AppKind, DecodedIcon, LauncherSnapshot};
 use crate::core::pinyin_index;
 use crate::core::theme_luminance::is_uwp_aumid;
-use crate::platform::icon_cache::{extract_or_load_icon, IconCacheStats};
+use crate::platform::icon_cache::{
+    extract_or_load_custom_icon, extract_or_load_icon, IconCacheStats,
+};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -198,7 +200,24 @@ pub fn scan_apps_in_current_sta_cancellable(
             .any(|fav| fav.eq_ignore_ascii_case(&display_name) || fav.eq_ignore_ascii_case(&raw.name));
 
         let icon_style = config.resolved_icon_style();
-        let icon_path = extract_or_load_icon(&raw.target, icon_style, &mut stats);
+        let icon_path = match config.custom_icon_for_app_names(&raw.name, &display_name) {
+            Some(custom_raw) => {
+                let expanded = crate::core::config::expand_custom_icon_path(&custom_raw);
+                match extract_or_load_custom_icon(&expanded, icon_style, &mut stats) {
+                    Ok(path) => Some(path),
+                    Err(err) => {
+                        stats.failed += 1;
+                        logger::warn(&format!(
+                            "自选图标加载失败，回退原目标图标 (icon={}, target={}): {err}",
+                            logger::redact_path(&expanded),
+                            logger::redact_path(&raw.target)
+                        ));
+                        extract_or_load_icon(&raw.target, icon_style, &mut stats)
+                    }
+                }
+            }
+            None => extract_or_load_icon(&raw.target, icon_style, &mut stats),
+        };
         let aliases = config.aliases_for_app_names(&raw.name, &display_name);
 
         if raw.kind == AppKind::Uwp {

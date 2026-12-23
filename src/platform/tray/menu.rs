@@ -253,7 +253,37 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     append_check(sub, CMD_TOGGLE_GLASS, t.tray_liquid_glass_icons, state.liquid_glass_icons);
     append_check(sub, CMD_TOGGLE_RAIL_BUBBLE, t.tray_rail_scrub_bubble, state.rail_scrub_bubble);
     append_check(sub, CMD_TOGGLE_ACCENT, t.tray_wallpaper_accent, state.wallpaper_accent);
-    append_check(sub, CMD_TOGGLE_AMBIENT, t.tray_ambient, state.desktop_ambient);
+    attach_submenu(sub, t.tray_ambient_submenu, |child| {
+        append_check(child, CMD_TOGGLE_AMBIENT, t.tray_ambient, state.desktop_ambient);
+        let _ = AppendMenuW(child, MF_SEPARATOR, 0, None);
+        append_check(
+            child,
+            CMD_TOGGLE_AMBIENT_CLOCK_ONLY,
+            t.tray_ambient_clock_only,
+            state.ambient_clock_only,
+        );
+        let _ = AppendMenuW(child, MF_SEPARATOR, 0, None);
+        append_check(
+            child,
+            CMD_AMBIENT_CLOCK_AUTO,
+            t.tray_ambient_clock_format_auto,
+            state.ambient_clock_format == crate::core::ambient_clock::AmbientClockFormat::Auto,
+        );
+        append_check(
+            child,
+            CMD_AMBIENT_CLOCK_24H,
+            t.tray_ambient_clock_format_24h,
+            state.ambient_clock_format
+                == crate::core::ambient_clock::AmbientClockFormat::H24,
+        );
+        append_check(
+            child,
+            CMD_AMBIENT_CLOCK_12H,
+            t.tray_ambient_clock_format_12h,
+            state.ambient_clock_format
+                == crate::core::ambient_clock::AmbientClockFormat::H12,
+        );
+    });
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     let live_on = state.live_backdrop_refresh;
     let live_preset = state.live_backdrop_interval_preset;

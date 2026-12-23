@@ -11,6 +11,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 impl WindowHost {
+    /// 按当前配置的时钟制式与系统 12/24h 设置生成空桌面时钟与日期文本。
+    pub(crate) fn current_ambient_clock_text(&self) -> (String, String) {
+        format_local_clock_date(
+            self.app.ui_lang,
+            self.app.config.resolved_ambient_clock_format(),
+        )
+    }
+
+    /// 空桌面欣赏态下立即按最新配置重算时钟文本并请求重绘。
+    pub(super) fn refresh_ambient_clock_if_active(&mut self) {
+        if self.app.is_ambient {
+            let (t_str, d_str) = self.current_ambient_clock_text();
+            self.app.update_ambient_clock(t_str, d_str);
+            self.dirty = true;
+            self.request_frame();
+        }
+    }
+
     pub(super) fn resolve_palette(&self) -> Palette {
         let theme = self.app.config.appearance.theme.trim();
         let is_light = if theme.eq_ignore_ascii_case("light") {
@@ -118,7 +136,7 @@ impl WindowHost {
             let _ = SetWindowRgn(self.hwnd, HRGN::default(), false);
         }
         self.capture_backdrop_if_hidden();
-        let (t_str, d_str) = format_local_clock_date(self.app.ui_lang);
+        let (t_str, d_str) = self.current_ambient_clock_text();
         self.app.enter_ambient(t_str, d_str);
         self.sync_panel_geometry(false, None);
         self.render();

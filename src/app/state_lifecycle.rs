@@ -117,6 +117,26 @@ impl AppState {
             .collect()
     }
 
+    /// 按显示名与目标路径在完整扫描缓存中定位应用，返回当前图标缓存 PNG 路径。
+    pub fn app_icon_path_for(&self, name: &str, target: &str) -> Option<String> {
+        self.all_apps_cache
+            .iter()
+            .find(|a| {
+                a.name.eq_ignore_ascii_case(name) && a.target.eq_ignore_ascii_case(target)
+            })
+            .or_else(|| {
+                self.all_apps_cache
+                    .iter()
+                    .find(|a| a.target.eq_ignore_ascii_case(target))
+            })
+            .or_else(|| {
+                self.all_apps_cache
+                    .iter()
+                    .find(|a| a.name.eq_ignore_ascii_case(name))
+            })
+            .and_then(|a| a.icon_path.clone())
+    }
+
     pub fn record_launch(&mut self, target: &str, now_ts: u64) {
         self.recent_launches.record_launch(target, now_ts);
     }

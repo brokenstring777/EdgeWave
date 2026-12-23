@@ -473,3 +473,26 @@ fn effective_rail_list_gap_and_app_group_manage_button_work_cleanly() {
         assert!(p.panel_rect.x + p.panel_rect.w <= POPOVER_PANEL_WIDTH_DIP - 12.0 + 0.01);
     }
 }
+
+#[test]
+fn ambient_clock_only_layout_hides_favorite_rows_and_centers_clock_date_in_safe_area() {
+    let width = 360.0;
+    let height = 800.0;
+    // 纯时钟档下 AppState 传入空 app_ids：无常用行，无分割间距，时钟+日期整体居中。
+    let frame = LayoutFrame::compute_ambient(width, height, PanelSide::Left, &[]);
+    let amb = frame.ambient.as_ref().expect("ambient layout");
+    assert!(amb.rows.is_empty());
+    let block_h = amb.clock_rect.h + amb.date_rect.h;
+    assert_eq!(block_h, 82.0);
+    let top_safe = height * 0.14;
+    let bot_safe = height * 0.86;
+    let expected_y = (height * 0.46 - block_h * 0.5).clamp(top_safe, bot_safe - block_h);
+    assert!((amb.clock_rect.y - expected_y).abs() < 0.01);
+    assert!((amb.date_rect.y - (expected_y + amb.clock_rect.h)).abs() < 0.01);
+    assert!((amb.clock_rect.y + block_h * 0.5 - height * 0.46).abs() < 0.01);
+    assert!(amb.clock_rect.y >= top_safe);
+    assert!(amb.date_rect.y + amb.date_rect.h <= bot_safe);
+    assert!(amb.clock_rect.x >= 32.0);
+    assert!(amb.date_rect.x + amb.date_rect.w <= width - 32.0);
+    assert!(frame.hit_test(amb.clock_rect.x + 10.0, amb.clock_rect.y + 10.0) == HitTarget::None);
+}

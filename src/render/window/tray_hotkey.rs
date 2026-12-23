@@ -176,6 +176,8 @@ impl WindowHost {
                     glass_density: self.app.config.resolved_glass_density(),
                     glass_reflection: self.app.config.resolved_glass_reflection(),
                     desktop_ambient: self.app.config.appearance.desktop_ambient,
+                    ambient_clock_only: self.app.config.appearance.ambient_clock_only,
+                    ambient_clock_format: self.app.config.resolved_ambient_clock_format(),
                     wallpaper_accent: self.app.config.appearance.follow_wallpaper_accent,
                     live_backdrop_refresh: self.app.config.appearance.live_backdrop_refresh,
                     live_backdrop_interval_preset: self

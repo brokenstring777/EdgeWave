@@ -1,4 +1,5 @@
 pub mod app_dedup;
+pub mod ambient_clock;
 pub mod config;
 pub mod context_menu;
 pub mod edge_guard;

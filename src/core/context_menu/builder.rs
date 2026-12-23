@@ -70,6 +70,23 @@ fn push_app_group_items(
     ));
 }
 
+fn push_icon_items(out: &mut Vec<ContextMenuItem>, has_custom_icon: bool, lang: UiLang) {
+    let t = i18n::texts(lang);
+    out.push(item(
+        t.menu_choose_custom_icon,
+        ContextMenuAction::ChooseCustomIcon,
+        false,
+        false,
+        false,
+    ));
+    let (label, action) = if has_custom_icon {
+        (t.menu_restore_default_icon, ContextMenuAction::RestoreDefaultIcon)
+    } else {
+        (t.menu_reextract_icon, ContextMenuAction::ReextractIcon)
+    };
+    out.push(item(label, action, false, false, false));
+}
+
 pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<ContextMenuItem> {
     let t = i18n::texts(lang);
     match target {
@@ -80,6 +97,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
             is_custom,
             is_uwp,
             can_run_as_admin,
+            has_custom_icon,
             app_groups,
             ..
         } => {
@@ -138,6 +156,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     false,
                     false,
                 ));
+                push_icon_items(&mut out, *has_custom_icon, lang);
                 out.push(item(t.menu_copy_app_path, ContextMenuAction::CopyPath, true, false, false));
                 if *is_custom {
                     out.push(item(
@@ -220,6 +239,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                 false,
                 false,
             ));
+            push_icon_items(&mut out, *has_custom_icon, lang);
             out.push(item(
                 t.menu_reveal_in_explorer,
                 ContextMenuAction::RevealInExplorer,

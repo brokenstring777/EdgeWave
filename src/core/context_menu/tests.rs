@@ -11,6 +11,7 @@ fn menu_clamps_inside_narrow_canvas_bounds() {
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
+        has_custom_icon: false,
         app_groups: Vec::new(),
     };
     let m = ContextMenuState::open(target, 340.0, 780.0, 360.0, 800.0, UiLang::ZhCn);
@@ -53,6 +54,7 @@ fn custom_app_does_not_offer_recycle_bin_deletion() {
         is_custom: true,
         is_uwp: false,
         can_run_as_admin: true,
+        has_custom_icon: false,
         app_groups: Vec::new(),
     };
     let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -80,6 +82,7 @@ fn uwp_menu_omits_filesystem_only_actions() {
         is_custom: false,
         is_uwp: true,
         can_run_as_admin: false,
+        has_custom_icon: false,
         app_groups: Vec::new(),
     };
     let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -224,6 +227,7 @@ fn english_app_menu_uses_localized_labels() {
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
+        has_custom_icon: false,
         app_groups: vec![
             AppGroupMenuEntry {
                 id: "g1".to_string(),
@@ -280,6 +284,7 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_custom: false,
             is_uwp: false,
             can_run_as_admin: true,
+            has_custom_icon: false,
             app_groups: vec![AppGroupMenuEntry {
                 id: "g1".to_string(),
                 name: "VeryLongProductivityGroup".to_string(),
@@ -295,6 +300,7 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_custom: true,
             is_uwp: true,
             can_run_as_admin: false,
+            has_custom_icon: false,
             app_groups: vec![AppGroupMenuEntry {
                 id: "g2".to_string(),
                 name: "Utilities".to_string(),
@@ -394,6 +400,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
+            has_custom_icon: false,
             app_groups: groups_tail.clone(),
         };
         let menu = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
@@ -430,6 +437,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
+        has_custom_icon: false,
         app_groups: groups_multi,
     };
     let menu_multi = ContextMenuState::open(target_multi, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -458,6 +466,7 @@ fn app_menu_offers_search_alias_edit_for_normal_and_uwp_apps() {
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
+            has_custom_icon: false,
             app_groups: Vec::new(),
         };
         let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -472,5 +481,51 @@ fn app_menu_offers_search_alias_edit_for_normal_and_uwp_apps() {
             .items
             .iter()
             .all(|i| i.label.chars().count() <= 24 && !i.label.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))));
+    }
+}
+#[test]
+fn app_menu_icon_items_switch_between_restore_and_reextract_for_normal_and_uwp() {
+    for (is_uwp, name) in [(false, "微信"), (true, "计算器")] {
+        for has_custom_icon in [false, true] {
+            let target = ContextMenuTarget::App {
+                name: name.to_string(),
+                target: r"C:\Apps\Tool.exe".to_string(),
+                is_favorite: false,
+                can_move_fav_up: false,
+                can_move_fav_down: false,
+                is_custom: false,
+                is_uwp,
+                can_run_as_admin: !is_uwp,
+                has_custom_icon,
+                app_groups: Vec::new(),
+            };
+            let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
+            let en = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+            for (menu, is_en) in [(&zh, false), (&en, true)] {
+                let find = |action| menu.items.iter().find(|i| i.action == action);
+                let choose = find(ContextMenuAction::ChooseCustomIcon).expect("choose custom icon");
+                assert_eq!(choose.label, if is_en { "Choose Custom Icon..." } else { "自选图标..." });
+                if has_custom_icon {
+                    let restore = find(ContextMenuAction::RestoreDefaultIcon).expect("restore default");
+                    assert_eq!(restore.label, if is_en { "Restore Default Icon" } else { "恢复默认图标" });
+                    assert!(find(ContextMenuAction::ReextractIcon).is_none());
+                } else {
+                    let reextract = find(ContextMenuAction::ReextractIcon).expect("re-extract icon");
+                    assert_eq!(reextract.label, if is_en { "Re-extract Icon" } else { "重新提取图标" });
+                    assert!(find(ContextMenuAction::RestoreDefaultIcon).is_none());
+                }
+            }
+            // 所有新增菜单标签英文态均不含中文/全角字符。
+            for item in &en.items {
+                if matches!(
+                    item.action,
+                    ContextMenuAction::ChooseCustomIcon
+                        | ContextMenuAction::RestoreDefaultIcon
+                        | ContextMenuAction::ReextractIcon
+                ) {
+                    assert!(!item.label.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
+                }
+            }
+        }
     }
 }

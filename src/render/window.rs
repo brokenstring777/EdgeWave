@@ -7,6 +7,7 @@ mod frame_render;
 mod group_picker;
 mod host_actions;
 mod host_lifecycle;
+mod icon_actions;
 mod msg_handlers;
 mod panel_lifecycle;
 mod quick_actions;
@@ -24,7 +25,7 @@ use self::host_lifecycle::{
 
 use self::scrim_layer::ScrimOverlay;
 use crate::app::AppState;
-use crate::core::i18n::{self, UiLang};
+use crate::core::i18n::UiLang;
 use crate::core::layout::PanelSide;
 use crate::core::model::AppEvent;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
@@ -37,6 +38,7 @@ use crate::render::dcomp_device::DCompDevice;
 use crate::render::glass_renderer::QyinGlassRenderer;
 use crate::render::palette::Palette;
 use crate::render::text_cache::TextCache;
+use std::collections::HashSet;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 use windows::Win32::Foundation::{BOOL, HWND};
@@ -75,6 +77,7 @@ struct WindowHost {
     last_region_origin: Option<(i32, i32)>,
     text: TextCache,
     bitmaps: BitmapCache,
+    pending_bitmap_invalidations: HashSet<String>,
     palette: Palette,
     palette_from: Palette,
     palette_target: Palette,
@@ -120,12 +123,22 @@ fn query_system_reduce_motion() -> bool {
     ok && !anim_enabled.as_bool()
 }
 
-fn format_local_clock_date(lang: UiLang) -> (String, String) {
+fn format_local_clock_date(
+    lang: UiLang,
+    format: crate::core::ambient_clock::AmbientClockFormat,
+) -> (String, String) {
     // SAFETY: GetLocalTime 是只读系统本地时间查询，零外部依赖。
     let st = unsafe { GetLocalTime() };
-    let time_str = format!("{:02}:{:02}", st.wHour, st.wMinute);
-    let date_str = i18n::format_ambient_date(st.wMonth, st.wDay, st.wDayOfWeek, lang);
-    (time_str, date_str)
+    crate::core::ambient_clock::format_ambient_clock_date(
+        u32::from(st.wHour),
+        u32::from(st.wMinute),
+        u32::from(st.wMonth),
+        u32::from(st.wDay),
+        st.wDayOfWeek,
+        format,
+        crate::platform::detect_system_uses_12_hour_time(),
+        lang,
+    )
 }
 
 fn anchor_x(mon: MonitorInfo, side: PanelSide, width_px: i32) -> i32 {

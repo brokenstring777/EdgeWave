@@ -188,6 +188,10 @@ pub struct AppearanceConfig {
     #[serde(default)]
     pub reduce_motion: Option<bool>,
     pub desktop_ambient: bool,
+    /// 空桌面时钟制式："auto"（跟随系统，默认）| "24h" | "12h"；非法值回退 auto。
+    pub ambient_clock_format: String,
+    /// 空桌面纯时钟档：true 只显示时钟与日期，隐藏分割线与常用应用列表。
+    pub ambient_clock_only: bool,
     pub follow_wallpaper_accent: bool,
     pub live_backdrop_refresh: bool,
     pub live_backdrop_interval_ms: u64,
@@ -211,6 +215,8 @@ impl Default for AppearanceConfig {
             glass_reflection: "soft".to_string(),
             reduce_motion: None,
             desktop_ambient: false,
+            ambient_clock_format: "auto".to_string(),
+            ambient_clock_only: false,
             follow_wallpaper_accent: false,
             live_backdrop_refresh: false,
             live_backdrop_interval_ms: 850,
@@ -292,16 +298,23 @@ pub struct OverrideEntry {
     /// 自定义搜索别名（最多 12 条、单条最长 24 字符，大小写无关去重）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
+    /// 自选图标路径（支持 .png / .ico / .exe，可含环境变量）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_icon: Option<String>,
 }
 
 impl OverrideEntry {
-    /// 三个字段均为空时视为空条目，可在清除别名后顺手移除，保持配置整洁。
+    /// 所有字段均为空时视为空条目，可在清除别名/自选图标后顺手移除，保持配置整洁。
     pub fn is_empty(&self) -> bool {
         self.display_name
             .as_deref()
             .is_none_or(|s| s.trim().is_empty())
             && self.letter.as_deref().is_none_or(|s| s.trim().is_empty())
             && self.aliases.is_empty()
+            && self
+                .custom_icon
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
     }
 }
 
@@ -342,6 +355,8 @@ const APPEARANCE_KEYS: &[&str] = &[
     "glass_reflection",
     "reduce_motion",
     "desktop_ambient",
+    "ambient_clock_format",
+    "ambient_clock_only",
     "follow_wallpaper_accent",
     "live_backdrop_refresh",
     "live_backdrop_interval_ms",
@@ -355,7 +370,7 @@ const FAVORITES_KEYS: &[&str] = &["apps"];
 const CUSTOM_APP_KEYS: &[&str] = &["name", "path"];
 const FOLDER_KEYS: &[&str] = &["name", "kind", "path", "app_names", "max_items", "sort_by"];
 const FILTERS_KEYS: &[&str] = &["source", "include_uwp", "exclude_keywords", "hidden_apps"];
-const OVERRIDE_KEYS: &[&str] = &["display_name", "letter", "aliases"];
+const OVERRIDE_KEYS: &[&str] = &["display_name", "letter", "aliases", "custom_icon"];
 
 fn collect_unknown_table_keys(
     table: &toml::Table,

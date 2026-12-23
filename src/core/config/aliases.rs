@@ -55,7 +55,7 @@ pub fn format_alias_input(aliases: &[String]) -> String {
 }
 
 impl AppConfig {
-    fn override_key_for_app(&self, app_name: &str) -> Option<String> {
+    pub(super) fn override_key_for_app(&self, app_name: &str) -> Option<String> {
         let needle = app_name.trim();
         if needle.is_empty() {
             return None;

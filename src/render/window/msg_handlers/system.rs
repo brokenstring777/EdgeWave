@@ -1,6 +1,6 @@
 use super::super::host_lifecycle::{try_borrow_host, HostSlot};
 use super::super::{
-    format_local_clock_date, query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK,
+    query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK,
     TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIST_SCROLL_CUE, TIMER_LIVE_BACKDROP,
     TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT, TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP,
     TIMER_WALLPAPER_POLL,
@@ -149,7 +149,7 @@ pub(super) unsafe fn handle_timer(
     } else if wparam.0 == TIMER_AMBIENT_CLOCK {
         if let Some(mut host) = try_borrow_host(hwnd) {
             if host.app.is_ambient {
-                let (t_str, d_str) = format_local_clock_date(host.app.ui_lang);
+                let (t_str, d_str) = host.current_ambient_clock_text();
                 if host.app.update_ambient_clock(t_str, d_str) {
                     host.dirty = true;
                     host.request_frame();

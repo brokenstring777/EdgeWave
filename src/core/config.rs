@@ -1,6 +1,7 @@
 mod aliases;
 mod defaults;
 mod folders;
+mod icon_overrides;
 mod ops;
 mod schema;
 #[cfg(test)]
@@ -10,6 +11,12 @@ pub use self::ops::{custom_app_display_name, LiveBackdropIntervalPreset};
 pub use self::aliases::{
     format_alias_input, parse_alias_input, MAX_ALIAS_INPUT_CHARS,
 };
+pub use self::icon_overrides::{
+    expand_custom_icon_path, validate_custom_icon_path,
+};
+pub use crate::core::ambient_clock::warn_invalid_ambient_clock_config;
+#[cfg(test)]
+pub use crate::core::ambient_clock::invalid_ambient_clock_config_warnings;
 #[allow(unused_imports)]
 pub use self::defaults::{default_config_toml_for_lang, DEFAULT_CONFIG_TOML};
 // 保持 `crate::core::config::*` 原路径兼容；部分类型由子模块或测试使用。
@@ -88,6 +95,7 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
     })?;
     warn_invalid_glass_config(&cfg);
     warn_invalid_language_config(&cfg);
+    warn_invalid_ambient_clock_config(&cfg);
     Ok(cfg)
 }
 
@@ -145,6 +153,7 @@ pub fn load_or_create_at_with_stamp_for_lang(path: &Path, stamp: u64, lang: UiLa
                 warn_unknown_config_keys(&content);
                 warn_invalid_glass_config(&cfg);
                 warn_invalid_language_config(&cfg);
+                warn_invalid_ambient_clock_config(&cfg);
                 cfg
             }
             Err(err) => {

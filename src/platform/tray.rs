@@ -8,6 +8,7 @@ use crate::core::config::{
     LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset, TriggerZonePreset,
 };
 use crate::core::i18n::{self, LanguagePref, UiLang};
+use crate::core::ambient_clock::AmbientClockFormat;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -34,6 +35,8 @@ pub struct TrayMenuState<'a> {
     pub glass_density: GlassDensity,
     pub glass_reflection: GlassReflection,
     pub desktop_ambient: bool,
+    pub ambient_clock_only: bool,
+    pub ambient_clock_format: AmbientClockFormat,
     pub wallpaper_accent: bool,
     pub live_backdrop_refresh: bool,
     pub live_backdrop_interval_preset: Option<LiveBackdropIntervalPreset>,
@@ -71,6 +74,8 @@ pub enum TrayAction {
     ToggleLiquidGlassIcons,
     ToggleRailScrubBubble,
     ToggleDesktopAmbient,
+    ToggleAmbientClockOnly,
+    SetAmbientClockFormat(AmbientClockFormat),
     ToggleWallpaperAccent,
     SetLiveBackdropMode(Option<LiveBackdropIntervalPreset>),
     SetDesktopMode,

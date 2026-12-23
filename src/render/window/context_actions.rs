@@ -199,6 +199,21 @@ impl WindowHost {
                     self.open_alias_editor_for(&name);
                 }
             }
+            ContextMenuAction::ChooseCustomIcon => {
+                if let ContextMenuTarget::App { name, target, .. } = target {
+                    self.choose_custom_icon_for_app(&name, &target);
+                }
+            }
+            ContextMenuAction::RestoreDefaultIcon => {
+                if let ContextMenuTarget::App { name, target, .. } = target {
+                    self.restore_default_icon_for_app(&name, &target);
+                }
+            }
+            ContextMenuAction::ReextractIcon => {
+                if let ContextMenuTarget::App { name, target, .. } = target {
+                    self.reextract_icon_for_app(&name, &target);
+                }
+            }
             ContextMenuAction::ToggleFolderSort => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let was_open = self.app.open_folder_id.as_deref() == Some(id.as_str());

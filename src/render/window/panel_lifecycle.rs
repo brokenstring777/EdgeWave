@@ -18,6 +18,7 @@ use crate::render::bitmap_cache::BitmapCache;
 use crate::render::dcomp_device::DCompDevice;
 use crate::render::palette::Palette;
 use crate::render::text_cache::TextCache;
+use std::collections::HashSet;
 use std::sync::mpsc;
 use std::time::Instant;
 use windows::Win32::Foundation::HWND;
@@ -97,6 +98,7 @@ impl WindowHost {
             last_region_origin: None,
             text,
             bitmaps: BitmapCache::new(),
+            pending_bitmap_invalidations: HashSet::new(),
             palette,
             palette_from: palette,
             palette_target: palette,

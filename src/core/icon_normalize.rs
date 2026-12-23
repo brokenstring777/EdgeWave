@@ -135,14 +135,30 @@ pub fn normalize_icon(width: u32, height: u32, rgba: Vec<u8>, apply_aesthetic: b
     normalize_icon_with_style(width, height, rgba, style)
 }
 
-/// 从磁盘 PNG 文件解码并转换为 Direct2D 所需的 Premultiplied BGRA（可在后台线程安全运行）。
-pub fn decode_png_to_premul_bgra(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+/// 自选 PNG 图标允许的最大单边像素与总像素数，异常大尺寸直接拒绝而不分配巨量内存。
+pub const MAX_CUSTOM_ICON_PNG_SIDE: u32 = 4096;
+pub const MAX_CUSTOM_ICON_PNG_PIXELS: u64 = 16_000_000;
+
+/// 解码磁盘 PNG 为直通 RGBA（支持 RGB/RGBA/灰度/灰度+Alpha/调色板，16 位剥离为 8 位）。
+pub fn decode_png_straight_rgba(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
     let file = File::open(path).map_err(|e| format!("打开 PNG 失败: {e}"))?;
     let mut decoder = png::Decoder::new(file);
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder
         .read_info()
         .map_err(|e| format!("读取 PNG 信息失败: {e}"))?;
+    let width = reader.info().width;
+    let height = reader.info().height;
+    if width == 0
+        || height == 0
+        || width > MAX_CUSTOM_ICON_PNG_SIDE
+        || height > MAX_CUSTOM_ICON_PNG_SIDE
+        || u64::from(width) * u64::from(height) > MAX_CUSTOM_ICON_PNG_PIXELS
+    {
+        return Err(format!(
+            "PNG 尺寸超出安全上限: {width}x{height}"
+        ));
+    }
 
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader
@@ -176,8 +192,14 @@ pub fn decode_png_to_premul_bgra(path: &Path) -> Result<(u32, u32, Vec<u8>), Str
         other => return Err(format!("不支持的 PNG 颜色类型: {other:?}")),
     };
 
+    Ok((info.width, info.height, straight_rgba))
+}
+
+/// 从磁盘 PNG 文件解码并转换为 Direct2D 所需的 Premultiplied BGRA（可在后台线程安全运行）。
+pub fn decode_png_to_premul_bgra(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+    let (width, height, straight_rgba) = decode_png_straight_rgba(path)?;
     let bgra = rgba_to_premultiplied_bgra(&straight_rgba);
-    Ok((info.width, info.height, bgra))
+    Ok((width, height, bgra))
 }
 
 /// 将直通 RGBA 转为 Direct2D `DXGI_FORMAT_B8G8R8A8_UNORM` 所需的 Premultiplied BGRA。

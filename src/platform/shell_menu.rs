@@ -164,6 +164,35 @@ pub fn pick_shortcut_file(owner: HWND, lang: UiLang) -> Option<(String, String)>
     }
 }
 
+/// 原生文件选择器：为应用挑选自选图标（仅 `.png` / `.ico` / `.exe`），返回完整路径。
+pub fn pick_custom_icon_file(owner: HWND, lang: UiLang) -> Option<String> {
+    let t = i18n::texts(lang);
+    // SAFETY: 在主 STA 线程实例化 IFileOpenDialog，返回的 PWSTR 通过 CoTaskMemFree 释放。
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let title = HSTRING::from(t.picker_custom_icon_title);
+        let _ = dialog.SetTitle(PCWSTR(title.as_ptr()));
+        let filter_name = HSTRING::from(t.picker_custom_icon_filter);
+        let filters = [COMDLG_FILTERSPEC {
+            pszName: PCWSTR(filter_name.as_ptr()),
+            pszSpec: w!("*.png;*.ico;*.exe"),
+        }];
+        let _ = dialog.SetFileTypes(&filters);
+        let _ = dialog.SetOptions(
+            FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS | FOS_FORCEFILESYSTEM,
+        );
+        if dialog.Show(owner).is_err() {
+            return None;
+        }
+        let item = dialog.GetResult().ok()?;
+        let pwstr = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = pwstr.to_string().ok();
+        CoTaskMemFree(Some(pwstr.0.cast()));
+        path
+    }
+}
+
 /// 弹出 Windows 原生文件夹选择器（`FOS_PICKFOLDERS`），允许用户自由添加任意常用文件夹到 ★ 收藏区。
 pub fn pick_folder(owner: HWND, lang: UiLang) -> Option<(String, String)> {
     let t = i18n::texts(lang);

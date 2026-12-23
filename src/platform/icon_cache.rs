@@ -1,5 +1,8 @@
 use crate::core::config::icon_cache_dir;
-use crate::core::icon_normalize::{normalize_icon_with_style, IconStyle, NORMALIZED_SIZE};
+use crate::core::config::validate_custom_icon_path;
+use crate::core::icon_normalize::{
+    decode_png_straight_rgba, normalize_icon_with_style, IconStyle, NORMALIZED_SIZE,
+};
 use crate::core::logger;
 use crate::core::model::fnv1a64_hex;
 use std::fs::{self, File};
@@ -23,6 +26,101 @@ pub struct IconCacheStats {
     pub cache_hits: usize,
     pub extracted: usize,
     pub failed: usize,
+}
+
+const ALL_ICON_STYLES: [IconStyle; 3] = [
+    IconStyle::LiquidGlass,
+    IconStyle::Squircle,
+    IconStyle::Original,
+];
+
+fn source_mtime_secs(source: &str) -> Option<u64> {
+    fs::metadata(source)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+}
+
+fn cache_path_for_source(source: &str, mtime_secs: u64, style: IconStyle) -> std::path::PathBuf {
+    let key = fnv1a64_hex(&format!(
+        "{source}|{mtime_secs}|sz={NORMALIZED_SIZE}|style={}",
+        style.cache_tag()
+    ));
+    icon_cache_dir().join(format!("{key}.png"))
+}
+
+/// 该源在全部 IconStyle 下可能对应的磁盘缓存 PNG 路径（供单项 GPU 位图失效使用）。
+pub fn cached_icon_paths_for_source(source: &str) -> Vec<String> {
+    let mtime_secs = source_mtime_secs(source).unwrap_or(0);
+    ALL_ICON_STYLES
+        .iter()
+        .map(|style| {
+            cache_path_for_source(source, mtime_secs, *style)
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
+/// 删除该源在所有 IconStyle 下的磁盘缓存 PNG；不存在的文件静默忽略。
+pub fn invalidate_icon_cache_for_source(source: &str) {
+    let trimmed = source.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let mtime_secs = source_mtime_secs(trimmed).unwrap_or(0);
+    for style in ALL_ICON_STYLES {
+        let path = cache_path_for_source(trimmed, mtime_secs, style);
+        if let Err(err) = fs::remove_file(&path) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                logger::warn(&format!(
+                    "删除图标磁盘缓存失败 ({}): {err}",
+                    logger::redact_path(&path.to_string_lossy())
+                ));
+            }
+        }
+    }
+}
+
+/// 从自选图标（`.png` / `.ico` / `.exe`）加载并归一化到磁盘缓存。
+/// 失败时返回不含原始路径的错误描述，由扫描层记录脱敏 WARN 并回退原目标图标。
+pub fn extract_or_load_custom_icon(
+    source: &str,
+    style: IconStyle,
+    stats: &mut IconCacheStats,
+) -> Result<String, String> {
+    let Some(expanded) = validate_custom_icon_path(source) else {
+        return Err("不支持的自选图标扩展名（仅接受 .png / .ico / .exe）".to_string());
+    };
+    let mtime_secs = source_mtime_secs(&expanded)
+        .ok_or_else(|| "自选图标文件不存在或无法读取元数据".to_string())?;
+    let cache_dir = icon_cache_dir();
+    fs::create_dir_all(&cache_dir).map_err(|e| format!("创建图标缓存目录失败: {e}"))?;
+    let png_path = cache_path_for_source(&expanded, mtime_secs, style);
+    if png_path.exists()
+        && fs::metadata(&png_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(false)
+    {
+        stats.cache_hits += 1;
+        return Ok(png_path.to_string_lossy().into_owned());
+    }
+    let ext = std::path::Path::new(&expanded)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    let (w, h, straight_rgba) = match ext.as_str() {
+        "png" => decode_png_straight_rgba(std::path::Path::new(&expanded))?,
+        "ico" | "exe" => extract_shell_icon_rgba(&expanded, NORMALIZED_SIZE as i32)?,
+        _ => return Err("不支持的自选图标扩展名".to_string()),
+    };
+    let normalized = normalize_icon_with_style(w, h, straight_rgba, style);
+    write_png_rgba(&png_path, NORMALIZED_SIZE, NORMALIZED_SIZE, &normalized)
+        .map_err(|e| format!("写入自选图标缓存失败: {e}"))?;
+    stats.extracted += 1;
+    Ok(png_path.to_string_lossy().into_owned())
 }
 
 /// RAII 封装，确保任意返回路径都释放 GDI `HBITMAP`，零句柄泄漏。
@@ -67,18 +165,8 @@ pub fn extract_or_load_icon(
         return None;
     }
 
-    let mtime_secs = fs::metadata(target)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-
-    let key = fnv1a64_hex(&format!(
-        "{target}|{mtime_secs}|sz={NORMALIZED_SIZE}|style={}",
-        style.cache_tag()
-    ));
-    let png_path = cache_dir.join(format!("{key}.png"));
+    let mtime_secs = source_mtime_secs(target).unwrap_or(0);
+    let png_path = cache_path_for_source(target, mtime_secs, style);
 
     if png_path.exists()
         && fs::metadata(&png_path)

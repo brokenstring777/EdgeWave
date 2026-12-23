@@ -234,3 +234,48 @@ fn search_alias_and_quick_action_texts_follow_language() {
     assert!(!contains_cjk_or_fullwidth(en.toast_aliases_updated));
     assert!(!contains_cjk_or_fullwidth(en.toast_aliases_cleared));
 }
+#[test]
+fn icon_repair_ambient_clock_and_tray_submenu_texts_are_bilingual() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_choose_custom_icon, "自选图标...");
+    assert_eq!(en.menu_choose_custom_icon, "Choose Custom Icon...");
+    assert_eq!(zh.menu_restore_default_icon, "恢复默认图标");
+    assert_eq!(en.menu_restore_default_icon, "Restore Default Icon");
+    assert_eq!(zh.menu_reextract_icon, "重新提取图标");
+    assert_eq!(en.menu_reextract_icon, "Re-extract Icon");
+    assert_eq!(zh.toast_custom_icon_updated, "已更新自选图标");
+    assert_eq!(en.toast_custom_icon_updated, "Custom icon updated");
+    assert_eq!(zh.toast_custom_icon_restored, "已恢复默认图标");
+    assert_eq!(en.toast_custom_icon_restored, "Default icon restored");
+    assert_eq!(zh.toast_icon_reextracted, "已重新提取图标");
+    assert_eq!(en.toast_icon_reextracted, "Icon re-extracted");
+    assert_eq!(zh.tray_ambient_submenu, "壁纸欣赏模式");
+    assert_eq!(en.tray_ambient_submenu, "Desktop Ambient Mode");
+    assert_eq!(zh.tray_ambient_clock_only, "纯时钟档（仅时钟与日期）");
+    assert_eq!(en.tray_ambient_clock_only, "Clock Only (Time & Date)");
+    assert_eq!(zh.tray_ambient_clock_format_auto, "跟随系统");
+    assert_eq!(en.tray_ambient_clock_format_auto, "Follow System");
+    assert_eq!(zh.tray_ambient_clock_format_24h, "24 小时制");
+    assert_eq!(en.tray_ambient_clock_format_24h, "24-Hour Clock");
+    assert_eq!(zh.tray_ambient_clock_format_12h, "12 小时制");
+    assert_eq!(en.tray_ambient_clock_format_12h, "12-Hour Clock");
+    for text in [
+        en.menu_choose_custom_icon,
+        en.menu_restore_default_icon,
+        en.menu_reextract_icon,
+        en.toast_custom_icon_updated,
+        en.toast_custom_icon_restored,
+        en.toast_icon_reextracted,
+        en.picker_custom_icon_title,
+        en.picker_custom_icon_filter,
+        en.tray_ambient_submenu,
+        en.tray_ambient_clock_only,
+        en.tray_ambient_clock_format_auto,
+        en.tray_ambient_clock_format_24h,
+        en.tray_ambient_clock_format_12h,
+    ] {
+        assert!(!text.trim().is_empty());
+        assert!(!contains_cjk_or_fullwidth(text), "unexpected CJK/fullwidth in EnUs: {text:?}");
+    }
+}

@@ -14,4 +14,4 @@ mod tray_zone;
 pub mod wallpaper;
 pub mod worker;
 
-pub use self::lang::detect_system_ui_lang;
+pub use self::lang::{detect_system_ui_lang, detect_system_uses_12_hour_time};

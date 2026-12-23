@@ -1067,6 +1067,7 @@ bad_key = 1
             display_name: Some("微信".to_string()),
             letter: Some("W".to_string()),
             aliases: vec!["wx".to_string()],
+            custom_icon: None,
         },
     );
     assert_eq!(cfg.app_aliases("微信"), vec!["wx"]);
@@ -1088,4 +1089,115 @@ bad_key = 1
         merged.aliases_for_app_names("WeChat", "微信"),
         vec!["wx", "chat"]
     );
+}
+
+#[test]
+fn custom_icon_validation_read_write_clear_and_whitelist() {
+    assert_eq!(validate_custom_icon_path(r"C:\Icons\logo.PNG"), Some(r"C:\Icons\logo.PNG".to_string()));
+    assert_eq!(validate_custom_icon_path("  C:/a/b.ico "), Some("C:/a/b.ico".to_string()));
+    assert!(validate_custom_icon_path(r"C:\Tools\App.EXE").is_some());
+    assert!(validate_custom_icon_path(r"C:\Icons\a.svg").is_none());
+    assert!(validate_custom_icon_path(r"C:\Icons\a.png.txt").is_none());
+    assert!(validate_custom_icon_path("   ").is_none());
+    let expanded = expand_custom_icon_path(r"%SystemRoot%\Icons\demo.png");
+    if let Ok(root) = std::env::var("SystemRoot") {
+        assert_eq!(expanded, format!(r"{root}\Icons\demo.png"));
+        assert!(validate_custom_icon_path(r"%SystemRoot%\Icons\demo.png").is_some());
+    }
+    assert_eq!(expand_custom_icon_path(r"%EDGEWAVE_MISSING_VAR_XYZ%\x.png"), r"%EDGEWAVE_MISSING_VAR_XYZ%\x.png");
+
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.set_app_custom_icon("微信", r"C:\Icons\bad.gif"));
+    assert!(cfg.overrides.is_empty());
+    assert!(cfg.set_app_custom_icon("微信", r"C:\Icons\wechat.png"));
+    assert_eq!(cfg.app_custom_icon("微信").as_deref(), Some(r"C:\Icons\wechat.png"));
+    assert_eq!(
+        cfg.custom_icon_for_app_names("WeChat", "微信").as_deref(),
+        Some(r"C:\Icons\wechat.png")
+    );
+    // 与别名共存：清除图标后保留别名；全部清除才移除条目。
+    cfg.set_app_aliases("微信", &["wx".to_string()]);
+    cfg.clear_app_custom_icon("微信");
+    assert!(cfg.app_custom_icon("微信").is_none());
+    assert_eq!(cfg.overrides.len(), 1);
+    assert_eq!(cfg.app_aliases("微信"), vec!["wx"]);
+    cfg.clear_app_aliases("微信");
+    assert!(cfg.overrides.is_empty());
+
+    // display_name 键命中同一原名键；清空后若条目为空则移除。
+    cfg.set_app_custom_icon("WeChat", r"C:\Icons\wx.ICO");
+    cfg.overrides.get_mut("WeChat").unwrap().display_name = Some("微信".to_string());
+    assert_eq!(cfg.app_custom_icon("微信").as_deref(), Some(r"C:\Icons\wx.ICO"));
+    cfg.clear_app_custom_icon("微信");
+    assert_eq!(cfg.overrides.len(), 1);
+    assert!(cfg.overrides["WeChat"].custom_icon.is_none());
+
+    // 序列化往返与 OVERRIDE_KEYS 白名单。
+    let mut roundtrip = AppConfig::default();
+    assert!(roundtrip.set_app_custom_icon("WeChat", r"C:\Icons\wx.png"));
+    let serialized = toml::to_string_pretty(&roundtrip).expect("serialize");
+    assert!(!serialized.contains("custom_icon = \"\""));
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("deserialize");
+    assert_eq!(reparsed.app_custom_icon("WeChat").as_deref(), Some(r"C:\Icons\wx.png"));
+    let unknown = find_unknown_config_keys(&serialized).expect("parse table");
+    assert!(unknown.is_empty(), "unexpected unknown keys: {unknown:?}");
+    let bad = "[overrides.\"WeChat\"]\ncustom_icon = \"a.png\"\nunknown_key = 1\n";
+    assert_eq!(find_unknown_config_keys(bad).expect("parse"), vec!["overrides[].unknown_key"]);
+    // 仅含别名时 custom_icon 不序列化；仅含 custom_icon 时 aliases 不序列化。
+    let mut only_alias = AppConfig::default();
+    only_alias.set_app_aliases("X", &["x".to_string()]);
+    let s = toml::to_string_pretty(&only_alias).expect("serialize");
+    assert!(!s.contains("custom_icon"));
+    assert!(!toml::to_string_pretty(&roundtrip).expect("serialize").contains("aliases ="));
+}
+
+#[test]
+fn ambient_clock_config_defaults_fallback_warning_and_whitelist() {
+    let cfg = AppConfig::default();
+    assert_eq!(cfg.appearance.ambient_clock_format, "auto");
+    assert!(!cfg.appearance.ambient_clock_only);
+    assert_eq!(cfg.resolved_ambient_clock_format(), crate::core::ambient_clock::AmbientClockFormat::Auto);
+    assert!(invalid_ambient_clock_config_warnings(&cfg).is_empty());
+
+    let mut bad = AppConfig::default();
+    bad.appearance.ambient_clock_format = "secret-invalid-value".to_string();
+    let warnings = invalid_ambient_clock_config_warnings(&bad);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("ambient_clock_format"));
+    assert!(!warnings[0].contains("secret-invalid-value"));
+    assert_eq!(bad.resolved_ambient_clock_format(), crate::core::ambient_clock::AmbientClockFormat::Auto);
+
+    for (raw, expect) in [
+        ("auto", crate::core::ambient_clock::AmbientClockFormat::Auto),
+        ("24h", crate::core::ambient_clock::AmbientClockFormat::H24),
+        ("12h", crate::core::ambient_clock::AmbientClockFormat::H12),
+    ] {
+        let mut c = AppConfig::default();
+        c.appearance.ambient_clock_format = raw.to_string();
+        assert_eq!(c.resolved_ambient_clock_format(), expect);
+        assert!(invalid_ambient_clock_config_warnings(&c).is_empty());
+    }
+
+    // 默认模板含清晰字段与注释，且解析后白名单校验无未知键。
+    let defaults = default_config_toml_for_lang(UiLang::ZhCn);
+    assert!(defaults.contains("ambient_clock_format = \"auto\""));
+    assert!(defaults.contains("ambient_clock_only = false"));
+    let parsed: AppConfig = toml::from_str(&defaults).expect("defaults parse");
+    assert_eq!(parsed.resolved_ambient_clock_format(), crate::core::ambient_clock::AmbientClockFormat::Auto);
+    assert!(!parsed.appearance.ambient_clock_only);
+    assert!(find_unknown_config_keys(&defaults).expect("defaults table").is_empty());
+
+    // 显式配置解析与 APPEARANCE_KEYS 白名单。
+    let raw = "[appearance]\nambient_clock_format = \"12h\"\nambient_clock_only = true\n";
+    let parsed: AppConfig = toml::from_str(raw).expect("parse appearance");
+    assert_eq!(parsed.appearance.ambient_clock_format, "12h");
+    assert!(parsed.appearance.ambient_clock_only);
+    assert!(find_unknown_config_keys(raw).expect("parse table").is_empty());
+    // 老配置缺省两字段时无感兼容。
+    let old = "[appearance]\ntheme = \"dark\"\n";
+    let old_cfg: AppConfig = toml::from_str(old).expect("old config");
+    assert_eq!(old_cfg.appearance.ambient_clock_format, "auto");
+    assert!(!old_cfg.appearance.ambient_clock_only);
+    // 非布尔类型仍由 serde 正常报错，不被白名单吞掉。
+    assert!(toml::from_str::<AppConfig>("[appearance]\nambient_clock_only = \"yes\"\n").is_err());
 }

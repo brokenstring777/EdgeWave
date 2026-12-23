@@ -175,7 +175,7 @@ impl WindowHost {
                     self.apply_saved_config(cfg, "界面语言");
                     self.tray.update_tooltip(self.app.ui_lang);
                     if self.app.is_ambient {
-                        let (t_str, d_str) = super::format_local_clock_date(self.app.ui_lang);
+                        let (t_str, d_str) = self.current_ambient_clock_text();
                         self.app.update_ambient_clock(t_str, d_str);
                     }
                     self.dirty = true;
@@ -191,6 +191,24 @@ impl WindowHost {
                     self.hide_ambient();
                 }
                 logger::info(&format!("托盘切换壁纸欣赏模式: enabled={enabled}"));
+            }
+            TrayAction::ToggleAmbientClockOnly => {
+                let mut cfg = self.app.config.clone();
+                cfg.appearance.ambient_clock_only = !cfg.appearance.ambient_clock_only;
+                let enabled = cfg.appearance.ambient_clock_only;
+                self.apply_saved_config(cfg, "空桌面纯时钟档");
+                self.refresh_ambient_clock_if_active();
+                logger::info(&format!("托盘切换空桌面纯时钟档: enabled={enabled}"));
+            }
+            TrayAction::SetAmbientClockFormat(format) => {
+                let raw = format.as_config_str();
+                if self.app.config.appearance.ambient_clock_format != raw {
+                    let mut cfg = self.app.config.clone();
+                    cfg.appearance.ambient_clock_format = raw.to_string();
+                    self.apply_saved_config(cfg, "空桌面时钟制式");
+                    self.refresh_ambient_clock_if_active();
+                    logger::info(&format!("托盘切换空桌面时钟制式: format={raw}"));
+                }
             }
             TrayAction::ToggleWallpaperAccent => {
                 let mut cfg = self.app.config.clone();

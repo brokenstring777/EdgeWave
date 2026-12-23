@@ -169,7 +169,12 @@ impl AppState {
     pub fn rebuild_layout(&mut self) {
         if self.is_ambient && !self.is_expanded {
             self.sync_list_scroll_cue_after_layout();
-            let app_ids: Vec<String> = self.home_apps.iter().map(|a| a.id.clone()).collect();
+            // 纯时钟档：不传任何应用行，compute_ambient 自动隐藏分割线与 ★ 常用并把时钟+日期居中。
+            let app_ids: Vec<String> = if self.config.appearance.ambient_clock_only {
+                Vec::new()
+            } else {
+                self.home_apps.iter().map(|a| a.id.clone()).collect()
+            };
             self.onboarding_layout = None;
             self.layout = LayoutFrame::compute_ambient(
                 self.width_dip,

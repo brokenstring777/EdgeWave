@@ -48,6 +48,23 @@ impl BitmapCache {
         before - self.entries.len()
     }
 
+    /// 单项失效：立即移除指定缓存图路径对应的 GPU 位图（无论此前上传成功或失败占位），
+    /// 下次绘制该路径时会重新从磁盘 PNG 解码上传，旧盘面不会残留。
+    pub fn invalidate_path(&mut self, path: &str) {
+        self.entries.remove(path);
+    }
+
+    /// 该路径是否已有成功上传的有效 GPU 位图（缺失或失败占位 `None` 都不算）。
+    pub fn has_valid_bitmap(&self, path: &str) -> bool {
+        has_valid_entry(&self.entries, path)
+    }
+
+    /// 移除所有加载/上传失败留下的 `None` 占位项，保留已经成功上传的有效 GPU 位图，
+    /// 让下次预解码上传或绘制加载可以重新尝试。
+    pub fn invalidate_failed_entries(&mut self) {
+        retain_valid_entries(&mut self.entries);
+    }
+
     /// 获取可复用纯色画刷（每帧零 COM 分配，仅调用 `SetColor` 切色）。
     pub fn solid_brush(
         &mut self,
@@ -76,7 +93,7 @@ impl BitmapCache {
         icons: &HashMap<String, DecodedIcon>,
     ) {
         for (path, icon) in icons {
-            if self.entries.contains_key(path) {
+            if self.has_valid_bitmap(path) {
                 continue;
             }
             let uploaded = upload_bgra_bitmap(ctx, icon.width, icon.height, &icon.premul_bgra);
@@ -104,6 +121,18 @@ impl BitmapCache {
         }
         self.entries.get(path).and_then(|opt| opt.as_ref())
     }
+}
+
+fn should_skip_predecoded<V>(entry: Option<&Option<V>>) -> bool {
+    matches!(entry, Some(Some(_)))
+}
+
+fn has_valid_entry<V>(entries: &HashMap<String, Option<V>>, path: &str) -> bool {
+    should_skip_predecoded(entries.get(path))
+}
+
+fn retain_valid_entries<V>(entries: &mut HashMap<String, Option<V>>) {
+    entries.retain(|_, value| value.is_some());
 }
 
 fn upload_bgra_bitmap(
@@ -161,5 +190,56 @@ mod tests {
 
         cache.clear_entries_only();
         assert_eq!(cache.len(), 0);
+    }
+
+    #[test]
+    fn invalidate_path_removes_only_the_target_entry() {
+        let mut cache = BitmapCache::new();
+        cache.entries.insert("old.png".to_string(), None);
+        cache.entries.insert("other.png".to_string(), None);
+        assert_eq!(cache.len(), 2);
+        cache.invalidate_path("old.png");
+        assert_eq!(cache.len(), 1);
+        assert!(!cache.entries.contains_key("old.png"));
+        assert!(cache.entries.contains_key("other.png"));
+        // 再次失效不存在的路径是幂等的。
+        cache.invalidate_path("old.png");
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn invalidate_failed_entries_only_drops_none_placeholders() {
+        let mut cache = BitmapCache::new();
+        cache.entries.insert("failed-a.png".to_string(), None);
+        cache.entries.insert("failed-b.png".to_string(), None);
+        assert!(!cache.has_valid_bitmap("failed-a.png"));
+        assert!(!cache.has_valid_bitmap("missing.png"));
+        cache.invalidate_failed_entries();
+        assert_eq!(cache.len(), 0);
+
+        // 用同构的 Option<V> 映射验证通用保留逻辑：None 占位被移除，Some 有效项保留。
+        let mut entries: HashMap<String, Option<u32>> = HashMap::new();
+        entries.insert("valid.png".to_string(), Some(7));
+        entries.insert("failed.png".to_string(), None);
+        retain_valid_entries(&mut entries);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries.get("valid.png").copied().flatten(), Some(7));
+        assert!(!entries.contains_key("failed.png"));
+    }
+
+    #[test]
+    fn failed_placeholder_does_not_skip_predecoded_upload_but_valid_entry_does() {
+        // None 占位：不能被当成有效缓存命中，必须允许新的预解码图覆盖上传。
+        assert!(!should_skip_predecoded::<u32>(None));
+        assert!(!should_skip_predecoded::<u32>(Some(&None)));
+        // 有效 GPU 位图：继续跳过重复上传。
+        assert!(should_skip_predecoded::<u32>(Some(&Some(1))));
+
+        let mut entries: HashMap<String, Option<u32>> = HashMap::new();
+        entries.insert("failed.png".to_string(), None);
+        entries.insert("valid.png".to_string(), Some(1));
+        assert!(!has_valid_entry(&entries, "failed.png"));
+        assert!(!has_valid_entry(&entries, "missing.png"));
+        assert!(has_valid_entry(&entries, "valid.png"));
     }
 }

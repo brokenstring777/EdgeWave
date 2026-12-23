@@ -384,3 +384,37 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         );
     }
 }
+
+#[test]
+fn map_command_covers_ambient_clock_only_and_format_radios_without_id_overlap() {
+    use crate::core::ambient_clock::AmbientClockFormat;
+    assert_eq!(
+        map_command(CMD_TOGGLE_AMBIENT_CLOCK_ONLY, 0, 0, 0),
+        Some(TrayAction::ToggleAmbientClockOnly)
+    );
+    assert_eq!(
+        map_command(CMD_AMBIENT_CLOCK_AUTO, 0, 0, 0),
+        Some(TrayAction::SetAmbientClockFormat(AmbientClockFormat::Auto))
+    );
+    assert_eq!(
+        map_command(CMD_AMBIENT_CLOCK_24H, 0, 0, 0),
+        Some(TrayAction::SetAmbientClockFormat(AmbientClockFormat::H24))
+    );
+    assert_eq!(
+        map_command(CMD_AMBIENT_CLOCK_12H, 0, 0, 0),
+        Some(TrayAction::SetAmbientClockFormat(AmbientClockFormat::H12))
+    );
+    let mut ids = vec![
+        CMD_TOGGLE_AMBIENT,
+        CMD_TOGGLE_AMBIENT_CLOCK_ONLY,
+        CMD_AMBIENT_CLOCK_AUTO,
+        CMD_AMBIENT_CLOCK_24H,
+        CMD_AMBIENT_CLOCK_12H,
+        CMD_TEMP_PAUSE,
+        CMD_TRIGGER_ZONE_STANDARD,
+        CMD_TRIGGER_ZONE_CENTER,
+    ];
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 8, "tray command ids must stay unique");
+}

@@ -1,4 +1,4 @@
-use super::{format_local_clock_date, WindowHost};
+use super::WindowHost;
 use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
@@ -56,7 +56,7 @@ impl WindowHost {
                     self.app.apply_config(new_cfg.clone());
                     self.tray.update_tooltip(self.app.ui_lang);
                     if self.app.is_ambient {
-                        let (t_str, d_str) = format_local_clock_date(self.app.ui_lang);
+                        let (t_str, d_str) = self.current_ambient_clock_text();
                         self.app.update_ambient_clock(t_str, d_str);
                     }
                     if should_clear_backdrop {
@@ -138,6 +138,10 @@ impl WindowHost {
                         }
                     }
                     let _ = self.bitmaps.retain_keys(&keep);
+                    for path in self.pending_bitmap_invalidations.drain() {
+                        self.bitmaps.invalidate_path(&path);
+                    }
+                    self.bitmaps.invalidate_failed_entries();
                     self.bitmaps.upload_predecoded(self.device.context(), &predecoded);
                     self.app.on_snapshot(snap);
                     if self.app.is_visible() {

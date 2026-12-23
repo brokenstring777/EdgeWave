@@ -44,6 +44,7 @@ impl AppState {
                     })
                     .collect();
                 ContextMenuTarget::App {
+                    has_custom_icon: self.config.app_custom_icon(&entry.name).is_some(),
                     name: entry.name,
                     target: entry.target,
                     is_favorite: entry.is_favorite,

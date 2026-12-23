@@ -27,6 +27,8 @@ icon_style = "liquid_glass"     # "liquid_glass"（超椭圆液态玻璃底座�
 glass_density = "crystal"       # 视觉密度："crystal"（晶莹全常驻）| "balanced"（轻盈）| "minimal"（极简羽化，不做折射抓屏）
 glass_reflection = "soft"       # 青音液态玻璃 2.0 反光："crystal"（晶莹）| "soft"（默认，柔和）| "subtle"（微光）
 desktop_ambient = false         # 壁纸欣赏模式（纯桌面露出时以无暗幕极简时钟+★常用浮现，托盘可一键开关）
+ambient_clock_format = "auto"   # 空桌面时钟制式："auto"（跟随系统）| "24h" | "12h"
+ambient_clock_only = false      # 空桌面纯时钟档：true 只显示时钟与日期，隐藏分割线与常用应用列表
 follow_wallpaper_accent = false # 跟随静态/幻灯片/动态壁纸主题色（默认关闭，托盘可一键开启）
 live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭，开启后展开态零闪烁同步折射与取色）
 live_backdrop_interval_ms = 850 # 动态壁纸实时跟随节拍 (ms，范围 250~5000，仅在开启且非 minimal 档生效)
@@ -88,4 +90,3 @@ pub fn default_config_toml_for_lang(lang: UiLang) -> String {
             .replace("name = \"图片\"", "name = \"Pictures\""),
     }
 }
-

@@ -26,6 +26,7 @@ pub enum ContextMenuTarget {
         is_custom: bool,
         is_uwp: bool,
         can_run_as_admin: bool,
+        has_custom_icon: bool,
         app_groups: Vec<AppGroupMenuEntry>,
     },
     PopoverFile {
@@ -87,6 +88,9 @@ pub enum ContextMenuAction {
     MoveFolderToBottom,
     CopyPath,
     EditAppAliases,
+    ChooseCustomIcon,
+    RestoreDefaultIcon,
+    ReextractIcon,
     Properties,
     MoveToRecycleBin,
     MoreSystemOptions,
