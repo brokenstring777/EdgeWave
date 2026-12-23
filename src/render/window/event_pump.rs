@@ -24,6 +24,9 @@ impl WindowHost {
                 AppEvent::AutoHideTriggered | AppEvent::OutsideClickTriggered => {
                     self.hide_panel(0);
                 }
+                AppEvent::DragCancelRequested => {
+                    let _ = self.cancel_active_drag_and_unlock();
+                }
                 AppEvent::ConfigFileChanged => {
                     logger::info("检测到 config.toml 变化，执行热重载");
                     let new_cfg = match config::try_load() {
@@ -54,6 +57,7 @@ impl WindowHost {
                         new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
+                    self.sync_drag_auto_hide_lock();
                     self.tray.update_tooltip(self.app.ui_lang);
                     if self.app.is_ambient {
                         let (t_str, d_str) = self.current_ambient_clock_text();
@@ -144,6 +148,7 @@ impl WindowHost {
                     self.bitmaps.invalidate_failed_entries();
                     self.bitmaps.upload_predecoded(self.device.context(), &predecoded);
                     self.app.on_snapshot(snap);
+                    self.sync_drag_auto_hide_lock();
                     if self.app.is_visible() {
                         self.sync_panel_geometry(false, None);
                         self.dirty = true;

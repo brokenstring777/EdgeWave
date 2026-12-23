@@ -1,5 +1,6 @@
 use super::{AppState, TopBarMode, SEARCH_MAX_CHARS};
 use crate::core::config::AppConfig;
+use crate::core::drag_reorder::DragSession;
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
@@ -94,6 +95,8 @@ impl AppState {
             pressed_target: None,
             press_origin_dip: None,
             press_dragged_out: false,
+            drag: DragSession::Idle,
+            suppress_next_left_click: false,
             keyboard_focus: None,
             rail_bubble: RailBubbleState::new(),
             list_scroll_cue: ListScrollCueState::new(),
@@ -186,6 +189,7 @@ impl AppState {
         }
         self.config = config;
         self.sync_glass_style();
+        self.clear_drag_state();
         self.close_context_menu();
         self.close_folder();
         self.rebuild_layout();
@@ -219,6 +223,7 @@ impl AppState {
         self.snapshot = snap;
         self.scanning = false;
         self.hover = HitTarget::None;
+        self.clear_drag_state();
 
         if self.is_search_active() {
             self.refresh_search_results();
@@ -270,6 +275,8 @@ impl AppState {
         self.pressed_target = None;
         self.press_origin_dip = None;
         self.press_dragged_out = false;
+        self.drag.clear();
+        self.suppress_next_left_click = false;
         self.keyboard_focus = None;
         self.reset_micro_ui_on_show();
         self.rail_tab_motion.snap_position(0.0, 1.0);
@@ -303,6 +310,8 @@ impl AppState {
         self.pressed_target = None;
         self.press_origin_dip = None;
         self.press_dragged_out = false;
+        self.drag.clear();
+        self.suppress_next_left_click = false;
         self.keyboard_focus = None;
         self.reset_micro_ui_on_hide();
         self.rail_tab_motion.snap_position(0.0, 1.0);
@@ -327,6 +336,7 @@ impl AppState {
         self.toast_entered_hold = false;
         self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
+        self.clear_drag_state();
         self.reset_micro_ui_on_hide();
         self.close_folder();
         self.wave.reset_immediate();

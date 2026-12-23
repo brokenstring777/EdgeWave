@@ -267,7 +267,7 @@ impl AppState {
         self.activate_target(focus)
     }
 
-    fn ensure_popover_row_visible(&mut self, row_idx: usize) {
+    pub(super) fn ensure_popover_row_visible(&mut self, row_idx: usize) {
         let Some(pop) = &self.layout.popover else {
             return;
         };
@@ -284,7 +284,7 @@ impl AppState {
         }
     }
 
-    fn ensure_list_row_visible(&mut self, row_idx: usize) -> bool {
+    pub(super) fn ensure_list_row_visible(&mut self, row_idx: usize) -> bool {
         if self.layout.max_scroll <= 0.0 {
             return false;
         }

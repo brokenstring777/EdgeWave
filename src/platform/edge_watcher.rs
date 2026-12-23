@@ -5,7 +5,7 @@ use crate::core::model::AppEvent;
 use crate::platform::fullscreen;
 use crate::platform::monitor::{is_outer_edge, primary_index, MonitorInfo};
 use crate::platform::tray_zone::{
-    is_any_mouse_button_down, is_point_in_system_tray, query_cursor_pos,
+    is_any_mouse_button_down, is_escape_key_down, is_point_in_system_tray, query_cursor_pos,
 };
 use crate::platform::wallpaper;
 use std::fs;
@@ -33,6 +33,8 @@ pub struct WatcherShared {
     pub temp_pause_until: Option<Instant>,
     /// 模态系统弹窗/菜单（托盘菜单、原生右键、文件选择器）期间完全暂停收起检测。
     pub pause_auto_hide: bool,
+    /// 仅在面板内存在活跃拖拽排序时置 `true`，供 30Hz 轮询检测无焦点态下的 `Esc` 取消按键。
+    pub drag_active: bool,
     /// 自绘右键菜单展开期间暂停离开倒计时，但面板外点击仍可立即收起。
     pub pause_leave_timer: bool,
     /// 手动展开（如从右下角托盘点“立即展开面板”）后，等待鼠标先进入面板再启用离开自动收起。
@@ -66,6 +68,7 @@ impl EdgeWatcherHandle {
             paused: false,
             temp_pause_until: None,
             pause_auto_hide: false,
+            drag_active: false,
             pause_leave_timer: false,
             wait_for_entry: false,
             ignore_outside_click_until: None,
@@ -180,6 +183,12 @@ impl EdgeWatcherHandle {
         self.shared.lock().map(|g| g.pause_auto_hide).unwrap_or(false)
     }
 
+    pub fn set_drag_active(&self, active: bool) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.drag_active = active;
+        }
+    }
+
     pub fn set_pause_leave_timer(&self, pause: bool) {
         if let Ok(mut g) = self.shared.lock() {
             g.pause_leave_timer = pause;
@@ -233,6 +242,7 @@ fn watcher_loop(
     let mut leave_start: Option<Instant> = None;
     let mut hide_sent_for_leave = false;
     let mut prev_mouse_down = false;
+    let mut prev_esc_down = false;
     let mut release_guard = HoverReleaseGuard::new();
 
     let cfg_path = config_path();
@@ -285,6 +295,15 @@ fn watcher_loop(
                 PauseState::from_parts(g.paused, g.temp_pause_until).is_paused_at(now)
             })
             .unwrap_or(snap.paused);
+        if snap.drag_active {
+            let esc_down = is_escape_key_down();
+            if !prev_esc_down && esc_down {
+                emit_event(hwnd_raw, wake_msg, &tx, AppEvent::DragCancelRequested);
+            }
+            prev_esc_down = esc_down;
+        } else {
+            prev_esc_down = false;
+        }
         let fg = fullscreen::foreground_hwnd_raw();
         if fg != 0 && fg != last_fg_hwnd {
             last_fg_hwnd = fg;

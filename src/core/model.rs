@@ -182,6 +182,7 @@ pub enum AppEvent {
     EdgeHoverTriggered { monitor_index: usize, cursor_y_px: i32 },
     AutoHideTriggered,
     OutsideClickTriggered,
+    DragCancelRequested,
     ConfigFileChanged,
     DesktopChanged,
     WallpaperChanged,

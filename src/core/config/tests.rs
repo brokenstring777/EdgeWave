@@ -1201,3 +1201,85 @@ fn ambient_clock_config_defaults_fallback_warning_and_whitelist() {
     // 非布尔类型仍由 serde 正常报错，不被白名单吞掉。
     assert!(toml::from_str::<AppConfig>("[appearance]\nambient_clock_only = \"yes\"\n").is_err());
 }
+
+#[test]
+fn anchor_reorder_favorites_preserves_hidden_and_handles_bounds() {
+    let mut cfg = AppConfig::default();
+    cfg.favorites.apps = vec![
+        "Hidden1".into(),
+        "Alpha".into(),
+        "Hidden2".into(),
+        "Beta".into(),
+        "Hidden3".into(),
+        "Gamma".into(),
+    ];
+    // 大小写无关将 Alpha 移到 Gamma 之前
+    assert!(cfg.reorder_favorite_relative("alpha", Some("GAMMA")));
+    assert_eq!(
+        cfg.favorites.apps,
+        vec!["Hidden1", "Hidden2", "Beta", "Hidden3", "Alpha", "Gamma"]
+    );
+    // 移到末尾
+    assert!(cfg.reorder_favorite_relative("Beta", None));
+    assert_eq!(
+        cfg.favorites.apps,
+        vec!["Hidden1", "Hidden2", "Hidden3", "Alpha", "Gamma", "Beta"]
+    );
+    // 移到最顶
+    assert!(cfg.reorder_favorite_relative("Beta", Some("Hidden1")));
+    assert_eq!(
+        cfg.favorites.apps,
+        vec!["Beta", "Hidden1", "Hidden2", "Hidden3", "Alpha", "Gamma"]
+    );
+    // 无效移动：已在最顶、未知锚点、自我锚点
+    assert!(!cfg.reorder_favorite_relative("Beta", Some("Hidden1")));
+    assert!(!cfg.reorder_favorite_relative("Beta", Some("NotFound")));
+    assert!(!cfg.reorder_favorite_relative("Beta", Some("beta")));
+    assert!(!cfg.reorder_favorite_relative("NotFound", None));
+}
+
+#[test]
+fn anchor_reorder_folders_and_app_groups_reject_directory_members() {
+    let mut cfg = AppConfig::default();
+    assert!(cfg.add_custom_folder("Docs".into(), r"C:\Docs".into()));
+    let g1 = cfg.add_app_group("Dev".into(), Some("Code")).expect("g1");
+    assert_eq!(cfg.toggle_app_in_group_by_id(&g1, "HiddenTool"), Some(true));
+    assert_eq!(cfg.toggle_app_in_group_by_id(&g1, "Terminal"), Some(true));
+    assert_eq!(cfg.toggle_app_in_group_by_id(&g1, "Git"), Some(true));
+    let g2 = cfg.add_app_group("Media".into(), Some("Music")).expect("g2");
+
+    let resolved = cfg.resolved_folders();
+    let dir_id = resolved[0].id.clone();
+
+    // 文件夹区重排：把 g2 移到最顶
+    assert!(cfg.reorder_folder_by_id(&g2, Some(&dir_id)));
+    let ids: Vec<String> = cfg.resolved_folders().into_iter().map(|f| f.id).collect();
+    assert_eq!(ids, vec![g2.clone(), dir_id.clone(), g1.clone()]);
+    // 把 g2 移回末尾
+    assert!(cfg.reorder_folder_by_id(&g2, None));
+    let ids2: Vec<String> = cfg.resolved_folders().into_iter().map(|f| f.id).collect();
+    assert_eq!(ids2, vec![dir_id.clone(), g1.clone(), g2]);
+
+    // 虚拟分组内锚点重排：保留 HiddenTool 不错位
+    assert!(cfg.reorder_app_group_member_relative(&g1, "Code", Some("Git")));
+    let group_apps = &cfg.resolved_folders()[1].app_names;
+    assert_eq!(group_apps, &vec!["HiddenTool", "Terminal", "Code", "Git"]);
+    // 移到末尾
+    assert!(cfg.reorder_app_group_member_relative(&g1, "Terminal", None));
+    assert_eq!(
+        &cfg.resolved_folders()[1].app_names,
+        &vec!["HiddenTool", "Code", "Git", "Terminal"]
+    );
+    // 键盘后备相邻步进
+    assert!(cfg.move_app_group_member_step(&g1, "Code", -1));
+    assert_eq!(
+        &cfg.resolved_folders()[1].app_names,
+        &vec!["Code", "HiddenTool", "Git", "Terminal"]
+    );
+    assert!(!cfg.move_app_group_member_step(&g1, "Code", -1));
+
+    // 真实磁盘目录永远拒绝成员重排与步进
+    assert!(!cfg.reorder_app_group_member_relative(&dir_id, "a", Some("b")));
+    assert!(!cfg.reorder_app_group_member_relative(&dir_id, "a", None));
+    assert!(!cfg.move_app_group_member_step(&dir_id, "a", 1));
+}

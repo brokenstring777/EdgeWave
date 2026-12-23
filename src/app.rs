@@ -1,3 +1,4 @@
+mod drag_reorder;
 mod folders;
 mod group_picker;
 mod keyboard;
@@ -9,6 +10,7 @@ mod view_layout;
 
 use crate::core::config::AppConfig;
 use crate::core::context_menu::{ContextMenuAction, ContextMenuState, ContextMenuTarget};
+use crate::core::drag_reorder::{DragSession, ReorderCommand};
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
@@ -68,6 +70,7 @@ pub enum ClickOutcome {
         action: ContextMenuAction,
     },
     ContextMenuDismissed,
+    ReorderCommitted(ReorderCommand),
     NeedFrame,
 }
 
@@ -124,6 +127,8 @@ pub struct AppState {
     pub pressed_target: Option<HitTarget>,
     press_origin_dip: Option<(f32, f32)>,
     press_dragged_out: bool,
+    pub drag: DragSession,
+    suppress_next_left_click: bool,
     pub keyboard_focus: Option<HitTarget>,
     pub rail_bubble: RailBubbleState,
     pub list_scroll_cue: ListScrollCueState,

@@ -3,6 +3,7 @@ mod defaults;
 mod folders;
 mod icon_overrides;
 mod ops;
+mod reorder;
 mod schema;
 #[cfg(test)]
 mod tests;

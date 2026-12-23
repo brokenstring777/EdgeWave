@@ -6,6 +6,7 @@ use super::helpers::{
 use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
 use super::surfaces::draw_row_glass_by_density;
 use crate::app::AppState;
+use crate::core::drag_reorder::DragZone;
 use crate::core::i18n;
 use crate::core::layout::{HitTarget, PanelSide};
 use crate::render::bitmap_cache::BitmapCache;
@@ -194,7 +195,12 @@ pub(super) unsafe fn draw_list_area(
     let reduced = app.glass_style.reduce_motion;
     for (idx, row) in app.layout.rows.iter().enumerate() {
         let (row_a, slide) = app.entrance.row_motion(idx, dir);
-        let alpha = (row_a * panel_alpha).clamp(0.0, 1.0);
+        let drag_dim = if app.is_list_row_dragging(row.is_folder, &row.id) {
+            0.52
+        } else {
+            1.0
+        };
+        let alpha = (row_a * panel_alpha * drag_dim).clamp(0.0, 1.0);
         if alpha <= 0.01 {
             continue;
         }
@@ -378,5 +384,72 @@ pub(super) unsafe fn draw_list_area(
         }
     }
 
+    if let Some(active) = app.drag.active() {
+        if active.is_effective_move()
+            && matches!(active.zone, DragZone::Favorites | DragZone::Folders)
+        {
+            let left = app.layout.list_clip_rect.x + 8.0;
+            let right = app.layout.list_clip_rect.x + app.layout.list_clip_rect.w - 10.0;
+            draw_drag_indicator_line(
+                ctx,
+                sb,
+                left,
+                right,
+                active.indicator_y_dip,
+                palette,
+                panel_alpha,
+            );
+        }
+    }
+
     drawn_bitmaps
+}
+
+/// 在列表或弹出层裁剪区内绘制克制的主题色圆角插入指示线与端点小圆点。
+pub(super) unsafe fn draw_drag_indicator_line(
+    ctx: &ID2D1DeviceContext,
+    sb: &SharedBrush,
+    left: f32,
+    right: f32,
+    y_dip: f32,
+    palette: Palette,
+    alpha: f32,
+) {
+    let dot_r = 2.6_f32;
+    let line_left = left + dot_r;
+    let line_right = (right - dot_r).max(line_left + 1.0);
+    sb.set(with_alpha(palette.accent, (alpha * 0.95).clamp(0.0, 1.0)));
+    let bar = D2D1_ROUNDED_RECT {
+        rect: D2D_RECT_F {
+            left: line_left,
+            top: y_dip - 1.25,
+            right: line_right,
+            bottom: y_dip + 1.25,
+        },
+        radiusX: 1.25,
+        radiusY: 1.25,
+    };
+    ctx.FillRoundedRectangle(&bar, &sb.as_brush);
+    ctx.FillEllipse(
+        &D2D1_ELLIPSE {
+            point: D2D_POINT_2F {
+                x: line_left,
+                y: y_dip,
+            },
+            radiusX: dot_r,
+            radiusY: dot_r,
+        },
+        &sb.as_brush,
+    );
+    ctx.FillEllipse(
+        &D2D1_ELLIPSE {
+            point: D2D_POINT_2F {
+                x: line_right,
+                y: y_dip,
+            },
+            radiusX: dot_r,
+            radiusY: dot_r,
+        },
+        &sb.as_brush,
+    );
 }

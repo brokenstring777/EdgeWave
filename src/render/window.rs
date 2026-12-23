@@ -2,6 +2,7 @@ mod alias_editor;
 mod ambient_theme;
 mod backdrop_refresh;
 mod context_actions;
+mod drag_reorder;
 mod event_pump;
 mod frame_render;
 mod group_picker;
@@ -96,6 +97,8 @@ struct WindowHost {
     dirty: bool,
     tracking_mouse: bool,
     activatable_mode: bool,
+    drag_auto_hide_locked: bool,
+    suppress_next_rbutton_up: bool,
     hotkey_conflict: bool,
     exit_requested: bool,
     prev_foreground_hwnd: HWND,

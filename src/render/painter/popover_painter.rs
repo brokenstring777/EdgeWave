@@ -8,6 +8,7 @@ use super::surfaces::{
     draw_row_glass_by_density,
 };
 use crate::app::AppState;
+use crate::core::drag_reorder::DragZone;
 use crate::core::i18n;
 use crate::core::layout::{HitTarget, PopoverLayout};
 use crate::core::model::FolderKind;
@@ -216,6 +217,11 @@ pub(super) unsafe fn draw_popover(
         let Some(item) = app.popover_items.get(row.index) else {
             continue;
         };
+        let row_alpha = if app.is_popover_row_dragging(row.index) {
+            (panel_alpha * 0.52).clamp(0.0, 1.0)
+        } else {
+            panel_alpha
+        };
         let kb_focused = app.keyboard_focus == Some(HitTarget::PopoverFileRow(row.index));
         let hovered = kb_focused || app.hover == HitTarget::PopoverFileRow(row.index);
         let k = popover_row_kinematics(app, row.index, hovered);
@@ -233,11 +239,11 @@ pub(super) unsafe fn draw_popover(
             10.0,
             show_full,
             palette,
-            panel_alpha,
+            row_alpha,
             app.cursor_dip,
         );
         if kb_focused {
-            draw_focus_ring(ctx, sb, pill_rect, 10.0, palette, panel_alpha);
+            draw_focus_ring(ctx, sb, pill_rect, 10.0, palette, row_alpha);
         }
 
         let icon_scale = if reduced {
@@ -251,7 +257,7 @@ pub(super) unsafe fn draw_popover(
             ctx.SetTransform(&xform);
         }
         if item.is_dir && item.icon_path.is_none() {
-            draw_liquid_glass_folder_icon(ctx, sb, icon_rect, &item.name, palette, panel_alpha);
+            draw_liquid_glass_folder_icon(ctx, sb, icon_rect, &item.name, palette, row_alpha);
         } else if draw_icon_or_badge(
             ctx,
             sb,
@@ -259,7 +265,7 @@ pub(super) unsafe fn draw_popover(
             item.icon_path.as_deref(),
             if item.is_dir { t.badge_folder } else { t.badge_file },
             icon_rect,
-            panel_alpha,
+            row_alpha,
             palette,
             text,
         ) {
@@ -276,9 +282,27 @@ pub(super) unsafe fn draw_popover(
             &item.name,
             &text.row_name,
             text_rect,
-            with_alpha(palette.text_primary, panel_alpha),
-            with_alpha(palette.text_shadow, panel_alpha),
+            with_alpha(palette.text_primary, row_alpha),
+            with_alpha(palette.text_shadow, row_alpha),
         );
+    }
+
+    if let Some(active) = app.drag.active() {
+        if active.is_effective_move() {
+            if let DragZone::AppGroupItems { group_id } = &active.zone {
+                if app.open_folder_id.as_deref() == Some(group_id.as_str()) {
+                    super::list_painter::draw_drag_indicator_line(
+                        ctx,
+                        sb,
+                        clip_f.x + 10.0,
+                        clip_f.x + clip_f.w - 10.0,
+                        active.indicator_y_dip,
+                        palette,
+                        panel_alpha,
+                    );
+                }
+            }
+        }
     }
 
     ctx.PopAxisAlignedClip();

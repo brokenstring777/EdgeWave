@@ -19,6 +19,10 @@ pub(super) unsafe fn handle_keydown(
 ) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
         let vk = (wparam.0 & 0xFFFF) as u32;
+        if vk == u32::from(VK_ESCAPE.0) && host.app.drag.is_active() {
+            let _ = host.cancel_active_drag_and_unlock();
+            return LRESULT(0);
+        }
         if host.app.is_recording_hotkey() {
             if vk == u32::from(VK_ESCAPE.0) {
                 host.hide_panel_ex(0, true);
@@ -235,6 +239,20 @@ pub(super) unsafe fn handle_keydown(
                 }
             }
         } else if host.app.is_visible() {
+            let alt = GetKeyState(i32::from(VK_MENU.0)) < 0;
+            let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
+            let shift = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+            let win =
+                GetKeyState(i32::from(VK_LWIN.0)) < 0 || GetKeyState(i32::from(VK_RWIN.0)) < 0;
+            if alt
+                && !ctrl
+                && !shift
+                && !win
+                && (vk == u32::from(VK_UP.0) || vk == u32::from(VK_DOWN.0))
+            {
+                let _ = host.handle_keyboard_reorder(if vk == u32::from(VK_UP.0) { -1 } else { 1 });
+                return LRESULT(0);
+            }
             if vk == u32::from(VK_TAB.0) {
                 let shift = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
                 if host.app.on_keyboard_tab(shift) {

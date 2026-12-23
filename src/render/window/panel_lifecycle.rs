@@ -117,6 +117,8 @@ impl WindowHost {
             dirty: false,
             tracking_mouse: false,
             activatable_mode: false,
+            drag_auto_hide_locked: false,
+            suppress_next_rbutton_up: false,
             hotkey_conflict: false,
             exit_requested: false,
             prev_foreground_hwnd: HWND::default(),
@@ -380,6 +382,8 @@ impl WindowHost {
         self.dirty = false;
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;
+        self.suppress_next_rbutton_up = false;
+        self.unlock_drag_auto_hide();
         let was_activatable = self.activatable_mode;
         self.app.on_hide();
         self.update_wallpaper_poll_timer();

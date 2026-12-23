@@ -19,8 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GWLP_USERDATA, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND, WM_HOTKEY,
     WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
 unsafe fn handle_reentrant_message(
@@ -81,6 +81,7 @@ unsafe fn handle_reentrant_message(
         | WM_MOUSELEAVE
         | WM_MOUSEWHEEL
         | WM_LBUTTONDOWN
+        | WM_RBUTTONDOWN
         | WM_RBUTTONUP
         | WM_CAPTURECHANGED
         | WM_CHAR
@@ -112,6 +113,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 host.cancel_wallpaper_backdrop_timer();
                 host.cancel_toast_dismiss_timer();
                 host.cancel_list_scroll_cue_timer();
+                host.unlock_drag_auto_hide();
                 if host.wallpaper_poll_running {
                     let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
                     host.wallpaper_poll_running = false;
@@ -219,6 +221,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
         WM_LBUTTONDOWN => pointer::handle_lbutton_down(hwnd, lparam),
         WM_CAPTURECHANGED => pointer::handle_capture_changed(hwnd),
         WM_LBUTTONUP => pointer::handle_lbutton_up(hwnd, lparam),
+        WM_RBUTTONDOWN => pointer::handle_rbutton_down(hwnd),
         WM_RBUTTONUP => pointer::handle_rbutton_up(hwnd, lparam),
         WM_KEYDOWN | WM_SYSKEYDOWN => keyboard::handle_keydown(hwnd, msg, wparam, lparam),
         WM_CHAR | WM_SYSCHAR => keyboard::handle_char(hwnd, msg, wparam),

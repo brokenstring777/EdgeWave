@@ -1,7 +1,7 @@
 use windows::core::w;
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GetAncestor, GetClassNameW, GetCursorPos, GetWindowRect, WindowFromPoint,
@@ -96,6 +96,11 @@ pub(super) fn is_any_mouse_button_down() -> bool {
             || (GetAsyncKeyState(i32::from(VK_RBUTTON.0)) as u16 & 0x8000) != 0
             || (GetAsyncKeyState(i32::from(VK_MBUTTON.0)) as u16 & 0x8000) != 0
     }
+}
+
+pub(super) fn is_escape_key_down() -> bool {
+    // SAFETY: 仅在活跃拖拽期间只读查询 VK_ESCAPE 按下状态，无全局键盘钩子。
+    unsafe { (GetAsyncKeyState(i32::from(VK_ESCAPE.0)) as u16 & 0x8000) != 0 }
 }
 
 #[cfg(test)]

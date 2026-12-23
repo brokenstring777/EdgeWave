@@ -6,14 +6,13 @@ impl AppState {
     /// 鼠标按下：接入青音 2.0 按压与连续拖动物理（保留中途再接手的速度）。
     pub fn on_pointer_down(&mut self, x: f32, y: f32) -> bool {
         self.cursor_dip = Some((x, y));
+        self.suppress_next_left_click = false;
         if self.context_menu.is_some() {
             return false;
         }
         if let Some(ob) = &self.onboarding_layout {
             if ob.card_rect.contains(x, y) {
-                self.pressed_target = None;
-                self.press_origin_dip = None;
-                self.press_dragged_out = false;
+                self.clear_press_and_drag();
                 return false;
             }
         }
@@ -26,17 +25,13 @@ impl AppState {
                 | HitTarget::TopBarAction
                 | HitTarget::EmptySwitchAppsMode
         ) {
-            self.pressed_target = None;
-            self.press_origin_dip = None;
-            self.press_dragged_out = false;
+            self.clear_press_and_drag();
             return false;
         }
 
         let reduced = self.glass_style.reduce_motion;
         self.keyboard_focus = None;
-        self.pressed_target = Some(hit.clone());
-        self.press_origin_dip = Some((x, y));
-        self.press_dragged_out = false;
+        self.begin_press_and_drag(&hit, x, y);
 
         if let HitTarget::RailSlot(slot) = hit {
             self.rail_tab_motion.begin(reduced);
@@ -61,8 +56,9 @@ impl AppState {
 
     /// 捕获丢失、失焦或系统取消时安全回弹所有按压弹簧，绝不误发点击。
     pub fn on_pointer_cancel(&mut self) -> bool {
+        let canceled_drag = self.clear_drag_state();
         let Some(target) = self.pressed_target.take() else {
-            return false;
+            return canceled_drag;
         };
         self.press_origin_dip = None;
         self.press_dragged_out = false;
@@ -87,6 +83,10 @@ impl AppState {
         let cursor_moved = prev_cursor
             .map(|(px, py)| (x - px).hypot(y - py) >= 1.5)
             .unwrap_or(true);
+
+        if let Some(res) = self.update_drag_on_move(x, y) {
+            return res;
+        }
 
         // 按住拖动中的青音 2.0 连续跟随与非线性微拖
         if let Some(pressed) = self.pressed_target.clone() {
@@ -304,7 +304,10 @@ impl AppState {
                 if (next - self.popover_scroll_offset).abs() > 0.5 {
                     self.popover_scroll_offset = next;
                     self.rebuild_layout();
-                    self.hover = self.layout.hit_test(cx, cy);
+                    self.sync_drag_indicator();
+                    if !self.drag.is_active() {
+                        self.hover = self.layout.hit_test(cx, cy);
+                    }
                     return true;
                 }
                 return false;
@@ -317,6 +320,7 @@ impl AppState {
         if (next - self.scroll_offset).abs() > 0.5 {
             self.scroll_offset = next;
             self.rebuild_layout();
+            self.sync_drag_indicator();
             self.note_main_list_scroll_activity();
             return true;
         }
@@ -325,9 +329,7 @@ impl AppState {
 
     pub fn on_left_click(&mut self, x: f32, y: f32) -> ClickOutcome {
         if let Some(menu) = self.context_menu.take() {
-            self.pressed_target = None;
-            self.press_origin_dip = None;
-            self.press_dragged_out = false;
+            self.clear_press_and_drag();
             if let Some(idx) = menu.hit_test_index(x, y) {
                 let action = menu.items[idx].action;
                 return ClickOutcome::ContextMenuExecuted {
@@ -351,11 +353,12 @@ impl AppState {
             }
         }
 
+        if let Some(outcome) = self.finish_drag_on_pointer_up() {
+            return outcome;
+        }
+
         let style = self.glass_style;
-        let pressed = self.pressed_target.take();
-        self.press_origin_dip = None;
-        let dragged_out = self.press_dragged_out;
-        self.press_dragged_out = false;
+        let (pressed, dragged_out) = self.take_press_for_click();
 
         let current_hit = self.layout.hit_test(x, y);
 

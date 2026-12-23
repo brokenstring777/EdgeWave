@@ -11,6 +11,7 @@ pub(super) unsafe fn handle_mouse_move(hwnd: HWND, lparam: LPARAM) -> LRESULT {
             let (x, y) = host.cursor_dip(lparam);
             let now_ms = host.now_ms();
             let (changed, arm_folder) = host.app.on_pointer_move(x, y, now_ms);
+            host.sync_drag_auto_hide_lock();
             if arm_folder {
                 host.arm_folder_hover_timer();
             } else if host.app.pending_hover_folder.is_none() {
@@ -45,6 +46,7 @@ pub(super) unsafe fn handle_mouse_wheel(hwnd: HWND, wparam: WPARAM) -> LRESULT {
         if host.app.is_expanded {
             let delta = ((wparam.0 >> 16) as i16) as f32 / 120.0;
             if host.app.on_wheel(delta) {
+                host.sync_drag_auto_hide_lock();
                 host.dirty = true;
                 host.request_frame();
             }
@@ -55,6 +57,7 @@ pub(super) unsafe fn handle_mouse_wheel(hwnd: HWND, wparam: WPARAM) -> LRESULT {
 
 pub(super) unsafe fn handle_lbutton_down(hwnd: HWND, lparam: LPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        host.suppress_next_rbutton_up = false;
         if host.app.is_visible() {
             let (x, y) = host.cursor_dip(lparam);
             if host.app.on_pointer_down(x, y) {
@@ -69,7 +72,9 @@ pub(super) unsafe fn handle_lbutton_down(hwnd: HWND, lparam: LPARAM) -> LRESULT 
 
 pub(super) unsafe fn handle_capture_changed(hwnd: HWND) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
-        if host.app.on_pointer_cancel() {
+        let canceled = host.app.on_pointer_cancel();
+        host.unlock_drag_auto_hide();
+        if canceled {
             host.dirty = true;
             host.request_frame();
         }
@@ -80,6 +85,7 @@ pub(super) unsafe fn handle_capture_changed(hwnd: HWND) -> LRESULT {
 pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
     let _ = ReleaseCapture();
     if let Some(mut host) = try_borrow_host(hwnd) {
+        host.unlock_drag_auto_hide();
         if host.app.is_visible() {
             let prev_width = host.app.desired_panel_width_dip();
             let (x, y) = host.cursor_dip(lparam);
@@ -168,6 +174,11 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                     host.dirty = true;
                     host.request_frame();
                 }
+                ClickOutcome::ReorderCommitted(cmd) => {
+                    let _ = host.execute_reorder_command(cmd, "拖拽排序");
+                    host.dirty = true;
+                    host.request_frame();
+                }
                 ClickOutcome::NeedFrame => {
                     if host.activatable_mode && !host.app.needs_interactive_top_bar() {
                         host.exit_interactive_focus(true);
@@ -185,8 +196,20 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
     LRESULT(0)
 }
 
+pub(super) unsafe fn handle_rbutton_down(hwnd: HWND) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        host.suppress_next_rbutton_up = host.cancel_active_drag_and_unlock();
+    }
+    LRESULT(0)
+}
+
 pub(super) unsafe fn handle_rbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        if std::mem::take(&mut host.suppress_next_rbutton_up)
+            || host.cancel_active_drag_and_unlock()
+        {
+            return LRESULT(0);
+        }
         let (x, y) = host.cursor_dip(lparam);
         host.handle_right_click(x, y);
     }
