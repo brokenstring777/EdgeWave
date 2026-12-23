@@ -216,3 +216,21 @@ fn english_texts_and_formatters_have_no_non_whitelist_cjk() {
         );
     }
 }
+
+#[test]
+fn search_alias_and_quick_action_texts_follow_language() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_edit_search_aliases, "设置搜索别名...");
+    assert_eq!(en.menu_edit_search_aliases, "Edit Search Aliases...");
+    assert_eq!(zh.toast_aliases_updated, "已更新搜索别名");
+    assert_eq!(en.toast_aliases_updated, "Search aliases updated");
+    assert_eq!(zh.toast_aliases_cleared, "已清除搜索别名");
+    assert_eq!(en.toast_aliases_cleared, "Search aliases cleared");
+    assert!(!zh.alias_editor_placeholder.trim().is_empty());
+    assert!(!en.alias_editor_placeholder.trim().is_empty());
+    assert!(!contains_cjk_or_fullwidth(en.menu_edit_search_aliases));
+    assert!(!contains_cjk_or_fullwidth(en.alias_editor_placeholder));
+    assert!(!contains_cjk_or_fullwidth(en.toast_aliases_updated));
+    assert!(!contains_cjk_or_fullwidth(en.toast_aliases_cleared));
+}

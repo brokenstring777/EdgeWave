@@ -65,6 +65,7 @@ impl AppState {
         };
         self.search_entered_from_peek = false;
         self.search_editor.clear();
+        self.search_folder_results.clear();
         self.search_selected = 0;
         self.scroll_offset = 0.0;
         self.keyboard_focus = None;
@@ -95,6 +96,7 @@ impl AppState {
             .map_or(0, |f| f.app_names.len());
         self.search_editor.clear();
         self.search_results.clear();
+        self.search_folder_results.clear();
         self.search_selected = 0;
         self.scroll_offset = 0.0;
         self.keyboard_focus = None;
@@ -218,6 +220,7 @@ mod tests {
             letter: letter.to_string(),
             pinyin_initials: initials.to_string(),
             pinyin_full: full.to_string(),
+            aliases: Vec::new(),
             icon_path: None,
             is_favorite: false,
             is_custom: false,

@@ -445,3 +445,32 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         .iter()
         .any(|i| i.action == ContextMenuAction::CreateAppGroup));
 }
+
+#[test]
+fn app_menu_offers_search_alias_edit_for_normal_and_uwp_apps() {
+    for (is_uwp, name) in [(false, "微信"), (true, "计算器")] {
+        let target = ContextMenuTarget::App {
+            name: name.to_string(),
+            target: "C:/Apps/Tool.exe".to_string(),
+            is_favorite: false,
+            can_move_fav_up: false,
+            can_move_fav_down: false,
+            is_custom: false,
+            is_uwp,
+            can_run_as_admin: !is_uwp,
+            app_groups: Vec::new(),
+        };
+        let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
+        assert!(zh.items.iter().any(|i| {
+            i.action == ContextMenuAction::EditAppAliases && i.label == "设置搜索别名..."
+        }));
+        let en = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+        assert!(en.items.iter().any(|i| {
+            i.action == ContextMenuAction::EditAppAliases && i.label == "Edit Search Aliases..."
+        }));
+        assert!(en
+            .items
+            .iter()
+            .all(|i| i.label.chars().count() <= 24 && !i.label.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))));
+    }
+}

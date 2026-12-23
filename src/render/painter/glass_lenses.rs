@@ -100,7 +100,6 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         let is_active_folder =
             row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
         let is_kb_selected = ((app.is_search_active() || app.is_editing_app_group())
-            && !row.is_folder
             && idx == app.search_selected)
             || match &app.keyboard_focus {
                 Some(HitTarget::AppRow(id)) => !row.is_folder && id == &row.id,

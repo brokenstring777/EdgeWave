@@ -36,6 +36,8 @@ pub struct AppEntry {
     pub letter: String,
     pub pinyin_full: String,
     pub pinyin_initials: String,
+    /// 自定义搜索别名（来自 overrides，兼容原名与 display_name 键，已规范化去重）。
+    pub aliases: Vec<String>,
     pub icon_path: Option<String>,
     pub is_favorite: bool,
     pub is_custom: bool,

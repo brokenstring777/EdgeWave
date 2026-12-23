@@ -89,6 +89,7 @@ pub(super) unsafe fn draw_list_area(
 
     if (app.is_search_active() || app.is_editing_app_group())
         && apps.is_empty()
+        && folders.is_empty()
         && !app.search_query().is_empty()
     {
         let msg_rect = D2D_RECT_F {
@@ -202,7 +203,7 @@ pub(super) unsafe fn draw_list_area(
             row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
         let is_group_picker = app.is_editing_app_group();
         let is_search_sel =
-            (app.is_search_active() || is_group_picker) && !row.is_folder && idx == app.search_selected;
+            (app.is_search_active() || is_group_picker) && idx == app.search_selected;
         let is_kb_focused = match &app.keyboard_focus {
             Some(HitTarget::AppRow(id)) => !row.is_folder && id == &row.id,
             Some(HitTarget::FolderRow(id)) => row.is_folder && id == &row.id,

@@ -102,13 +102,19 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 ClickOutcome::TopBarAction => {
                     if host.app.is_search_active() {
                         if !host.app.search_editor.is_empty_visual() {
+                            let had_popover = host.app.open_folder_id.is_some();
                             if host.app.clear_search_query() {
+                                if had_popover && host.app.open_folder_id.is_none() {
+                                    host.sync_panel_geometry(false, None);
+                                }
                                 host.sync_ime_anchor();
                                 host.dirty = true;
                                 host.request_frame();
                             }
                         } else if host.app.search_entered_from_peek {
-                            host.app.exit_top_bar_mode();
+                            if host.app.exit_top_bar_mode() {
+                                host.sync_panel_geometry(false, None);
+                            }
                             host.exit_interactive_focus(true);
                             host.dirty = true;
                             host.request_frame();
@@ -119,6 +125,8 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                         host.commit_folder_rename();
                     } else if host.app.is_creating_app_group() {
                         host.commit_create_app_group();
+                    } else if host.app.is_editing_app_aliases() {
+                        host.commit_app_aliases();
                     } else if host.app.is_editing_app_group() {
                         host.exit_group_picker(true);
                     } else if host.app.is_recording_hotkey() {

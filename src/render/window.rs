@@ -1,3 +1,4 @@
+mod alias_editor;
 mod ambient_theme;
 mod backdrop_refresh;
 mod context_actions;
@@ -8,6 +9,7 @@ mod host_actions;
 mod host_lifecycle;
 mod msg_handlers;
 mod panel_lifecycle;
+mod quick_actions;
 mod scrim_layer;
 mod text_input;
 mod tray_actions;

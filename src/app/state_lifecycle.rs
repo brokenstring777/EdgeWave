@@ -41,6 +41,7 @@ impl AppState {
             search_editor: SingleLineEditor::new(SEARCH_MAX_CHARS),
             search_selected: 0,
             search_results: Vec::new(),
+            search_folder_results: Vec::new(),
             recent_launches: RecentLaunches::default(),
             wave,
             entrance: EntranceAnim::new(),
@@ -244,6 +245,7 @@ impl AppState {
         self.search_editor.clear();
         self.search_selected = 0;
         self.search_results.clear();
+        self.search_folder_results.clear();
         self.suppressed_hover_folder = None;
         self.pressed_target = None;
         self.press_origin_dip = None;
@@ -276,6 +278,7 @@ impl AppState {
         self.search_editor.clear();
         self.search_selected = 0;
         self.search_results.clear();
+        self.search_folder_results.clear();
         self.suppressed_hover_folder = None;
         self.pressed_target = None;
         self.press_origin_dip = None;

@@ -204,6 +204,7 @@ mod tests {
             letter: "A".to_string(),
             pinyin_initials: "a".to_string(),
             pinyin_full: "alpha".to_string(),
+            aliases: Vec::new(),
             icon_path: None,
             is_favorite: true,
             is_custom: false,

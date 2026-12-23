@@ -1,3 +1,5 @@
+mod aliases;
+mod defaults;
 mod folders;
 mod ops;
 mod schema;
@@ -5,15 +7,20 @@ mod schema;
 mod tests;
 
 pub use self::ops::{custom_app_display_name, LiveBackdropIntervalPreset};
+pub use self::aliases::{
+    format_alias_input, parse_alias_input, MAX_ALIAS_INPUT_CHARS,
+};
+#[allow(unused_imports)]
+pub use self::defaults::{default_config_toml_for_lang, DEFAULT_CONFIG_TOML};
 // 保持 `crate::core::config::*` 原路径兼容；部分类型由子模块或测试使用。
 #[allow(unused_imports)]
 pub use self::schema::{
-    default_config_toml_for_lang, find_unknown_config_keys, invalid_glass_config_warnings,
-    invalid_language_config_warnings, normalize_release_guard_ms, warn_invalid_glass_config,
-    warn_invalid_language_config, warn_unknown_config_keys, AppConfig, AppearanceConfig,
-    CURRENT_CONFIG_VERSION, CustomAppConfig, DEFAULT_CONFIG_TOML, DEFAULT_RELEASE_GUARD_MS,
-    EdgeConfig, FavoritesConfig, FiltersConfig, FolderConfig, MAX_RELEASE_GUARD_MS, OverrideEntry,
-    SensitivityPreset, SourcePreset, TriggerZonePreset,
+    find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
+    normalize_release_guard_ms, warn_invalid_glass_config, warn_invalid_language_config,
+    warn_unknown_config_keys, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION,
+    CustomAppConfig, DEFAULT_RELEASE_GUARD_MS, EdgeConfig, FavoritesConfig, FiltersConfig,
+    FolderConfig, MAX_RELEASE_GUARD_MS, OverrideEntry, SensitivityPreset, SourcePreset,
+    TriggerZonePreset,
 };
 
 use crate::core::i18n::UiLang;

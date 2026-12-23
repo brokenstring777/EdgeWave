@@ -993,3 +993,99 @@ release_guard_ms = 99999
     let unknown = find_unknown_config_keys(&serialized).expect("应可解析为表");
     assert!(unknown.iter().all(|k| k != "edge.release_guard_ms"));
 }
+
+#[test]
+fn alias_input_parses_mixed_delimiters_dedups_and_limits() {
+    assert!(parse_alias_input("").is_empty());
+    assert!(parse_alias_input("  ,，；;  ").is_empty());
+    assert_eq!(
+        parse_alias_input("wx, wechat，chat; 聊天；WX\nWeChat\t lt"),
+        vec!["wx", "wechat", "chat", "聊天", "lt"]
+    );
+    // 单条超长截断到 24 字符。
+    let long = "a".repeat(30);
+    assert_eq!(parse_alias_input(&long), vec!["a".repeat(24)]);
+    assert_eq!(
+        format_alias_input(&[
+            "wx".to_string(),
+            "wechat".to_string(),
+            " WX ".to_string(),
+            "  ".to_string(),
+            "聊天".to_string(),
+        ]),
+        "wx, wechat, 聊天"
+    );
+    // 最多保留前 12 条。
+    let many: String = (1..=20).map(|i| format!("a{i} ")).collect();
+    let parsed = parse_alias_input(&many);
+    assert_eq!(parsed.len(), 12);
+    assert_eq!(parsed.first().map(String::as_str), Some("a1"));
+    assert_eq!(parsed.last().map(String::as_str), Some("a12"));
+    assert_eq!(format_alias_input(&parsed), parsed.join(", "));
+}
+
+#[test]
+fn override_aliases_roundtrip_clear_and_whitelist() {
+    let mut cfg = AppConfig::default();
+    assert!(cfg.overrides.is_empty());
+    cfg.set_app_aliases(
+        "微信",
+        &[
+            "wx".to_string(),
+            "WeChat".to_string(),
+            "WX".to_string(),
+            " ".to_string(),
+        ],
+    );
+    assert_eq!(cfg.app_aliases("微信"), vec!["wx", "WeChat"]);
+    assert_eq!(cfg.overrides["微信"].aliases, vec!["wx", "WeChat"]);
+
+    // TOML 读写往返保留 aliases；空白名单校验不把 aliases 当未知键。
+    let serialized = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("反序列化成功");
+    assert_eq!(reparsed.app_aliases("微信"), vec!["wx", "WeChat"]);
+    let unknown = find_unknown_config_keys(&serialized).expect("应可解析为表");
+    assert!(unknown.is_empty(), "unexpected unknown keys: {unknown:?}");
+    let raw = r#"
+[overrides."微信"]
+aliases = ["wx"]
+bad_key = 1
+"#;
+    assert_eq!(
+        find_unknown_config_keys(raw).expect("原始 TOML 可解析"),
+        vec!["overrides[].bad_key"]
+    );
+
+    // 仅别名的新条目：清空后整条移除。
+    cfg.clear_app_aliases("微信");
+    assert!(cfg.overrides.is_empty());
+
+    // display_name / letter 非空时清空别名保留条目；按展示名读写命中同一原名键。
+    cfg.overrides.insert(
+        "WeChat".to_string(),
+        OverrideEntry {
+            display_name: Some("微信".to_string()),
+            letter: Some("W".to_string()),
+            aliases: vec!["wx".to_string()],
+        },
+    );
+    assert_eq!(cfg.app_aliases("微信"), vec!["wx"]);
+    cfg.set_app_aliases("微信", &["wx".to_string(), "wechat".to_string()]);
+    assert_eq!(cfg.overrides.len(), 1);
+    assert_eq!(cfg.overrides["WeChat"].aliases, vec!["wx", "wechat"]);
+    cfg.clear_app_aliases("微信");
+    assert_eq!(cfg.overrides.len(), 1);
+    let entry = &cfg.overrides["WeChat"];
+    assert!(entry.aliases.is_empty());
+    assert_eq!(entry.display_name.as_deref(), Some("微信"));
+    assert_eq!(entry.letter.as_deref(), Some("W"));
+
+    // 扫描时原名与展示名两个键的别名都能合并并大小写无关去重。
+    let mut merged = AppConfig::default();
+    merged.set_app_aliases("WeChat", &["wx".to_string()]);
+    merged.set_app_aliases("微信", &["WX".to_string(), "chat".to_string()]);
+    assert_eq!(
+        merged.aliases_for_app_names("WeChat", "微信"),
+        vec!["wx", "chat"]
+    );
+}

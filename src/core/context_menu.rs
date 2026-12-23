@@ -86,6 +86,7 @@ pub enum ContextMenuAction {
     MoveFolderToTop,
     MoveFolderToBottom,
     CopyPath,
+    EditAppAliases,
     Properties,
     MoveToRecycleBin,
     MoreSystemOptions,

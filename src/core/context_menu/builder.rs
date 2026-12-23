@@ -131,6 +131,13 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     ));
                 }
                 push_app_group_items(&mut out, app_groups, lang);
+                out.push(item(
+                    t.menu_edit_search_aliases,
+                    ContextMenuAction::EditAppAliases,
+                    false,
+                    false,
+                    false,
+                ));
                 out.push(item(t.menu_copy_app_path, ContextMenuAction::CopyPath, true, false, false));
                 if *is_custom {
                     out.push(item(
@@ -206,6 +213,13 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                 ));
             }
             push_app_group_items(&mut out, app_groups, lang);
+            out.push(item(
+                t.menu_edit_search_aliases,
+                ContextMenuAction::EditAppAliases,
+                false,
+                false,
+                false,
+            ));
             out.push(item(
                 t.menu_reveal_in_explorer,
                 ContextMenuAction::RevealInExplorer,

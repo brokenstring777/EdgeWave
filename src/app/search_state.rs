@@ -1,5 +1,7 @@
-use super::{AppState, TopBarMode, RENAME_MAX_CHARS};
-use crate::core::layout::{HitTarget, ROW_HEIGHT_DIP};
+use super::{AppState, TopBarMode, ALIAS_EDITOR_MAX_CHARS, RENAME_MAX_CHARS};
+use crate::core::config;
+use crate::core::layout::{HitTarget, FOLDER_SECTION_GAP_DIP, ROW_HEIGHT_DIP};
+use crate::core::model::{AppEntry, FolderSpec};
 use crate::core::search;
 use crate::core::text_edit::SingleLineEditor;
 
@@ -20,11 +22,16 @@ impl AppState {
         matches!(self.top_bar, TopBarMode::CreateAppGroup { .. })
     }
 
+    pub fn is_editing_app_aliases(&self) -> bool {
+        matches!(self.top_bar, TopBarMode::EditAppAliases { .. })
+    }
+
     pub fn needs_interactive_top_bar(&self) -> bool {
         self.is_search_active()
             || self.is_recording_hotkey()
             || self.is_renaming_folder()
             || self.is_creating_app_group()
+            || self.is_editing_app_aliases()
             || self.is_editing_app_group()
     }
 
@@ -36,7 +43,8 @@ impl AppState {
         match &self.top_bar {
             TopBarMode::Search | TopBarMode::EditAppGroup { .. } => Some(&self.search_editor),
             TopBarMode::RenameFolder { editor, .. }
-            | TopBarMode::CreateAppGroup { editor, .. } => Some(editor),
+            | TopBarMode::CreateAppGroup { editor, .. }
+            | TopBarMode::EditAppAliases { editor, .. } => Some(editor),
             TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
         }
     }
@@ -45,12 +53,19 @@ impl AppState {
         match &mut self.top_bar {
             TopBarMode::Search | TopBarMode::EditAppGroup { .. } => Some(&mut self.search_editor),
             TopBarMode::RenameFolder { editor, .. }
-            | TopBarMode::CreateAppGroup { editor, .. } => Some(editor),
+            | TopBarMode::CreateAppGroup { editor, .. }
+            | TopBarMode::EditAppAliases { editor, .. } => Some(editor),
             TopBarMode::Hidden | TopBarMode::RecordingHotkey { .. } => None,
         }
     }
 
-    pub fn sync_search_after_edit(&mut self) {
+    /// 搜索/筛选词变化后刷新结果；若当时展开了文件夹弹出层则先收起。
+    /// 返回是否关闭了原先打开的弹出层，供宿主缩回面板宽度。
+    pub fn sync_search_after_edit(&mut self) -> bool {
+        let had_popover = self.open_folder_id.is_some();
+        if had_popover {
+            self.close_folder();
+        }
         self.search_selected = 0;
         self.scroll_offset = 0.0;
         self.cancel_list_scroll_cue();
@@ -60,6 +75,7 @@ impl AppState {
             self.refresh_search_results();
         }
         self.rebuild_layout();
+        had_popover
     }
 
     pub fn enter_folder_rename(&mut self, folder_id: String, current_name: String) {
@@ -83,11 +99,28 @@ impl AppState {
         self.rebuild_layout();
     }
 
-    pub fn exit_top_bar_mode(&mut self) {
+    /// 打开应用搜索别名编辑（复用顶部原生输入框，预填已有别名，空提交表示清除全部）。
+    pub fn enter_app_alias_editor(&mut self, app_name: String, current_aliases: &[String]) {
+        self.search_editor.clear_ime_preedit();
+        let prefill = config::format_alias_input(current_aliases);
+        let editor = SingleLineEditor::with_text(&prefill, ALIAS_EDITOR_MAX_CHARS);
+        self.top_bar = TopBarMode::EditAppAliases { app_name, editor };
+        self.hover = HitTarget::None;
+        self.context_menu = None;
+        self.rebuild_layout();
+    }
+
+    /// 退出顶栏编辑模式；若仍有文件夹弹出层一并收起，返回是否关闭了弹出层。
+    pub fn exit_top_bar_mode(&mut self) -> bool {
+        let had_popover = self.open_folder_id.is_some();
+        if had_popover {
+            self.close_folder();
+        }
         self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
         self.rebuild_layout();
+        had_popover
     }
 
     pub fn on_rename_char(&mut self, ch: char) -> bool {
@@ -102,6 +135,26 @@ impl AppState {
             return false;
         };
         editor.insert_char(ch)
+    }
+
+    pub fn on_alias_char(&mut self, ch: char) -> bool {
+        let TopBarMode::EditAppAliases { editor, .. } = &mut self.top_bar else {
+            return false;
+        };
+        editor.insert_char(ch)
+    }
+
+    /// 回车提交别名编辑：空文本也返回 `Some((app_name, vec![]))`，用于清除全部别名。
+    pub fn take_alias_submission(&mut self) -> Option<(String, Vec<String>)> {
+        let submitted = match &self.top_bar {
+            TopBarMode::EditAppAliases { app_name, editor } => {
+                (app_name.clone(), config::parse_alias_input(editor.text()))
+            }
+            _ => return None,
+        };
+        self.top_bar = TopBarMode::Hidden;
+        self.rebuild_layout();
+        Some(submitted)
     }
 
     pub fn take_rename_submission(&mut self) -> Option<(String, String)> {
@@ -182,7 +235,10 @@ impl AppState {
             self.search_editor.text(),
             &self.recent_launches,
         );
-        if self.search_results.is_empty() || self.search_selected >= self.search_results.len() {
+        self.search_folder_results =
+            search::filter_folders(&self.snapshot.folders, self.search_editor.text());
+        let total = self.search_results.len() + self.search_folder_results.len();
+        if total == 0 || self.search_selected >= total {
             self.search_selected = 0;
         }
     }
@@ -206,12 +262,17 @@ impl AppState {
     }
 
     pub fn on_search_move_selection(&mut self, delta: isize) -> bool {
+        let total = if self.is_search_active() {
+            self.search_results.len() + self.search_folder_results.len()
+        } else {
+            self.search_results.len()
+        };
         if !(self.is_search_active() || self.is_editing_app_group())
-            || self.search_results.is_empty()
+            || total == 0
         {
             return false;
         }
-        let len = self.search_results.len() as isize;
+        let len = total as isize;
         let next = (self.search_selected as isize + delta).rem_euclid(len) as usize;
         if next == self.search_selected {
             return false;
@@ -231,7 +292,15 @@ impl AppState {
         }
         let before = self.scroll_offset;
         let safe_h = (self.layout.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP);
-        let item_top = self.search_selected as f32 * ROW_HEIGHT_DIP;
+        let mut item_top = self.search_selected as f32 * ROW_HEIGHT_DIP;
+        // 搜索态应用行与文件夹行之间有分隔间距：选中文件夹行时补上该间距以精准滚动。
+        if self.is_search_active()
+            && self.search_selected >= self.search_results.len()
+            && !self.search_results.is_empty()
+            && !self.search_folder_results.is_empty()
+        {
+            item_top += FOLDER_SECTION_GAP_DIP;
+        }
         let item_bot = item_top + ROW_HEIGHT_DIP;
         if item_top < self.scroll_offset {
             self.scroll_offset = item_top;
@@ -241,13 +310,38 @@ impl AppState {
         (self.scroll_offset - before).abs() > 0.5
     }
 
-    pub fn selected_search_target(&self) -> Option<String> {
+    /// 当前搜索选中的合并下标若落在应用区间，返回该应用；选中文件夹行时返回 `None`。
+    pub fn selected_search_app(&self) -> Option<&AppEntry> {
         if !self.is_search_active() {
             return None;
         }
-        self.search_results
-            .get(self.search_selected)
-            .or_else(|| self.search_results.first())
-            .map(|a| a.target.clone())
+        self.search_results.get(self.search_selected)
+    }
+
+    /// 当前搜索选中的合并下标若落在文件夹/分组区间，返回对应 `FolderSpec`。
+    pub fn selected_search_folder(&self) -> Option<&FolderSpec> {
+        if !self.is_search_active() {
+            return None;
+        }
+        let folder_idx = self.search_selected.checked_sub(self.search_results.len())?;
+        self.search_folder_results.get(folder_idx)
+    }
+
+    pub fn selected_search_target(&self) -> Option<String> {
+        self.selected_search_app().map(|a| a.target.clone())
+    }
+
+    pub fn selected_search_folder_id(&self) -> Option<String> {
+        self.selected_search_folder().map(|f| f.id.clone())
+    }
+
+    /// 普通列表按名称查找可见应用（别名编辑打开时读取 `AppEntry.aliases` 等场景）。
+    pub fn find_app_by_name(&self, name: &str) -> Option<&AppEntry> {
+        self.visible_apps()
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case(name.trim()))
     }
 }
+
+#[cfg(test)]
+mod tests;

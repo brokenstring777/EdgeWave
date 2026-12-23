@@ -232,7 +232,7 @@ impl LayoutFrame {
             h: safe_h + 8.0,
         };
 
-        let show_folders = !pin_list_to_top && active_slot == 0 && !folder_ids.is_empty();
+        let show_folders = (pin_list_to_top || active_slot == 0) && !folder_ids.is_empty();
         let show_header = !pin_list_to_top && (active_slot > 0 || !app_ids.is_empty());
         let header_h = if show_header {
             GROUP_HEADER_HEIGHT_DIP

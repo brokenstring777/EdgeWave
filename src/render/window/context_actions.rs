@@ -194,6 +194,11 @@ impl WindowHost {
                     self.request_frame();
                 }
             }
+            ContextMenuAction::EditAppAliases => {
+                if let ContextMenuTarget::App { name, .. } = target {
+                    self.open_alias_editor_for(&name);
+                }
+            }
             ContextMenuAction::ToggleFolderSort => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let was_open = self.app.open_folder_id.as_deref() == Some(id.as_str());

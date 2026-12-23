@@ -96,11 +96,16 @@ impl AppState {
 
     pub fn on_keyboard_home_end(&mut self, to_end: bool) -> bool {
         if self.is_search_active() || self.is_editing_app_group() {
-            if self.search_results.is_empty() {
+            let total = if self.is_search_active() {
+                self.search_results.len() + self.search_folder_results.len()
+            } else {
+                self.search_results.len()
+            };
+            if total == 0 {
                 return false;
             }
             self.search_selected = if to_end {
-                self.search_results.len() - 1
+                total - 1
             } else {
                 0
             };
@@ -244,6 +249,9 @@ impl AppState {
                 .map_or(ClickOutcome::None, ClickOutcome::ToggleGroupMember);
         }
         if self.is_search_active() {
+            if let Some(fid) = self.selected_search_folder_id() {
+                return ClickOutcome::OpenFolder(fid);
+            }
             if let Some(target) = self.selected_search_target() {
                 return ClickOutcome::LaunchAndHide(target);
             }

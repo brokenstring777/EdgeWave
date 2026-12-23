@@ -190,6 +190,7 @@ mod tests {
                 letter: "W".to_string(),
                 pinyin_full: "weixin".to_string(),
                 pinyin_initials: "wx".to_string(),
+                aliases: Vec::new(),
                 icon_path: Some("wx.png".to_string()),
                 is_favorite: false,
                 is_custom: false,

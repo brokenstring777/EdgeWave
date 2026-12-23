@@ -1,5 +1,5 @@
 use crate::core::logger;
-use crate::core::i18n::{LanguagePref, UiLang};
+use crate::core::i18n::LanguagePref;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -289,96 +289,22 @@ impl Default for FiltersConfig {
 pub struct OverrideEntry {
     pub display_name: Option<String>,
     pub letter: Option<String>,
+    /// 自定义搜索别名（最多 12 条、单条最长 24 字符，大小写无关去重）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
-pub const DEFAULT_CONFIG_TOML: &str = r#"config_version = 1              # 配置文件结构版本（兼容旧版缺省此字段）
-onboarding_completed = false    # 首次运行轻量欢迎引导是否已完成（旧版缺省此字段默认为 true）
-diagnostic_logging = false      # 诊断日志开关（默认关闭并脱敏路径；也可设 EDGEWAVE_DIAGNOSTIC=1）
-
-[edge]
-side = "left"                   # "left" | "right"
-primary_monitor_only = false    # false（全部外边缘）| true（仅主显示器触发，无视拼接内侧边）
-trigger_width_px = 2            # 贴边触发区物理宽度 (px)
-vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]
-release_guard_ms = 350          # 鼠标松开后短缓冲 (ms，0 关闭，上限 2000)
-hover_delay_ms = 100            # 停靠多久后展开 (ms)
-auto_hide_delay_ms = 250        # 离开交互区多久后收起 (ms)
-cooldown_after_launch_ms = 400  # 启动后防重触发冷却 (ms)
-ignore_fullscreen = true        # 全屏游戏/视频自动屏蔽
-fullscreen_blacklist = []       # 额外静默进程名，如 ["cs2.exe"]
-hotkey = "Alt+Z"                # 全局拼音搜索热键（也可在托盘右键一键开关/录制更换）
-hotkey_enabled = false          # 是否启用全局搜索热键
-
-[appearance]
-theme = "auto"                  # "auto"（采样触发侧壁纸明暗自适应）| "dark" | "light"
-language = "auto"               # 界面语言："auto"（跟随系统）| "zh-CN" | "en-US"
-scrim_max_opacity = 0.56        # 贴边最深处羽化幕透明度 (0.2 ~ 0.8)
-normalize_icons = true          # 开启图标视觉归一化
-icon_style = "liquid_glass"     # "liquid_glass"（超椭圆液态玻璃底座）| "squircle" | "original"
-glass_density = "crystal"       # 视觉密度："crystal"（晶莹全常驻）| "balanced"（轻盈）| "minimal"（极简羽化，不做折射抓屏）
-glass_reflection = "soft"       # 青音液态玻璃 2.0 反光："crystal"（晶莹）| "soft"（默认，柔和）| "subtle"（微光）
-desktop_ambient = false         # 壁纸欣赏模式（纯桌面露出时以无暗幕极简时钟+★常用浮现，托盘可一键开关）
-follow_wallpaper_accent = false # 跟随静态/幻灯片/动态壁纸主题色（默认关闭，托盘可一键开启）
-live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭，开启后展开态零闪烁同步折射与取色）
-live_backdrop_interval_ms = 850 # 动态壁纸实时跟随节拍 (ms，范围 250~5000，仅在开启且非 minimal 档生效)
-rail_scrub_bubble = false       # 字母轨滑选悬浮气泡（默认关闭，托盘「外观与玻璃」可开关）
-wave_max_offset_px = 6.0        # 波浪最大水平弹出距离 (DIP，收敛在字母轨玻璃滑块内)
-wave_sigma_px = 46.0            # 波浪高斯扩散半宽 (DIP)
-folder_hover_delay_ms = 150     # 悬停文件夹展开延迟 (ms)
-exit_lock_ms = 180              # 斜向移出安全通道锁定时长 (ms)
-
-[favorites]
-# 右键任意应用可固定到 ★ 常用，并支持上移/下移调序
-apps = []
-
-# 手动补充的快捷方式/程序（也可在面板或托盘右键直接选择文件添加）
-# [[custom_apps]]
-# name = "示例工具"
-# path = "D:\\Tools\\demo.exe"
-
-# 首页 ★ 下方的常用弹出文件夹（默认目录运行时通过 Windows KnownFolder 自动解析，兼容 OneDrive 重定向）
-[[folders]]
-name = "下载"
-kind = "directory"
-path = "%USERPROFILE%\\Downloads"
-max_items = 15
-
-[[folders]]
-name = "文档"
-kind = "directory"
-path = "%USERPROFILE%\\Documents"
-max_items = 15
-
-[[folders]]
-name = "图片"
-kind = "directory"
-path = "%USERPROFILE%\\Pictures"
-max_items = 15
-
-[filters]
-source = "desktop"              # "desktop"（桌面模式）| "apps"/"all"（应用模式）| 兼容 "desktop+uwp" | "start_menu" | "both" | "uwp"
-include_uwp = true              # 当 source 含 apps/all/uwp/start_menu/both 时是否扫描微软商店应用
-exclude_keywords = [
-  "Uninstall", "卸载", "Help", "帮助", "README", "说明",
-  "Release Notes", "Documentation", "文档", "Repair", "修复"
-]
-hidden_apps = []                # 隐藏的应用名
-
-[overrides]
-# 按原名覆写展示名或分组字母，例：
-# "NetEase Cloud Music" = { display_name = "网易云音乐", letter = "W" }
-"#;
-
-/// 按界面语言生成首次启动的默认配置 TOML（仅在 `config.toml` 不存在时调用）。
-pub fn default_config_toml_for_lang(lang: UiLang) -> String {
-    match lang {
-        UiLang::ZhCn => DEFAULT_CONFIG_TOML.to_string(),
-        UiLang::EnUs => DEFAULT_CONFIG_TOML
-            .replace("name = \"下载\"", "name = \"Downloads\"")
-            .replace("name = \"文档\"", "name = \"Documents\"")
-            .replace("name = \"图片\"", "name = \"Pictures\""),
+impl OverrideEntry {
+    /// 三个字段均为空时视为空条目，可在清除别名后顺手移除，保持配置整洁。
+    pub fn is_empty(&self) -> bool {
+        self.display_name
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+            && self.letter.as_deref().is_none_or(|s| s.trim().is_empty())
+            && self.aliases.is_empty()
     }
 }
+
 
 const TOP_LEVEL_KEYS: &[&str] = &[
     "config_version",
@@ -429,7 +355,7 @@ const FAVORITES_KEYS: &[&str] = &["apps"];
 const CUSTOM_APP_KEYS: &[&str] = &["name", "path"];
 const FOLDER_KEYS: &[&str] = &["name", "kind", "path", "app_names", "max_items", "sort_by"];
 const FILTERS_KEYS: &[&str] = &["source", "include_uwp", "exclude_keywords", "hidden_apps"];
-const OVERRIDE_KEYS: &[&str] = &["display_name", "letter"];
+const OVERRIDE_KEYS: &[&str] = &["display_name", "letter", "aliases"];
 
 fn collect_unknown_table_keys(
     table: &toml::Table,

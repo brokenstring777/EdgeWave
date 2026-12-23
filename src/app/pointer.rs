@@ -369,6 +369,7 @@ impl AppState {
                     self.top_bar = TopBarMode::Hidden;
                     self.search_editor.clear();
                     self.search_results.clear();
+                    self.search_folder_results.clear();
                     self.search_selected = 0;
                 }
                 self.active_slot = slot;
@@ -417,6 +418,7 @@ impl AppState {
                         self.top_bar = TopBarMode::Hidden;
                         self.search_editor.clear();
                         self.search_results.clear();
+                        self.search_folder_results.clear();
                         self.search_selected = 0;
                     }
                     self.active_slot = slot;

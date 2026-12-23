@@ -1,6 +1,9 @@
 use crate::core::model::AppEntry;
 use crate::core::recent_launches::RecentLaunches;
+use crate::core::search_match::collect_candidates;
 use std::cmp::Reverse;
+
+pub use crate::core::folder_search::filter_folders;
 
 /// 跨平台纯数据结构表示的全局快捷键组合（零 Win32 依赖）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,253 +245,31 @@ fn match_multi_token_tier(
     q_compact: &str,
     tokens: &[&str],
 ) -> Option<u8> {
-    let name_lower = app.name.to_lowercase();
-    let name_compact: String = name_lower.chars().filter(|c| !c.is_whitespace()).collect();
-
-    if name_lower == q_lower || name_compact == q_compact {
-        return Some(0);
+    let candidates = collect_candidates(app);
+    if let Some(tier) = candidates
+        .iter()
+        .filter_map(|candidate| candidate.whole_query_tier(q_lower, q_compact))
+        .min()
+    {
+        return Some(tier);
     }
-    if name_lower.starts_with(q_lower) || name_compact.starts_with(q_compact) {
-        return Some(1);
-    }
-
     let mut worst_tier = 2u8;
     for token in tokens {
-        let tier = token_match_tier(app, &name_lower, &name_compact, token)?;
+        let tier = candidates
+            .iter()
+            .filter_map(|candidate| candidate.token_tier(token))
+            .min()?;
         worst_tier = worst_tier.max(tier);
     }
     Some(worst_tier)
 }
 
-fn token_match_tier(app: &AppEntry, name_lower: &str, name_compact: &str, token: &str) -> Option<u8> {
-    let t_ascii = token.is_ascii();
-    if name_lower.split_whitespace().any(|w| w.starts_with(token))
-        || (t_ascii && app.pinyin_initials.starts_with(token))
-    {
-        return Some(2);
-    }
-    if t_ascii && app.pinyin_full.starts_with(token) {
-        return Some(3);
-    }
-    if name_lower.contains(token) || name_compact.contains(token) {
-        return Some(4);
-    }
-    if t_ascii && app.pinyin_initials.contains(token) {
-        return Some(5);
-    }
-    if t_ascii && app.pinyin_full.contains(token) {
-        return Some(6);
-    }
-    if t_ascii
-        && token.len() >= 2
-        && (is_subsequence(token, name_compact)
-            || is_subsequence(token, &app.pinyin_initials)
-            || is_subsequence(token, &app.pinyin_full))
-    {
-        return Some(6);
-    }
-    None
-}
-
 fn match_tier(app: &AppEntry, q_lower: &str, q_compact: &str, q_is_ascii: bool) -> Option<u8> {
-    let name_lower = app.name.to_lowercase();
-    let name_compact: String = name_lower.chars().filter(|c| !c.is_whitespace()).collect();
-
-    if name_lower == q_lower || name_compact == q_compact {
-        return Some(0);
-    }
-    if name_lower.starts_with(q_lower) || name_compact.starts_with(q_compact) {
-        return Some(1);
-    }
-    if q_is_ascii && app.pinyin_initials.starts_with(q_compact) {
-        return Some(2);
-    }
-    if q_is_ascii && app.pinyin_full.starts_with(q_compact) {
-        return Some(3);
-    }
-    if name_lower.contains(q_lower) || name_compact.contains(q_compact) {
-        return Some(4);
-    }
-    if q_is_ascii && app.pinyin_initials.contains(q_compact) {
-        return Some(5);
-    }
-    if q_is_ascii && app.pinyin_full.contains(q_compact) {
-        return Some(6);
-    }
-    if is_subsequence(q_compact, &name_compact)
-        || (q_is_ascii && is_subsequence(q_compact, &app.pinyin_initials))
-        || (q_is_ascii && is_subsequence(q_compact, &app.pinyin_full))
-    {
-        return Some(7);
-    }
-    None
-}
-
-fn is_subsequence(needle: &str, haystack: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    let mut n_iter = needle.chars();
-    let mut current = match n_iter.next() {
-        Some(c) => c,
-        None => return true,
-    };
-    for h in haystack.chars() {
-        if h == current {
-            match n_iter.next() {
-                Some(next) => current = next,
-                None => return true,
-            }
-        }
-    }
-    false
+    collect_candidates(app)
+        .iter()
+        .filter_map(|candidate| candidate.single_tier(q_lower, q_compact, q_is_ascii))
+        .min()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::core::model::AppKind;
-    use crate::core::pinyin_index;
-
-    fn mock_app(name: &str, fav: bool) -> AppEntry {
-        let (letter, full, initials) = pinyin_index::build_index(name);
-        AppEntry {
-            id: name.to_string(),
-            name: name.to_string(),
-            kind: AppKind::Shortcut,
-            target: format!("C:\\{name}.lnk"),
-            letter,
-            pinyin_full: full,
-            pinyin_initials: initials,
-            icon_path: None,
-            is_favorite: fav,
-            is_custom: false,
-        }
-    }
-
-    #[test]
-    fn hotkey_parse_and_format_normalizes_order() {
-        let hk = HotkeySpec::parse("shift + ctrl + space").expect("valid hotkey");
-        assert!(hk.ctrl && hk.shift && !hk.alt && !hk.win);
-        assert_eq!(hk.vk, 0x20);
-        assert_eq!(hk.display_label(), "Ctrl+Shift+Space");
-
-        let alt_z = HotkeySpec::parse("Alt+z").expect("valid Alt+Z");
-        assert_eq!(alt_z.vk, 0x5A);
-        assert_eq!(alt_z.display_label(), "Alt+Z");
-
-        assert!(HotkeySpec::parse("").is_none());
-        assert!(HotkeySpec::parse("Z").is_none()); // 无修饰键不允许
-        assert!(HotkeySpec::parse("Alt+InvalidKey").is_none());
-    }
-
-    #[test]
-    fn hotkey_from_key_press_ignores_lone_modifiers_and_escape() {
-        assert!(HotkeySpec::from_key_press(false, true, false, false, 0x12).is_none()); // Alt 自身
-        assert!(HotkeySpec::from_key_press(false, true, false, false, 0x1B).is_none()); // Esc
-        assert!(HotkeySpec::from_key_press(false, false, false, false, 0x5A).is_none()); // 无修饰键
-
-        let hk = HotkeySpec::from_key_press(true, true, false, false, 0x4B).expect("Ctrl+Alt+K");
-        assert_eq!(hk.display_label(), "Ctrl+Alt+K");
-    }
-
-    #[test]
-    fn pinyin_and_chinese_search_ranks_accurately() {
-        let apps = vec![
-            mock_app("微信", true),
-            mock_app("网易云音乐", false),
-            mock_app("Visual Studio Code", false),
-            mock_app("Google Chrome", true),
-        ];
-
-        // 拼音首字母匹配：wx -> 微信
-        let r1 = filter_apps(&apps, "wx");
-        assert_eq!(r1.first().map(|a| a.name.as_str()), Some("微信"));
-
-        // 全拼前缀匹配：wangyi -> 网易云音乐
-        let r2 = filter_apps(&apps, "wangyi");
-        assert_eq!(r2.first().map(|a| a.name.as_str()), Some("网易云音乐"));
-
-        // 英文首字母缩写：vsc -> Visual Studio Code
-        let r3 = filter_apps(&apps, "vsc");
-        assert_eq!(r3.first().map(|a| a.name.as_str()), Some("Visual Studio Code"));
-
-        // 中文直接匹配
-        let r4 = filter_apps(&apps, "云音");
-        assert_eq!(r4.first().map(|a| a.name.as_str()), Some("网易云音乐"));
-
-        // 空查询返回全部
-        assert_eq!(filter_apps(&apps, "  ").len(), 4);
-    }
-
-    #[test]
-    fn multi_token_search_matches_out_of_order_and_mixed_pinyin() {
-        let apps = vec![
-            mock_app("Visual Studio Code", false),
-            mock_app("Google Chrome", false),
-            mock_app("微信", false),
-            mock_app("网易云音乐", false),
-            mock_app("Alpha", false),
-        ];
-
-        // 跨词序命中英文应用
-        let r1 = filter_apps(&apps, "code visual");
-        assert_eq!(
-            r1.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
-            vec!["Visual Studio Code"]
-        );
-
-        // 拼音分词命中中文应用
-        let r2 = filter_apps(&apps, "wei xin");
-        assert_eq!(
-            r2.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
-            vec!["微信"]
-        );
-
-        // 中英混拼/跨字段不误命中
-        assert!(filter_apps(&apps, "code chrome").is_empty());
-
-        // 中英混合词项匹配
-        let r3 = filter_apps(&apps, "微 xin");
-        assert_eq!(
-            r3.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
-            vec!["微信"]
-        );
-
-        // 单字母 ASCII 不走子序列回退噪点，多字符未出现也不命中
-        assert!(filter_apps(&apps, "alpha z").is_empty());
-        assert!(filter_apps(&apps, "a z").is_empty());
-        // 完整整串前缀仍优先返回
-        let r4 = filter_apps(&apps, "visual studio");
-        assert_eq!(r4.first().map(|a| a.name.as_str()), Some("Visual Studio Code"));
-    }
-
-    #[test]
-    fn recent_launches_boost_empty_and_same_tier_queries() {
-        let apps = vec![
-            mock_app("Code Alpha", true),
-            mock_app("Code Beta", false),
-            mock_app("Code Gamma", false),
-            mock_app("Note One", true),
-        ];
-        let mut recent = RecentLaunches::default();
-        recent.record_launch(&apps[2].target, 200);
-        recent.record_launch(&apps[1].target, 500);
-        recent.record_launch(&apps[1].target, 550);
-        recent.record_launch(&apps[3].target, 400);
-
-        // 空查询：收藏优先，同组内最近启动排前
-        let empty = filter_apps_with_recency(&apps, "", &recent);
-        assert_eq!(
-            empty.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
-            vec!["Note One", "Code Alpha", "Code Beta", "Code Gamma"]
-        );
-
-        // 非空查询：同 tier=1（前缀命中）下最近启动优先，未启动者回退收藏优先与名称长度
-        let code = filter_apps_with_recency(&apps, "code", &recent);
-        assert_eq!(
-            code.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
-            vec!["Code Beta", "Code Gamma", "Code Alpha"]
-        );
-    }
-}
+mod tests;

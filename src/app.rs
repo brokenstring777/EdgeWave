@@ -12,7 +12,7 @@ use crate::core::context_menu::{ContextMenuAction, ContextMenuState, ContextMenu
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
-use crate::core::model::{AppEntry, FolderItem, LauncherSnapshot};
+use crate::core::model::{AppEntry, FolderItem, FolderSpec, LauncherSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
@@ -22,6 +22,7 @@ use std::collections::HashMap;
 
 pub const SEARCH_MAX_CHARS: usize = 48;
 pub const RENAME_MAX_CHARS: usize = 32;
+pub const ALIAS_EDITOR_MAX_CHARS: usize = crate::core::config::MAX_ALIAS_INPUT_CHARS;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TopBarMode {
@@ -37,6 +38,10 @@ pub enum TopBarMode {
     },
     CreateAppGroup {
         initial_app: Option<String>,
+        editor: SingleLineEditor,
+    },
+    EditAppAliases {
+        app_name: String,
         editor: SingleLineEditor,
     },
     EditAppGroup {
@@ -79,6 +84,7 @@ pub struct AppState {
     pub search_editor: SingleLineEditor,
     pub search_selected: usize,
     search_results: Vec<AppEntry>,
+    pub search_folder_results: Vec<FolderSpec>,
     pub recent_launches: RecentLaunches,
     pub wave: WavePhysics,
     pub entrance: EntranceAnim,

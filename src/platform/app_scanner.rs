@@ -199,6 +199,7 @@ pub fn scan_apps_in_current_sta_cancellable(
 
         let icon_style = config.resolved_icon_style();
         let icon_path = extract_or_load_icon(&raw.target, icon_style, &mut stats);
+        let aliases = config.aliases_for_app_names(&raw.name, &display_name);
 
         if raw.kind == AppKind::Uwp {
             uwp_count += 1;
@@ -213,6 +214,7 @@ pub fn scan_apps_in_current_sta_cancellable(
             letter,
             pinyin_full,
             pinyin_initials,
+            aliases,
             icon_path,
             is_favorite,
             is_custom: raw.is_custom,

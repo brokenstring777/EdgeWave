@@ -2,6 +2,7 @@ use super::super::host_lifecycle::try_borrow_host;
 use super::super::TIMER_RECORD_DONE_HIDE;
 use crate::app::ClickOutcome;
 use crate::core::layout::{HitTarget, PanelSide};
+use crate::core::quick_actions::parse_quick_action;
 use crate::core::search::HotkeySpec;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -60,15 +61,22 @@ pub(super) unsafe fn handle_keydown(
             return LRESULT(0);
         }
 
-        if host.app.is_renaming_folder() || host.app.is_creating_app_group() {
+        if host.app.is_renaming_folder()
+            || host.app.is_creating_app_group()
+            || host.app.is_editing_app_aliases()
+        {
             if vk == u32::from(VK_ESCAPE.0) {
-                host.app.exit_top_bar_mode();
+                if host.app.exit_top_bar_mode() {
+                    host.sync_panel_geometry(false, None);
+                }
                 host.exit_interactive_focus(true);
                 host.dirty = true;
                 host.request_frame();
             } else if vk == u32::from(VK_RETURN.0) {
                 if host.app.is_creating_app_group() {
                     host.commit_create_app_group();
+                } else if host.app.is_editing_app_aliases() {
+                    host.commit_app_aliases();
                 } else {
                     host.commit_folder_rename();
                 }
@@ -143,8 +151,16 @@ pub(super) unsafe fn handle_keydown(
                 host.dirty = true;
                 host.request_frame();
             } else if host.app.is_search_active() {
-                if host.app.search_entered_from_peek {
-                    host.app.exit_top_bar_mode();
+                if host.app.open_folder_id.is_some() {
+                    // 搜索态 Esc 分层：先只收起文件夹弹出层，保留搜索态与当前关键词。
+                    host.app.close_folder();
+                    host.sync_panel_geometry(false, None);
+                    host.dirty = true;
+                    host.request_frame();
+                } else if host.app.search_entered_from_peek {
+                    if host.app.exit_top_bar_mode() {
+                        host.sync_panel_geometry(false, None);
+                    }
                     host.exit_interactive_focus(true);
                     host.dirty = true;
                     host.request_frame();
@@ -174,9 +190,27 @@ pub(super) unsafe fn handle_keydown(
             return LRESULT(0);
         }
 
+        let quick_scope =
+            host.app.is_search_active() || (host.app.is_expanded && host.app.is_visible());
+        if quick_scope {
+            let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
+            let shift = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+            let alt = GetKeyState(i32::from(VK_MENU.0)) < 0;
+            let win =
+                GetKeyState(i32::from(VK_LWIN.0)) < 0 || GetKeyState(i32::from(VK_RWIN.0)) < 0;
+            if let Some(action) =
+                parse_quick_action(ctrl, shift, alt, win, vk, host.ime_composing())
+            {
+                host.execute_quick_action(action);
+                return LRESULT(0);
+            }
+        }
+
         if host.app.is_search_active() {
             if vk == u32::from(VK_RETURN.0) {
-                if let Some(target) = host.app.selected_search_target() {
+                if let Some(fid) = host.app.selected_search_folder_id() {
+                    host.open_folder_popover(&fid);
+                } else if let Some(target) = host.app.selected_search_target() {
                     host.launch_and_record(&target, false);
                     let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                     host.hide_panel_ex(cooldown, false);
@@ -313,6 +347,7 @@ pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESUL
             && (host.app.is_search_active()
                 || host.app.is_renaming_folder()
                 || host.app.is_creating_app_group()
+                || host.app.is_editing_app_aliases()
                 || host.app.is_editing_app_group())
         {
             let code = (wparam.0 & 0xFFFF) as u16;
@@ -330,14 +365,20 @@ pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESUL
                 char::from_u32(u32::from(code))
             };
             if let Some(ch) = ch_opt {
+                let had_popover = host.app.open_folder_id.is_some();
                 let changed = if host.app.is_renaming_folder() {
                     host.app.on_rename_char(ch)
                 } else if host.app.is_creating_app_group() {
                     host.app.on_create_group_char(ch)
+                } else if host.app.is_editing_app_aliases() {
+                    host.app.on_alias_char(ch)
                 } else {
                     host.app.on_search_char(ch)
                 };
                 if changed {
+                    if had_popover && host.app.open_folder_id.is_none() {
+                        host.sync_panel_geometry(false, None);
+                    }
                     host.sync_ime_anchor();
                     host.dirty = true;
                     host.request_frame();

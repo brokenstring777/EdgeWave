@@ -212,6 +212,7 @@ mod tests {
                 letter,
                 pinyin_full,
                 pinyin_initials,
+                aliases: Vec::new(),
                 icon_path: None,
                 is_favorite: false,
                 is_custom: false,

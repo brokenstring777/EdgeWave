@@ -254,7 +254,8 @@ pub(super) unsafe fn draw_top_bar(
             );
         }
         TopBarMode::RenameFolder { editor, .. }
-        | TopBarMode::CreateAppGroup { editor, .. } => {
+        | TopBarMode::CreateAppGroup { editor, .. }
+        | TopBarMode::EditAppAliases { editor, .. } => {
             let is_create = matches!(app.top_bar, TopBarMode::CreateAppGroup { .. });
             sb.set(with_alpha(palette.accent, panel_alpha));
             if is_create {
@@ -337,6 +338,7 @@ pub(super) unsafe fn draw_top_bar(
             };
             let placeholder = match &app.top_bar {
                 TopBarMode::CreateAppGroup { .. } => t.create_group_placeholder,
+                TopBarMode::EditAppAliases { .. } => t.alias_editor_placeholder,
                 TopBarMode::RenameFolder { folder_id, .. }
                     if app.snapshot.folders.iter().any(|f| f.id == *folder_id && f.kind == FolderKind::AppGroup) =>
                 {

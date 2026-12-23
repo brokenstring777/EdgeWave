@@ -149,8 +149,11 @@ impl AppState {
     }
 
     pub fn visible_folders(&self) -> &[FolderSpec] {
-        if self.is_search_active() || self.is_editing_app_group() {
+        if self.is_editing_app_group() {
             return &[];
+        }
+        if self.is_search_active() {
+            return &self.search_folder_results;
         }
         if self.active_slot == 0 {
             &self.snapshot.folders
