@@ -111,6 +111,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 host.cancel_record_done_timer();
                 host.cancel_wallpaper_backdrop_timer();
                 host.cancel_toast_dismiss_timer();
+                host.cancel_list_scroll_cue_timer();
                 if host.wallpaper_poll_running {
                     let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
                     host.wallpaper_poll_running = false;

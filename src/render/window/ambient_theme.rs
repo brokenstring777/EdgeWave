@@ -104,6 +104,7 @@ impl WindowHost {
         }
         self.cancel_record_done_timer();
         self.cancel_toast_dismiss_timer();
+        self.cancel_list_scroll_cue_timer();
         self.set_window_activatable(false);
         self.active_monitor = monitor::primary_index(&self.monitors);
         if let Some(scrim) = &mut self.scrim {
@@ -140,6 +141,7 @@ impl WindowHost {
         self.stop_anim_timer();
         self.stop_ambient_clock_timer();
         self.cancel_wallpaper_backdrop_timer();
+        self.cancel_list_scroll_cue_timer();
         self.dirty = false;
         self.tracking_mouse = false;
         self.app.on_hide();

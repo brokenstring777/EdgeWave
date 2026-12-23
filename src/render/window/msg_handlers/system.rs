@@ -1,8 +1,9 @@
 use super::super::host_lifecycle::{try_borrow_host, HostSlot};
 use super::super::{
     format_local_clock_date, query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK,
-    TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIVE_BACKDROP, TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT,
-    TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_POLL,
+    TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIST_SCROLL_CUE, TIMER_LIVE_BACKDROP,
+    TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT, TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP,
+    TIMER_WALLPAPER_POLL,
 };
 use crate::core::logger;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -179,6 +180,16 @@ pub(super) unsafe fn handle_timer(
         let _ = KillTimer(hwnd, TIMER_TOAST_DISMISS);
         if let Some(mut host) = try_borrow_host(hwnd) {
             if host.app.begin_toast_fade_out() {
+                host.dirty = true;
+                host.request_frame();
+            } else if host.app.is_visible() {
+                host.render();
+            }
+        }
+    } else if wparam.0 == TIMER_LIST_SCROLL_CUE {
+        let _ = KillTimer(hwnd, TIMER_LIST_SCROLL_CUE);
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            if host.app.begin_list_scroll_cue_fade_out() {
                 host.dirty = true;
                 host.request_frame();
             } else if host.app.is_visible() {

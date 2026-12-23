@@ -52,6 +52,7 @@ impl AppState {
     pub fn sync_search_after_edit(&mut self) {
         self.search_selected = 0;
         self.scroll_offset = 0.0;
+        self.cancel_list_scroll_cue();
         self.refresh_search_results();
         self.rebuild_layout();
     }
@@ -138,6 +139,7 @@ impl AppState {
         self.search_editor.clear();
         self.search_selected = 0;
         self.scroll_offset = 0.0;
+        self.cancel_list_scroll_cue();
         self.hover = HitTarget::None;
         self.context_menu = None;
         self.close_folder();
@@ -206,12 +208,19 @@ impl AppState {
             return false;
         }
         self.search_selected = next;
-        self.ensure_search_selection_visible();
+        let scrolled = self.ensure_search_selection_visible();
         self.rebuild_layout();
+        if scrolled {
+            self.note_main_list_scroll_activity();
+        }
         true
     }
 
-    pub(super) fn ensure_search_selection_visible(&mut self) {
+    pub(super) fn ensure_search_selection_visible(&mut self) -> bool {
+        if self.layout.max_scroll <= 0.0 {
+            return false;
+        }
+        let before = self.scroll_offset;
         let safe_h = (self.layout.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP);
         let item_top = self.search_selected as f32 * ROW_HEIGHT_DIP;
         let item_bot = item_top + ROW_HEIGHT_DIP;
@@ -220,6 +229,7 @@ impl AppState {
         } else if item_bot > self.scroll_offset + safe_h {
             self.scroll_offset = (item_bot - safe_h).max(0.0);
         }
+        (self.scroll_offset - before).abs() > 0.5
     }
 
     pub fn selected_search_target(&self) -> Option<String> {

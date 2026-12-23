@@ -218,6 +218,17 @@ impl WindowHost {
             self.cancel_toast_dismiss_timer();
             self.dirty = true;
         }
+        if self.app.take_rail_bubble_render_pending() {
+            self.dirty = true;
+        }
+        if self.app.take_list_scroll_cue_arm_request() {
+            self.arm_list_scroll_cue_timer();
+            self.dirty = true;
+        }
+        if self.app.take_list_scroll_cue_cancel_request() {
+            self.cancel_list_scroll_cue_timer();
+            self.dirty = true;
+        }
         let was_dirty = self.dirty;
         self.dirty = false;
         if needs_more || was_dirty {

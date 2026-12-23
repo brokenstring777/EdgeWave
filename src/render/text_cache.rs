@@ -14,6 +14,7 @@ use windows::Win32::Graphics::DirectWrite::{
 pub struct TextCache {
     factory: IDWriteFactory,
     pub rail_letter: IDWriteTextFormat,
+    pub rail_bubble: IDWriteTextFormat,
     pub card_title: IDWriteTextFormat,
     pub group_header: IDWriteTextFormat,
     pub row_name: IDWriteTextFormat,
@@ -37,6 +38,14 @@ impl TextCache {
                 &factory,
                 locale_ptr,
                 11.5,
+                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                DWRITE_TEXT_ALIGNMENT_CENTER,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+            )?;
+            let rail_bubble = create_format(
+                &factory,
+                locale_ptr,
+                19.0,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
@@ -109,6 +118,7 @@ impl TextCache {
             Ok(Self {
                 factory,
                 rail_letter,
+                rail_bubble,
                 card_title,
                 group_header,
                 row_name,

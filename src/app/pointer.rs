@@ -101,6 +101,7 @@ impl AppState {
                 if self.wave.slot_has_items(slot) && slot != self.active_slot {
                     self.active_slot = slot;
                     self.scroll_offset = 0.0;
+                    self.cancel_list_scroll_cue();
                     if slot != 0 {
                         self.close_folder();
                     }
@@ -180,6 +181,7 @@ impl AppState {
                     self.glass_style.reduce_motion,
                 );
                 self.scroll_offset = 0.0;
+                self.cancel_list_scroll_cue();
                 if slot != 0 {
                     self.close_folder();
                 }
@@ -315,6 +317,7 @@ impl AppState {
         if (next - self.scroll_offset).abs() > 0.5 {
             self.scroll_offset = next;
             self.rebuild_layout();
+            self.note_main_list_scroll_activity();
             return true;
         }
         false
@@ -370,6 +373,7 @@ impl AppState {
                 }
                 self.active_slot = slot;
                 self.scroll_offset = 0.0;
+                self.cancel_list_scroll_cue();
                 if slot != 0 {
                     self.close_folder();
                 }
@@ -420,6 +424,7 @@ impl AppState {
                         style.reduce_motion,
                     );
                     self.scroll_offset = 0.0;
+                    self.cancel_list_scroll_cue();
                     if slot != 0 {
                         self.close_folder();
                     }

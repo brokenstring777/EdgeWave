@@ -2,6 +2,7 @@ use super::{AppState, TopBarMode, SEARCH_MAX_CHARS};
 use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
+use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
 use crate::core::model::{LauncherSnapshot, RectF};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
@@ -93,6 +94,11 @@ impl AppState {
             press_origin_dip: None,
             press_dragged_out: false,
             keyboard_focus: None,
+            rail_bubble: RailBubbleState::new(),
+            list_scroll_cue: ListScrollCueState::new(),
+            rail_bubble_render_pending: false,
+            list_scroll_cue_arm_requested: false,
+            list_scroll_cue_cancel_requested: false,
         };
         state.rebuild_layout();
         state
@@ -234,6 +240,7 @@ impl AppState {
         self.press_origin_dip = None;
         self.press_dragged_out = false;
         self.keyboard_focus = None;
+        self.reset_micro_ui_on_show();
         self.rail_tab_motion.snap_position(0.0, 1.0);
         self.close_folder();
         self.wave.reset_immediate();
@@ -265,6 +272,7 @@ impl AppState {
         self.press_origin_dip = None;
         self.press_dragged_out = false;
         self.keyboard_focus = None;
+        self.reset_micro_ui_on_hide();
         self.rail_tab_motion.snap_position(0.0, 1.0);
         self.row_motions.clear();
         self.popover_row_motions.clear();
@@ -287,6 +295,7 @@ impl AppState {
         self.toast_entered_hold = false;
         self.search_editor.clear_ime_preedit();
         self.top_bar = TopBarMode::Hidden;
+        self.reset_micro_ui_on_hide();
         self.close_folder();
         self.wave.reset_immediate();
         self.entrance.restart_panel();
@@ -373,6 +382,11 @@ impl AppState {
             }
         }
 
-        glass_moving || toast_animating || !(wave_done && self.entrance.is_settled())
+        let micro_ui_animating = self.tick_micro_ui(dt_sec);
+
+        glass_moving
+            || toast_animating
+            || micro_ui_animating
+            || !(wave_done && self.entrance.is_settled())
     }
 }

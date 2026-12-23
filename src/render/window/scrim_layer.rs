@@ -488,6 +488,19 @@ pub(super) fn compute_window_region_rects_px(
             }
         }
     }
+    if let Some(global_clip) = clip_rect((0, 0, win_w_px, win_h_px), work_clip_local) {
+        let scale = dpi.max(96.0) / 96.0;
+        if let Some(bubble) = app.rail_bubble_rect() {
+            if let Some(rc) = expand_and_clip(bubble, 8.0, 10.0, scale, global_clip) {
+                out.push(rc);
+            }
+        }
+        if let Some(cue) = app.list_scroll_cue_rect() {
+            if let Some(rc) = expand_and_clip(cue, 2.0, 2.0, scale, global_clip) {
+                out.push(rc);
+            }
+        }
+    }
     out
 }
 
@@ -517,6 +530,9 @@ pub(super) fn apply_window_region(hwnd: HWND, rects: &[(i32, i32, i32, i32)]) {
         }
     }
 }
+
+#[cfg(test)]
+mod micro_ui_tests;
 
 #[cfg(test)]
 mod tests {

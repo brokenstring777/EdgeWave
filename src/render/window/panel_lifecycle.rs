@@ -226,6 +226,7 @@ impl WindowHost {
     pub(super) fn show_panel_on_monitor(&mut self, monitor_idx: usize, wait_for_entry: bool) {
         self.stop_ambient_clock_timer();
         self.cancel_record_done_timer();
+        self.cancel_list_scroll_cue_timer();
         self.set_window_activatable(false);
         self.prev_foreground_hwnd = HWND::default();
         self.active_monitor = if monitor_idx < self.monitors.len() {
@@ -306,6 +307,7 @@ impl WindowHost {
     pub(super) fn show_panel_interactive(&mut self, monitor_idx: usize, for_hotkey_record: bool) {
         self.stop_ambient_clock_timer();
         self.cancel_record_done_timer();
+        self.cancel_list_scroll_cue_timer();
         let target_monitor = if monitor_idx < self.monitors.len() {
             monitor_idx
         } else {
@@ -372,6 +374,7 @@ impl WindowHost {
         self.cancel_record_done_timer();
         self.cancel_wallpaper_backdrop_timer();
         self.cancel_toast_dismiss_timer();
+        self.cancel_list_scroll_cue_timer();
         self.dirty = false;
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;

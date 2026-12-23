@@ -1,5 +1,6 @@
 mod folders;
 mod keyboard;
+mod micro_ui;
 mod pointer;
 mod search_state;
 mod state_lifecycle;
@@ -9,6 +10,7 @@ use crate::core::config::AppConfig;
 use crate::core::context_menu::{ContextMenuAction, ContextMenuState, ContextMenuTarget};
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
+use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
 use crate::core::model::{AppEntry, FolderItem, LauncherSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
 use crate::core::recent_launches::RecentLaunches;
@@ -109,4 +111,9 @@ pub struct AppState {
     press_origin_dip: Option<(f32, f32)>,
     press_dragged_out: bool,
     pub keyboard_focus: Option<HitTarget>,
+    pub rail_bubble: RailBubbleState,
+    pub list_scroll_cue: ListScrollCueState,
+    rail_bubble_render_pending: bool,
+    list_scroll_cue_arm_requested: bool,
+    list_scroll_cue_cancel_requested: bool,
 }

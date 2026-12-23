@@ -6,6 +6,7 @@ pub mod i18n;
 pub mod icon_normalize;
 pub mod layout;
 pub mod logger;
+pub mod micro_ui;
 pub mod model;
 pub mod pinyin_index;
 pub mod qyin_glass;

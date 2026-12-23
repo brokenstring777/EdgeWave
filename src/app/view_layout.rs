@@ -160,6 +160,7 @@ impl AppState {
 
     pub fn rebuild_layout(&mut self) {
         if self.is_ambient && !self.is_expanded {
+            self.sync_list_scroll_cue_after_layout();
             let app_ids: Vec<String> = self.home_apps.iter().map(|a| a.id.clone()).collect();
             self.onboarding_layout = None;
             self.layout = LayoutFrame::compute_ambient(
@@ -217,5 +218,6 @@ impl AppState {
         self.onboarding_layout = self
             .onboarding_active
             .then(|| OnboardingLayout::compute(self.width_dip, self.height_dip, self.side));
+        self.sync_list_scroll_cue_after_layout();
     }
 }

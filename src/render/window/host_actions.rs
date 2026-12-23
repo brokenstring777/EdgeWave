@@ -1,7 +1,8 @@
-use super::{WindowHost, TIMER_FOLDER_HOVER, TIMER_TOAST_DISMISS};
+use super::{WindowHost, TIMER_FOLDER_HOVER, TIMER_LIST_SCROLL_CUE, TIMER_TOAST_DISMISS};
 use crate::core::config::{AppConfig, SensitivityPreset, SourcePreset};
 use crate::core::i18n;
 use crate::core::logger;
+use crate::core::micro_ui::LIST_SCROLL_CUE_HOLD_MS;
 use crate::core::model::WorkerTask;
 use crate::core::toast::{TOAST_HEIGHT_DIP, TOAST_HOLD_MS};
 use crate::platform::{launcher, monitor, shell_menu};
@@ -130,6 +131,25 @@ impl WindowHost {
         // SAFETY: 取消挂起的 Toast 消失定时器。
         unsafe {
             let _ = KillTimer(self.hwnd, TIMER_TOAST_DISMISS);
+        }
+    }
+
+    pub(super) fn arm_list_scroll_cue_timer(&self) {
+        // SAFETY: 主列表滚动指示条保持期一次性定时器；重置同 ID 定时器即续期 2000ms。
+        unsafe {
+            let _ = SetTimer(
+                self.hwnd,
+                TIMER_LIST_SCROLL_CUE,
+                LIST_SCROLL_CUE_HOLD_MS,
+                None,
+            );
+        }
+    }
+
+    pub(super) fn cancel_list_scroll_cue_timer(&self) {
+        // SAFETY: 隐藏、切换分组/搜索、进入欣赏态与退出时回收滚动指示条定时器。
+        unsafe {
+            let _ = KillTimer(self.hwnd, TIMER_LIST_SCROLL_CUE);
         }
     }
 

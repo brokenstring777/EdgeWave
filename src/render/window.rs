@@ -52,6 +52,7 @@ const TIMER_WALLPAPER_POLL: usize = 6;
 const TIMER_WALLPAPER_BACKDROP: usize = 7;
 const TIMER_LIVE_BACKDROP: usize = 8;
 const TIMER_TOAST_DISMISS: usize = 9;
+const TIMER_LIST_SCROLL_CUE: usize = 10;
 const PALETTE_TRANSITION_SEC: f32 = 0.18;
 const HOTKEY_ID_SEARCH: i32 = 1;
 const WM_APP_WAKE: u32 = WM_APP + 1;

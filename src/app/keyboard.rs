@@ -78,8 +78,11 @@ impl AppState {
             }
         };
         self.keyboard_focus = Some(targets[next_idx].clone());
-        self.ensure_list_row_visible(next_idx);
+        let scrolled = self.ensure_list_row_visible(next_idx);
         self.rebuild_layout();
+        if scrolled {
+            self.note_main_list_scroll_activity();
+        }
         true
     }
 
@@ -93,8 +96,11 @@ impl AppState {
             } else {
                 0
             };
-            self.ensure_search_selection_visible();
+            let scrolled = self.ensure_search_selection_visible();
             self.rebuild_layout();
+            if scrolled {
+                self.note_main_list_scroll_activity();
+            }
             return true;
         }
         if let Some(pop) = &self.layout.popover {
@@ -129,8 +135,11 @@ impl AppState {
         } else {
             HitTarget::AppRow(r.id.clone())
         });
-        self.ensure_list_row_visible(idx);
+        let scrolled = self.ensure_list_row_visible(idx);
         self.rebuild_layout();
+        if scrolled {
+            self.note_main_list_scroll_activity();
+        }
         true
     }
 
@@ -194,6 +203,7 @@ impl AppState {
         self.active_slot = next_slot;
         self.keyboard_focus = Some(HitTarget::RailSlot(next_slot));
         self.scroll_offset = 0.0;
+        self.cancel_list_scroll_cue();
         if next_slot != 0 {
             self.close_folder();
         }
@@ -243,10 +253,11 @@ impl AppState {
         }
     }
 
-    fn ensure_list_row_visible(&mut self, row_idx: usize) {
+    fn ensure_list_row_visible(&mut self, row_idx: usize) -> bool {
         if self.layout.max_scroll <= 0.0 {
-            return;
+            return false;
         }
+        let before = self.scroll_offset;
         let safe_h = (self.layout.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP);
         let item_top = row_idx as f32 * ROW_HEIGHT_DIP;
         let item_bot = item_top + ROW_HEIGHT_DIP;
@@ -255,5 +266,6 @@ impl AppState {
         } else if item_bot > self.scroll_offset + safe_h {
             self.scroll_offset = (item_bot - safe_h).clamp(0.0, self.layout.max_scroll);
         }
+        (self.scroll_offset - before).abs() > 0.5
     }
 }
