@@ -126,6 +126,8 @@ pub struct SettingsExternalState {
     pub missing_path_count: usize,
     /// 小写原始路径集合，用于在无磁盘 IO 的前提下标记失效自定义快捷方式。
     pub missing_custom_paths: BTreeSet<String>,
+    /// 小写原始路径集合，用于在无磁盘 IO 的前提下标记缺失弹出目录。
+    pub missing_folder_paths: BTreeSet<String>,
     pub system_lang: UiLang,
 }
 
@@ -138,6 +140,7 @@ impl Default for SettingsExternalState {
             hotkey_conflict: false,
             missing_path_count: 0,
             missing_custom_paths: BTreeSet::new(),
+            missing_folder_paths: BTreeSet::new(),
             system_lang: UiLang::ZhCn,
         }
     }
@@ -148,6 +151,12 @@ impl SettingsExternalState {
     pub fn is_custom_path_missing(&self, raw_path: &str) -> bool {
         let key = raw_path.trim().to_ascii_lowercase();
         !key.is_empty() && self.missing_custom_paths.contains(&key)
+    }
+
+    /// 只读判断弹出目录原始路径是否由宿主标记为缺失。
+    pub fn is_folder_path_missing(&self, raw_path: &str) -> bool {
+        let key = raw_path.trim().to_ascii_lowercase();
+        !key.is_empty() && self.missing_folder_paths.contains(&key)
     }
 }
 
@@ -173,6 +182,10 @@ pub enum SettingsHitId {
     SwitchToRunningToggle,
     AddCustomShortcut,
     CustomShortcutRemove(usize),
+    AddFolder,
+    FolderRemove(usize),
+    HiddenAppRestore(usize),
+    HiddenAppRestoreAll,
     AliasEdit(String),
     AliasClear(String),
     IconOverrideRestore(String),
@@ -225,6 +238,7 @@ pub enum SettingsEffect {
     CloseWindow,
     RequestHotkeyRecorder,
     RequestAddCustomShortcut,
+    RequestAddFolder,
     RequestEditAliases(String),
     RequestCheckMissingPaths,
     RequestExportBackup,

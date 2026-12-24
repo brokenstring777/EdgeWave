@@ -3,6 +3,16 @@
 //! 所有表面色均为预混合不透明纯色（`a = 1.0`），可直接按字段映射为 `D2D1_COLOR_F`，
 //! 不含任何背景抓屏、透明度叠层或折射参数。
 
+use crate::core::theme_luminance::oklch::{
+    lerp_srgb_oklab, oklch_to_srgb_gamut_mapped, srgb_u8_to_oklch,
+};
+
+const MIN_WALLPAPER_ACCENT_CHROMA: f32 = 0.03;
+const WCAG_AA_CONTRAST: f32 = 4.5;
+const WCAG_AAA_CONTRAST: f32 = 7.0;
+const DARK_ON_ACCENT: RgbaColor = RgbaColor::from_hex(0x0B1220, 1.0);
+const WHITE_ON_ACCENT: RgbaColor = RgbaColor::from_hex(0xFFFFFF, 1.0);
+
 /// 纯 Rust RGBA 颜色值（各通道范围 `0.0..=1.0`，供 F2 渲染层零转换成本映射到 `D2D1_COLOR_F`）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RgbaColor {
@@ -38,7 +48,6 @@ impl RgbaColor {
     }
 
     /// 计算 WCAG 2.1 sRGB 相对亮度（假定不透明前景色）。
-    #[cfg(test)]
     pub fn relative_luminance(self) -> f32 {
         fn linearize(c: f32) -> f32 {
             let v = c.clamp(0.0, 1.0);
@@ -52,7 +61,6 @@ impl RgbaColor {
     }
 
     /// 计算与另一不透明颜色之间的 WCAG 2.1 对比度（范围 `1.0..=21.0`）。
-    #[cfg(test)]
     pub fn contrast_ratio(self, other: Self) -> f32 {
         let l1 = self.relative_luminance();
         let l2 = other.relative_luminance();
@@ -199,6 +207,145 @@ impl SettingsTheme {
         }
     }
 
+    /// 按明暗标志与可选壁纸强调色派生设置窗纯色色板。
+    ///
+    /// 仅替换 9 个强调相关不透明 Token，保持中性表面色与语义警示色不变；
+    /// 低色度/灰阶壁纸或极端情况下无法满足 WCAG 4.5:1 时自动回落至默认色板。
+    pub fn for_mode_with_accent(is_light: bool, wallpaper_accent: Option<[u8; 3]>) -> Self {
+        let base = Self::for_mode(is_light);
+        let Some(rgb) = wallpaper_accent else {
+            return base;
+        };
+        let lch = srgb_u8_to_oklch(rgb);
+        if !lch.l.is_finite()
+            || !lch.c.is_finite()
+            || !lch.h_deg.is_finite()
+            || lch.c < MIN_WALLPAPER_ACCENT_CHROMA
+        {
+            return base;
+        }
+
+        let (mut accent_l, target_c) = if is_light {
+            (lch.l.clamp(0.36, 0.48), lch.c.clamp(0.08, 0.165))
+        } else {
+            (lch.l.clamp(0.72, 0.80), lch.c.clamp(0.09, 0.145))
+        };
+
+        let mut accent = color_from_oklch(accent_l, target_c, lch.h_deg);
+        let text_on_accent = if is_light {
+            WHITE_ON_ACCENT
+        } else if accent.contrast_ratio(DARK_ON_ACCENT) >= accent.contrast_ratio(WHITE_ON_ACCENT) {
+            DARK_ON_ACCENT
+        } else {
+            WHITE_ON_ACCENT
+        };
+
+        for _ in 0..24 {
+            let ok = accent.contrast_ratio(text_on_accent) >= WCAG_AA_CONTRAST
+                && accent.contrast_ratio(base.card_bg) >= WCAG_AA_CONTRAST
+                && accent.contrast_ratio(base.sidebar_bg) >= WCAG_AA_CONTRAST;
+            if ok {
+                break;
+            }
+            accent_l = if is_light {
+                (accent_l - 0.02).max(0.12)
+            } else {
+                (accent_l + 0.02).min(0.95)
+            };
+            accent = color_from_oklch(accent_l, target_c, lch.h_deg);
+        }
+
+        let mut hover_l = if is_light {
+            (accent_l - 0.06).max(0.08)
+        } else {
+            (accent_l + 0.06).min(0.96)
+        };
+        let mut accent_hover = color_from_oklch(hover_l, target_c, lch.h_deg);
+        for _ in 0..16 {
+            let ok = accent_hover.contrast_ratio(text_on_accent) >= WCAG_AA_CONTRAST
+                && accent_hover.contrast_ratio(base.card_bg) >= WCAG_AA_CONTRAST
+                && accent_hover.contrast_ratio(base.sidebar_bg) >= WCAG_AA_CONTRAST;
+            if ok && accent_hover != accent {
+                break;
+            }
+            hover_l = if is_light {
+                (hover_l - 0.02).max(0.06)
+            } else {
+                (hover_l + 0.02).min(0.98)
+            };
+            accent_hover = color_from_oklch(hover_l, target_c, lch.h_deg);
+        }
+
+        let focus_ring = if is_light {
+            accent
+        } else {
+            let lifted = color_from_oklch(
+                (accent_l + 0.07).min(0.92),
+                (target_c * 0.90).max(0.06),
+                lch.h_deg,
+            );
+            if lifted.contrast_ratio(base.card_bg) >= WCAG_AA_CONTRAST
+                && lifted.contrast_ratio(base.sidebar_bg) >= WCAG_AA_CONTRAST
+            {
+                lifted
+            } else {
+                accent
+            }
+        };
+
+        let nav_active = derive_soft_tint(
+            base.sidebar_bg,
+            accent,
+            base.text_primary,
+            if is_light { 0.14 } else { 0.16 },
+        );
+        let accent_soft = derive_soft_tint(
+            base.card_bg,
+            accent,
+            base.text_primary,
+            if is_light { 0.10 } else { 0.12 },
+        );
+        let toggle_on_knob = text_on_accent;
+        let nav_indicator = accent;
+        let toggle_on_track = accent;
+
+        let derived = [
+            accent,
+            accent_hover,
+            accent_soft,
+            nav_active,
+            nav_indicator,
+            toggle_on_track,
+            toggle_on_knob,
+            text_on_accent,
+            focus_ring,
+        ];
+        let valid = derived.into_iter().all(is_opaque_valid)
+            && accent.contrast_ratio(text_on_accent) >= WCAG_AA_CONTRAST
+            && accent_hover.contrast_ratio(text_on_accent) >= WCAG_AA_CONTRAST
+            && accent.contrast_ratio(base.card_bg) >= WCAG_AA_CONTRAST
+            && accent.contrast_ratio(base.sidebar_bg) >= WCAG_AA_CONTRAST
+            && focus_ring.contrast_ratio(base.card_bg) >= WCAG_AA_CONTRAST
+            && base.text_primary.contrast_ratio(nav_active) >= WCAG_AA_CONTRAST
+            && base.text_primary.contrast_ratio(accent_soft) >= WCAG_AA_CONTRAST;
+        if !valid {
+            return base;
+        }
+
+        Self {
+            accent,
+            accent_hover,
+            accent_soft,
+            nav_active,
+            nav_indicator,
+            toggle_on_track,
+            toggle_on_knob,
+            text_on_accent,
+            focus_ring,
+            ..base
+        }
+    }
+
     /// 返回所有 Token 列表，供单测校验全部为纯色不透明（`a == 1.0`）。
     #[cfg(test)]
     pub(crate) fn all_colors(self) -> [RgbaColor; 36] {
@@ -241,6 +388,53 @@ impl SettingsTheme {
             self.scroll_thumb,
         ]
     }
+}
+
+fn color_from_oklch(l: f32, c: f32, h_deg: f32) -> RgbaColor {
+    let [r, g, b] = oklch_to_srgb_gamut_mapped(l, c, h_deg);
+    RgbaColor::from_rgb(r, g, b, 1.0)
+}
+
+fn mix_opaque_oklab(bg: RgbaColor, fg: RgbaColor, t: f32) -> RgbaColor {
+    let [r, g, b] = lerp_srgb_oklab([bg.r, bg.g, bg.b], [fg.r, fg.g, fg.b], t);
+    RgbaColor::from_rgb(
+        (r * 255.0).round().clamp(0.0, 255.0) as u8,
+        (g * 255.0).round().clamp(0.0, 255.0) as u8,
+        (b * 255.0).round().clamp(0.0, 255.0) as u8,
+        1.0,
+    )
+}
+
+fn derive_soft_tint(
+    bg: RgbaColor,
+    accent: RgbaColor,
+    text_primary: RgbaColor,
+    start_t: f32,
+) -> RgbaColor {
+    let mut t = start_t;
+    let mut best_aa = bg;
+    for _ in 0..8 {
+        let cand = mix_opaque_oklab(bg, accent, t);
+        let cr = text_primary.contrast_ratio(cand);
+        if cr >= WCAG_AAA_CONTRAST {
+            return cand;
+        }
+        if cr >= WCAG_AA_CONTRAST {
+            best_aa = cand;
+        }
+        t *= 0.65;
+    }
+    best_aa
+}
+
+fn is_opaque_valid(c: RgbaColor) -> bool {
+    c.a == 1.0
+        && c.r.is_finite()
+        && c.g.is_finite()
+        && c.b.is_finite()
+        && (0.0..=1.0).contains(&c.r)
+        && (0.0..=1.0).contains(&c.g)
+        && (0.0..=1.0).contains(&c.b)
 }
 
 /// 字体层级规范（逻辑 DIP 字号，F2 映射至 DirectWrite TextFormat）。

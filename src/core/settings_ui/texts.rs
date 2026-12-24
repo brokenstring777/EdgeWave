@@ -101,6 +101,16 @@ define_settings_texts! {
     p2_path_ok: ("正常", "OK"),
     p2_path_missing: ("路径失效", "Missing"),
 
+    p2_sec_folders: ("弹出文件夹与分组", "Popover Folders & Groups"),
+    p2_add_folder: ("添加文件夹…", "Add Folder…"),
+    p2_folders_empty: ("暂无弹出文件夹或分组", "No popover folders or groups yet"),
+    p2_folder_missing: ("缺失", "Missing"),
+
+    p2_sec_hidden: ("已隐藏应用", "Hidden Apps"),
+    p2_hidden_empty: ("暂无已隐藏应用", "No hidden apps"),
+    p2_restore: ("恢复", "Restore"),
+    p2_restore_all: ("全部恢复", "Restore All"),
+
     p2_sec_aliases: ("搜索别名一览", "Search Aliases"),
     p2_aliases_empty: ("暂无自定义搜索别名；可在应用右键菜单中添加", "No search aliases yet; add from an app's context menu"),
     p2_edit: ("编辑...", "Edit..."),
@@ -255,6 +265,15 @@ pub fn missing_paths_badge(count: usize, lang: UiLang) -> String {
         (UiLang::EnUs, 0) => "No missing paths".to_string(),
         (UiLang::EnUs, 1) => "1 missing path".to_string(),
         (UiLang::EnUs, n) => format!("{n} missing paths"),
+    }
+}
+
+/// 虚拟应用分组成员数量说明。
+pub fn app_group_member_count_note(count: usize, lang: UiLang) -> String {
+    match (lang, count) {
+        (UiLang::ZhCn, n) => format!("应用分组 · {n} 项"),
+        (UiLang::EnUs, 1) => "App group · 1 item".to_string(),
+        (UiLang::EnUs, n) => format!("App group · {n} items"),
     }
 }
 

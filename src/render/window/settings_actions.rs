@@ -21,17 +21,23 @@ impl WindowHost {
             .as_ref()
             .unwrap_or(&self.app.config);
         let missing = config_backup::find_missing_paths(live_cfg);
-        let missing_custom_paths: BTreeSet<String> = missing
-            .iter()
-            .filter_map(|item| match &item.kind {
+        let mut missing_custom_paths = BTreeSet::new();
+        let mut missing_folder_paths = BTreeSet::new();
+        for item in &missing {
+            let key = item.raw_path.trim().to_ascii_lowercase();
+            if key.is_empty() {
+                continue;
+            }
+            match &item.kind {
                 MissingPathKind::CustomApp { .. } => {
-                    Some(item.raw_path.trim().to_ascii_lowercase())
+                    missing_custom_paths.insert(key);
                 }
-                MissingPathKind::DirectoryFolder { .. } | MissingPathKind::CustomIcon { .. } => {
-                    None
+                MissingPathKind::DirectoryFolder { .. } => {
+                    missing_folder_paths.insert(key);
                 }
-            })
-            .collect();
+                MissingPathKind::CustomIcon { .. } => {}
+            }
+        }
         SettingsExternalState {
             autostart_enabled: autostart::is_enabled(),
             has_pre_import_backup: config_backup::latest_pre_import_backup(
@@ -42,6 +48,7 @@ impl WindowHost {
             hotkey_conflict: self.hotkey_conflict,
             missing_path_count: missing.len(),
             missing_custom_paths,
+            missing_folder_paths,
             system_lang: self.app.system_lang,
         }
     }
@@ -63,6 +70,14 @@ impl WindowHost {
         }
     }
 
+    fn settings_accent_rgb(&self) -> Option<[u8; 3]> {
+        if self.app.config.appearance.follow_wallpaper_accent {
+            self.wallpaper_accent
+        } else {
+            None
+        }
+    }
+
     pub(super) fn sync_settings_external_only(&mut self) {
         if self.settings_window.is_none() {
             return;
@@ -80,19 +95,21 @@ impl WindowHost {
         }
         let external = self.collect_settings_external_state();
         let is_light = self.settings_is_light();
+        let accent_rgb = self.settings_accent_rgb();
         let live_cfg = self.app.config.clone();
         if let Some(win) = self.settings_window.as_mut() {
-            win.sync_from_external_config(live_cfg, external, is_light);
+            win.sync_from_external_config(live_cfg, external, is_light, accent_rgb);
         }
     }
 
-    pub(super) fn sync_settings_theme_if_auto(&mut self) {
-        if !self.app.config.appearance.theme.trim().eq_ignore_ascii_case("auto") {
+    pub(super) fn sync_settings_theme_from_host(&mut self) {
+        if self.settings_window.is_none() {
             return;
         }
         let is_light = self.settings_is_light();
+        let accent_rgb = self.settings_accent_rgb();
         if let Some(win) = self.settings_window.as_mut() {
-            win.apply_theme(is_light);
+            win.apply_theme(is_light, accent_rgb);
         }
     }
 
@@ -220,10 +237,7 @@ impl WindowHost {
         self.settings_preview_baseline
             .get_or_insert_with(|| self.app.config.clone());
         self.apply_runtime_config_in_memory(preview_cfg, true, true);
-        let is_light = self.settings_is_light();
-        if let Some(win) = self.settings_window.as_mut() {
-            win.apply_theme(is_light);
-        }
+        self.sync_settings_theme_from_host();
         logger::info("已应用设置面板临时预览（未写入 config.toml）");
     }
 
@@ -237,10 +251,7 @@ impl WindowHost {
             }
         }
         self.apply_runtime_config_in_memory(baseline, true, false);
-        let is_light = self.settings_is_light();
-        if let Some(win) = self.settings_window.as_mut() {
-            win.apply_theme(is_light);
-        }
+        self.sync_settings_theme_from_host();
         logger::info("已撤销设置面板临时预览并无损还原基线（未写入 config.toml）");
     }
 
@@ -278,10 +289,11 @@ impl WindowHost {
 
         let next_lang = self.app.ui_lang;
         let is_light = self.settings_is_light();
+        let accent_rgb = self.settings_accent_rgb();
         let external = self.collect_settings_external_state();
         if let Some(win) = self.settings_window.as_mut() {
             win.mark_committed();
-            win.apply_theme(is_light);
+            win.apply_theme(is_light, accent_rgb);
             win.update_external(external);
             if next_lang != prev_lang {
                 win.refresh_lang(next_lang);
@@ -311,6 +323,7 @@ impl WindowHost {
         }
         let external = self.collect_settings_external_state();
         let is_light = self.settings_is_light();
+        let accent_rgb = self.settings_accent_rgb();
         let mon_idx = self.monitor_under_cursor();
         let mon = self
             .monitors
@@ -324,6 +337,7 @@ impl WindowHost {
             self.app.config.clone(),
             external,
             is_light,
+            accent_rgb,
             mon,
         ) {
             Ok(win) => {
@@ -364,6 +378,12 @@ impl WindowHost {
                 }
                 SettingsEffect::RequestAddCustomShortcut => {
                     self.pick_and_add_shortcut(false);
+                    if let Some(win) = &self.settings_window {
+                        win.focus();
+                    }
+                }
+                SettingsEffect::RequestAddFolder => {
+                    self.pick_and_add_folder();
                     if let Some(win) = &self.settings_window {
                         win.focus();
                     }

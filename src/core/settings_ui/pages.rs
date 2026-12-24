@@ -1,5 +1,9 @@
 //! 设置面板导航、底栏与 3 页卡片构建器（纯几何计算，零渲染依赖）。
 
+mod content_page;
+
+pub(super) use self::content_page::build_page_content;
+
 use super::layout::{
     ButtonTone, FooterButtonLayout, InlineAction, NavItemLayout, SegmentOption,
     SettingsControlKind, SettingsRow, SettingsSection,
@@ -9,15 +13,11 @@ use super::state::{
     SettingsSession, ThemeChoice,
 };
 use super::texts::{
-    custom_hover_delay_note, custom_live_interval_note, custom_source_note,
-    custom_trigger_zone_note, format_ms_value, hotkey_status_note, missing_paths_badge,
-    settings_texts, SettingsTexts,
+    custom_hover_delay_note, custom_live_interval_note, custom_trigger_zone_note,
+    format_ms_value, hotkey_status_note, settings_texts, SettingsTexts,
 };
 use crate::core::ambient_clock::AmbientClockFormat;
-use crate::core::config::{
-    custom_app_display_name, LiveBackdropIntervalPreset, SensitivityPreset, SourcePreset,
-    TriggerZonePreset,
-};
+use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset, TriggerZonePreset};
 use crate::core::i18n::{LanguagePref, UiLang};
 use crate::core::icon_normalize::IconStyle;
 use crate::core::model::RectF;
@@ -152,66 +152,6 @@ pub(super) fn build_page_trigger(
     vec![s1, s2, b3.finish(cy)]
 }
 
-pub(super) fn build_page_content(
-    x: f32,
-    w: f32,
-    cy: &mut f32,
-    s: &SettingsSession,
-    lang: UiLang,
-) -> Vec<SettingsSection> {
-    let t = settings_texts(lang);
-    let src_idx = s.draft.source_preset().map(|p| usize::from(p == SourcePreset::Apps));
-    let src_note = src_idx.is_none().then(|| custom_source_note(&s.draft.filters.source, lang));
-    let s1 = SectionBuilder::new(t.p2_sec_sources, x, w, *cy)
-        .segmented(t.p2_source_title, Some(t.p2_source_desc), src_note, &[(SettingsHitId::SourcePreset(SourcePreset::Desktop), t.p2_source_desktop), (SettingsHitId::SourcePreset(SourcePreset::Apps), t.p2_source_apps)], src_idx)
-        .toggle(t.p2_uwp_title, t.p2_uwp_desc, None, false, SettingsHitId::IncludeUwpToggle, s.draft.should_scan_uwp())
-        .toggle(t.p2_switch_running_title, t.p2_switch_running_desc, None, false, SettingsHitId::SwitchToRunningToggle, s.draft.edge.switch_to_running)
-        .finish(cy);
-
-    let mut b2 = SectionBuilder::new_with_action(t.p2_sec_custom, x, w, *cy, Some((SettingsHitId::AddCustomShortcut, t.p2_add_shortcut, ButtonTone::Secondary)));
-    if s.draft.custom_apps.is_empty() {
-        b2 = b2.empty(t.p2_custom_empty);
-    } else {
-        for (idx, entry) in s.draft.custom_apps.iter().enumerate() {
-            let missing = s.external.is_custom_path_missing(&entry.path);
-            let badge = Some(if missing { t.p2_path_missing } else { t.p2_path_ok }.to_string());
-            b2 = b2.entry(custom_app_display_name(entry), entry.path.clone(), badge, missing, vec![(SettingsHitId::CustomShortcutRemove(idx), t.p1_remove, ButtonTone::Danger, true)]);
-        }
-    }
-    let s2 = b2.finish(cy);
-
-    let aliases = s.alias_entries();
-    let mut b3 = SectionBuilder::new(t.p2_sec_aliases, x, w, *cy);
-    if aliases.is_empty() {
-        b3 = b3.empty(t.p2_aliases_empty);
-    } else {
-        for (app_name, preview) in aliases {
-            b3 = b3.entry(app_name.clone(), preview, None, false, vec![
-                (SettingsHitId::AliasEdit(app_name.clone()), t.p2_edit, ButtonTone::Secondary, true),
-                (SettingsHitId::AliasClear(app_name), t.p2_clear, ButtonTone::Danger, true),
-            ]);
-        }
-    }
-    let s3 = b3.finish(cy);
-
-    let icons = s.icon_override_entries();
-    let mut b4 = SectionBuilder::new(t.p2_sec_icons, x, w, *cy);
-    if icons.is_empty() {
-        b4 = b4.empty(t.p2_icons_empty);
-    } else {
-        for (app_name, path) in icons {
-            b4 = b4.entry(app_name.clone(), path, None, false, vec![(SettingsHitId::IconOverrideRestore(app_name), t.p2_restore_default, ButtonTone::Secondary, true)]);
-        }
-    }
-    let s4 = b4.finish(cy);
-
-    let miss = s.external.missing_path_count;
-    let s5 = SectionBuilder::new(t.p2_sec_health, x, w, *cy)
-        .action(t.p2_health_title, Some(t.p2_health_desc), Some(missing_paths_badge(miss, lang)), miss > 0, SettingsHitId::CheckMissingPaths, t.p2_health_btn, ButtonTone::Secondary, true)
-        .finish(cy);
-    vec![s1, s2, s3, s4, s5]
-}
-
 pub(super) fn build_page_appearance(
     x: f32,
     w: f32,
@@ -271,14 +211,14 @@ pub(super) fn build_page_appearance(
     vec![s1, s2, s3, s4]
 }
 
-struct SectionBuilder {
+pub(super) struct SectionBuilder {
     title: &'static str, header_rect: RectF, header_action: Option<InlineAction>,
     card_x: f32, card_w: f32, card_top: f32, row_y: f32, rows: Vec<SettingsRow>,
 }
 
 impl SectionBuilder {
-    fn new(title: &'static str, x: f32, w: f32, start_y: f32) -> Self { Self::new_with_action(title, x, w, start_y, None) }
-    fn new_with_action(title: &'static str, x: f32, w: f32, start_y: f32, act: Option<(SettingsHitId, &'static str, ButtonTone)>) -> Self {
+    pub(super) fn new(title: &'static str, x: f32, w: f32, start_y: f32) -> Self { Self::new_with_action(title, x, w, start_y, None) }
+    pub(super) fn new_with_action(title: &'static str, x: f32, w: f32, start_y: f32, act: Option<(SettingsHitId, &'static str, ButtonTone)>) -> Self {
         let header_rect = RectF { x, y: start_y, w, h: 28.0 };
         let header_action = act.map(|(id, label, tone)| {
             let bw = btn_width_for(label).min(w);
@@ -292,7 +232,7 @@ impl SectionBuilder {
         self.rows.push(row);
     }
 
-    fn toggle(mut self, label: &'static str, desc: &'static str, note: Option<String>, warn: bool, id: SettingsHitId, checked: bool) -> Self {
+    pub(super) fn toggle(mut self, label: &'static str, desc: &'static str, note: Option<String>, warn: bool, id: SettingsHitId, checked: bool) -> Self {
         let (ix, iw) = self.inner();
         let sw_w = 44.0_f32.min(iw);
         let text_w = (iw - sw_w - 14.0).max(40.0);
@@ -306,7 +246,7 @@ impl SectionBuilder {
         self
     }
 
-    fn segmented(mut self, label: &'static str, desc: Option<&'static str>, note: Option<String>, items: &[(SettingsHitId, &'static str)], selected_index: Option<usize>) -> Self {
+    pub(super) fn segmented(mut self, label: &'static str, desc: Option<&'static str>, note: Option<String>, items: &[(SettingsHitId, &'static str)], selected_index: Option<usize>) -> Self {
         let (ix, iw) = self.inner();
         let count = items.len().max(1);
         let inline = count == 2 && iw >= 460.0;
@@ -356,7 +296,7 @@ impl SectionBuilder {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn action(mut self, label: &'static str, desc: Option<&'static str>, note: Option<String>, warn: bool, id: SettingsHitId, btn_label: &'static str, tone: ButtonTone, en: bool) -> Self {
+    pub(super) fn action(mut self, label: &'static str, desc: Option<&'static str>, note: Option<String>, warn: bool, id: SettingsHitId, btn_label: &'static str, tone: ButtonTone, en: bool) -> Self {
         let (ix, iw) = self.inner();
         let bw = btn_width_for(btn_label).min(iw * 0.55);
         let text_w = (iw - bw - 14.0).max(40.0);
@@ -388,7 +328,7 @@ impl SectionBuilder {
         self
     }
 
-    fn entry(mut self, title: String, subtitle: String, badge: Option<String>, badge_warning: bool, defs: Vec<(SettingsHitId, &'static str, ButtonTone, bool)>) -> Self {
+    pub(super) fn entry(mut self, title: String, subtitle: String, badge: Option<String>, badge_warning: bool, defs: Vec<(SettingsHitId, &'static str, ButtonTone, bool)>) -> Self {
         let (ix, iw) = self.inner();
         let gap = 6.0;
         let total_bw: f32 = defs.iter().map(|(_, lbl, _, _)| btn_width_for(lbl)).sum::<f32>() + gap * (defs.len().saturating_sub(1) as f32);
@@ -408,7 +348,7 @@ impl SectionBuilder {
         self
     }
 
-    fn empty(mut self, text: &'static str) -> Self {
+    pub(super) fn empty(mut self, text: &'static str) -> Self {
         let (_, iw) = self.inner();
         let h = 16.0 + 16.0 * (estimate_lines(text, iw, 12.0) as f32);
         let rect = RectF { x: self.card_x, y: self.row_y, w: self.card_w, h: h.max(42.0) };
@@ -418,7 +358,7 @@ impl SectionBuilder {
         self
     }
 
-    fn finish(self, cursor_y: &mut f32) -> SettingsSection {
+    pub(super) fn finish(self, cursor_y: &mut f32) -> SettingsSection {
         let card_h = (self.row_y - self.card_top).max(0.0);
         *cursor_y = self.card_top + card_h + 18.0;
         SettingsSection { title: self.title, header_rect: self.header_rect, header_action: self.header_action, card_rect: RectF { x: self.card_x, y: self.card_top, w: self.card_w, h: card_h }, rows: self.rows }

@@ -254,6 +254,7 @@ impl SettingsWindow {
         baseline: AppConfig,
         external: SettingsExternalState,
         is_light: bool,
+        accent_rgb: Option<[u8; 3]>,
         mon: MonitorInfo,
     ) -> Result<Self, String> {
         ensure_window_class()?;
@@ -300,7 +301,7 @@ impl SettingsWindow {
             let surface = SettingsSurface::new(hwnd, cw_px, ch_px, dpi)?;
             let text = SettingsTextCache::new(ui_lang)?;
             let session = SettingsSession::new(baseline, external);
-            let theme = SettingsTheme::for_mode(is_light);
+            let theme = SettingsTheme::for_mode_with_accent(is_light, accent_rgb);
             apply_dwm_dark_mode(hwnd, is_light);
 
             let mut inner = SettingsWindowInner {
@@ -328,11 +329,12 @@ impl SettingsWindow {
                 let _ = InvalidateRect(hwnd, None, false);
             }
             logger::info(&format!(
-                "设置面板已打开: {}x{} px @ {:.0} DPI, theme={}",
+                "设置面板已打开: {}x{} px @ {:.0} DPI, theme={}, accent={}",
                 cw_px,
                 ch_px,
                 dpi,
-                if is_light { "light" } else { "dark" }
+                if is_light { "light" } else { "dark" },
+                if accent_rgb.is_some() { "wallpaper" } else { "default" }
             ));
             Ok(Self { hwnd, slot_ptr })
         })();
@@ -357,12 +359,19 @@ impl SettingsWindow {
         }
     }
 
-    pub fn apply_theme(&mut self, is_light: bool) {
-        // SAFETY: 仅在借用空闲时更新主题与标题栏深浅色并请求重绘。
+    pub fn apply_theme(&mut self, is_light: bool, accent_rgb: Option<[u8; 3]>) {
+        // SAFETY: 仅在借用空闲且色板确有变化时更新主题与标题栏深浅色并请求重绘。
         unsafe {
             if let Some(mut inner) = SettingsSlot::try_borrow(self.hwnd) {
-                inner.theme = SettingsTheme::for_mode(is_light);
-                apply_dwm_dark_mode(self.hwnd, is_light);
+                let next_theme = SettingsTheme::for_mode_with_accent(is_light, accent_rgb);
+                if inner.theme == next_theme {
+                    return;
+                }
+                let mode_changed = inner.theme.is_light != next_theme.is_light;
+                inner.theme = next_theme;
+                if mode_changed {
+                    apply_dwm_dark_mode(self.hwnd, is_light);
+                }
                 let _ = InvalidateRect(self.hwnd, None, false);
             }
         }
@@ -384,6 +393,7 @@ impl SettingsWindow {
         live_cfg: AppConfig,
         external: SettingsExternalState,
         is_light: bool,
+        accent_rgb: Option<[u8; 3]>,
     ) {
         // SAFETY: 外部流程修改磁盘配置后，同步基线/草稿、主题、语言文字缓存与窗口标题。
         unsafe {
@@ -391,8 +401,14 @@ impl SettingsWindow {
                 let prev_lang = inner.session.ui_lang();
                 inner.session.sync_from_external_config(live_cfg, external);
                 let next_lang = inner.session.ui_lang();
-                inner.theme = SettingsTheme::for_mode(is_light);
-                apply_dwm_dark_mode(self.hwnd, is_light);
+                let next_theme = SettingsTheme::for_mode_with_accent(is_light, accent_rgb);
+                if inner.theme != next_theme {
+                    let mode_changed = inner.theme.is_light != next_theme.is_light;
+                    inner.theme = next_theme;
+                    if mode_changed {
+                        apply_dwm_dark_mode(self.hwnd, is_light);
+                    }
+                }
                 if next_lang != prev_lang {
                     if let Ok(text) = SettingsTextCache::new(next_lang) {
                         inner.text = text;

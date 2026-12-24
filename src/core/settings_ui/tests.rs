@@ -920,3 +920,287 @@ fn switch_to_running_toggle_updates_draft_without_rescan_or_preview_and_lays_out
             .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
     );
 }
+
+#[test]
+fn hidden_apps_section_supports_empty_restore_all_cancel_and_rescan() {
+    // 空列表展示空态说明且不提供全部恢复按钮
+    let empty_session = SettingsSession::new(AppConfig::default(), sample_external());
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let frame = build_layout(760.0, 580.0, SettingsPage::ContentShortcuts, 0.0, &empty_session, lang);
+        let t = settings_texts(lang);
+        let sec = frame
+            .sections
+            .iter()
+            .find(|s| s.title == t.p2_sec_hidden)
+            .expect("hidden section");
+        assert!(sec.header_action.is_none());
+        assert_eq!(sec.rows.len(), 1);
+        assert!(matches!(
+            sec.rows[0].kind,
+            SettingsControlKind::EmptyHint { text } if text == t.p2_hidden_empty
+        ));
+    }
+
+    // 非空列表逐项展示恢复按钮与头部全部恢复动作
+    let mut cfg = sample_config();
+    cfg.filters.hidden_apps = vec!["Notepad".to_string(), "Paint".to_string(), "Calc".to_string()];
+    let mut session = SettingsSession::new(cfg.clone(), sample_external());
+    let frame = build_layout(760.0, 580.0, SettingsPage::ContentShortcuts, 0.0, &session, UiLang::ZhCn);
+    let t = settings_texts(UiLang::ZhCn);
+    let sec = frame
+        .sections
+        .iter()
+        .find(|s| s.title == t.p2_sec_hidden)
+        .expect("hidden section");
+    assert_eq!(
+        sec.header_action.as_ref().map(|a| a.id.clone()),
+        Some(SettingsHitId::HiddenAppRestoreAll)
+    );
+    assert_eq!(sec.rows.len(), 3);
+    assert!(frame.focus_order.contains(&SettingsHitId::HiddenAppRestoreAll));
+    assert!(frame.focus_order.contains(&SettingsHitId::HiddenAppRestore(0)));
+
+    // 越界索引安全忽略
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::HiddenAppRestore(99)))
+        .is_empty());
+    assert_eq!(session.draft.filters.hidden_apps.len(), 3);
+
+    // 单项恢复仅修改 draft，触发 needs_app_rescan，取消无损还原
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::HiddenAppRestore(1)))
+        .is_empty());
+    assert_eq!(session.draft.filters.hidden_apps, vec!["Notepad", "Calc"]);
+    assert_eq!(session.baseline.filters.hidden_apps.len(), 3);
+    assert!(session.is_dirty());
+    assert!(needs_app_rescan(&session.baseline, &session.draft));
+
+    let cancel = session.dispatch(SettingsAction::ClickCancel);
+    assert!(matches!(cancel.as_slice(), [SettingsEffect::CloseWindow]));
+    assert_eq!(session.draft.filters.hidden_apps, cfg.filters.hidden_apps);
+    assert!(!session.is_dirty());
+
+    // 键盘激活全部恢复清空 draft.filters.hidden_apps
+    let _ = session.dispatch(SettingsAction::SetFocus(Some(SettingsHitId::HiddenAppRestoreAll)));
+    assert!(handle_key(&mut session, &frame, SettingsKey::Space).is_empty());
+    assert!(session.draft.filters.hidden_apps.is_empty());
+    assert_eq!(session.baseline.filters.hidden_apps.len(), 3);
+    assert!(needs_app_rescan(&session.baseline, &session.draft));
+}
+
+#[test]
+fn folders_section_renders_directory_missing_and_group_rows_and_emits_add_folder() {
+    use crate::core::config::FolderConfig;
+
+    // 空列表仍保留「添加文件夹…」入口
+    let empty_session = SettingsSession::new(AppConfig::default(), sample_external());
+    let empty_frame = build_layout(
+        760.0,
+        580.0,
+        SettingsPage::ContentShortcuts,
+        0.0,
+        &empty_session,
+        UiLang::EnUs,
+    );
+    let t_en = settings_texts(UiLang::EnUs);
+    let empty_sec = empty_frame
+        .sections
+        .iter()
+        .find(|s| s.title == t_en.p2_sec_folders)
+        .expect("folders section");
+    assert_eq!(
+        empty_sec.header_action.as_ref().map(|a| a.id.clone()),
+        Some(SettingsHitId::AddFolder)
+    );
+    assert!(matches!(
+        empty_sec.rows[0].kind,
+        SettingsControlKind::EmptyHint { text } if text == t_en.p2_folders_empty
+    ));
+    assert!(!contains_cjk_or_fullwidth(&texts::app_group_member_count_note(1, UiLang::EnUs)));
+    assert!(!contains_cjk_or_fullwidth(&texts::app_group_member_count_note(3, UiLang::EnUs)));
+
+    // 混合目录型（含缺失标记）与虚拟应用分组
+    let mut cfg = sample_config();
+    cfg.folders = vec![
+        FolderConfig {
+            name: "Tools".to_string(),
+            kind: "directory".to_string(),
+            path: Some("C:\\Tools".to_string()),
+            ..Default::default()
+        },
+        FolderConfig {
+            name: "MissingDir".to_string(),
+            kind: "directory".to_string(),
+            path: Some("D:\\Gone\\Folder ".to_string()),
+            ..Default::default()
+        },
+        FolderConfig {
+            name: "Daily".to_string(),
+            kind: "app_group".to_string(),
+            app_names: vec!["Code".to_string(), "Terminal".to_string()],
+            ..Default::default()
+        },
+    ];
+    let mut ext = sample_external();
+    ext.missing_folder_paths.insert("d:\\gone\\folder".to_string());
+    let mut session = SettingsSession::new(cfg, ext);
+
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let frame = build_layout(640.0, 460.0, SettingsPage::ContentShortcuts, 0.0, &session, lang);
+        let t = settings_texts(lang);
+        let sec = frame
+            .sections
+            .iter()
+            .find(|s| s.title == t.p2_sec_folders)
+            .expect("folders section");
+        assert_eq!(sec.rows.len(), 3);
+        match &sec.rows[0].kind {
+            SettingsControlKind::ListEntryRow { title, subtitle, badge, badge_warning, .. } => {
+                assert_eq!(title, "Tools");
+                assert_eq!(subtitle, "C:\\Tools");
+                assert!(badge.is_none());
+                assert!(!badge_warning);
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+        match &sec.rows[1].kind {
+            SettingsControlKind::ListEntryRow { title, badge, badge_warning, .. } => {
+                assert_eq!(title, "MissingDir");
+                assert_eq!(badge.as_deref(), Some(t.p2_folder_missing));
+                assert!(*badge_warning);
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+        match &sec.rows[2].kind {
+            SettingsControlKind::ListEntryRow { title, subtitle, badge, badge_warning, .. } => {
+                assert_eq!(title, "Daily");
+                assert_eq!(subtitle, &texts::app_group_member_count_note(2, lang));
+                assert!(badge.is_none());
+                assert!(!badge_warning);
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+        assert!(frame.focus_order.contains(&SettingsHitId::AddFolder));
+        assert!(frame.focus_order.contains(&SettingsHitId::FolderRemove(2)));
+        for pair in sec.rows.windows(2) {
+            assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none());
+        }
+    }
+
+    // 键盘激活添加文件夹发出 RequestAddFolder
+    let frame = build_layout(760.0, 580.0, SettingsPage::ContentShortcuts, 0.0, &session, UiLang::ZhCn);
+    let _ = session.dispatch(SettingsAction::SetFocus(Some(SettingsHitId::AddFolder)));
+    let add_effects = handle_key(&mut session, &frame, SettingsKey::Enter);
+    assert!(matches!(add_effects.as_slice(), [SettingsEffect::RequestAddFolder]));
+
+    // 越界移除安全忽略，正常移除仅改 draft 并触发 needs_app_rescan
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::FolderRemove(99)))
+        .is_empty());
+    assert_eq!(session.draft.folders.len(), 3);
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::FolderRemove(1)))
+        .is_empty());
+    assert_eq!(session.draft.folders.len(), 2);
+    assert_eq!(session.baseline.folders.len(), 3);
+    assert!(needs_app_rescan(&session.baseline, &session.draft));
+}
+
+#[test]
+fn oklch_accent_sync_keeps_neutrals_and_enforces_wcag_aa_across_extreme_hues() {
+    for is_light in [true, false] {
+        let base = SettingsTheme::for_mode(is_light);
+        assert_eq!(SettingsTheme::for_mode_with_accent(is_light, None), base);
+        for gray in [[0, 0, 0], [128, 128, 128], [255, 255, 255], [100, 102, 101]] {
+            assert_eq!(
+                SettingsTheme::for_mode_with_accent(is_light, Some(gray)),
+                base,
+                "low-chroma {gray:?} must fall back (is_light={is_light})"
+            );
+        }
+
+        let samples: [(&str, [u8; 3]); 8] = [
+            ("#FFFF00", [0xFF, 0xFF, 0x00]),
+            ("#00FFFF", [0x00, 0xFF, 0xFF]),
+            ("#FF0000", [0xFF, 0x00, 0x00]),
+            ("#00FF00", [0x00, 0xFF, 0x00]),
+            ("#0000FF", [0x00, 0x00, 0xFF]),
+            ("#220833", [0x22, 0x08, 0x33]),
+            ("#FF6A00", [0xFF, 0x6A, 0x00]),
+            ("#FF88CC", [0xFF, 0x88, 0xCC]),
+        ];
+        for (hex, rgb) in samples {
+            let th = SettingsTheme::for_mode_with_accent(is_light, Some(rgb));
+            for c in th.all_colors() {
+                assert_eq!(c.a, 1.0, "{hex} is_light={is_light} must stay opaque");
+                assert!(c.r.is_finite() && c.g.is_finite() && c.b.is_finite());
+            }
+            // 中性表面色与语义警示色绝对不变
+            assert_eq!(th.window_bg, base.window_bg);
+            assert_eq!(th.sidebar_bg, base.sidebar_bg);
+            assert_eq!(th.sidebar_border, base.sidebar_border);
+            assert_eq!(th.nav_hover, base.nav_hover);
+            assert_eq!(th.card_bg, base.card_bg);
+            assert_eq!(th.card_border, base.card_border);
+            assert_eq!(th.divider, base.divider);
+            assert_eq!(th.footer_bg, base.footer_bg);
+            assert_eq!(th.footer_border, base.footer_border);
+            assert_eq!(th.text_primary, base.text_primary);
+            assert_eq!(th.text_secondary, base.text_secondary);
+            assert_eq!(th.text_disabled, base.text_disabled);
+            assert_eq!(th.text_on_danger, base.text_on_danger);
+            assert_eq!(th.control_bg, base.control_bg);
+            assert_eq!(th.control_hover, base.control_hover);
+            assert_eq!(th.control_border, base.control_border);
+            assert_eq!(th.control_disabled_bg, base.control_disabled_bg);
+            assert_eq!(th.control_disabled_border, base.control_disabled_border);
+            assert_eq!(th.toggle_off_track, base.toggle_off_track);
+            assert_eq!(th.toggle_off_border, base.toggle_off_border);
+            assert_eq!(th.toggle_off_knob, base.toggle_off_knob);
+            assert_eq!(th.danger, base.danger);
+            assert_eq!(th.danger_soft, base.danger_soft);
+            assert_eq!(th.warning, base.warning);
+            assert_eq!(th.warning_soft, base.warning_soft);
+            assert_eq!(th.scroll_track, base.scroll_track);
+            assert_eq!(th.scroll_thumb, base.scroll_thumb);
+
+            // 派生联动关系与 WCAG 4.5:1 硬约束
+            assert_ne!(th.accent_hover, th.accent, "{hex} hover must differ from accent");
+            assert_eq!(th.nav_indicator, th.accent);
+            assert_eq!(th.toggle_on_track, th.accent);
+            assert_eq!(th.toggle_on_knob, th.text_on_accent);
+            assert!(
+                th.accent.contrast_ratio(th.text_on_accent) >= 4.5,
+                "{hex} is_light={is_light} accent vs text_on_accent"
+            );
+            assert!(
+                th.accent_hover.contrast_ratio(th.text_on_accent) >= 4.5,
+                "{hex} is_light={is_light} accent_hover vs text_on_accent"
+            );
+            assert!(
+                th.accent.contrast_ratio(th.card_bg) >= 4.5,
+                "{hex} is_light={is_light} accent vs card_bg"
+            );
+            assert!(
+                th.accent.contrast_ratio(th.sidebar_bg) >= 4.5,
+                "{hex} is_light={is_light} accent vs sidebar_bg"
+            );
+            assert!(
+                th.toggle_on_track.contrast_ratio(th.toggle_on_knob) >= 4.5,
+                "{hex} is_light={is_light} toggle_on_track vs toggle_on_knob"
+            );
+            assert!(
+                th.focus_ring.contrast_ratio(th.card_bg) >= 4.5,
+                "{hex} is_light={is_light} focus_ring vs card_bg"
+            );
+            assert!(
+                th.text_primary.contrast_ratio(th.nav_active) >= 7.0,
+                "{hex} is_light={is_light} text_primary vs nav_active"
+            );
+            assert!(
+                th.text_primary.contrast_ratio(th.accent_soft) >= 7.0,
+                "{hex} is_light={is_light} text_primary vs accent_soft"
+            );
+        }
+    }
+}

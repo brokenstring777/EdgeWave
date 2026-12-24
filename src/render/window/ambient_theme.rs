@@ -172,7 +172,7 @@ impl WindowHost {
         if changed {
             let next_pal = self.resolve_palette();
             self.transition_palette_with_duration(next_pal, true, PALETTE_TRANSITION_AUTO_SEC);
-            self.sync_settings_theme_if_auto();
+            self.sync_settings_theme_from_host();
         }
     }
 

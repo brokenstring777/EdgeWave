@@ -88,6 +88,23 @@ pub(super) fn activate_control(
             session.draft.remove_custom_app_at(*idx);
             Vec::new()
         }
+        SettingsHitId::AddFolder => vec![SettingsEffect::RequestAddFolder],
+        SettingsHitId::FolderRemove(idx) => {
+            if *idx < session.draft.folders.len() {
+                session.draft.folders.remove(*idx);
+            }
+            Vec::new()
+        }
+        SettingsHitId::HiddenAppRestore(idx) => {
+            if *idx < session.draft.filters.hidden_apps.len() {
+                session.draft.filters.hidden_apps.remove(*idx);
+            }
+            Vec::new()
+        }
+        SettingsHitId::HiddenAppRestoreAll => {
+            session.draft.clear_hidden_apps();
+            Vec::new()
+        }
         SettingsHitId::AliasEdit(app_name) => {
             vec![SettingsEffect::RequestEditAliases(app_name.clone())]
         }
