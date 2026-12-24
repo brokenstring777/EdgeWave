@@ -1,0 +1,263 @@
+//! 设置面板中英双语独立文案表（不往 `src/core/i18n.rs` 塞入设置页长文案）。
+
+use crate::core::i18n::UiLang;
+
+macro_rules! define_settings_texts {
+    ($($field:ident: ($zh:literal, $en:literal)),+ $(,)?) => {
+        /// 设置面板 3 页全部静态文案。
+        #[derive(Debug)]
+        pub struct SettingsTexts {
+            $(pub $field: &'static str,)+
+        }
+
+        static ZH_SETTINGS_TEXTS: SettingsTexts = SettingsTexts { $($field: $zh,)+ };
+        static EN_SETTINGS_TEXTS: SettingsTexts = SettingsTexts { $($field: $en,)+ };
+
+        impl SettingsTexts {
+            #[cfg(test)]
+            pub(crate) fn all(&self) -> Vec<&'static str> {
+                vec![$(self.$field),+]
+            }
+        }
+    };
+}
+
+define_settings_texts! {
+    window_title: ("EdgeWave 设置", "EdgeWave Settings"),
+    nav_trigger_quiet: ("呼出与屏蔽", "Trigger & Quiet"),
+    nav_content_shortcuts: ("内容与习惯", "Content & Shortcuts"),
+    nav_appearance_backup: ("外观与备份", "Appearance & Backup"),
+
+    page1_subtitle: (
+        "控制贴边唤出方式、防误触缓冲与免打扰名单",
+        "Configure edge activation, accidental-trigger guards, and quiet list"
+    ),
+    page2_subtitle: (
+        "管理应用来源、自定义快捷方式、搜索别名与自选图标",
+        "Manage app sources, custom shortcuts, search aliases, and custom icons"
+    ),
+    page3_subtitle: (
+        "调整明暗主题、三档玻璃效果、空桌面时钟与本地备份",
+        "Adjust color mode, glass preset, desktop clock, and local backup"
+    ),
+
+    // 页面 1 分组与控件
+    p1_sec_edge: ("呼出位置与触发", "Edge Activation"),
+    p1_side_title: ("停靠侧边", "Dock Side"),
+    p1_side_desc: ("选择贴靠屏幕左侧或右侧唤出面板", "Choose left or right screen edge to trigger"),
+    p1_side_left: ("左侧", "Left"),
+    p1_side_right: ("右侧", "Right"),
+
+    p1_monitor_title: ("多屏策略", "Multi-Monitor Policy"),
+    p1_monitor_desc: ("在拼接多屏时限制是否仅主显示器触发", "Control whether only the primary display triggers"),
+    p1_monitor_all: ("全部外边缘", "All Outer Edges"),
+    p1_monitor_primary: ("仅主屏", "Primary Only"),
+
+    p1_sens_title: ("悬停展开速度", "Hover Open Speed"),
+    p1_sens_desc: ("光标贴边停顿多久后展开抽屉", "Delay before opening after hovering the edge"),
+    p1_sens_fast: ("快 (60ms)", "Fast (60ms)"),
+    p1_sens_standard: ("适中 (100ms)", "Balanced (100ms)"),
+    p1_sens_guarded: ("防误触 (180ms)", "Guarded (180ms)"),
+
+    p1_zone_title: ("触发区范围预设", "Trigger Zone Preset"),
+    p1_zone_desc: ("避开右上角关闭按钮、滚动条两端与任务栏", "Avoid close buttons, scrollbar ends, and taskbar"),
+    p1_zone_standard: ("常规 (16%–84%)", "Standard (16%-84%)"),
+    p1_zone_center: ("仅中部 (28%–72%)", "Center (28%-72%)"),
+
+    p1_release_guard_title: ("松手短缓冲", "Release Guard"),
+    p1_release_guard_desc: ("鼠标拖放松开后的防误触保护时长 (ms)", "Guard window after releasing a mouse button (ms)"),
+
+    p1_sec_hotkey: ("快捷键与全屏屏蔽", "Shortcut & Fullscreen"),
+    p1_hotkey_title: ("全局搜索快捷键", "Global Search Shortcut"),
+    p1_hotkey_desc: ("启用后可在任意应用中直接唤出搜索", "Summon search directly from any app"),
+    p1_hotkey_record: ("录制快捷键...", "Record..."),
+
+    p1_fullscreen_title: ("全屏自动隐藏", "Auto-Hide in Fullscreen"),
+    p1_fullscreen_desc: ("全屏游戏或视频期间自动屏蔽贴边唤出", "Suppress edge trigger during fullscreen apps"),
+
+    p1_sec_blacklist: ("免打扰进程黑名单", "Quiet Process Blacklist"),
+    p1_blacklist_empty: ("暂无免打扰进程；可通过托盘将前台应用加入", "No quiet processes yet; add one from the tray menu"),
+    p1_clear_all: ("清空全部", "Clear All"),
+    p1_remove: ("移除", "Remove"),
+
+    // 页面 2 分组与控件
+    p2_sec_sources: ("应用来源", "App Sources"),
+    p2_source_title: ("应用来源预设", "Source Preset"),
+    p2_source_desc: ("仅展示桌面图标，或包含开始菜单与商店应用", "Show desktop icons only, or include Start & Store"),
+    p2_source_desktop: ("仅桌面", "Desktop Only"),
+    p2_source_apps: ("全部应用", "All Apps"),
+
+    p2_uwp_title: ("包含微软商店应用", "Include Microsoft Store Apps"),
+    p2_uwp_desc: ("将已安装的 UWP / Store 应用纳入列表与搜索", "Include installed UWP / Store apps in list and search"),
+
+    p2_sec_custom: ("自定义快捷方式", "Custom Shortcuts"),
+    p2_add_shortcut: ("添加快捷方式...", "Add Shortcut..."),
+    p2_custom_empty: ("暂无自定义快捷方式", "No custom shortcuts yet"),
+    p2_path_ok: ("正常", "OK"),
+    p2_path_missing: ("路径失效", "Missing"),
+
+    p2_sec_aliases: ("搜索别名一览", "Search Aliases"),
+    p2_aliases_empty: ("暂无自定义搜索别名；可在应用右键菜单中添加", "No search aliases yet; add from an app's context menu"),
+    p2_edit: ("编辑...", "Edit..."),
+    p2_clear: ("清空", "Clear"),
+
+    p2_sec_icons: ("自选图标一览", "Custom Icons"),
+    p2_icons_empty: ("暂无自选图标；可在应用右键菜单中更换", "No custom icons yet; set one from an app's context menu"),
+    p2_restore_default: ("恢复默认", "Restore Default"),
+
+    p2_sec_health: ("路径体检", "Path Health Check"),
+    p2_health_title: ("检查并修复失效路径", "Check & Relocate Missing Paths"),
+    p2_health_desc: ("复用失效路径体检流程，逐项重定位且不静默删除", "Inspect broken entries and relocate without silent deletion"),
+    p2_health_btn: ("检查并修复失效路径...", "Check & Relocate..."),
+
+    // 页面 3 分组与控件
+    p3_sec_visual: ("主题与玻璃效果", "Theme & Glass"),
+    p3_theme_title: ("明暗模式", "Color Mode"),
+    p3_theme_desc: ("自动跟随背景亮度，或固定浅色 / 深色", "Match wallpaper luminance, or lock Light / Dark"),
+    p3_theme_auto: ("自动", "Auto"),
+    p3_theme_light: ("浅色", "Light"),
+    p3_theme_dark: ("深色", "Dark"),
+
+    p3_density_title: ("面板玻璃效果", "Panel Glass Effect"),
+    p3_density_desc: ("极简纯色关闭折射抓屏；不提供任意折射参数滑块", "Minimal disables backdrop capture; no arbitrary sliders"),
+    p3_density_minimal: ("极简纯色", "Minimal"),
+    p3_density_balanced: ("轻盈", "Balanced"),
+    p3_density_crystal: ("晶莹", "Crystal"),
+
+    p3_reflection_title: ("边缘高光强弱", "Edge Highlight"),
+    p3_reflection_desc: ("调整玻璃边缘反光与亮边存在感", "Adjust specular rim intensity on glass surfaces"),
+    p3_reflection_soft: ("柔和", "Soft"),
+    p3_reflection_crystal: ("晶莹", "Crystal"),
+    p3_reflection_subtle: ("微光", "Subtle"),
+
+    p3_icon_style_title: ("图标风格", "Icon Style"),
+    p3_icon_style_desc: ("统一图标底座形态，或保留原始轮廓", "Unify icon base shape or keep original silhouettes"),
+    p3_icon_liquid: ("液态玻璃底座", "Glass Base"),
+    p3_icon_squircle: ("圆角方底", "Squircle"),
+    p3_icon_original: ("原样", "Original"),
+
+    p3_bubble_title: ("滑动字母气泡", "Letter Scrub Bubble"),
+    p3_bubble_desc: ("拖动字母轨时在侧边显示当前定位字母", "Show floating letter indicator while scrubbing the rail"),
+
+    p3_accent_title: ("高亮随壁纸", "Tint Accents to Wallpaper"),
+    p3_accent_desc: ("提取壁纸主题色用于强调色与滚动条", "Adapt accent highlights and scrollbar to wallpaper"),
+
+    p3_sec_ambient: ("空桌面欣赏模式", "Desktop Ambient Mode"),
+    p3_ambient_title: ("启用空桌面欣赏模式", "Enable Desktop Ambient Mode"),
+    p3_ambient_desc: ("纯桌面露出时以无暗幕极简时钟浮现", "Show minimal clock when the desktop is exposed"),
+    p3_clock_only_title: ("纯时钟档", "Clock Only"),
+    p3_clock_only_desc: ("仅显示时钟与日期，隐藏常用应用列表", "Show only time and date without favorites list"),
+    p3_clock_fmt_title: ("时钟制式", "Clock Format"),
+    p3_clock_fmt_desc: ("选择跟随系统区域设置或固定 24h / 12h", "Follow system locale or lock 24h / 12h display"),
+    p3_clock_auto: ("跟随系统", "System"),
+    p3_clock_24h: ("24 小时制", "24-Hour"),
+    p3_clock_12h: ("12 小时制", "12-Hour"),
+
+    p3_sec_runtime: ("刷新、省电与系统", "Refresh, Power & System"),
+    p3_live_title: ("动态壁纸玻璃刷新", "Live Wallpaper Refresh"),
+    p3_live_desc: ("仅在非极简档位下按固定节拍同步折射背景", "Sync refraction background on a fixed interval"),
+    p3_live_off: ("关闭", "Off"),
+    p3_live_eco: ("1.5s", "1.5s"),
+    p3_live_standard: ("0.85s", "0.85s"),
+    p3_live_fast: ("0.5s", "0.5s"),
+
+    p3_power_title: ("电池与节能自动省电", "Auto Power Saver"),
+    p3_power_desc: ("电池放慢刷新、节能临时切极简，绝不改写保存配置", "Throttle on battery and soften in saver without mutating config"),
+
+    p3_autostart_title: ("开机自启", "Start with Windows"),
+    p3_autostart_desc: ("系统级只读状态；切换将直接更新开机启动项", "System state; toggling updates the Windows startup entry"),
+
+    p3_lang_title: ("界面语言", "Interface Language"),
+    p3_lang_desc: ("选择主面板与设置窗口的界面语言", "Select bilingual copy for panel and settings"),
+    p3_lang_auto: ("跟随系统", "System"),
+    p3_lang_zh: ("中文", "中文"),
+    p3_lang_en: ("English", "English"),
+
+    p3_sec_backup: ("配置备份与迁移", "Config Backup & Migration"),
+    p3_backup_desc: ("导出默认不含最近启动记录；导入前自动留底", "Exports omit recent launches; pre-import backup is automatic"),
+    p3_backup_export: ("导出配置备份...", "Export Backup..."),
+    p3_backup_import: ("导入配置备份...", "Import Backup..."),
+    p3_backup_restore: ("恢复导入前备份...", "Restore Pre-Import..."),
+
+    // 底部固定栏
+    footer_synced: ("已与当前配置同步", "All changes saved"),
+    footer_dirty: ("有未保存更改", "Unsaved changes"),
+    footer_previewing: ("预览中 · 未保存", "Previewing · Unsaved"),
+    footer_preview_stale: ("预览已过期 · 点「预览效果」刷新", "Preview outdated · Click Preview"),
+    footer_preview_btn: ("预览效果", "Preview"),
+    footer_cancel_btn: ("取消", "Cancel"),
+    footer_apply_btn: ("保存并应用", "Apply"),
+}
+
+/// 获取指定界面语言的设置面板静态文案表。
+pub fn settings_texts(lang: UiLang) -> &'static SettingsTexts {
+    match lang {
+        UiLang::ZhCn => &ZH_SETTINGS_TEXTS,
+        UiLang::EnUs => &EN_SETTINGS_TEXTS,
+    }
+}
+
+/// 自定义触发区区间只读提示文案（不覆盖用户自定义值）。
+pub fn custom_trigger_zone_note(range: [f32; 2], lang: UiLang) -> String {
+    let start_pct = (range[0] * 100.0).round().clamp(0.0, 100.0) as i32;
+    let end_pct = (range[1] * 100.0).round().clamp(0.0, 100.0) as i32;
+    match lang {
+        UiLang::ZhCn => format!("当前自定义区间：{start_pct}%–{end_pct}%（未覆盖）"),
+        UiLang::EnUs => format!("Current custom range: {start_pct}%-{end_pct}% (preserved)"),
+    }
+}
+
+/// 自定义悬停毫秒数只读提示文案。
+pub fn custom_hover_delay_note(ms: u64, lang: UiLang) -> String {
+    match lang {
+        UiLang::ZhCn => format!("当前自定义值：{ms}ms（未覆盖）"),
+        UiLang::EnUs => format!("Current custom value: {ms}ms (preserved)"),
+    }
+}
+
+/// 自定义动态刷新间隔只读提示文案。
+pub fn custom_live_interval_note(ms: u64, lang: UiLang) -> String {
+    match lang {
+        UiLang::ZhCn => format!("当前自定义节拍：{ms}ms（未覆盖）"),
+        UiLang::EnUs => format!("Current custom interval: {ms}ms (preserved)"),
+    }
+}
+
+/// 自定义应用来源值只读提示文案。
+pub fn custom_source_note(raw_source: &str, lang: UiLang) -> String {
+    let shown = raw_source.trim();
+    match lang {
+        UiLang::ZhCn => format!("当前配置来源：{shown}"),
+        UiLang::EnUs => format!("Current source value: {shown}"),
+    }
+}
+
+/// 全局热键当前键位与冲突状态文案。
+pub fn hotkey_status_note(label: &str, conflict: bool, lang: UiLang) -> String {
+    match (lang, conflict) {
+        (UiLang::ZhCn, true) => format!("当前键位：{label}（冲突）"),
+        (UiLang::ZhCn, false) => format!("当前键位：{label}"),
+        (UiLang::EnUs, true) => format!("Current: {label} (conflict)"),
+        (UiLang::EnUs, false) => format!("Current: {label}"),
+    }
+}
+
+/// 失效路径体检数量摘要文案。
+pub fn missing_paths_badge(count: usize, lang: UiLang) -> String {
+    match (lang, count) {
+        (UiLang::ZhCn, 0) => "未发现失效路径".to_string(),
+        (UiLang::ZhCn, n) => format!("发现 {n} 项失效路径"),
+        (UiLang::EnUs, 0) => "No missing paths".to_string(),
+        (UiLang::EnUs, 1) => "1 missing path".to_string(),
+        (UiLang::EnUs, n) => format!("{n} missing paths"),
+    }
+}
+
+/// 松手短缓冲值显示文本。
+pub fn format_ms_value(ms: u64, lang: UiLang) -> String {
+    match (lang, ms) {
+        (UiLang::ZhCn, 0) => "0 ms（关）".to_string(),
+        (UiLang::EnUs, 0) => "0 ms (Off)".to_string(),
+        (_, n) => format!("{n} ms"),
+    }
+}

@@ -1,0 +1,694 @@
+use super::*;
+use crate::core::ambient_clock::AmbientClockFormat;
+use crate::core::config::{
+    AppConfig, CustomAppConfig, LiveBackdropIntervalPreset, OverrideEntry, SensitivityPreset,
+    SourcePreset, TriggerZonePreset,
+};
+use crate::core::i18n::{LanguagePref, UiLang};
+use crate::core::icon_normalize::IconStyle;
+use crate::core::model::RectF;
+use crate::core::qyin_glass::{GlassDensity, GlassReflection};
+
+fn sample_config() -> AppConfig {
+    let mut cfg = AppConfig::default();
+    cfg.edge.fullscreen_blacklist = vec!["cs2.exe".to_string(), "vlc.exe".to_string()];
+    cfg.custom_apps = vec![
+        CustomAppConfig {
+            name: "Demo Tool".to_string(),
+            path: "C:\\Tools\\demo.exe".to_string(),
+        },
+        CustomAppConfig {
+            name: "Broken App".to_string(),
+            path: "D:\\Missing\\app.exe".to_string(),
+        },
+    ];
+    cfg.favorites.apps = vec!["Demo Tool".to_string()];
+    cfg.overrides.insert(
+        "WeChat".to_string(),
+        OverrideEntry {
+            aliases: vec!["wx".to_string(), "weixin".to_string()],
+            custom_icon: Some("C:\\Icons\\wechat.png".to_string()),
+            ..Default::default()
+        },
+    );
+    cfg.overrides.insert(
+        "Code".to_string(),
+        OverrideEntry {
+            aliases: vec!["vscode".to_string()],
+            ..Default::default()
+        },
+    );
+    cfg
+}
+
+fn sample_external() -> SettingsExternalState {
+    let mut ext = SettingsExternalState {
+        autostart_enabled: false,
+        has_pre_import_backup: true,
+        hotkey_label: "Ctrl+Alt+Space".to_string(),
+        hotkey_conflict: true,
+        missing_path_count: 1,
+        ..Default::default()
+    };
+    ext.missing_custom_paths
+        .insert("d:\\missing\\app.exe".to_string());
+    ext
+}
+
+fn assert_rect_valid(r: RectF, label: &str) {
+    assert!(
+        r.x.is_finite() && r.y.is_finite() && r.w.is_finite() && r.h.is_finite(),
+        "non-finite rect {label}: {r:?}"
+    );
+    assert!(r.w >= 0.0 && r.h >= 0.0, "negative size {label}: {r:?}");
+}
+
+fn collect_all_rects(frame: &SettingsLayoutFrame) -> Vec<(String, RectF)> {
+    let mut out = vec![
+        ("window".into(), frame.window_rect),
+        ("sidebar".into(), frame.sidebar_rect),
+        ("content_clip".into(), frame.content_clip_rect),
+        ("page_title".into(), frame.page_title_rect),
+        ("footer".into(), frame.footer_rect),
+        ("footer_status".into(), frame.footer_status_rect),
+    ];
+    if let Some(r) = frame.scrollbar_track_rect {
+        out.push(("scroll_track".into(), r));
+    }
+    if let Some(r) = frame.scrollbar_thumb_rect {
+        out.push(("scroll_thumb".into(), r));
+    }
+    for (i, n) in frame.nav_items.iter().enumerate() {
+        out.push((format!("nav_{i}"), n.rect));
+    }
+    for (i, b) in frame.footer_buttons.iter().enumerate() {
+        out.push((format!("footer_btn_{i}"), b.rect));
+    }
+    for (si, sec) in frame.sections.iter().enumerate() {
+        out.push((format!("sec_{si}_hdr"), sec.header_rect));
+        out.push((format!("sec_{si}_card"), sec.card_rect));
+        if let Some(a) = &sec.header_action {
+            out.push((format!("sec_{si}_act"), a.rect));
+        }
+        for (ri, row) in sec.rows.iter().enumerate() {
+            out.push((format!("sec_{si}_row_{ri}"), row.rect));
+            match &row.kind {
+                SettingsControlKind::ToggleSwitch { switch_rect, .. } => {
+                    out.push((format!("s{si}r{ri}_sw"), *switch_rect));
+                }
+                SettingsControlKind::SegmentedChoice { options, .. } => {
+                    for (oi, opt) in options.iter().enumerate() {
+                        out.push((format!("s{si}r{ri}_seg_{oi}"), opt.rect));
+                    }
+                }
+                SettingsControlKind::NumericStepper {
+                    dec_rect,
+                    value_rect,
+                    inc_rect,
+                    ..
+                } => {
+                    out.push((format!("s{si}r{ri}_dec"), *dec_rect));
+                    out.push((format!("s{si}r{ri}_val"), *value_rect));
+                    out.push((format!("s{si}r{ri}_inc"), *inc_rect));
+                }
+                SettingsControlKind::ActionButton { button_rect, .. } => {
+                    out.push((format!("s{si}r{ri}_btn"), *button_rect));
+                }
+                SettingsControlKind::ActionGroup { buttons }
+                | SettingsControlKind::ListEntryRow {
+                    actions: buttons, ..
+                } => {
+                    for (bi, b) in buttons.iter().enumerate() {
+                        out.push((format!("s{si}r{ri}_b_{bi}"), b.rect));
+                    }
+                }
+                SettingsControlKind::EmptyHint { .. } => {}
+            }
+        }
+    }
+    out
+}
+
+fn contains_cjk_or_fullwidth(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(
+            c,
+            '\u{3000}'..='\u{303F}'
+                | '\u{3400}'..='\u{4DBF}'
+                | '\u{4E00}'..='\u{9FFF}'
+                | '\u{F900}'..='\u{FAFF}'
+                | '\u{FF00}'..='\u{FFEF}'
+        )
+    })
+}
+
+#[test]
+fn non_visual_draft_change_does_not_mutate_baseline_or_enable_preview() {
+    let base = AppConfig::default();
+    let mut session = SettingsSession::new(base.clone(), SettingsExternalState::default());
+    assert!(!session.is_dirty());
+    assert!(!session.can_preview());
+    assert_eq!(session.footer_status(), FooterStatus::Synced);
+    assert!(session.dispatch(SettingsAction::ClickPreview).is_empty());
+    assert!(session.dispatch(SettingsAction::ClickApply).is_empty());
+
+    let effects = session.dispatch(SettingsAction::ClickControl(SettingsHitId::SideRight));
+    assert!(effects.is_empty());
+    assert_eq!(session.baseline.edge.side, "left");
+    assert_eq!(session.draft.edge.side, "right");
+    assert!(session.is_dirty());
+    assert!(!session.has_previewable_visual_diff());
+    assert!(!session.can_preview());
+    assert_eq!(session.footer_status(), FooterStatus::Dirty);
+    assert!(session.dispatch(SettingsAction::ClickPreview).is_empty());
+}
+
+#[test]
+fn visual_preview_stale_cancel_revert_and_commit_lifecycle() {
+    let mut session = SettingsSession::new(AppConfig::default(), SettingsExternalState::default());
+
+    let e = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Theme(
+        ThemeChoice::Dark,
+    )));
+    assert!(e.is_empty());
+    assert!(session.has_previewable_visual_diff());
+    assert!(session.can_preview());
+
+    let e = session.dispatch(SettingsAction::ClickPreview);
+    assert_eq!(e.len(), 1);
+    match &e[0] {
+        SettingsEffect::PreviewConfig(cfg) => assert_eq!(cfg.appearance.theme, "dark"),
+        other => panic!("expected PreviewConfig, got {other:?}"),
+    }
+    assert!(session.is_previewing());
+    assert!(!session.is_preview_stale());
+    assert_eq!(session.footer_status(), FooterStatus::Previewing);
+    assert_eq!(session.baseline.appearance.theme, "auto");
+
+    // 预览态下继续改视觉项只标记过期，不自动重刷主面板
+    let e = session.dispatch(SettingsAction::ClickControl(SettingsHitId::GlassDensity(
+        GlassDensity::Minimal,
+    )));
+    assert!(e.is_empty());
+    assert!(session.is_preview_stale());
+    assert_eq!(session.footer_status(), FooterStatus::PreviewStale);
+
+    // 再次点击预览刷新快照
+    let e = session.dispatch(SettingsAction::ClickPreview);
+    assert!(matches!(e.as_slice(), [SettingsEffect::PreviewConfig(cfg)] if cfg.appearance.glass_density == "minimal"));
+    assert!(!session.is_preview_stale());
+
+    // 将视觉项改回基线，仍在预览态且标记过期（允许再次预览或取消还原）
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Theme(
+        ThemeChoice::Auto,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::GlassDensity(
+        GlassDensity::Crystal,
+    )));
+    assert!(session.is_previewing());
+    assert!(session.is_preview_stale());
+    assert!(session.can_preview());
+
+    // 取消必发出 RevertPreview(baseline) 并关闭窗口
+    let cancel_effects = session.dispatch(SettingsAction::ClickCancel);
+    assert_eq!(cancel_effects.len(), 2);
+    assert!(matches!(&cancel_effects[0], SettingsEffect::RevertPreview(cfg) if cfg.appearance.theme == "auto"));
+    assert!(matches!(&cancel_effects[1], SettingsEffect::CloseWindow));
+    assert!(!session.is_previewing());
+    assert!(!session.is_dirty());
+
+    // 提交路径：未调 mark_committed 前 baseline 不变，调用后归零
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Theme(
+        ThemeChoice::Light,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickPreview);
+    let apply_effects = session.dispatch(SettingsAction::ClickApply);
+    assert!(matches!(apply_effects.as_slice(), [SettingsEffect::CommitConfig(cfg)] if cfg.appearance.theme == "light"));
+    assert_eq!(session.baseline.appearance.theme, "auto");
+    session.mark_committed();
+    assert_eq!(session.baseline.appearance.theme, "light");
+    assert!(!session.is_dirty());
+    assert!(!session.is_previewing());
+    assert_eq!(session.footer_status(), FooterStatus::Synced);
+}
+
+#[test]
+fn cancel_without_preview_only_closes_window_and_discards_draft() {
+    let mut session = SettingsSession::new(AppConfig::default(), SettingsExternalState::default());
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::MonitorPrimary));
+    let effects = session.dispatch(SettingsAction::RequestClose);
+    assert!(matches!(effects.as_slice(), [SettingsEffect::CloseWindow]));
+    assert!(!session.draft.edge.primary_monitor_only);
+    assert!(!session.is_dirty());
+}
+
+#[test]
+fn page1_controls_and_custom_trigger_zone_preservation() {
+    let mut base = sample_config();
+    base.edge.vertical_range = [0.10, 0.90];
+    base.edge.release_guard_ms = 350;
+    let mut session = SettingsSession::new(base, sample_external());
+
+    // 自定义触发区初始只读保留，构建布局不覆写且不选中任何预设
+    let frame = build_layout(760.0, 580.0, SettingsPage::TriggerQuiet, 0.0, &session, UiLang::ZhCn);
+    assert_eq!(session.draft.edge.vertical_range, [0.10, 0.90]);
+    let zone_row = frame.sections[0]
+        .rows
+        .iter()
+        .find(|r| r.label == settings_texts(UiLang::ZhCn).p1_zone_title)
+        .expect("trigger zone row");
+    assert!(zone_row.note.as_deref().unwrap_or("").contains("10%–90%"));
+    assert!(matches!(
+        zone_row.kind,
+        SettingsControlKind::SegmentedChoice {
+            selected_index: None,
+            ..
+        }
+    ));
+
+    // 松手短缓冲步进与上下夹紧
+    assert_eq!(step_release_guard_down(0), 0);
+    assert_eq!(step_release_guard_up(0), 150);
+    assert_eq!(step_release_guard_up(150), 350);
+    assert_eq!(step_release_guard_up(350), 600);
+    assert_eq!(step_release_guard_up(600), 1000);
+    assert_eq!(step_release_guard_up(1000), 1000);
+    assert_eq!(step_release_guard_down(500), 350);
+    assert_eq!(step_release_guard_up(500), 600);
+    assert_eq!(step_release_guard_up(1500), 1500);
+    assert_eq!(step_release_guard_down(1500), 1000);
+
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::SideRight));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::MonitorPrimary));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Sensitivity(
+        SensitivityPreset::Guarded,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::TriggerZone(
+        TriggerZonePreset::CenterGuarded,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::ReleaseGuardInc));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::HotkeyToggle));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::IgnoreFullscreenToggle,
+    ));
+    let rec = session.dispatch(SettingsAction::ClickControl(SettingsHitId::HotkeyRecord));
+    assert!(matches!(rec.as_slice(), [SettingsEffect::RequestHotkeyRecorder]));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::BlacklistRemove(0),
+    ));
+
+    assert_eq!(session.draft.edge.side, "right");
+    assert!(session.draft.edge.primary_monitor_only);
+    assert_eq!(session.draft.edge.hover_delay_ms, 180);
+    assert_eq!(session.draft.edge.vertical_range, [0.28, 0.72]);
+    assert_eq!(session.draft.edge.release_guard_ms, 600);
+    assert!(session.draft.is_hotkey_enabled());
+    assert!(!session.draft.edge.ignore_fullscreen);
+    assert_eq!(session.draft.edge.fullscreen_blacklist, vec!["vlc.exe"]);
+
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::BlacklistClearAll,
+    ));
+    assert!(session.draft.edge.fullscreen_blacklist.is_empty());
+}
+
+#[test]
+fn page2_and_page3_controls_mutate_draft_or_emit_host_effects() {
+    let mut session = SettingsSession::new(sample_config(), sample_external());
+
+    // Page 2
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::IncludeUwpToggle));
+    assert_eq!(session.draft.filters.source, "desktop+uwp");
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::IncludeUwpToggle));
+    assert_eq!(session.draft.filters.source, "desktop");
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::SourcePreset(
+        SourcePreset::Apps,
+    )));
+    assert_eq!(session.draft.filters.source, "apps");
+    assert!(session.draft.should_scan_uwp());
+
+    let e_add = session.dispatch(SettingsAction::ClickControl(SettingsHitId::AddCustomShortcut));
+    assert!(matches!(e_add.as_slice(), [SettingsEffect::RequestAddCustomShortcut]));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::CustomShortcutRemove(0),
+    ));
+    assert_eq!(session.draft.custom_apps.len(), 1);
+    assert!(session.draft.favorites.apps.is_empty());
+
+    let e_edit = session.dispatch(SettingsAction::ClickControl(SettingsHitId::AliasEdit(
+        "WeChat".to_string(),
+    )));
+    assert!(matches!(e_edit.as_slice(), [SettingsEffect::RequestEditAliases(name)] if name == "WeChat"));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::AliasClear(
+        "Code".to_string(),
+    )));
+    assert!(!session.draft.overrides.contains_key("Code"));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::IconOverrideRestore("WeChat".to_string()),
+    ));
+    assert!(session.draft.app_custom_icon("WeChat").is_none());
+    let e_check = session.dispatch(SettingsAction::ClickControl(SettingsHitId::CheckMissingPaths));
+    assert!(matches!(e_check.as_slice(), [SettingsEffect::RequestCheckMissingPaths]));
+
+    // Page 3
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::GlassDensity(
+        GlassDensity::Balanced,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::GlassReflection(
+        GlassReflection::Crystal,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::IconStyle(
+        IconStyle::Original,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::RailScrubBubbleToggle,
+    ));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::WallpaperAccentToggle,
+    ));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::DesktopAmbientToggle,
+    ));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::AmbientClockOnlyToggle,
+    ));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::AmbientClockFormat(AmbientClockFormat::H12),
+    ));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::LiveBackdrop(
+        Some(LiveBackdropIntervalPreset::Fast),
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::AutoPowerSaverToggle,
+    ));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Language(
+        LanguagePref::EnUs,
+    )));
+
+    assert_eq!(session.draft.resolved_glass_density(), GlassDensity::Balanced);
+    assert_eq!(session.draft.resolved_glass_reflection(), GlassReflection::Crystal);
+    assert_eq!(session.draft.resolved_icon_style(), IconStyle::Original);
+    assert!(session.draft.appearance.rail_scrub_bubble);
+    assert!(session.draft.appearance.follow_wallpaper_accent);
+    assert!(session.draft.appearance.desktop_ambient);
+    assert!(session.draft.appearance.ambient_clock_only);
+    assert_eq!(session.draft.resolved_ambient_clock_format(), AmbientClockFormat::H12);
+    assert!(session.draft.appearance.live_backdrop_refresh);
+    assert_eq!(session.draft.resolved_live_backdrop_interval_ms(), 500);
+    assert!(!session.draft.appearance.auto_power_saver);
+    assert_eq!(session.draft.resolved_language_pref(), LanguagePref::EnUs);
+
+    // 开机自启为只读系统态，仅发请求不脏配置
+    let base_before = session.draft.clone();
+    let e_auto = session.dispatch(SettingsAction::ClickControl(SettingsHitId::AutostartToggle));
+    assert!(matches!(e_auto.as_slice(), [SettingsEffect::RequestToggleAutostart(true)]));
+    assert!(config_eq(&session.draft, &base_before));
+
+    assert!(matches!(
+        session.dispatch(SettingsAction::ClickControl(SettingsHitId::BackupExport)).as_slice(),
+        [SettingsEffect::RequestExportBackup]
+    ));
+    assert!(matches!(
+        session.dispatch(SettingsAction::ClickControl(SettingsHitId::BackupImport)).as_slice(),
+        [SettingsEffect::RequestImportBackup]
+    ));
+    assert!(matches!(
+        session.dispatch(SettingsAction::ClickControl(SettingsHitId::BackupRestore)).as_slice(),
+        [SettingsEffect::RequestRestorePreImportBackup]
+    ));
+    session.external.has_pre_import_backup = false;
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::BackupRestore))
+        .is_empty());
+}
+
+#[test]
+fn layout_geometry_has_no_negative_rects_or_region_overlaps() {
+    let session = SettingsSession::new(sample_config(), sample_external());
+    for (w, h) in [(640.0, 460.0), (760.0, 580.0)] {
+        for lang in [UiLang::ZhCn, UiLang::EnUs] {
+            for page in SettingsPage::ALL {
+                let frame = build_layout(w, h, page, 0.0, &session, lang);
+                for (name, rect) in collect_all_rects(&frame) {
+                    assert_rect_valid(rect, &format!("{w}x{h} {lang:?} {page:?} {name}"));
+                }
+                assert!(rect_intersect(frame.sidebar_rect, frame.content_clip_rect).is_none());
+                assert!(rect_intersect(frame.sidebar_rect, frame.footer_rect).is_none());
+                assert!(rect_intersect(frame.content_clip_rect, frame.footer_rect).is_none());
+
+                for pair in frame.nav_items.windows(2) {
+                    assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none(), "nav overlap at {w}x{h}");
+                }
+                for pair in frame.sections.windows(2) {
+                    assert!(
+                        rect_intersect(pair[0].card_rect, pair[1].header_rect).is_none(),
+                        "section overlap at {w}x{h} {lang:?} {page:?}"
+                    );
+                }
+                for sec in &frame.sections {
+                    for pair in sec.rows.windows(2) {
+                        assert!(
+                            rect_intersect(pair[0].rect, pair[1].rect).is_none(),
+                            "row overlap at {w}x{h} {lang:?} {page:?}"
+                        );
+                    }
+                    for row in &sec.rows {
+                        match &row.kind {
+                            SettingsControlKind::SegmentedChoice { options, .. } => {
+                                for pair in options.windows(2) {
+                                    assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none());
+                                }
+                            }
+                            SettingsControlKind::NumericStepper { dec_rect, value_rect, inc_rect, .. } => {
+                                assert!(rect_intersect(*dec_rect, *value_rect).is_none());
+                                assert!(rect_intersect(*value_rect, *inc_rect).is_none());
+                                assert!(rect_intersect(*dec_rect, *inc_rect).is_none());
+                            }
+                            SettingsControlKind::ActionGroup { buttons }
+                            | SettingsControlKind::ListEntryRow { actions: buttons, .. } => {
+                                for pair in buttons.windows(2) {
+                                    assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none());
+                                }
+                            }
+                            SettingsControlKind::ToggleSwitch { .. }
+                            | SettingsControlKind::ActionButton { .. }
+                            | SettingsControlKind::EmptyHint { .. } => {}
+                        }
+                    }
+                }
+                for pair in frame.footer_buttons.windows(2) {
+                    assert!(
+                        rect_intersect(pair[0].rect, pair[1].rect).is_none(),
+                        "footer buttons overlap at {w}x{h}"
+                    );
+                }
+                assert!(
+                    rect_intersect(frame.footer_status_rect, frame.footer_buttons[0].rect)
+                        .is_none()
+                );
+
+                let bottom_frame = build_layout(w, h, page, 999_999.0, &session, lang);
+                assert!((bottom_frame.scroll_y - bottom_frame.max_scroll).abs() < 1e-3);
+                let neg_frame = build_layout(w, h, page, -120.0, &session, lang);
+                assert_eq!(neg_frame.scroll_y, 0.0);
+                let nan_frame = build_layout(w, h, page, f32::NAN, &session, lang);
+                assert_eq!(nan_frame.scroll_y, 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn hit_test_respects_scroll_clip_and_footer_priority() {
+    let session = SettingsSession::new(sample_config(), sample_external());
+    let top = build_layout(640.0, 460.0, SettingsPage::AppearanceBackup, 0.0, &session, UiLang::EnUs);
+    assert!(top.max_scroll > 50.0);
+
+    // 滚动到底部后，顶部 Theme 控件离开视口，不可命中
+    let theme_id = SettingsHitId::Theme(ThemeChoice::Auto);
+    let bottom = build_layout(
+        640.0,
+        460.0,
+        SettingsPage::AppearanceBackup,
+        top.max_scroll,
+        &session,
+        UiLang::EnUs,
+    );
+    let (offscreen_rect, true) = bottom.control_rect(&theme_id).expect("theme rect") else {
+        panic!("theme must be in content");
+    };
+    assert!(offscreen_rect.y + offscreen_rect.h <= bottom.content_clip_rect.y);
+    assert!(bottom
+        .hit_test(offscreen_rect.x + 4.0, offscreen_rect.y + 4.0)
+        .is_none());
+
+    // 底部 Cancel 按钮始终优先命中，禁用 Apply 按钮阻断穿透返回 None
+    let cancel = bottom
+        .footer_buttons
+        .iter()
+        .find(|b| b.id == SettingsHitId::FooterCancel)
+        .expect("cancel");
+    let hit = bottom.hit_test(cancel.rect.x + 10.0, cancel.rect.y + 10.0);
+    assert_eq!(
+        hit.map(|h| (h.id, h.region)),
+        Some((SettingsHitId::FooterCancel, HitRegion::Footer))
+    );
+
+    let apply = bottom
+        .footer_buttons
+        .iter()
+        .find(|b| b.id == SettingsHitId::FooterApply)
+        .expect("apply");
+    assert!(!apply.enabled);
+    assert!(bottom
+        .hit_test(apply.rect.x + 10.0, apply.rect.y + 10.0)
+        .is_none());
+
+    // 键盘 Tab 环绕与滚动防遮挡
+    let mut kb = SettingsSession::new(sample_config(), sample_external());
+    let first = handle_key(&mut kb, &top, SettingsKey::Tab);
+    assert!(first.is_empty());
+    assert_eq!(kb.focused_id, top.focus_order.first().cloned());
+    let _ = handle_key(&mut kb, &top, SettingsKey::ShiftTab);
+    assert_eq!(kb.focused_id, top.focus_order.last().cloned());
+}
+
+#[test]
+fn bilingual_texts_are_non_empty_and_english_is_cjk_clean() {
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let table = settings_texts(lang);
+        for (idx, s) in table.all().iter().enumerate() {
+            assert!(!s.trim().is_empty(), "empty text lang={lang:?} idx={idx}");
+        }
+    }
+    let en = settings_texts(UiLang::EnUs);
+    let whitelist = [en.p3_lang_zh];
+    assert_eq!(en.p3_lang_zh, "中文");
+    for (idx, s) in en.all().iter().enumerate() {
+        if whitelist.contains(s) {
+            continue;
+        }
+        assert!(
+            !contains_cjk_or_fullwidth(s),
+            "unexpected CJK/fullwidth in EnUs idx={idx}: {s:?}"
+        );
+    }
+    let formatted = [
+        custom_trigger_zone_note([0.10, 0.90], UiLang::EnUs),
+        custom_hover_delay_note(140, UiLang::EnUs),
+        custom_live_interval_note(650, UiLang::EnUs),
+        custom_source_note("desktop+uwp", UiLang::EnUs),
+        hotkey_status_note("Alt+Z", true, UiLang::EnUs),
+        missing_paths_badge(0, UiLang::EnUs),
+        missing_paths_badge(1, UiLang::EnUs),
+        missing_paths_badge(3, UiLang::EnUs),
+        format_ms_value(0, UiLang::EnUs),
+        format_ms_value(350, UiLang::EnUs),
+    ];
+    for s in formatted {
+        assert!(!s.trim().is_empty());
+        assert!(!contains_cjk_or_fullwidth(&s), "unexpected CJK in {s:?}");
+    }
+}
+
+#[test]
+fn solid_theme_tokens_are_opaque_and_meet_wcag_contrast() {
+    for theme in [SettingsTheme::light(), SettingsTheme::dark()] {
+        for c in theme.all_colors() {
+            assert_eq!(c.a, 1.0, "settings theme must stay pure opaque solid");
+        }
+        for bg in [
+            theme.window_bg,
+            theme.sidebar_bg,
+            theme.card_bg,
+            theme.footer_bg,
+        ] {
+            let primary_cr = theme.text_primary.contrast_ratio(bg);
+            let secondary_cr = theme.text_secondary.contrast_ratio(bg);
+            assert!(primary_cr >= 4.5, "primary contrast {primary_cr:.2} is_light={}", theme.is_light);
+            assert!(secondary_cr >= 4.5, "secondary contrast {secondary_cr:.2} is_light={}", theme.is_light);
+        }
+        assert!(theme.text_on_accent.contrast_ratio(theme.accent) >= 4.5);
+        assert!(theme.text_on_danger.contrast_ratio(theme.danger) >= 4.5);
+        assert!(theme.focus_ring.contrast_ratio(theme.card_bg) >= 3.0);
+    }
+    assert_eq!(SettingsTheme::for_mode(true), SettingsTheme::light());
+    assert_eq!(SettingsTheme::for_mode(false), SettingsTheme::dark());
+    let arr = SettingsTheme::light().accent.to_array();
+    assert_eq!(arr[3], 1.0);
+}
+
+#[test]
+fn partial_clip_keyboard_activation_and_scroll_helpers() {
+    let mut session = SettingsSession::new(sample_config(), sample_external());
+    assert_eq!(SettingsPage::TriggerQuiet.index(), 0);
+    assert_eq!(SettingsPage::ContentShortcuts.index(), 1);
+    assert_eq!(SettingsPage::AppearanceBackup.index(), 2);
+    assert_eq!(session.ui_lang(), UiLang::ZhCn);
+
+    let mut next_ext = sample_external();
+    next_ext.system_lang = UiLang::EnUs;
+    session.update_external(next_ext);
+    assert_eq!(session.ui_lang(), UiLang::EnUs);
+
+    let top = build_layout(640.0, 460.0, SettingsPage::AppearanceBackup, 0.0, &session, UiLang::EnUs);
+    let _ = session.dispatch(SettingsAction::ScrollBy {
+        delta_y: 80.0,
+        max_scroll: top.max_scroll,
+    });
+    assert_eq!(session.scroll_y, 80.0);
+    let _ = session.dispatch(SettingsAction::SetScrollY {
+        scroll_y: f32::INFINITY,
+        max_scroll: top.max_scroll,
+    });
+    assert_eq!(session.scroll_y, 0.0);
+    session.scroll_y = 9999.0;
+    session.clamp_scroll_to(top.max_scroll);
+    assert_eq!(session.scroll_y, top.max_scroll);
+
+    // 精确制造一个被内容区上边缘半裁剪的可见控件，验证仅可命中视口内部分
+    let theme_id = SettingsHitId::Theme(ThemeChoice::Auto);
+    let (r0, true) = top.control_rect(&theme_id).expect("theme rect") else {
+        panic!("expected content rect");
+    };
+    let half_scroll = r0.y + r0.h * 0.5;
+    let partial = build_layout(640.0, 460.0, SettingsPage::AppearanceBackup, half_scroll, &session, UiLang::EnUs);
+    let (clipped, true) = partial.control_rect(&theme_id).expect("partial theme rect") else {
+        panic!("expected content rect");
+    };
+    assert!(clipped.y < partial.content_clip_rect.y);
+    assert!(clipped.y + clipped.h > partial.content_clip_rect.y);
+    assert!(partial.hit_test(clipped.x + 6.0, partial.content_clip_rect.y - 2.0).is_none());
+    let hit = partial.hit_test(clipped.x + 6.0, partial.content_clip_rect.y + 4.0);
+    assert_eq!(hit.as_ref().map(|h| &h.id), Some(&theme_id));
+    if let Some(h) = hit {
+        assert!(h.rect.y >= partial.content_clip_rect.y);
+    }
+
+    // 键盘移动焦点到底部备份导出按钮时应自动滚动避开底部固定栏，并支持 Enter 激活、Esc 撤销预览
+    let mut kb = SettingsSession::new(sample_config(), sample_external());
+    let export_id = SettingsHitId::BackupExport;
+    let scrolled_y = top.scroll_to_keep_visible(&export_id, 0.0);
+    assert!(scrolled_y > 0.0);
+    let scrolled_frame = build_layout(640.0, 460.0, SettingsPage::AppearanceBackup, scrolled_y, &kb, UiLang::EnUs);
+    let (exp_rect, true) = scrolled_frame.control_rect(&export_id).expect("export rect") else {
+        panic!("expected content rect");
+    };
+    assert!(exp_rect.y + exp_rect.h <= scrolled_frame.content_clip_rect.y + scrolled_frame.content_clip_rect.h);
+
+    let _ = kb.dispatch(SettingsAction::SetFocus(Some(export_id)));
+    let exp_effects = handle_key(&mut kb, &scrolled_frame, SettingsKey::Enter);
+    assert!(matches!(exp_effects.as_slice(), [SettingsEffect::RequestExportBackup]));
+
+    let _ = kb.dispatch(SettingsAction::SetFocus(Some(SettingsHitId::Theme(ThemeChoice::Dark))));
+    let _ = handle_key(&mut kb, &scrolled_frame, SettingsKey::Space);
+    assert!(kb.can_preview());
+    let _ = kb.dispatch(SettingsAction::ClickPreview);
+    assert!(kb.is_previewing());
+    let _ = handle_key(&mut kb, &scrolled_frame, SettingsKey::Down);
+    let _ = handle_key(&mut kb, &scrolled_frame, SettingsKey::Up);
+    let esc_effects = handle_key(&mut kb, &scrolled_frame, SettingsKey::Escape);
+    assert_eq!(esc_effects.len(), 2);
+    assert!(matches!(&esc_effects[0], SettingsEffect::RevertPreview(_)));
+    assert!(matches!(&esc_effects[1], SettingsEffect::CloseWindow));
+}

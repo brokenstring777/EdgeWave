@@ -20,6 +20,7 @@ pub mod quick_actions;
 pub mod recent_launches;
 pub mod search;
 mod search_match;
+pub mod settings_ui;
 pub mod text_edit;
 pub mod theme_luminance;
 pub mod toast;
