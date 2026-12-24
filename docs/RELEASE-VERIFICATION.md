@@ -16,46 +16,46 @@
 
 所有正式 Release 压缩包均由该工作流在 GitHub Actions 的 `windows-latest` 运行器上，从本仓库公开源码与 `--locked` 锁定的依赖构建，并附带 `SHA256SUMS.txt`。`SHA256SUMS.txt` 由打包脚本在全部校验通过后生成，包含两行：zip 包与包内 `EdgeWave.exe` 的小写 SHA-256（`<hash>  <相对路径>` 格式）。
 
-> 已发布示例：`v1.3.0` 的 Windows x64 正式包来自 Release Build CI（run `51570184630`，job `159386703639`），与 [README.md](../README.md)「实测性能」引用的权威产物一致。
+> 已发布示例：`v1.4.0` 的 Windows x64 正式包来自 Release Build CI（run `51595177337`，job `159469997155`），与 [README.md](../README.md)「实测性能」引用的权威产物一致。
 
 ## 2. 分步校验指南（Step-by-Step Verification）
 
-以下以 `v1.3.0` 为例；其它版本把文件名中的版本号替换为对应发布号即可。请始终使用**同一 Release 附件**中的 `SHA256SUMS.txt`。
+以下以 `v1.4.0` 为例；其它版本把文件名中的版本号替换为对应发布号即可。请始终使用**同一 Release 附件**中的 `SHA256SUMS.txt`。
 
-**前置**：把 `EdgeWave-v1.3.0-windows-x64.zip` 与 `SHA256SUMS.txt` 下载到同一目录，并在该目录执行：
+**前置**：把 `EdgeWave-v1.4.0-windows-x64.zip` 与 `SHA256SUMS.txt` 下载到同一目录，并在该目录执行：
 
 ```powershell
-Expand-Archive -Path .\EdgeWave-v1.3.0-windows-x64.zip -DestinationPath . -Force
+Expand-Archive -Path .\EdgeWave-v1.4.0-windows-x64.zip -DestinationPath . -Force
 ```
 
-解压后会得到一层顶层目录 `EdgeWave-v1.3.0-windows-x64\`，其中包含 `EdgeWave.exe`（若用其它工具解压，请按实际路径调整下方命令）。
+解压后会得到一层顶层目录 `EdgeWave-v1.4.0-windows-x64\`，其中包含 `EdgeWave.exe`（若用其它工具解压，请按实际路径调整下方命令）。
 
 ### 2.1 使用 `certutil`（CMD 或 PowerShell）
 
 ```bat
-certutil -hashfile .\EdgeWave-v1.3.0-windows-x64.zip SHA256
-certutil -hashfile .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe SHA256
+certutil -hashfile .\EdgeWave-v1.4.0-windows-x64.zip SHA256
+certutil -hashfile .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe SHA256
 type .\SHA256SUMS.txt
 ```
 
 ### 2.2 使用 PowerShell `Get-FileHash`
 
 ```powershell
-Get-FileHash .\EdgeWave-v1.3.0-windows-x64.zip -Algorithm SHA256
-Get-FileHash .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe -Algorithm SHA256
+Get-FileHash .\EdgeWave-v1.4.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
 `SHA256SUMS.txt` 的两行结构如下（`<...>` 代表对应哈希）：
 
 ```text
-<hash-of-zip>  EdgeWave-v1.3.0-windows-x64.zip
-<hash-of-exe>  EdgeWave-v1.3.0-windows-x64/EdgeWave.exe
+<hash-of-zip>  EdgeWave-v1.4.0-windows-x64.zip
+<hash-of-exe>  EdgeWave-v1.4.0-windows-x64/EdgeWave.exe
 ```
 
 两条实际哈希都应与 `SHA256SUMS.txt` 中对应行一致；任意一条不一致都不要运行该包，请重新下载并再次核对。
 
-一行式复核（PowerShell，在解压目录的上一级运行，即能直接访问 `.\EdgeWave-v1.3.0-windows-x64.zip` 的目录）：
+一行式复核（PowerShell，在解压目录的上一级运行，即能直接访问 `.\EdgeWave-v1.4.0-windows-x64.zip` 的目录）：
 
 ```powershell
 $lines = Get-Content .\SHA256SUMS.txt
@@ -63,8 +63,8 @@ $zipLine = [string]($lines | Where-Object { $_ -like '*.zip' } | Select-Object -
 $exeLine = [string]($lines | Where-Object { $_ -like '*EdgeWave.exe' } | Select-Object -First 1)
 $zipExpected = ($zipLine -split '\s+')[0].ToLower()
 $exeExpected = ($exeLine -split '\s+')[0].ToLower()
-$zipActual = (Get-FileHash .\EdgeWave-v1.3.0-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-$exeActual = (Get-FileHash .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe -Algorithm SHA256).Hash.ToLower()
+$zipActual = (Get-FileHash .\EdgeWave-v1.4.0-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+$exeActual = (Get-FileHash .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe -Algorithm SHA256).Hash.ToLower()
 "zip: $($zipActual -eq $zipExpected)"
 "exe: $($exeActual -eq $exeExpected)"
 ```
@@ -75,13 +75,13 @@ $exeActual = (Get-FileHash .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe -Algorithm
 
 在资源管理器右键 `EdgeWave.exe` → **属性** → **详细信息**，核对：
 
-- **文件版本（FileVersion）**：`v1.3.0` 为 `1.3.0.0`
-- **产品版本（ProductVersion）**：`v1.3.0` 为 `1.3.0`
+- **文件版本（FileVersion）**：`v1.4.0` 为 `1.4.0.0`
+- **产品版本（ProductVersion）**：`v1.4.0` 为 `1.4.0`
 
 PowerShell 等价写法：
 
 ```powershell
-(Get-Item .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe).VersionInfo |
+(Get-Item .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe).VersionInfo |
   Select-Object FileVersion, ProductVersion
 ```
 
@@ -98,7 +98,7 @@ PowerShell 等价写法：
 
 ### 4.1 当前状态
 
-- **状态：`NotSigned`（未签名）**。`v1.3.0` 发布包中的 `EdgeWave.exe` 未附带 Authenticode 签名；Windows SmartScreen 可能提示「未知发布者」。
+- **状态：`NotSigned`（未签名）**。`v1.4.0` 发布包中的 `EdgeWave.exe` 未附带 Authenticode 签名；Windows SmartScreen 可能提示「未知发布者」。
 - 本项目**不会**要求用户关闭 Defender、SmartScreen 或其他 Windows 安全功能；是否运行请以你独立的核验结果（来源、`SHA256SUMS.txt`、版本属性，或自行从源码构建）为准。
 - 完整性与构建来源请按第 1–3 节核验。
 
@@ -132,46 +132,46 @@ This document publicly records the authoritative build chain for official EdgeWa
 
 All official Release zip packages are built by this workflow on GitHub Actions' `windows-latest` runner from the public source in this repository with `--locked` dependencies, and are accompanied by `SHA256SUMS.txt`. The packaging script writes `SHA256SUMS.txt` only after all checks pass; it contains two lines with lowercase SHA-256 digests of the zip and of the `EdgeWave.exe` inside it (`<hash>  <relative path>` format).
 
-> Published example: the `v1.3.0` Windows x64 official package comes from Release Build CI (run `51570184630`, job `159386703639`), matching the authoritative artifact cited under "Measured Performance" in [README.en.md](../README.en.md).
+> Published example: the `v1.4.0` Windows x64 official package comes from Release Build CI (run `51595177337`, job `159469997155`), matching the authoritative artifact cited under "Measured Performance" in [README.en.md](../README.en.md).
 
 ## 2. Step-by-Step Verification
 
-The examples below use `v1.3.0`; for other releases, replace the version in the file names with the matching release number. Always use the `SHA256SUMS.txt` from the **same Release**.
+The examples below use `v1.4.0`; for other releases, replace the version in the file names with the matching release number. Always use the `SHA256SUMS.txt` from the **same Release**.
 
-**Prerequisite**: download `EdgeWave-v1.3.0-windows-x64.zip` and `SHA256SUMS.txt` into the same folder, then run in that folder:
+**Prerequisite**: download `EdgeWave-v1.4.0-windows-x64.zip` and `SHA256SUMS.txt` into the same folder, then run in that folder:
 
 ```powershell
-Expand-Archive -Path .\EdgeWave-v1.3.0-windows-x64.zip -DestinationPath . -Force
+Expand-Archive -Path .\EdgeWave-v1.4.0-windows-x64.zip -DestinationPath . -Force
 ```
 
-Extraction produces one top-level folder `EdgeWave-v1.3.0-windows-x64\` containing `EdgeWave.exe` (adjust the commands below if you extracted with another tool).
+Extraction produces one top-level folder `EdgeWave-v1.4.0-windows-x64\` containing `EdgeWave.exe` (adjust the commands below if you extracted with another tool).
 
 ### 2.1 Using `certutil` (CMD or PowerShell)
 
 ```bat
-certutil -hashfile .\EdgeWave-v1.3.0-windows-x64.zip SHA256
-certutil -hashfile .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe SHA256
+certutil -hashfile .\EdgeWave-v1.4.0-windows-x64.zip SHA256
+certutil -hashfile .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe SHA256
 type .\SHA256SUMS.txt
 ```
 
 ### 2.2 Using PowerShell `Get-FileHash`
 
 ```powershell
-Get-FileHash .\EdgeWave-v1.3.0-windows-x64.zip -Algorithm SHA256
-Get-FileHash .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe -Algorithm SHA256
+Get-FileHash .\EdgeWave-v1.4.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
 `SHA256SUMS.txt` has this two-line layout (`<...>` stands for the corresponding digest):
 
 ```text
-<hash-of-zip>  EdgeWave-v1.3.0-windows-x64.zip
-<hash-of-exe>  EdgeWave-v1.3.0-windows-x64/EdgeWave.exe
+<hash-of-zip>  EdgeWave-v1.4.0-windows-x64.zip
+<hash-of-exe>  EdgeWave-v1.4.0-windows-x64/EdgeWave.exe
 ```
 
 Both computed digests must match their lines in `SHA256SUMS.txt`. If either one differs, do not run the package; download it again and re-check.
 
-One-shot check (PowerShell, run from the parent of the extracted folder — the folder that directly contains `.\EdgeWave-v1.3.0-windows-x64.zip`):
+One-shot check (PowerShell, run from the parent of the extracted folder — the folder that directly contains `.\EdgeWave-v1.4.0-windows-x64.zip`):
 
 ```powershell
 $lines = Get-Content .\SHA256SUMS.txt
@@ -179,8 +179,8 @@ $zipLine = [string]($lines | Where-Object { $_ -like '*.zip' } | Select-Object -
 $exeLine = [string]($lines | Where-Object { $_ -like '*EdgeWave.exe' } | Select-Object -First 1)
 $zipExpected = ($zipLine -split '\s+')[0].ToLower()
 $exeExpected = ($exeLine -split '\s+')[0].ToLower()
-$zipActual = (Get-FileHash .\EdgeWave-v1.3.0-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-$exeActual = (Get-FileHash .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe -Algorithm SHA256).Hash.ToLower()
+$zipActual = (Get-FileHash .\EdgeWave-v1.4.0-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+$exeActual = (Get-FileHash .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe -Algorithm SHA256).Hash.ToLower()
 "zip: $($zipActual -eq $zipExpected)"
 "exe: $($exeActual -eq $exeExpected)"
 ```
@@ -191,13 +191,13 @@ Both lines must print `True` for the zip and the exe to match the checksum file.
 
 In Explorer, right-click `EdgeWave.exe` → **Properties** → **Details** and confirm:
 
-- **File version (`FileVersion`)**: `1.3.0.0` for `v1.3.0`
-- **Product version (`ProductVersion`)**: `1.3.0` for `v1.3.0`
+- **File version (`FileVersion`)**: `1.4.0.0` for `v1.4.0`
+- **Product version (`ProductVersion`)**: `1.4.0` for `v1.4.0`
 
 PowerShell equivalent:
 
 ```powershell
-(Get-Item .\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe).VersionInfo |
+(Get-Item .\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe).VersionInfo |
   Select-Object FileVersion, ProductVersion
 ```
 
@@ -214,7 +214,7 @@ Version properties are derived by `build.rs` from `CARGO_PKG_VERSION` (numeric f
 
 ### 4.1 Current Status
 
-- **Status: `NotSigned`.** `EdgeWave.exe` in the `v1.3.0` release carries no Authenticode signature; Windows SmartScreen may show an "Unknown publisher" warning.
+- **Status: `NotSigned`.** `EdgeWave.exe` in the `v1.4.0` release carries no Authenticode signature; Windows SmartScreen may show an "Unknown publisher" warning.
 - This project **does not** ask users to disable Defender, SmartScreen, or any other Windows security feature. Whether to run the binary is your own decision based on independent verification (source, `SHA256SUMS.txt`, version properties, or building from source yourself).
 - For integrity and build provenance, follow sections 1–3 above.
 
