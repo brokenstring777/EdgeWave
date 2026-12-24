@@ -10,7 +10,7 @@ impl WindowHost {
             .app
             .find_app_by_name(app_name)
             .map(|app| app.aliases.clone())
-            .unwrap_or_else(|| self.app.config.app_aliases(app_name));
+            .unwrap_or_else(|| self.saved_config_for_mutation().app_aliases(app_name));
         self.app
             .enter_app_alias_editor(app_name.to_string(), &aliases);
         self.enter_interactive_focus();

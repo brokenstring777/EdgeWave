@@ -26,7 +26,7 @@ impl WindowHost {
 
     pub(super) fn choose_custom_icon_for_app(&mut self, app_name: &str, target: &str) {
         let old_icon_path = self.app.app_icon_path_for(app_name, target);
-        let old_custom = self.app.config.app_custom_icon(app_name);
+        let old_custom = self.saved_config_for_mutation().app_custom_icon(app_name);
         self.watcher.set_pause_auto_hide(true);
         let picked = shell_menu::pick_custom_icon_file(self.hwnd, self.app.ui_lang);
         self.watcher.set_pause_auto_hide(false);
@@ -42,7 +42,7 @@ impl WindowHost {
             ));
             return;
         };
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         if !cfg.set_app_custom_icon(app_name, &picked_path) {
             return;
         }
@@ -63,8 +63,8 @@ impl WindowHost {
 
     pub(super) fn restore_default_icon_for_app(&mut self, app_name: &str, target: &str) {
         let old_icon_path = self.app.app_icon_path_for(app_name, target);
-        let old_custom = self.app.config.app_custom_icon(app_name);
-        let mut cfg = self.app.config.clone();
+        let old_custom = self.saved_config_for_mutation().app_custom_icon(app_name);
+        let mut cfg = self.saved_config_for_mutation();
         cfg.clear_app_custom_icon(app_name);
         let mut sources = vec![target.to_string()];
         if let Some(old) = old_custom {

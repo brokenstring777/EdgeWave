@@ -61,7 +61,7 @@ impl WindowHost {
             }
             ContextMenuAction::ToggleFavorite => match target {
                 ContextMenuTarget::App { name, .. } => {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     let pinned = cfg.toggle_favorite(&name);
                     logger::info(&format!("切换 ★ 常用: {name} -> {pinned}"));
                     self.persist_and_rescan(cfg);
@@ -78,7 +78,7 @@ impl WindowHost {
                     is_favorite,
                     ..
                 } => {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if is_favorite {
                         cfg.toggle_favorite(&name);
                     } else {
@@ -96,7 +96,7 @@ impl WindowHost {
             },
             ContextMenuAction::MoveFavoriteUp => {
                 if let ContextMenuTarget::App { name, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_favorite_up(&name) {
                         logger::info(&format!("上移 ★ 常用顺序: {name}"));
                         self.persist_and_rescan(cfg);
@@ -105,7 +105,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFavoriteDown => {
                 if let ContextMenuTarget::App { name, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_favorite_down(&name) {
                         logger::info(&format!("下移 ★ 常用顺序: {name}"));
                         self.persist_and_rescan(cfg);
@@ -114,7 +114,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFavoriteToTop => {
                 if let ContextMenuTarget::App { name, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_favorite_to_top(&name) {
                         logger::info(&format!("置顶 ★ 常用顺序: {name}"));
                         self.persist_and_rescan(cfg);
@@ -124,7 +124,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFavoriteToBottom => {
                 if let ContextMenuTarget::App { name, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_favorite_to_bottom(&name) {
                         logger::info(&format!("置底 ★ 常用顺序: {name}"));
                         self.persist_and_rescan(cfg);
@@ -170,7 +170,7 @@ impl WindowHost {
             }
             ContextMenuAction::PinSubfolder => {
                 if let ContextMenuTarget::PopoverFile { name, path, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.add_custom_folder(name.clone(), path.clone()) {
                         logger::info(&format!(
                             "已将子目录固定为常用文件夹: {name} -> {}",
@@ -217,7 +217,7 @@ impl WindowHost {
             ContextMenuAction::ToggleFolderSort => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let was_open = self.app.open_folder_id.as_deref() == Some(id.as_str());
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if let Some(next_sort) = cfg.toggle_folder_sort_by_id(&id) {
                         logger::info(&format!("切换常用文件夹排序 (id={id}) -> {next_sort:?}"));
                         self.persist_and_rescan(cfg);
@@ -240,7 +240,7 @@ impl WindowHost {
             ContextMenuAction::RemoveFolder => {
                 if let ContextMenuTarget::Folder { id, path, .. } = target {
                     let is_group = path.is_none();
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.remove_folder_by_id(&id) {
                         let kind = if is_group { "应用分组" } else { "常用文件夹" };
                         logger::info(&format!("已从 ★ 移除{kind} (id={id})"));
@@ -256,7 +256,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFolderUp => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_folder_by_id(&id, -1) {
                         self.persist_and_rescan(cfg);
                     }
@@ -264,7 +264,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFolderDown => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_folder_by_id(&id, 1) {
                         self.persist_and_rescan(cfg);
                     }
@@ -272,7 +272,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFolderToTop => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_folder_to_top_by_id(&id) {
                         logger::info(&format!("置顶常用文件夹 (id={id})"));
                         self.persist_and_rescan(cfg);
@@ -282,7 +282,7 @@ impl WindowHost {
             }
             ContextMenuAction::MoveFolderToBottom => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.move_folder_to_bottom_by_id(&id) {
                         logger::info(&format!("置底常用文件夹 (id={id})"));
                         self.persist_and_rescan(cfg);
@@ -292,7 +292,7 @@ impl WindowHost {
             }
             ContextMenuAction::HideApp => {
                 if let ContextMenuTarget::App { name, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.hide_app(&name) {
                         logger::info(&format!("已从 EdgeWave 隐藏应用: {name}"));
                         self.persist_and_rescan(cfg);
@@ -302,7 +302,7 @@ impl WindowHost {
             }
             ContextMenuAction::RemoveCustom => {
                 if let ContextMenuTarget::App { name, target, .. } = target {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.remove_custom_app(&target, &name) {
                         logger::info(&format!("移除自定义快捷方式: {name}"));
                         self.persist_and_rescan(cfg);
@@ -386,7 +386,7 @@ impl WindowHost {
         let Some((fid, new_name)) = self.app.take_rename_submission() else {
             return;
         };
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         if let Some(new_id) = cfg.rename_folder_by_id(&fid, &new_name) {
             let is_group = self
                 .app
@@ -397,10 +397,7 @@ impl WindowHost {
             let kind = if is_group { "应用分组" } else { "常用文件夹" };
             logger::info(&format!("重命名{kind} (id={fid} -> {new_id}): {new_name}"));
             // 轻量原位保存：不调用会关闭弹出层/全量重扫的 persist_and_rescan。
-            self.save_config_noted(&cfg, if is_group { "分组重命名" } else { "文件夹重命名" });
-            self.app.config = cfg.clone();
-            self.watcher
-                .update_config_and_monitors(cfg, self.monitors.clone());
+            self.finish_inline_config_save(cfg, if is_group { "分组重命名" } else { "文件夹重命名" });
             if let Some(spec) = self.app.snapshot.folders.iter_mut().find(|f| f.id == fid) {
                 spec.id = new_id.clone();
                 spec.name = new_name;
@@ -424,17 +421,14 @@ impl WindowHost {
     }
 
     fn toggle_app_group_membership(&mut self, group_id: &str, app_name: &str) {
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         let Some(added) = cfg.toggle_app_in_group_by_id(group_id, app_name) else {
             return;
         };
         logger::info(&format!(
             "更新虚拟应用分组成员 (id={group_id}): {app_name} -> added={added}"
         ));
-        self.save_config_noted(&cfg, "更新应用分组");
-        self.app.config = cfg.clone();
-        self.watcher
-            .update_config_and_monitors(cfg, self.monitors.clone());
+        self.finish_inline_config_save(cfg, "更新应用分组");
         if let Some(spec) = self
             .app
             .snapshot
@@ -459,17 +453,14 @@ impl WindowHost {
     }
 
     fn remove_from_current_group(&mut self, group_id: &str, app_name: &str) {
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         if !cfg.remove_app_from_group_by_id(group_id, app_name) {
             return;
         }
         logger::info(&format!(
             "从当前虚拟应用分组移除成员 (id={group_id}): {app_name}"
         ));
-        self.save_config_noted(&cfg, "移出应用分组");
-        self.app.config = cfg.clone();
-        self.watcher
-            .update_config_and_monitors(cfg, self.monitors.clone());
+        self.finish_inline_config_save(cfg, "移出应用分组");
         if let Some(spec) = self
             .app
             .snapshot

@@ -49,7 +49,7 @@ impl WindowHost {
 
     /// 执行锚点式重排命令：原子落盘 + 同步 edge watcher + 原位更新内存快照与布局（无全盘重扫闪烁）。
     pub(super) fn execute_reorder_command(&mut self, cmd: ReorderCommand, source_tag: &str) -> bool {
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         let (changed, desc) = match &cmd {
             ReorderCommand::Favorite {
                 source_name,
@@ -91,10 +91,7 @@ impl WindowHost {
             return false;
         }
         logger::info(&desc);
-        self.save_config_noted(&cfg, source_tag);
-        self.app.config = cfg.clone();
-        self.watcher
-            .update_config_and_monitors(cfg, self.monitors.clone());
+        self.finish_inline_config_save(cfg, source_tag);
         let _ = self.app.apply_reorder_in_memory(&cmd);
         self.dirty = true;
         self.request_frame();

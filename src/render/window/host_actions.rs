@@ -22,39 +22,46 @@ impl WindowHost {
     }
 
     pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
-        let prev_side = self.app.side;
-        let prev_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
         self.save_config_noted(&cfg, "config.toml");
         logger::set_diagnostic_enabled(cfg.diagnostic_logging);
-        self.app.apply_config(cfg.clone());
-        let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
-        let target_pal = self.resolve_palette();
-        self.transition_palette_to(target_pal, true);
-        self.sync_global_hotkey();
-        self.sync_watcher_effective_backdrop();
-        self.request_wallpaper_sample();
-        self.update_wallpaper_poll_timer();
-        self.update_live_backdrop_timer();
-        if (!next_allows_capture || self.app.side != prev_side)
-            && self.glass.is_some()
-        {
-            if let Some(glass) = &mut self.glass {
-                glass.clear_backdrop();
+        if self.settings_preview_baseline.take().is_some() {
+            self.apply_runtime_config_in_memory(cfg.clone(), false, false);
+            self.sync_global_hotkey();
+            self.watcher
+                .set_pause_leave_timer(self.app.needs_interactive_top_bar());
+        } else {
+            let prev_side = self.app.side;
+            let prev_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
+            self.app.apply_config(cfg.clone());
+            let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
+            let target_pal = self.resolve_palette();
+            self.transition_palette_to(target_pal, true);
+            self.sync_global_hotkey();
+            self.sync_watcher_effective_backdrop();
+            self.request_wallpaper_sample();
+            self.update_wallpaper_poll_timer();
+            self.update_live_backdrop_timer();
+            if (!next_allows_capture || self.app.side != prev_side) && self.glass.is_some() {
+                if let Some(glass) = &mut self.glass {
+                    glass.clear_backdrop();
+                }
             }
-        }
-        if self.app.is_visible() && (self.app.side != prev_side || prev_allows_capture != next_allows_capture) {
-            self.sync_panel_geometry(false, None);
-            if next_allows_capture {
-                self.refresh_backdrop_if_visible();
-            } else {
-                self.dirty = true;
-                self.request_frame();
+            if self.app.is_visible()
+                && (self.app.side != prev_side || prev_allows_capture != next_allows_capture)
+            {
+                self.sync_panel_geometry(false, None);
+                if next_allows_capture {
+                    self.refresh_backdrop_if_visible();
+                } else {
+                    self.dirty = true;
+                    self.request_frame();
+                }
             }
+            self.watcher
+                .set_pause_leave_timer(self.app.needs_interactive_top_bar());
+            self.watcher
+                .update_config_and_monitors(cfg.clone(), self.monitors.clone());
         }
-        self.watcher
-            .set_pause_leave_timer(self.app.needs_interactive_top_bar());
-        self.watcher
-            .update_config_and_monitors(cfg.clone(), self.monitors.clone());
         self.sync_settings_from_live_config();
         self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
     }
@@ -87,7 +94,7 @@ impl WindowHost {
         self.watcher.set_pause_auto_hide(false);
 
         if let Some((name, path)) = picked {
-            let mut cfg = self.app.config.clone();
+            let mut cfg = self.saved_config_for_mutation();
             if cfg.add_custom_folder(name.clone(), path.clone()) {
                 logger::info(&format!(
                     "用户添加常用文件夹: {name} -> {}",
@@ -120,7 +127,7 @@ impl WindowHost {
     }
 
     pub(super) fn switch_to_apps_mode(&mut self) {
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         cfg.set_source_preset(SourcePreset::Apps);
         logger::info("切换应用来源预设: apps (应用模式)");
         self.persist_and_rescan(cfg);
@@ -203,7 +210,7 @@ impl WindowHost {
 
     pub(super) fn set_primary_monitor_only(&mut self, primary_only: bool) {
         if self.app.config.edge.primary_monitor_only != primary_only {
-            let mut cfg = self.app.config.clone();
+            let mut cfg = self.saved_config_for_mutation();
             cfg.set_primary_monitor_only(primary_only);
             self.apply_saved_config(cfg, "显示器触发策略");
             logger::info(&format!(
@@ -214,7 +221,7 @@ impl WindowHost {
 
     pub(super) fn set_sensitivity_preset(&mut self, preset: SensitivityPreset) {
         if self.app.config.sensitivity_preset() != Some(preset) {
-            let mut cfg = self.app.config.clone();
+            let mut cfg = self.saved_config_for_mutation();
             cfg.set_sensitivity_preset(preset);
             self.apply_saved_config(cfg, "触发灵敏度预设");
             logger::info(&format!(
@@ -226,7 +233,7 @@ impl WindowHost {
 
     pub(super) fn set_trigger_zone_preset(&mut self, preset: TriggerZonePreset) {
         if self.app.config.trigger_zone_preset() != Some(preset) {
-            let mut cfg = self.app.config.clone();
+            let mut cfg = self.saved_config_for_mutation();
             cfg.set_trigger_zone_preset(preset);
             self.apply_saved_config(cfg, "触发区范围预设");
             logger::info(&format!(
@@ -240,7 +247,7 @@ impl WindowHost {
         let Some(exe) = fg_exe.map(str::trim).filter(|s| !s.is_empty()) else {
             return;
         };
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         if cfg.is_in_fullscreen_blacklist(exe) {
             if cfg.remove_fullscreen_blacklist(exe) {
                 self.apply_saved_config(cfg, "免打扰名单");
@@ -259,7 +266,7 @@ impl WindowHost {
     }
 
     pub(super) fn remove_blacklist_item(&mut self, idx: usize) {
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         if let Some(exe) = cfg.remove_fullscreen_blacklist_at(idx) {
             self.apply_saved_config(cfg, "免打扰名单");
             logger::info(&format!("托盘移除免打扰应用: {exe}"));
@@ -267,7 +274,7 @@ impl WindowHost {
     }
 
     pub(super) fn clear_blacklist(&mut self) {
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         let count = cfg.clear_fullscreen_blacklist();
         if count > 0 {
             self.apply_saved_config(cfg, "免打扰名单");

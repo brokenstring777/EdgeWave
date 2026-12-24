@@ -231,10 +231,9 @@ impl WindowHost {
         if !self.app.dismiss_onboarding() {
             return;
         }
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         cfg.onboarding_completed = true;
-        self.save_config_noted(&cfg, "欢迎引导状态");
-        self.app.config.onboarding_completed = true;
+        self.finish_inline_config_save(cfg, "欢迎引导状态");
         logger::info("用户已完成首次运行欢迎引导");
     }
 

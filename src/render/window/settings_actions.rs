@@ -106,7 +106,21 @@ impl WindowHost {
         }
     }
 
-    fn apply_runtime_config_in_memory(
+    /// 原位轻量保存（重命名/分组/排序/欢迎引导）后的收敛闭环：
+    /// 若此前处于设置预览态，则按新落盘配置收敛主面板视觉、定时器与玻璃，并同步清空设置窗预览态与过期草稿。
+    pub(super) fn finish_inline_config_save(&mut self, cfg: AppConfig, label: &str) {
+        self.save_config_noted(&cfg, label);
+        if self.settings_preview_baseline.take().is_some() {
+            self.apply_runtime_config_in_memory(cfg, false, false);
+        } else {
+            self.app.config = cfg.clone();
+            self.watcher
+                .update_config_and_monitors(cfg, self.monitors.clone());
+        }
+        self.sync_settings_from_live_config();
+    }
+
+    pub(super) fn apply_runtime_config_in_memory(
         &mut self,
         cfg: AppConfig,
         rescan_if_needed: bool,

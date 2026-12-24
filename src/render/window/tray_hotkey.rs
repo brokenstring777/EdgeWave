@@ -29,12 +29,16 @@ impl WindowHost {
 
     pub(super) fn apply_saved_config(&mut self, cfg: config::AppConfig, label: &str) {
         self.save_config_noted(&cfg, label);
-        self.app.apply_config(cfg.clone());
-        self.watcher
-            .update_config_and_monitors(cfg, self.monitors.clone());
-        // 托盘改玻璃档位等开关后同步边缘监视器的运行态抓屏资格，
-        // 避免 minimal <-> crystal 切换后 watcher 停留在旧值。
-        self.sync_watcher_effective_backdrop();
+        if self.settings_preview_baseline.take().is_some() {
+            self.apply_runtime_config_in_memory(cfg, false, false);
+        } else {
+            self.app.apply_config(cfg.clone());
+            self.watcher
+                .update_config_and_monitors(cfg, self.monitors.clone());
+            // 托盘改玻璃档位等开关后同步边缘监视器的运行态抓屏资格，
+            // 避免 minimal <-> crystal 切换后 watcher 停留在旧值。
+            self.sync_watcher_effective_backdrop();
+        }
         self.sync_settings_from_live_config();
     }
 
@@ -104,25 +108,10 @@ impl WindowHost {
                 .is_ok()
         };
         if ok {
-            let had_preview = self.settings_preview_baseline.is_some();
             let mut cfg = self.saved_config_for_mutation();
             cfg.set_hotkey(spec);
             self.hotkey_conflict = false;
             self.apply_saved_config(cfg, "热键配置");
-            if had_preview {
-                let target_pal = self.resolve_palette();
-                self.transition_palette_to(target_pal, true);
-                self.request_wallpaper_sample();
-                self.update_wallpaper_poll_timer();
-                self.update_live_backdrop_timer();
-                if self.app.effective_glass_density().allows_backdrop_capture() {
-                    if self.app.is_visible() {
-                        self.refresh_backdrop_if_visible();
-                    }
-                } else if let Some(glass) = &mut self.glass {
-                    glass.clear_backdrop();
-                }
-            }
             logger::info(&format!("用户更换全局搜索热键成功: {}", spec.display_label()));
             true
         } else {

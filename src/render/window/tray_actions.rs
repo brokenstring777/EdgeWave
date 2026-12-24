@@ -42,13 +42,13 @@ impl WindowHost {
                 }
             }
             TrayAction::ToggleIgnoreFullscreen => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_ignore_fullscreen();
                 self.apply_saved_config(cfg, "全屏免打扰开关");
                 logger::info(&format!("托盘切换全屏免打扰: enabled={enabled}"));
             }
             TrayAction::ToggleHotkey => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_hotkey_enabled();
                 self.apply_saved_config(cfg, "热键开关");
                 self.sync_global_hotkey();
@@ -85,7 +85,7 @@ impl WindowHost {
                     _ => "auto",
                 };
                 if cur != theme {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     cfg.set_theme(theme);
                     self.apply_saved_config(cfg, "主题模式");
                     let next_pal = self.resolve_palette();
@@ -97,7 +97,7 @@ impl WindowHost {
             }
             TrayAction::SetGlassDensity(density) => {
                 if self.app.config.resolved_glass_density() != density {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     cfg.set_glass_density(density);
                     self.apply_saved_config(cfg, "视觉密度档位");
                     self.update_live_backdrop_timer();
@@ -124,7 +124,7 @@ impl WindowHost {
             }
             TrayAction::SetGlassReflection(next) => {
                 if self.app.config.resolved_glass_reflection() != next {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     cfg.set_glass_reflection(next);
                     self.apply_saved_config(cfg, "液态玻璃反光档位");
                     if self.app.is_visible() {
@@ -140,7 +140,7 @@ impl WindowHost {
             }
             TrayAction::SetSide(side) => {
                 if self.app.side != side {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     cfg.edge.side = side.as_config_str().to_string();
                     self.apply_saved_config(cfg, "屏幕侧边设置");
                     if let Some(glass) = &mut self.glass {
@@ -167,7 +167,7 @@ impl WindowHost {
             TrayAction::ClearBlacklist => self.clear_blacklist(),
             TrayAction::SetLanguage(pref) => {
                 if self.app.config.appearance.language != pref.as_config_str() {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     cfg.set_language(pref);
                     self.apply_saved_config(cfg, "界面语言");
                     self.tray.update_tooltip(self.app.ui_lang);
@@ -181,7 +181,7 @@ impl WindowHost {
                 }
             }
             TrayAction::ToggleDesktopAmbient => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_desktop_ambient();
                 self.apply_saved_config(cfg, "壁纸欣赏模式开关");
                 if !enabled && self.app.is_ambient {
@@ -190,7 +190,7 @@ impl WindowHost {
                 logger::info(&format!("托盘切换壁纸欣赏模式: enabled={enabled}"));
             }
             TrayAction::ToggleAmbientClockOnly => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 cfg.appearance.ambient_clock_only = !cfg.appearance.ambient_clock_only;
                 let enabled = cfg.appearance.ambient_clock_only;
                 self.apply_saved_config(cfg, "空桌面纯时钟档");
@@ -200,7 +200,7 @@ impl WindowHost {
             TrayAction::SetAmbientClockFormat(format) => {
                 let raw = format.as_config_str();
                 if self.app.config.appearance.ambient_clock_format != raw {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     cfg.appearance.ambient_clock_format = raw.to_string();
                     self.apply_saved_config(cfg, "空桌面时钟制式");
                     self.refresh_ambient_clock_if_active();
@@ -208,7 +208,7 @@ impl WindowHost {
                 }
             }
             TrayAction::ToggleWallpaperAccent => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_wallpaper_accent();
                 self.apply_saved_config(cfg, "跟随壁纸主题色开关");
                 let next_pal = self.resolve_palette();
@@ -220,7 +220,7 @@ impl WindowHost {
                 logger::info(&format!("托盘切换跟随壁纸主题色: enabled={enabled}"));
             }
             TrayAction::SetLiveBackdropMode(mode) => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 if cfg.set_live_backdrop_mode(mode) {
                     self.apply_saved_config(cfg, "动态壁纸玻璃刷新");
                     self.update_live_backdrop_timer();
@@ -238,7 +238,7 @@ impl WindowHost {
                 }
             }
             TrayAction::ToggleLiquidGlassIcons => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_liquid_glass_icons();
                 logger::info(&format!(
                     "托盘切换图标液态玻璃底座: enabled={enabled}, icon_style={}",
@@ -247,7 +247,7 @@ impl WindowHost {
                 self.persist_and_rescan(cfg);
             }
             TrayAction::ToggleRailScrubBubble => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_rail_scrub_bubble();
                 self.apply_saved_config(cfg, "字母轨悬浮气泡");
                 if !enabled {
@@ -261,7 +261,7 @@ impl WindowHost {
                 logger::info(&format!("托盘切换字母轨悬浮气泡: enabled={enabled}"));
             }
             TrayAction::ToggleAutoPowerSaver => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 // 与「空桌面纯时钟档」一致，直接就地翻转唯一字段，不额外扩张配置操作层。
                 cfg.appearance.auto_power_saver = !cfg.appearance.auto_power_saver;
                 let enabled = cfg.appearance.auto_power_saver;
@@ -274,14 +274,14 @@ impl WindowHost {
                 logger::info(&format!("托盘切换电池与节能自动省电: enabled={enabled}"));
             }
             TrayAction::SetDesktopMode => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 cfg.set_source_preset(SourcePreset::Desktop);
                 logger::info("托盘切换应用来源预设: desktop (桌面模式)");
                 self.persist_and_rescan(cfg);
             }
             TrayAction::SetAppsMode => self.switch_to_apps_mode(),
             TrayAction::ToggleUwp => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let enabled = cfg.toggle_uwp_source();
                 logger::info(&format!(
                     "托盘切换微软商店应用 (UWP): enabled={enabled}, source={}",
@@ -328,7 +328,7 @@ impl WindowHost {
             }
             TrayAction::UnhideApp(idx) => {
                 if let Some(name) = hidden_apps.get(idx) {
-                    let mut cfg = self.app.config.clone();
+                    let mut cfg = self.saved_config_for_mutation();
                     if cfg.unhide_app(name) {
                         logger::info(&format!("托盘恢复已隐藏应用: {name}"));
                         self.persist_and_rescan(cfg);
@@ -336,7 +336,7 @@ impl WindowHost {
                 }
             }
             TrayAction::UnhideAllApps => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 let count = cfg.clear_hidden_apps();
                 if count > 0 {
                     logger::info(&format!("托盘全部恢复已隐藏应用: {count} 项"));
@@ -344,7 +344,7 @@ impl WindowHost {
                 }
             }
             TrayAction::RemoveCustomApp(idx) => {
-                let mut cfg = self.app.config.clone();
+                let mut cfg = self.saved_config_for_mutation();
                 if let Some(name) = cfg.remove_custom_app_at(idx) {
                     let shown = logger::redact_path(&name);
                     logger::info(&format!("托盘移除自定义快捷方式: {shown}"));

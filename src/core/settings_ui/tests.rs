@@ -829,3 +829,46 @@ fn sync_from_external_config_resets_dirty_and_preview_while_update_external_keep
     assert_eq!(session.ui_lang(), UiLang::EnUs);
     assert_eq!(session.footer_status(), FooterStatus::Synced);
 }
+
+#[test]
+fn external_sync_during_preview_converges_baseline_and_never_reverts_to_old_preview() {
+    let original = sample_config();
+    let mut session = SettingsSession::new(original.clone(), sample_external());
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Theme(
+        ThemeChoice::Light,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickPreview);
+    assert!(session.is_previewing());
+    assert_eq!(session.baseline.appearance.theme, original.appearance.theme);
+    assert_eq!(session.draft.appearance.theme, "light");
+
+    // 预览期间发生外部旁路写盘（如托盘/右键/重排保存），基线与草稿必须一起收敛到新配置。
+    let mut saved_external = original.clone();
+    saved_external.edge.side = "right".to_string();
+    saved_external.favorites.apps.push("Code".to_string());
+    session.sync_from_external_config(saved_external.clone(), sample_external());
+
+    assert!(!session.is_previewing());
+    assert!(!session.is_dirty());
+    assert!(config_eq(&session.baseline, &saved_external));
+    assert!(config_eq(&session.draft, &saved_external));
+
+    // 此后关闭窗口不得再发射携带旧预览或旧基线的 RevertPreview，只发 CloseWindow。
+    let close_effects = session.dispatch(SettingsAction::RequestClose);
+    assert!(matches!(close_effects.as_slice(), [SettingsEffect::CloseWindow]));
+
+    // 若用户继续在新基线上修改视觉并再次预览，取消时应还原到最新 saved_external，而非旧 original/light。
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Theme(
+        ThemeChoice::Dark,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickPreview);
+    let cancel_effects = session.dispatch(SettingsAction::ClickCancel);
+    assert_eq!(cancel_effects.len(), 2);
+    match &cancel_effects[0] {
+        SettingsEffect::RevertPreview(reverted) => {
+            assert!(config_eq(reverted, &saved_external));
+        }
+        other => panic!("expected RevertPreview, got {other:?}"),
+    }
+    assert!(matches!(&cancel_effects[1], SettingsEffect::CloseWindow));
+}
