@@ -4,6 +4,27 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.4.1] - 2026-12-24
+
+### 优化与重构 Changed
+
+- **全自动壁纸取色与明暗引擎升级（V1）**：将壁纸像素由 sRGB 去 gamma 线性化后转 CIE 感知明度，并以非对称截尾均值（`10%..85%`）与中位数 `P50` 融合抑制角落亮斑干扰；重标定迟滞带（`0.60 / 0.66 / 0.70`），杜绝中等偏暗壁纸被误判为浅色主题。新增 36 桶（每桶 `10°`）环状平滑直方图，按面积占比主导并配温和彩度加分提取主氛围色；为黑白与极低饱和壁纸增设彩度面积门槛，不再硬抠杂色。新增纯 Rust OKLab / OKLCH 转换与保色相二分色域映射，在深 / 浅模式下分别锚定柔和可读的感知明度与彩度区间，消除黄青刺眼与蓝紫发灰。
+- **感知过渡与双采样路径口径统一（V2）**：`Palette::lerp` 的彩色与氛围字段切为 OKLab 感知插值，自动壁纸主题过渡柔化至 `0.55s`、手动切换 `0.22s`，并遵守系统减少动效与省电模式。开启随壁纸取色时，有效黑白 / 低饱和壁纸优雅回落至 OKLCH 零彩度灰银 / 石墨强调色，不再被 DWM 覆盖；合并幻灯片与 `SPI_SETDESKWALLPAPER` 重复事件为 `450ms` 防抖采样，避开半成品淡入帧。
+- **动态壁纸防抖、黑帧保底与抓帧优化（V1–V3）**：引入单一 `WallpaperThemeStabilizer` 状态机，跨色相切换需显著占优（`1.25×`）且连续 2 帧稳定才切；动态壁纸偶发黑帧（`1..5` 次）优先保持上次有效主题色而非闪回系统主题，无历史或连续 6 次失败再回退系统 + DWM 并触发轮询退避（`>= 3s` / `>= 8s`）。实时折射窄条产出新鲜有效采样时跳过冗余 WorkerW 抓帧；收紧 `wallpaper/dynamic.rs` 中 4K 临时位图与 GDI 选入对象 RAII 作用域并补齐 `HALFTONE` 后的 `SetBrushOrgEx`。
+
+### 修复 Fixed
+
+- 修复中等偏暗壁纸误判浅色、黑白与极低饱和壁纸被硬抠杂色、OKLCH 映射前黄青刺眼与蓝紫发灰，以及随壁纸取色时黑白 / 低饱和壁纸强调色被 DWM 覆盖的问题（V1–V2）。
+- 修复 `on_live_backdrop_tick` 对已裁剪触发侧窄条二次裁边 `25%` 的问题，改走独立窄条采样口径 `sample_strip_theme_bgra`，并补齐黑帧检测、DWM 回退与原生设置窗自动明暗同步（`sync_settings_theme_if_auto`）（V2）。
+- 修复动态壁纸偶发黑帧导致的主题闪回与幻灯片 / `SPI_SETDESKWALLPAPER` 重复事件引发的半成品淡入帧采样，并补齐 `wallpaper/dynamic.rs` 中 `HALFTONE` 缩放后缺失的 `SetBrushOrgEx` 调用（V1–V3）。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.4.0` 升至 `1.4.1`；零新增 UI 控件、零新增依赖（直接依赖仍为 `serde`、`toml`、`pinyin`、`png`、`windows` 五个 crate）。
+- 权威 CI MSVC 产物校验和与隔离性能实测：待 v1.4.1 Release Build CI 完成后于 R4 回填（本阶段不写入任何本地构建数字，也不预填体积、哈希或性能数据）。
+
+**English summary**: v1.4.1 upgrades the automatic wallpaper color and light/dark engine (V1): wallpaper luminance is linearized from sRGB by removing gamma and converted to CIE perceptual lightness, combining an asymmetric trimmed mean (`10%..85%`) with the median `P50` to resist bright corner artifacts, and recalibrating the hysteresis bands (`0.60 / 0.66 / 0.70`) to stop medium-dark wallpapers from being misclassified as light. A 36-bin (`10°` per bin) smooth circular hue histogram extracts the dominant mood color by area share with a mild chroma bonus, while a chroma-area threshold keeps black-and-white and near-neutral wallpapers from picking up stray colors. Pure-Rust OKLab / OKLCH conversion with hue-preserving binary gamut mapping anchors soft, readable perceptual lightness and chroma ranges in dark and light modes, eliminating harsh yellow/cyan and washed-out blue/purple accents. Perceptual transitions and the dual sampling paths are unified (V2): `Palette::lerp` switches its color and mood fields to OKLab perceptual interpolation, softening automatic wallpaper theme transitions to `0.55s` and manual switches to `0.22s` while honoring reduced-motion and power-saver settings. When accent-following is enabled, effective black-and-white / low-saturation wallpapers gracefully fall back to OKLCH zero-chroma silver / graphite accents instead of being overridden by DWM; `on_live_backdrop_tick` no longer trims an already-cropped trigger-side strip by another `25%`, instead using the dedicated narrow-strip sampling path `sample_strip_theme_bgra`, with black-frame detection, DWM fallback, and native settings-window auto theme sync (`sync_settings_theme_if_auto`) completed. Slideshow and `SPI_SETDESKWALLPAPER` duplicate events are coalesced into a `450ms` debounced sample to avoid half-finished fade-in frames. Dynamic wallpaper debouncing, black-frame safety, and capture optimization (V1–V3) introduce a single `WallpaperThemeStabilizer` state machine: cross-hue switches require a significant margin (`1.25×`) and two consecutive stable frames; occasional black frames (`1..5`) keep the last valid theme color rather than flashing back to the system theme, while no history or 6 consecutive failures fall back to system + DWM with polled backoff (`>= 3s` / `>= 8s`). Fresh valid samples from the live-refraction strip skip redundant WorkerW capture, and `wallpaper/dynamic.rs` tightens the RAII scope of 4K temporary bitmaps and GDI selected objects and adds `SetBrushOrgEx` after `HALFTONE`. Version bumped from `1.4.0` to `1.4.1`, with zero new UI controls and zero new dependencies (still the five direct crates `serde`, `toml`, `pinyin`, `png`, `windows`); authoritative CI MSVC checksums and isolated performance measurements will be backfilled in R4 after the v1.4.1 Release Build CI completes (no local build numbers, sizes, hashes, or performance figures are pre-filled at this stage).
+
 ## [v1.4.0] - 2026-12-24
 
 ### 新增 Added

@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.4.0"
+version = "1.4.1"
 edition = "2021"
 
 [dependencies]
@@ -142,7 +142,8 @@ edgewave/
     │   ├── search.rs                # 全局热键解析与拼音/关键词实时搜索
     │   ├── search_match.rs          # E2：搜索匹配与合并选区贯通纯逻辑
     │   ├── text_edit.rs             # 顶部胶囊单行光标编辑纯逻辑
-    │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤
+    │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤（v1.4.1 V1–V3 拆出子模块）
+    │   ├── theme_luminance/{oklch,hysteresis,tests}.rs # v1.4.1（V1–V3）：纯 Rust OKLab/OKLCH 调色、色相迟滞/黑帧保底状态机与单测
     │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
     │   ├── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试、弹出层滚动视口）
