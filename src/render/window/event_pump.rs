@@ -11,7 +11,15 @@ impl WindowHost {
         while let Ok(ev) = self.event_rx.try_recv() {
             match ev {
                 AppEvent::EdgeHoverTriggered { monitor_index, .. } => {
-                    if !self.app.is_expanded {
+                    if self.app.is_expanded
+                        && self.pending_hide.is_some()
+                        && monitor_index == self.active_monitor
+                    {
+                        self.cancel_pending_hide();
+                    } else if !self.app.is_expanded || self.pending_hide.is_some() {
+                        if let Some(pending) = self.pending_hide.take() {
+                            self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);
+                        }
                         let mon = self
                             .monitors
                             .get(monitor_index)
@@ -22,8 +30,11 @@ impl WindowHost {
                         self.show_panel_on_monitor(monitor_index, wait_for_entry);
                     }
                 }
-                AppEvent::AutoHideTriggered | AppEvent::OutsideClickTriggered => {
-                    self.hide_panel(0);
+                AppEvent::AutoHideTriggered => {
+                    self.begin_hide_panel(0, false, true);
+                }
+                AppEvent::OutsideClickTriggered => {
+                    self.begin_hide_panel(0, false, false);
                 }
                 AppEvent::DragCancelRequested => {
                     let _ = self.cancel_active_drag_and_unlock();

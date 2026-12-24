@@ -75,6 +75,13 @@ const WM_APP_TRAY: u32 = WM_APP + 2;
 const WM_APP_SHOW_EXISTING: u32 = WM_APP + 3;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
+#[derive(Debug, Clone, Copy)]
+struct PendingHideState {
+    cooldown_ms: u64,
+    restore_focus: bool,
+    cancelable_by_pointer_move: bool,
+}
+
 struct WindowHost {
     hwnd: HWND,
     app: AppState,
@@ -118,6 +125,7 @@ struct WindowHost {
     suppress_next_rbutton_up: bool,
     hotkey_conflict: bool,
     exit_requested: bool,
+    pending_hide: Option<PendingHideState>,
     prev_foreground_hwnd: HWND,
     pending_high_surrogate: Option<u16>,
     start_instant: Instant,

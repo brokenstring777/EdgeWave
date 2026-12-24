@@ -130,6 +130,7 @@ impl WindowHost {
             suppress_next_rbutton_up: false,
             hotkey_conflict: false,
             exit_requested: false,
+            pending_hide: None,
             prev_foreground_hwnd: HWND::default(),
             pending_high_surrogate: None,
             start_instant: now,
@@ -240,6 +241,7 @@ impl WindowHost {
     }
 
     pub(super) fn show_panel_on_monitor(&mut self, monitor_idx: usize, wait_for_entry: bool) {
+        self.pending_hide = None;
         self.stop_ambient_clock_timer();
         self.cancel_record_done_timer();
         self.cancel_list_scroll_cue_timer();
@@ -322,6 +324,7 @@ impl WindowHost {
     }
 
     pub(super) fn show_panel_interactive(&mut self, monitor_idx: usize, for_hotkey_record: bool) {
+        if self.pending_hide.take().is_some() { self.app.entrance.cancel_exit(); }
         self.stop_ambient_clock_timer();
         self.cancel_record_done_timer();
         self.cancel_list_scroll_cue_timer();
@@ -383,6 +386,50 @@ impl WindowHost {
     }
 
     pub(super) fn hide_panel_ex(&mut self, cooldown_ms: u64, restore_focus: bool) {
+        if cooldown_ms == 0 && self.app.is_expanded && !self.app.glass_style.reduce_motion {
+            self.begin_hide_panel(0, restore_focus, false);
+        } else {
+            self.finish_hide_panel_now(cooldown_ms, restore_focus);
+        }
+    }
+
+    pub(super) fn begin_hide_panel(&mut self, cooldown_ms: u64, restore_focus: bool, cancelable_by_pointer_move: bool) {
+        if !self.app.is_visible() { return; }
+        if !self.app.is_expanded || cooldown_ms > 0 || self.app.glass_style.reduce_motion {
+            return self.finish_hide_panel_now(cooldown_ms, restore_focus);
+        }
+        if let Some(p) = &mut self.pending_hide {
+            p.restore_focus |= restore_focus;
+            p.cancelable_by_pointer_move &= cancelable_by_pointer_move;
+            return;
+        }
+        self.app.close_context_menu();
+        let _ = self.cancel_active_drag_and_unlock();
+        self.app.pending_hover_folder = None;
+        self.cancel_folder_hover_timer();
+        self.cancel_record_done_timer();
+        let pending_restore = if self.activatable_mode {
+            self.exit_interactive_focus(restore_focus);
+            false
+        } else {
+            restore_focus
+        };
+        self.pending_hide = Some(super::PendingHideState { cooldown_ms, restore_focus: pending_restore, cancelable_by_pointer_move });
+        self.app.entrance.start_exit(false);
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    pub(super) fn cancel_pending_hide(&mut self) -> bool {
+        if self.pending_hide.take().is_none() { return false; }
+        self.app.entrance.cancel_exit();
+        self.dirty = true;
+        self.request_frame();
+        true
+    }
+
+    pub(super) fn finish_hide_panel_now(&mut self, cooldown_ms: u64, restore_focus: bool) {
+        self.pending_hide = None;
         if !self.app.is_visible() {
             return;
         }

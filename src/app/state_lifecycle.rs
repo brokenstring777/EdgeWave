@@ -342,6 +342,7 @@ impl AppState {
         self.popover_row_motions.clear();
         self.close_folder();
         self.wave.reset_immediate();
+        self.entrance.restart_panel();
         self.rebuild_layout();
     }
 

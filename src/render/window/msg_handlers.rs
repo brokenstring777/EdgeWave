@@ -181,7 +181,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
         WM_HOTKEY => {
             if wparam.0 == HOTKEY_ID_SEARCH as usize {
                 if let Some(mut host) = try_borrow_host(hwnd) {
-                    if host.app.is_expanded && host.app.is_search_active() {
+                    if host.app.is_expanded && host.app.is_search_active() && host.pending_hide.is_none() {
                         host.hide_panel_ex(0, true);
                     } else {
                         let mon_idx = host.monitor_under_cursor();

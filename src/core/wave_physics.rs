@@ -227,11 +227,18 @@ impl WavePhysics {
     }
 }
 
-/// 面板淡入（150ms）与列表切换错峰滑入（~220ms）动画状态。
+const ENTER_PANEL_SEC: f32 = 0.15;
+const ENTER_LIST_SEC: f32 = 0.24;
+const EXIT_PANEL_SEC: f32 = 0.12;
+
+/// 面板淡入（150ms）、退场（120ms）与列表切换错峰滑入（~240ms）动画状态。
 #[derive(Debug, Clone)]
 pub struct EntranceAnim {
     panel_elapsed: f32,
     list_elapsed: f32,
+    exiting: bool,
+    exit_elapsed: f32,
+    exit_start_alpha: f32,
 }
 
 impl Default for EntranceAnim {
@@ -245,12 +252,49 @@ impl EntranceAnim {
         Self {
             panel_elapsed: 0.0,
             list_elapsed: 0.0,
+            exiting: false,
+            exit_elapsed: 0.0,
+            exit_start_alpha: 1.0,
         }
     }
 
     pub fn restart_panel(&mut self) {
         self.panel_elapsed = 0.0;
         self.list_elapsed = 0.0;
+        self.exiting = false;
+        self.exit_elapsed = 0.0;
+        self.exit_start_alpha = 1.0;
+    }
+
+    pub fn start_exit(&mut self, reduced: bool) {
+        if !self.exiting {
+            self.exit_start_alpha = self.panel_alpha().clamp(0.0, 1.0);
+            self.exiting = true;
+            self.exit_elapsed = 0.0;
+        }
+        if reduced { self.exit_elapsed = EXIT_PANEL_SEC; }
+    }
+
+    pub fn cancel_exit(&mut self) {
+        if !self.exiting {
+            return;
+        }
+        let cur_alpha = self.panel_alpha().clamp(0.0, 1.0);
+        let t = 1.0 - (1.0 - cur_alpha).cbrt();
+        self.panel_elapsed = (t * ENTER_PANEL_SEC).clamp(0.0, ENTER_PANEL_SEC);
+        self.list_elapsed = ENTER_LIST_SEC;
+        self.exiting = false;
+        self.exit_elapsed = 0.0;
+        self.exit_start_alpha = 1.0;
+    }
+
+    #[allow(dead_code)]
+    pub fn is_exiting(&self) -> bool {
+        self.exiting
+    }
+
+    pub fn is_exit_finished(&self) -> bool {
+        self.exiting && self.exit_elapsed >= EXIT_PANEL_SEC
     }
 
     pub fn restart_list(&mut self) {
@@ -259,8 +303,12 @@ impl EntranceAnim {
 
     pub fn step_with_reduced(&mut self, dt_sec: f32, reduced: bool) {
         if reduced {
-            self.panel_elapsed = 0.15;
-            self.list_elapsed = 0.24;
+            if self.exiting {
+                self.exit_elapsed = EXIT_PANEL_SEC;
+            } else {
+                self.panel_elapsed = ENTER_PANEL_SEC;
+                self.list_elapsed = ENTER_LIST_SEC;
+            }
             return;
         }
         self.step(dt_sec);
@@ -268,16 +316,28 @@ impl EntranceAnim {
 
     pub fn step(&mut self, dt_sec: f32) {
         let dt = dt_sec.clamp(0.0, 0.05);
-        self.panel_elapsed = (self.panel_elapsed + dt).min(0.15);
-        self.list_elapsed = (self.list_elapsed + dt).min(0.24);
+        if self.exiting {
+            self.exit_elapsed = (self.exit_elapsed + dt).min(EXIT_PANEL_SEC);
+            return;
+        }
+        self.panel_elapsed = (self.panel_elapsed + dt).min(ENTER_PANEL_SEC);
+        self.list_elapsed = (self.list_elapsed + dt).min(ENTER_LIST_SEC);
     }
 
     pub fn panel_alpha(&self) -> f32 {
-        ease_out_cubic((self.panel_elapsed / 0.15).clamp(0.0, 1.0))
+        if self.exiting {
+            let t = (self.exit_elapsed / EXIT_PANEL_SEC).clamp(0.0, 1.0);
+            return (self.exit_start_alpha * (1.0 - ease_in_cubic(t))).clamp(0.0, 1.0);
+        }
+        ease_out_cubic((self.panel_elapsed / ENTER_PANEL_SEC).clamp(0.0, 1.0))
     }
 
     /// 返回第 `row_index` 行的 `(alpha_multiplier, slide_offset_dip)`。
     pub fn row_motion(&self, row_index: usize, dir: f32) -> (f32, f32) {
+        if self.exiting {
+            let t = (self.exit_elapsed / EXIT_PANEL_SEC).clamp(0.0, 1.0);
+            return (1.0, -dir * 8.0 * ease_in_cubic(t));
+        }
         let delay = (row_index.min(8) as f32) * 0.010;
         let t = ((self.list_elapsed - delay) / 0.14).clamp(0.0, 1.0);
         let eased = ease_out_cubic(t);
@@ -286,8 +346,16 @@ impl EntranceAnim {
     }
 
     pub fn is_settled(&self) -> bool {
-        self.panel_elapsed >= 0.15 && self.list_elapsed >= 0.24
+        if self.exiting {
+            self.exit_elapsed >= EXIT_PANEL_SEC
+        } else {
+            self.panel_elapsed >= ENTER_PANEL_SEC && self.list_elapsed >= ENTER_LIST_SEC
+        }
     }
+}
+
+fn ease_in_cubic(t: f32) -> f32 {
+    t * t * t
 }
 
 fn ease_out_cubic(t: f32) -> f32 {
@@ -379,5 +447,54 @@ mod tests {
         assert!(anim.is_settled());
         assert!((anim.panel_alpha() - 1.0).abs() < 1e-4);
         assert_eq!(anim.row_motion(0, 1.0), (1.0, 0.0));
+    }
+
+    #[test]
+    fn exit_anim_converges_and_respects_reduce_motion() {
+        let mut anim = EntranceAnim::new();
+        anim.step_with_reduced(0.0, true);
+        anim.start_exit(false);
+        assert!(anim.is_exiting() && !anim.is_exit_finished() && !anim.is_settled());
+        assert!((anim.panel_alpha() - 1.0).abs() < 1e-5);
+        for _ in 0..4 { anim.step(1.0 / 60.0); } let mid = anim.panel_alpha(); anim.start_exit(false); assert!(mid < 1.0 && anim.panel_alpha() == mid); for _ in 0..4 { anim.step(1.0 / 60.0); }
+        assert!(anim.is_exit_finished() && anim.is_settled() && anim.panel_alpha() == 0.0);
+        assert_eq!(anim.row_motion(0, 1.0), (1.0, -8.0));
+        assert_eq!(anim.row_motion(3, -1.0), (1.0, 8.0));
+
+        anim.restart_panel();
+        anim.step_with_reduced(0.0, true);
+        anim.start_exit(true);
+        assert!(anim.is_exit_finished() && anim.is_settled() && anim.panel_alpha() == 0.0);
+        anim.restart_panel();
+        anim.step_with_reduced(0.0, true);
+        anim.start_exit(false);
+        anim.step_with_reduced(0.001, true);
+        assert!(anim.is_exit_finished() && anim.panel_alpha() == 0.0);
+    }
+
+    #[test]
+    fn cancel_exit_is_continuous_and_mid_enter_exit_keeps_alpha() {
+        let mut anim = EntranceAnim::new();
+        anim.step_with_reduced(0.0, true);
+        anim.start_exit(false);
+        for _ in 0..4 { anim.step(0.016); }
+        let before = anim.panel_alpha();
+        assert!(before > 0.1 && before < 0.99);
+        anim.cancel_exit();
+        assert!(!anim.is_exiting() && (anim.panel_alpha() - before).abs() < 0.02);
+        assert_eq!(anim.row_motion(8, 1.0).0, 1.0);
+        for _ in 0..15 { anim.step(0.016); }
+        assert!(anim.is_settled() && (anim.panel_alpha() - 1.0).abs() < 1e-4);
+
+        let mut mid = EntranceAnim::new();
+        mid.step(0.04);
+        let enter_a = mid.panel_alpha();
+        assert!(enter_a > 0.1 && enter_a < 0.9);
+        mid.start_exit(false);
+        assert!((mid.panel_alpha() - enter_a).abs() < 1e-5);
+        mid.step(0.05);
+        assert!(mid.panel_alpha() < enter_a);
+        for _ in 0..10 { mid.step(0.016); }
+        assert_eq!(mid.panel_alpha(), 0.0);
     }
 }

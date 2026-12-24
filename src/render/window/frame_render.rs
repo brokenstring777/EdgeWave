@@ -211,6 +211,12 @@ impl WindowHost {
 
         let had_toast = self.app.toast.is_some();
         let needs_more = self.app.tick(dt) || palette_animating;
+        if self.app.entrance.is_exit_finished() {
+            if let Some(pending) = self.pending_hide.take() {
+                self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);
+                return;
+            }
+        }
         if self.app.take_toast_entered_hold() {
             self.arm_toast_dismiss_timer();
             self.dirty = true;
