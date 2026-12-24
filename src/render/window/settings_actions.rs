@@ -9,6 +9,7 @@ use crate::core::model::WorkerTask;
 use crate::core::settings_ui::{
     config_eq, needs_app_rescan, SettingsEffect, SettingsExternalState,
 };
+use crate::core::theme_luminance::DynamicPollHealth;
 use crate::platform::{autostart, monitor};
 use crate::render::settings_window::SettingsWindow;
 use std::collections::BTreeSet;
@@ -153,6 +154,11 @@ impl WindowHost {
 
         let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
         let side_changed = self.app.side != prev_side;
+        if side_changed {
+            self.theme_stabilizer.reset_transient();
+            self.dynamic_poll_health = DynamicPollHealth::Normal;
+            self.last_live_theme_sample = None;
+        }
         if !next_allows_capture || side_changed {
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();

@@ -1,8 +1,9 @@
 use super::scrim_layer::ScrimOverlay;
-use super::{WindowHost, TIMER_LIVE_BACKDROP, TIMER_WALLPAPER_BACKDROP};
+use super::{
+    WindowHost, TIMER_LIVE_BACKDROP, TIMER_WALLPAPER_BACKDROP, WALLPAPER_CHANGE_DEBOUNCE_MS,
+};
 use crate::core::layout::{PanelSide, POPOVER_PANEL_WIDTH_DIP};
 use crate::core::logger;
-use crate::core::theme_luminance::{decide_light_theme, sample_edge_theme_bgra};
 use crate::platform::fullscreen;
 use crate::render::glass_renderer::QyinGlassRenderer;
 use windows::Win32::Foundation::HWND;
@@ -177,25 +178,19 @@ impl WindowHost {
         let Some(thumb) = self.refresh_backdrop_if_visible_ex(false, true, want_thumb) else {
             return;
         };
-        let Some(metrics) =
-            sample_edge_theme_bgra(64, 36, &thumb, self.app.side == PanelSide::Right)
-        else {
-            return;
-        };
-        let is_light = decide_light_theme(metrics.luminance, self.auto_is_light);
-        if self.auto_is_light != Some(is_light) || self.wallpaper_accent != metrics.accent_rgb {
-            self.auto_is_light = Some(is_light);
-            self.wallpaper_accent = metrics.accent_rgb;
-            let next_pal = self.resolve_palette();
-            self.transition_palette_to(next_pal, true);
-        }
+        self.apply_live_backdrop_thumb(&thumb);
     }
 
     pub(super) fn schedule_wallpaper_backdrop_refresh(&mut self) {
         if self.app.is_visible() && self.ensure_glass_ready() {
             // SAFETY: 同 ID 定时器自动防抖合并 WM_SETTINGCHANGE 与轮询重复触发，等待 Windows 壁纸淡入完成。
             unsafe {
-                let _ = SetTimer(self.hwnd, TIMER_WALLPAPER_BACKDROP, 320, None);
+                let _ = SetTimer(
+                    self.hwnd,
+                    TIMER_WALLPAPER_BACKDROP,
+                    WALLPAPER_CHANGE_DEBOUNCE_MS,
+                    None,
+                );
             }
         }
     }

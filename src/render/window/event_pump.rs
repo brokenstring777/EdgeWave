@@ -3,6 +3,7 @@ use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::model::{AppEvent, WorkerTask};
+use crate::core::theme_luminance::DynamicPollHealth;
 use std::collections::HashSet;
 
 impl WindowHost {
@@ -53,6 +54,11 @@ impl WindowHost {
                     let new_allows_capture =
                         self.app.effective_glass_density().allows_backdrop_capture();
                     let should_clear_backdrop = !new_allows_capture || side_changed;
+                    if side_changed {
+                        self.theme_stabilizer.reset_transient();
+                        self.dynamic_poll_health = DynamicPollHealth::Normal;
+                        self.last_live_theme_sample = None;
+                    }
                     let need_refresh_backdrop =
                         new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
                     let next_power_tier = self.app.power_tier;
@@ -109,8 +115,8 @@ impl WindowHost {
                     }
                 }
                 AppEvent::WallpaperChanged => {
-                    logger::info("检测到壁纸文件更新（幻灯片/换图），重新采样主题色与明暗");
-                    self.request_wallpaper_sample();
+                    logger::info("检测到壁纸文件更新（幻灯片/换图），防抖后重新采样主题色与明暗");
+                    self.schedule_wallpaper_change_sample();
                     self.schedule_wallpaper_backdrop_refresh();
                 }
                 AppEvent::DesktopAmbientChanged(exposed) => {
@@ -178,41 +184,20 @@ impl WindowHost {
                     }
                 }
                 AppEvent::WallpaperThemeReady {
-                    is_light,
-                    luminance,
-                    accent_rgb,
+                    metrics,
+                    fallback_is_light,
+                    fallback_accent,
                     is_dynamic,
                     source,
                 } => {
-                    let prev_light = self.auto_is_light;
-                    let prev_accent = self.wallpaper_accent;
-                    self.auto_is_light = Some(is_light);
-                    self.wallpaper_accent = accent_rgb;
-                    self.wallpaper_is_dynamic = is_dynamic;
-                    self.update_wallpaper_poll_timer();
-
-                    let changed = prev_light != self.auto_is_light || prev_accent != self.wallpaper_accent;
-                    if changed || prev_light.is_none() {
-                        let mode_label = if is_light { "浅色(light)" } else { "深色(dark)" };
-                        let accent_desc = accent_rgb
-                            .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
-                            .unwrap_or_else(|| "默认".to_string());
-                        let source_shown = logger::redact_path(&source);
-                        match luminance {
-                            Some(l) => logger::info(&format!(
-                                "壁纸自适应主题: {mode_label}, 主题色={accent_desc} (触发侧亮度={l:.3}, 动态={is_dynamic}, 来源={source_shown})"
-                            )),
-                            None => logger::info(&format!(
-                                "壁纸自适应主题: {mode_label}, 主题色={accent_desc} (系统/DWM回退, 动态={is_dynamic}, 来源={source_shown})"
-                            )),
-                        }
-                    }
-
-                    if changed {
-                        let next_pal = self.resolve_palette();
-                        self.transition_palette_to(next_pal, true);
-                        self.sync_settings_theme_if_auto();
-                    }
+                    self.apply_wallpaper_observation(
+                        metrics,
+                        fallback_is_light,
+                        fallback_accent,
+                        is_dynamic,
+                        &source,
+                        true,
+                    );
                 }
             }
         }

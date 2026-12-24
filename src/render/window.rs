@@ -33,6 +33,7 @@ use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
 use crate::core::layout::PanelSide;
 use crate::core::model::AppEvent;
+use crate::core::theme_luminance::{DynamicPollHealth, WallpaperThemeStabilizer};
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
@@ -64,7 +65,10 @@ const TIMER_WALLPAPER_BACKDROP: usize = 7;
 const TIMER_LIVE_BACKDROP: usize = 8;
 const TIMER_TOAST_DISMISS: usize = 9;
 const TIMER_LIST_SCROLL_CUE: usize = 10;
-const PALETTE_TRANSITION_SEC: f32 = 0.18;
+const TIMER_WALLPAPER_DEBOUNCE: usize = 11;
+const WALLPAPER_CHANGE_DEBOUNCE_MS: u32 = 450;
+const PALETTE_TRANSITION_MANUAL_SEC: f32 = 0.22;
+const PALETTE_TRANSITION_AUTO_SEC: f32 = 0.55;
 const HOTKEY_ID_SEARCH: i32 = 1;
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const WM_APP_TRAY: u32 = WM_APP + 2;
@@ -88,6 +92,10 @@ struct WindowHost {
     palette_from: Palette,
     palette_target: Palette,
     palette_blend_t: f32,
+    palette_transition_sec: f32,
+    theme_stabilizer: WallpaperThemeStabilizer,
+    dynamic_poll_health: DynamicPollHealth,
+    last_live_theme_sample: Option<Instant>,
     auto_is_light: Option<bool>,
     wallpaper_accent: Option<[u8; 3]>,
     wallpaper_is_dynamic: bool,

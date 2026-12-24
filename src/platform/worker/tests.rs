@@ -25,7 +25,6 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
         });
         q.push(WorkerTask::SampleWallpaper {
             is_right: i % 2 == 1,
-            prev_is_light: Some(i % 2 == 0),
         });
     }
 
@@ -52,12 +51,8 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
         other => panic!("预期 ReadFolder，实际 {other:?}"),
     }
     match q.pop().expect("应取出最新 SampleWallpaper") {
-        WorkerTask::SampleWallpaper {
-            is_right,
-            prev_is_light,
-        } => {
+        WorkerTask::SampleWallpaper { is_right } => {
             assert!(is_right);
-            assert_eq!(prev_is_light, Some(false));
         }
         other => panic!("预期 SampleWallpaper，实际 {other:?}"),
     }
@@ -69,10 +64,7 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
 fn coalescing_queue_shutdown_clears_pending_and_rejects_further_pushes() {
     let mut q = CoalescingQueue::default();
     q.push(make_scan_task("left"));
-    q.push(WorkerTask::SampleWallpaper {
-        is_right: false,
-        prev_is_light: None,
-    });
+    q.push(WorkerTask::SampleWallpaper { is_right: false });
     assert_eq!(q.len(), 2);
 
     q.push(WorkerTask::Shutdown);

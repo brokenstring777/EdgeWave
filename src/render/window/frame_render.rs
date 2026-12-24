@@ -1,7 +1,7 @@
 use super::scrim_layer::{
     apply_window_region, compute_interactive_rects_px, compute_window_region_rects_px,
 };
-use super::{anchor_x, WindowHost, PALETTE_TRANSITION_SEC, TIMER_ANIM};
+use super::{anchor_x, WindowHost, TIMER_ANIM};
 use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::logger;
 use crate::platform::monitor;
@@ -201,7 +201,8 @@ impl WindowHost {
 
         let mut palette_animating = false;
         if self.palette_blend_t < 1.0 {
-            self.palette_blend_t = (self.palette_blend_t + dt / PALETTE_TRANSITION_SEC).min(1.0);
+            let duration = self.palette_transition_sec.max(0.05);
+            self.palette_blend_t = (self.palette_blend_t + dt / duration).min(1.0);
             let eased = 1.0 - (1.0 - self.palette_blend_t).powi(3);
             self.palette = Palette::lerp(self.palette_from, self.palette_target, eased);
             palette_animating = self.palette_blend_t < 1.0;

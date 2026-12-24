@@ -4,8 +4,8 @@ use windows::core::w;
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-    ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
+    ReleaseDC, SelectObject, SetBrushOrgEx, SetStretchBltMode, StretchBlt, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
 };
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -47,6 +47,22 @@ impl Drop for BitmapGuard {
             // SAFETY: 销毁由 CreateCompatibleBitmap 创建的位图。
             unsafe {
                 let _ = DeleteObject(HGDIOBJ(self.0.0));
+            }
+        }
+    }
+}
+
+struct SelectedObjGuard {
+    dc: HDC,
+    old: HGDIOBJ,
+}
+
+impl Drop for SelectedObjGuard {
+    fn drop(&mut self) {
+        if !self.dc.is_invalid() && !self.old.is_invalid() {
+            // SAFETY: 在销毁位图或 DC 前恢复原有 GDI 对象，防止早退分支遗漏导致句柄泄漏。
+            unsafe {
+                let _ = SelectObject(self.dc, self.old);
             }
         }
     }
@@ -164,10 +180,13 @@ unsafe fn find_render_child_under(parent: HWND) -> Option<HWND> {
 
 /// 将指定动态壁纸窗口抓图并缩放为 `64×36 BGRA` 缩略像素缓冲。
 pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
-    // SAFETY: 所有 GDI DC / Bitmap 均由 RAII Guard 托管并在 SelectObject 恢复原对象后成对释放。
+    // SAFETY: 所有 GDI DC / Bitmap 与选入状态均由 RAII Guard 托管，确保逆序恢复并立即释放 4K 临时位图。
     unsafe {
         let mut rc = RECT::default();
         GetWindowRect(target, &mut rc).ok()?;
+        if rc.right <= rc.left || rc.bottom <= rc.top {
+            return None;
+        }
         let src_w = (rc.right - rc.left).clamp(1, 3840);
         let src_h = (rc.bottom - rc.top).clamp(1, 2160);
 
@@ -176,27 +195,8 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
             return None;
         }
 
-        let full_dc = MemDcGuard(CreateCompatibleDC(screen_dc.0));
-        if full_dc.0.is_invalid() {
-            return None;
-        }
-        let full_bmp = BitmapGuard(CreateCompatibleBitmap(screen_dc.0, src_w, src_h));
-        if full_bmp.0.is_invalid() {
-            return None;
-        }
-        let old_full = SelectObject(full_dc.0, HGDIOBJ(full_bmp.0.0));
-        let printed = PrintWindow(target, full_dc.0, PRINT_WINDOW_FLAGS(PW_RENDERFULLCONTENT_RAW))
-            .as_bool()
-            || PrintWindow(target, full_dc.0, PRINT_WINDOW_FLAGS(0)).as_bool();
-
-        if !printed {
-            let _ = SelectObject(full_dc.0, old_full);
-            return None;
-        }
-
         let thumb_dc = MemDcGuard(CreateCompatibleDC(screen_dc.0));
         if thumb_dc.0.is_invalid() {
-            let _ = SelectObject(full_dc.0, old_full);
             return None;
         }
         let thumb_bmp = BitmapGuard(CreateCompatibleBitmap(
@@ -205,28 +205,53 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
             SAMPLE_H as i32,
         ));
         if thumb_bmp.0.is_invalid() {
-            let _ = SelectObject(full_dc.0, old_full);
             return None;
         }
-        let old_thumb = SelectObject(thumb_dc.0, HGDIOBJ(thumb_bmp.0.0));
+        let thumb_sel = SelectedObjGuard {
+            dc: thumb_dc.0,
+            old: SelectObject(thumb_dc.0, HGDIOBJ(thumb_bmp.0.0)),
+        };
         let _ = SetStretchBltMode(thumb_dc.0, HALFTONE);
-        let blt_ok = StretchBlt(
-            thumb_dc.0,
-            0,
-            0,
-            SAMPLE_W as i32,
-            SAMPLE_H as i32,
-            full_dc.0,
-            0,
-            0,
-            src_w,
-            src_h,
-            SRCCOPY,
-        )
-        .as_bool();
+        let _ = SetBrushOrgEx(thumb_dc.0, 0, 0, None);
 
-        let _ = SelectObject(full_dc.0, old_full);
-        let _ = SelectObject(thumb_dc.0, old_thumb);
+        let blt_ok = {
+            let full_dc = MemDcGuard(CreateCompatibleDC(screen_dc.0));
+            if full_dc.0.is_invalid() {
+                return None;
+            }
+            let full_bmp = BitmapGuard(CreateCompatibleBitmap(screen_dc.0, src_w, src_h));
+            if full_bmp.0.is_invalid() {
+                return None;
+            }
+            let _full_sel = SelectedObjGuard {
+                dc: full_dc.0,
+                old: SelectObject(full_dc.0, HGDIOBJ(full_bmp.0.0)),
+            };
+            let printed =
+                PrintWindow(target, full_dc.0, PRINT_WINDOW_FLAGS(PW_RENDERFULLCONTENT_RAW))
+                    .as_bool()
+                    || PrintWindow(target, full_dc.0, PRINT_WINDOW_FLAGS(0)).as_bool();
+            if !printed {
+                return None;
+            }
+            StretchBlt(
+                thumb_dc.0,
+                0,
+                0,
+                SAMPLE_W as i32,
+                SAMPLE_H as i32,
+                full_dc.0,
+                0,
+                0,
+                src_w,
+                src_h,
+                SRCCOPY,
+            )
+            .as_bool()
+        };
+
+        drop(thumb_sel);
+        drop(thumb_dc);
 
         if !blt_ok {
             return None;

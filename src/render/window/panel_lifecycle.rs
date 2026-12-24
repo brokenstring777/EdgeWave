@@ -1,13 +1,14 @@
 use super::scrim_layer::ScrimOverlay;
 use super::{
-    anchor_x, query_system_reduce_motion, WindowHost, TIMER_RECORD_DONE_HIDE, WM_APP_TRAY,
-    WM_APP_WAKE,
+    anchor_x, query_system_reduce_motion, WindowHost, PALETTE_TRANSITION_MANUAL_SEC,
+    TIMER_RECORD_DONE_HIDE, WM_APP_TRAY, WM_APP_WAKE,
 };
 use crate::app::AppState;
 use crate::core::config::AppConfig;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::core::recent_launches::RecentLaunches;
+use crate::core::theme_luminance::{DynamicPollHealth, WallpaperThemeStabilizer};
 use crate::platform::app_scanner;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
@@ -76,10 +77,7 @@ impl WindowHost {
         let is_right = config.edge.side.eq_ignore_ascii_case("right");
         worker.send(WorkerTask::ScanApps(Box::new(config.clone())));
         if need_wallpaper_sample {
-            worker.send(WorkerTask::SampleWallpaper {
-                is_right,
-                prev_is_light: None,
-            });
+            worker.send(WorkerTask::SampleWallpaper { is_right });
         }
 
         let now = Instant::now();
@@ -108,6 +106,10 @@ impl WindowHost {
             palette_from: palette,
             palette_target: palette,
             palette_blend_t: 1.0,
+            palette_transition_sec: PALETTE_TRANSITION_MANUAL_SEC,
+            theme_stabilizer: WallpaperThemeStabilizer::new(),
+            dynamic_poll_health: DynamicPollHealth::Normal,
+            last_live_theme_sample: None,
             auto_is_light: None,
             wallpaper_accent: None,
             wallpaper_is_dynamic: false,
@@ -393,6 +395,7 @@ impl WindowHost {
         self.cancel_toast_dismiss_timer();
         self.cancel_list_scroll_cue_timer();
         self.dirty = false;
+        self.last_live_theme_sample = None;
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;
         self.suppress_next_rbutton_up = false;

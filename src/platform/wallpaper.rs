@@ -1,6 +1,6 @@
 use crate::core::logger;
 use crate::core::theme_luminance::{
-    decide_light_theme, is_likely_black_frame_bgra, sample_edge_theme_bgra,
+    is_likely_black_frame_bgra, sample_edge_theme_bgra, EdgeThemeMetrics,
 };
 use std::fs;
 use std::mem::size_of;
@@ -49,9 +49,9 @@ static PRINT_WINDOW_TIMEOUT_LOGGED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone)]
 pub struct WallpaperThemeSample {
-    pub is_light: bool,
-    pub luminance: Option<f32>,
-    pub accent_rgb: Option<[u8; 3]>,
+    pub metrics: Option<EdgeThemeMetrics>,
+    pub fallback_is_light: bool,
+    pub fallback_accent: Option<[u8; 3]>,
     pub is_dynamic: bool,
     pub source: String,
 }
@@ -97,14 +97,21 @@ pub fn current_wallpaper_fingerprint() -> Option<(u64, u64)> {
     None
 }
 
+/// 查询回退主题（系统明暗 + DWM 强调色），统一供 Worker 与实时折射黑帧路径复用。
+pub fn query_fallback_theme() -> (bool, Option<[u8; 3]>) {
+    (
+        query_system_uses_light_theme().unwrap_or(false),
+        query_dwm_accent_rgb(),
+    )
+}
+
 /// 在已初始化 STA COM 的后台线程中采样壁纸亮度与主题色；若进程正在退出则尽快取消返回 `None`。
 /// 分级策略：
 /// 1. 若检测到 WorkerW 下的动态壁纸子窗口，先做非阻塞探活并在有界超时内缩略采样；
 /// 2. 否则解码当前静态/幻灯片壁纸（优先最新 TranscodedWallpaper / SPI 路径）；
-/// 3. 若动态壁纸卡顿/黑帧或静态图不可读，自动回退 DWM 主题色 + SystemUsesLightTheme。
+/// 3. 若动态壁纸卡顿/黑帧或静态图不可读，透传 DWM 主题色 + SystemUsesLightTheme 回退供 UI 状态机决策。
 pub fn sample_auto_theme_in_sta_cancellable(
     is_right: bool,
-    prev_is_light: Option<bool>,
     shutdown: &AtomicBool,
 ) -> Option<WallpaperThemeSample> {
     if shutdown.load(Ordering::Acquire) {
@@ -132,12 +139,10 @@ pub fn sample_auto_theme_in_sta_cancellable(
                         if let Some(metrics) =
                             sample_edge_theme_bgra(SAMPLE_W, SAMPLE_H, &bgra, is_right)
                         {
-                            let is_light = decide_light_theme(metrics.luminance, prev_is_light);
-                            let accent = metrics.accent_rgb.or_else(query_dwm_accent_rgb);
                             return Some(WallpaperThemeSample {
-                                is_light,
-                                luminance: Some(metrics.luminance),
-                                accent_rgb: accent,
+                                metrics: Some(metrics),
+                                fallback_is_light: false,
+                                fallback_accent: None,
                                 is_dynamic: true,
                                 source: "WorkerW(动态壁纸实时帧)".to_string(),
                             });
@@ -157,12 +162,12 @@ pub fn sample_auto_theme_in_sta_cancellable(
         if shutdown.load(Ordering::Acquire) {
             return None;
         }
-        // 动态壁纸处于硬件保护/独占 DXGI 返回黑帧或暂未响应时，回退 DWM 主题色 + 系统明暗
-        let sys_light = query_system_uses_light_theme().unwrap_or(false);
+        // 动态壁纸处于硬件保护/独占 DXGI 返回黑帧或暂未响应时，附带 DWM + 系统明暗回退值
+        let (fallback_is_light, fallback_accent) = query_fallback_theme();
         return Some(WallpaperThemeSample {
-            is_light: sys_light,
-            luminance: None,
-            accent_rgb: query_dwm_accent_rgb(),
+            metrics: None,
+            fallback_is_light,
+            fallback_accent,
             is_dynamic: true,
             source: "DWM主题色(动态壁纸硬件层回退)".to_string(),
         });
@@ -180,12 +185,10 @@ pub fn sample_auto_theme_in_sta_cancellable(
         match decode_wallpaper_thumbnail_bgra(&wp_path) {
             Ok(bgra) => {
                 if let Some(metrics) = sample_edge_theme_bgra(SAMPLE_W, SAMPLE_H, &bgra, is_right) {
-                    let is_light = decide_light_theme(metrics.luminance, prev_is_light);
-                    let accent = metrics.accent_rgb.or_else(query_dwm_accent_rgb);
                     return Some(WallpaperThemeSample {
-                        is_light,
-                        luminance: Some(metrics.luminance),
-                        accent_rgb: accent,
+                        metrics: Some(metrics),
+                        fallback_is_light: false,
+                        fallback_accent: None,
                         is_dynamic: false,
                         source: wp_path.to_string_lossy().into_owned(),
                     });
@@ -205,11 +208,11 @@ pub fn sample_auto_theme_in_sta_cancellable(
     }
 
     // 通道 3：系统明暗 + DWM 强调色回退
-    let sys_light = query_system_uses_light_theme().unwrap_or(false);
+    let (fallback_is_light, fallback_accent) = query_fallback_theme();
     Some(WallpaperThemeSample {
-        is_light: sys_light,
-        luminance: None,
-        accent_rgb: query_dwm_accent_rgb(),
+        metrics: None,
+        fallback_is_light,
+        fallback_accent,
         is_dynamic: false,
         source: "SystemUsesLightTheme+DWM".to_string(),
     })

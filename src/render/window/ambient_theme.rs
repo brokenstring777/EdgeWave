@@ -1,10 +1,18 @@
 use super::{
-    format_local_clock_date, WindowHost, TIMER_AMBIENT_CLOCK, TIMER_WALLPAPER_POLL,
+    format_local_clock_date, WindowHost, PALETTE_TRANSITION_AUTO_SEC,
+    PALETTE_TRANSITION_MANUAL_SEC, TIMER_AMBIENT_CLOCK, TIMER_WALLPAPER_DEBOUNCE,
+    TIMER_WALLPAPER_POLL, WALLPAPER_CHANGE_DEBOUNCE_MS,
 };
 use crate::core::layout::PanelSide;
+use crate::core::logger;
 use crate::core::model::WorkerTask;
+use crate::core::theme_luminance::{
+    adjusted_dynamic_poll_interval_ms, is_likely_black_frame_bgra, is_live_thumb_fresh,
+    sample_strip_theme_bgra, DynamicPollHealth, EdgeThemeMetrics, ThemeStabilizeInput,
+};
 use crate::platform::monitor;
 use crate::render::palette::Palette;
+use std::time::Instant;
 use windows::Win32::Graphics::Gdi::{SetWindowRgn, HRGN};
 use windows::Win32::UI::WindowsAndMessaging::{
     KillTimer, SetTimer, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
@@ -47,14 +55,27 @@ impl WindowHost {
             if let Some(rgb) = self.wallpaper_accent {
                 return base.with_wallpaper_accent(rgb, is_light);
             }
+            if self.auto_is_light.is_some() {
+                return base.with_neutral_wallpaper_accent(is_light);
+            }
         }
         base
     }
 
     pub(super) fn transition_palette_to(&mut self, target: Palette, animate: bool) {
+        self.transition_palette_with_duration(target, animate, PALETTE_TRANSITION_MANUAL_SEC);
+    }
+
+    pub(super) fn transition_palette_with_duration(
+        &mut self,
+        target: Palette,
+        animate: bool,
+        duration_sec: f32,
+    ) {
         self.palette_target = target;
-        if animate && self.app.is_visible() {
+        if animate && self.app.is_visible() && !self.app.glass_style.reduce_motion {
             self.palette_from = self.palette;
+            self.palette_transition_sec = duration_sec.max(0.05);
             self.palette_blend_t = 0.0;
             self.dirty = true;
             self.request_frame();
@@ -62,6 +83,10 @@ impl WindowHost {
             self.palette_from = target;
             self.palette = target;
             self.palette_blend_t = 1.0;
+            if self.app.is_visible() {
+                self.dirty = true;
+                self.request_frame();
+            }
         }
     }
 
@@ -71,9 +96,125 @@ impl WindowHost {
         {
             self.worker.send(WorkerTask::SampleWallpaper {
                 is_right: self.app.side == PanelSide::Right,
-                prev_is_light: self.auto_is_light,
             });
         }
+    }
+
+    pub(super) fn schedule_wallpaper_change_sample(&mut self) {
+        self.theme_stabilizer.reset_transient();
+        self.dynamic_poll_health = DynamicPollHealth::Normal;
+        self.last_live_theme_sample = None;
+        self.update_wallpaper_poll_timer();
+        // SAFETY: 同 ID 定时器合并幻灯片与 WM_SETTINGCHANGE 重复通知，隐藏态也允许 450ms 后静默更新缓存主题。
+        unsafe {
+            let _ = SetTimer(
+                self.hwnd,
+                TIMER_WALLPAPER_DEBOUNCE,
+                WALLPAPER_CHANGE_DEBOUNCE_MS,
+                None,
+            );
+        }
+    }
+
+    pub(super) fn apply_wallpaper_observation(
+        &mut self,
+        metrics: Option<EdgeThemeMetrics>,
+        fallback_is_light: bool,
+        fallback_accent: Option<[u8; 3]>,
+        is_dynamic: bool,
+        source: &str,
+        update_dynamic_flag: bool,
+    ) {
+        let out = self.theme_stabilizer.observe(ThemeStabilizeInput {
+            metrics,
+            is_dynamic,
+            fallback_is_light,
+            fallback_accent,
+        });
+        let prev_health = self.dynamic_poll_health;
+        self.dynamic_poll_health = out.poll_health;
+        if update_dynamic_flag {
+            self.wallpaper_is_dynamic = is_dynamic;
+            self.update_wallpaper_poll_timer();
+        } else if self.dynamic_poll_health != prev_health {
+            self.update_wallpaper_poll_timer();
+        }
+
+        let prev_light = self.auto_is_light;
+        let prev_accent = self.wallpaper_accent;
+        self.auto_is_light = Some(out.is_light);
+        self.wallpaper_accent = out.accent_rgb;
+
+        let changed = prev_light != self.auto_is_light || prev_accent != self.wallpaper_accent;
+        if changed || prev_light.is_none() {
+            let mode_label = if out.is_light {
+                "浅色(light)"
+            } else {
+                "深色(dark)"
+            };
+            let accent_desc = out
+                .accent_rgb
+                .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+                .unwrap_or_else(|| "中性".to_string());
+            let source_shown = logger::redact_path(source);
+            let detail = if let Some(m) = metrics {
+                format!("触发侧亮度={:.3}", m.luminance)
+            } else if out.retained_previous {
+                "黑帧保底沿用上次".to_string()
+            } else {
+                "系统/DWM回退".to_string()
+            };
+            logger::info(&format!(
+                "壁纸自适应主题: {mode_label}, 主题色={accent_desc} ({detail}, 动态={is_dynamic}, 来源={source_shown})"
+            ));
+        }
+
+        if changed {
+            let next_pal = self.resolve_palette();
+            self.transition_palette_with_duration(next_pal, true, PALETTE_TRANSITION_AUTO_SEC);
+            self.sync_settings_theme_if_auto();
+        }
+    }
+
+    pub(super) fn apply_live_backdrop_thumb(&mut self, thumb: &[u8]) {
+        if is_likely_black_frame_bgra(thumb) {
+            self.last_live_theme_sample = None;
+            let (fb_light, fb_accent) = crate::platform::wallpaper::query_fallback_theme();
+            self.apply_wallpaper_observation(
+                None,
+                fb_light,
+                fb_accent,
+                true,
+                "实时折射窄条(黑帧)",
+                false,
+            );
+            return;
+        }
+        if let Some(metrics) = sample_strip_theme_bgra(64, 36, thumb) {
+            self.last_live_theme_sample = Some(Instant::now());
+            self.apply_wallpaper_observation(
+                Some(metrics),
+                false,
+                None,
+                true,
+                "实时折射窄条",
+                false,
+            );
+        }
+    }
+
+    pub(super) fn on_wallpaper_poll_tick(&mut self) {
+        if !self.app.is_visible() {
+            return;
+        }
+        if let (Some(live_ms), Some(ts)) =
+            (self.live_backdrop_interval_ms, self.last_live_theme_sample)
+        {
+            if is_live_thumb_fresh(ts.elapsed().as_millis() as u64, live_ms) {
+                return;
+            }
+        }
+        self.request_wallpaper_sample();
     }
 
     pub(super) fn update_wallpaper_poll_timer(&mut self) {
@@ -81,9 +222,11 @@ impl WindowHost {
             && self.wallpaper_is_dynamic
             && (self.app.config.appearance.theme.eq_ignore_ascii_case("auto")
                 || self.app.config.appearance.follow_wallpaper_accent);
-        // 运行态有效轮询间隔：插电 700ms、电池降级 1500ms、节能态暂停（None）。
+        // 运行态有效轮询间隔：插电 700ms、电池降级 1500ms、节能态暂停（None），并叠加连续黑帧退避。
         let interval = if should_poll {
-            self.app.effective_wallpaper_poll_ms()
+            self.app.effective_wallpaper_poll_ms().map(|base_ms| {
+                adjusted_dynamic_poll_interval_ms(base_ms, self.dynamic_poll_health)
+            })
         } else {
             None
         };
@@ -176,6 +319,7 @@ impl WindowHost {
         self.cancel_wallpaper_backdrop_timer();
         self.cancel_list_scroll_cue_timer();
         self.dirty = false;
+        self.last_live_theme_sample = None;
         self.tracking_mouse = false;
         self.app.on_hide();
         self.update_wallpaper_poll_timer();

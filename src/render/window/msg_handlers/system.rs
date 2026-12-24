@@ -1,9 +1,8 @@
 use super::super::host_lifecycle::{try_borrow_host, HostSlot};
 use super::super::{
-    query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK,
-    TIMER_ANIM, TIMER_FOLDER_HOVER, TIMER_LIST_SCROLL_CUE, TIMER_LIVE_BACKDROP,
-    TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT, TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP,
-    TIMER_WALLPAPER_POLL,
+    query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK, TIMER_ANIM, TIMER_FOLDER_HOVER,
+    TIMER_LIST_SCROLL_CUE, TIMER_LIVE_BACKDROP, TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT,
+    TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_DEBOUNCE, TIMER_WALLPAPER_POLL,
 };
 use crate::core::logger;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -36,6 +35,8 @@ pub(super) unsafe fn handle_display_change(hwnd: HWND) -> LRESULT {
 
 pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        let is_wallpaper_change =
+            msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETDESKWALLPAPER.0 as usize;
         if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETWORKAREA.0 as usize {
             host.refresh_monitors();
             if host.app.is_visible() {
@@ -45,7 +46,8 @@ pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM)
                 host.sync_panel_geometry(false, None);
                 host.refresh_backdrop_if_visible();
             }
-        } else if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETDESKWALLPAPER.0 as usize {
+        } else if is_wallpaper_change {
+            host.schedule_wallpaper_change_sample();
             host.schedule_wallpaper_backdrop_refresh();
         }
         let reduced = query_system_reduce_motion();
@@ -59,7 +61,9 @@ pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM)
                 host.request_frame();
             }
         }
-        host.request_wallpaper_sample();
+        if !is_wallpaper_change {
+            host.request_wallpaper_sample();
+        }
     }
     LRESULT(0)
 }
@@ -146,11 +150,14 @@ pub(super) unsafe fn handle_timer(
                 }
             }
         }
-    } else if wparam.0 == TIMER_WALLPAPER_POLL {
+    } else if wparam.0 == TIMER_WALLPAPER_DEBOUNCE {
+        let _ = KillTimer(hwnd, TIMER_WALLPAPER_DEBOUNCE);
         if let Some(host) = try_borrow_host(hwnd) {
-            if host.app.is_visible() {
-                host.request_wallpaper_sample();
-            }
+            host.request_wallpaper_sample();
+        }
+    } else if wparam.0 == TIMER_WALLPAPER_POLL {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.on_wallpaper_poll_tick();
         }
     } else if wparam.0 == TIMER_WALLPAPER_BACKDROP {
         let _ = KillTimer(hwnd, TIMER_WALLPAPER_BACKDROP);

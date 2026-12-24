@@ -1,4 +1,4 @@
-use crate::core::theme_luminance::tune_accent_for_theme;
+use crate::core::theme_luminance::{lerp_srgb_oklab, tune_accent_for_theme};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D1_GRADIENT_STOP};
 
 #[derive(Debug, Clone, Copy)]
@@ -60,6 +60,16 @@ fn lerp_color(a: D2D1_COLOR_F, b: D2D1_COLOR_F, t: f32) -> D2D1_COLOR_F {
         r: lerp_f32(a.r, b.r, t),
         g: lerp_f32(a.g, b.g, t),
         b: lerp_f32(a.b, b.b, t),
+        a: lerp_f32(a.a, b.a, t),
+    }
+}
+
+fn lerp_color_oklab(a: D2D1_COLOR_F, b: D2D1_COLOR_F, t: f32) -> D2D1_COLOR_F {
+    let rgb = lerp_srgb_oklab([a.r, a.g, a.b], [b.r, b.g, b.b], t);
+    D2D1_COLOR_F {
+        r: rgb[0],
+        g: rgb[1],
+        b: rgb[2],
         a: lerp_f32(a.a, b.a, t),
     }
 }
@@ -221,7 +231,12 @@ impl Palette {
         self
     }
 
-    /// 300ms 调色板平滑插值，避免幻灯片切图或动态壁纸变色时出现生硬跳变。
+    /// follow_wallpaper_accent 开启且有效壁纸采样无彩色时，落回 V1 OKLCH 零彩度灰银/石墨强调色。
+    pub fn with_neutral_wallpaper_accent(self, is_light: bool) -> Self {
+        self.with_wallpaper_accent([128, 128, 128], is_light)
+    }
+
+    /// 调色板感知平滑插值（彩色/氛围字段走 OKLab），避免幻灯片切图或动态壁纸变色时发灰或跳变。
     pub fn lerp(from: Self, to: Self, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);
         Self {
@@ -237,24 +252,24 @@ impl Palette {
             pill_fill: lerp_color(from.pill_fill, to.pill_fill, t),
             pill_fill_hover: lerp_color(from.pill_fill_hover, to.pill_fill_hover, t),
             pill_border: lerp_color(from.pill_border, to.pill_border, t),
-            glass_top: lerp_color(from.glass_top, to.glass_top, t),
-            glass_bottom: lerp_color(from.glass_bottom, to.glass_bottom, t),
+            glass_top: lerp_color_oklab(from.glass_top, to.glass_top, t),
+            glass_bottom: lerp_color_oklab(from.glass_bottom, to.glass_bottom, t),
             glass_sheen: lerp_color(from.glass_sheen, to.glass_sheen, t),
             glass_rim_bright: lerp_color(from.glass_rim_bright, to.glass_rim_bright, t),
-            glass_rim_soft: lerp_color(from.glass_rim_soft, to.glass_rim_soft, t),
+            glass_rim_soft: lerp_color_oklab(from.glass_rim_soft, to.glass_rim_soft, t),
             glass_cursor_glow: lerp_color(from.glass_cursor_glow, to.glass_cursor_glow, t),
             glass_cursor_rim: lerp_color(from.glass_cursor_rim, to.glass_cursor_rim, t),
-            menu_top: lerp_color(from.menu_top, to.menu_top, t),
-            menu_bottom: lerp_color(from.menu_bottom, to.menu_bottom, t),
-            menu_hover: lerp_color(from.menu_hover, to.menu_hover, t),
+            menu_top: lerp_color_oklab(from.menu_top, to.menu_top, t),
+            menu_bottom: lerp_color_oklab(from.menu_bottom, to.menu_bottom, t),
+            menu_hover: lerp_color_oklab(from.menu_hover, to.menu_hover, t),
             menu_shadow: lerp_color(from.menu_shadow, to.menu_shadow, t),
-            folder_back: lerp_color(from.folder_back, to.folder_back, t),
-            folder_front_top: lerp_color(from.folder_front_top, to.folder_front_top, t),
-            folder_front_bottom: lerp_color(from.folder_front_bottom, to.folder_front_bottom, t),
+            folder_back: lerp_color_oklab(from.folder_back, to.folder_back, t),
+            folder_front_top: lerp_color_oklab(from.folder_front_top, to.folder_front_top, t),
+            folder_front_bottom: lerp_color_oklab(from.folder_front_bottom, to.folder_front_bottom, t),
             folder_glyph: lerp_color(from.folder_glyph, to.folder_glyph, t),
             divider: lerp_color(from.divider, to.divider, t),
-            accent: lerp_color(from.accent, to.accent, t),
-            scroll_thumb: lerp_color(from.scroll_thumb, to.scroll_thumb, t),
+            accent: lerp_color_oklab(from.accent, to.accent, t),
+            scroll_thumb: lerp_color_oklab(from.scroll_thumb, to.scroll_thumb, t),
         }
     }
 
@@ -315,10 +330,83 @@ mod tests {
         assert!((light_acc.scroll_thumb.g - light_acc.accent.g).abs() < 1e-4);
         assert!((light_acc.scroll_thumb.b - light_acc.accent.b).abs() < 1e-4);
 
+        let start_p = Palette::lerp(dark, light_acc, 0.0);
+        let end_p = Palette::lerp(dark, light_acc, 1.0);
+        assert!((start_p.scroll_thumb.r - dark.scroll_thumb.r).abs() < 1e-5);
+        assert!((start_p.scroll_thumb.g - dark.scroll_thumb.g).abs() < 1e-5);
+        assert!((start_p.scroll_thumb.b - dark.scroll_thumb.b).abs() < 1e-5);
+        assert!((end_p.scroll_thumb.r - light_acc.scroll_thumb.r).abs() < 1e-5);
+        assert!((end_p.scroll_thumb.g - light_acc.scroll_thumb.g).abs() < 1e-5);
+        assert!((end_p.scroll_thumb.b - light_acc.scroll_thumb.b).abs() < 1e-5);
+
         let mid = Palette::lerp(dark, light_acc, 0.5);
+        let expected_rgb = lerp_srgb_oklab(
+            [dark.scroll_thumb.r, dark.scroll_thumb.g, dark.scroll_thumb.b],
+            [
+                light_acc.scroll_thumb.r,
+                light_acc.scroll_thumb.g,
+                light_acc.scroll_thumb.b,
+            ],
+            0.5,
+        );
+        assert!((mid.scroll_thumb.r - expected_rgb[0]).abs() < 1e-5);
+        assert!((mid.scroll_thumb.g - expected_rgb[1]).abs() < 1e-5);
+        assert!((mid.scroll_thumb.b - expected_rgb[2]).abs() < 1e-5);
         assert!(
-            (mid.scroll_thumb.r - (dark.scroll_thumb.r + light_acc.scroll_thumb.r) * 0.5).abs()
-                < 1e-4
+            (mid.scroll_thumb.a - (dark.scroll_thumb.a + light_acc.scroll_thumb.a) * 0.5).abs()
+                < 1e-5
+        );
+    }
+
+    #[test]
+    fn neutral_wallpaper_accent_outputs_low_chroma_without_blue_cast() {
+        use crate::core::theme_luminance::oklch::{
+            linear_srgb_to_oklab, oklab_to_oklch, srgb_to_linear,
+        };
+
+        for is_light in [false, true] {
+            let base = if is_light {
+                Palette::light()
+            } else {
+                Palette::dark()
+            };
+            let neutral = base.with_neutral_wallpaper_accent(is_light);
+            let lab = linear_srgb_to_oklab(
+                srgb_to_linear(neutral.accent.r),
+                srgb_to_linear(neutral.accent.g),
+                srgb_to_linear(neutral.accent.b),
+            );
+            let lch = oklab_to_oklch(lab);
+            assert!(lch.c < 0.015, "is_light={is_light} chroma={}", lch.c);
+            assert!((neutral.accent.r - neutral.accent.g).abs() < 0.02);
+            assert!((neutral.accent.g - neutral.accent.b).abs() < 0.02);
+        }
+    }
+
+    #[test]
+    fn blue_to_orange_oklab_midpoint_is_brighter_than_srgb_midpoint() {
+        use crate::core::theme_luminance::oklch::{linear_srgb_to_oklab, srgb_to_linear};
+
+        let blue = Palette::dark().with_wallpaper_accent([30, 120, 255], false);
+        let orange = Palette::dark().with_wallpaper_accent([255, 130, 20], false);
+        let mid_oklab = Palette::lerp(blue, orange, 0.5).accent;
+        let mid_srgb = lerp_color(blue.accent, orange.accent, 0.5);
+
+        let l_oklab = linear_srgb_to_oklab(
+            srgb_to_linear(mid_oklab.r),
+            srgb_to_linear(mid_oklab.g),
+            srgb_to_linear(mid_oklab.b),
+        )
+        .l;
+        let l_srgb = linear_srgb_to_oklab(
+            srgb_to_linear(mid_srgb.r),
+            srgb_to_linear(mid_srgb.g),
+            srgb_to_linear(mid_srgb.b),
+        )
+        .l;
+        assert!(
+            l_oklab > l_srgb,
+            "expected OKLab midpoint L ({l_oklab:.4}) > sRGB midpoint L ({l_srgb:.4})"
         );
     }
 }

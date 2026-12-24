@@ -196,9 +196,9 @@ pub enum AppEvent {
         predecoded_icons: HashMap<String, DecodedIcon>,
     },
     WallpaperThemeReady {
-        is_light: bool,
-        luminance: Option<f32>,
-        accent_rgb: Option<[u8; 3]>,
+        metrics: Option<crate::core::theme_luminance::EdgeThemeMetrics>,
+        fallback_is_light: bool,
+        fallback_accent: Option<[u8; 3]>,
         is_dynamic: bool,
         source: String,
     },
@@ -220,7 +220,6 @@ pub enum WorkerTask {
     },
     SampleWallpaper {
         is_right: bool,
-        prev_is_light: Option<bool>,
     },
     Shutdown,
 }

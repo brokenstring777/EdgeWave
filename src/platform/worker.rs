@@ -47,7 +47,6 @@ struct ReadFolderPayload {
 #[derive(Debug)]
 struct SampleWallpaperPayload {
     is_right: bool,
-    prev_is_light: Option<bool>,
 }
 
 /// 有界合并任务队列（每类任务最多保留最新 1 份，总容量恒 ≤ 3）。
@@ -99,17 +98,11 @@ impl CoalescingQueue {
                     icon_style,
                 });
             }
-            WorkerTask::SampleWallpaper {
-                is_right,
-                prev_is_light,
-            } => {
+            WorkerTask::SampleWallpaper { is_right } => {
                 if self.sample_wallpaper.is_none() {
                     self.order.push_back(TaskKind::SampleWallpaper);
                 }
-                self.sample_wallpaper = Some(SampleWallpaperPayload {
-                    is_right,
-                    prev_is_light,
-                });
+                self.sample_wallpaper = Some(SampleWallpaperPayload { is_right });
             }
             WorkerTask::Shutdown => {
                 self.closed = true;
@@ -144,7 +137,6 @@ impl CoalescingQueue {
                     if let Some(p) = self.sample_wallpaper.take() {
                         return Some(WorkerTask::SampleWallpaper {
                             is_right: p.is_right,
-                            prev_is_light: p.prev_is_light,
                         });
                     }
                 }
@@ -339,21 +331,17 @@ impl StaWorker {
                         });
                         wake_ui(hwnd_raw, wake_msg);
                     }
-                    WorkerTask::SampleWallpaper {
-                        is_right,
-                        prev_is_light,
-                    } => {
+                    WorkerTask::SampleWallpaper { is_right } => {
                         let Some(sample) = wallpaper::sample_auto_theme_in_sta_cancellable(
                             is_right,
-                            prev_is_light,
                             &worker_sync.shutdown,
                         ) else {
                             break;
                         };
                         let _ = event_tx.send(AppEvent::WallpaperThemeReady {
-                            is_light: sample.is_light,
-                            luminance: sample.luminance,
-                            accent_rgb: sample.accent_rgb,
+                            metrics: sample.metrics,
+                            fallback_is_light: sample.fallback_is_light,
+                            fallback_accent: sample.fallback_accent,
                             is_dynamic: sample.is_dynamic,
                             source: sample.source,
                         });

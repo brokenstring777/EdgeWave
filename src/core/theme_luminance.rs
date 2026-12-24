@@ -1,25 +1,266 @@
-/// 浅色主题进入阈值（高于此亮度切换为浅色主题）
-const LIGHT_ENTER_THRESHOLD: f32 = 0.62;
-/// 浅色主题退出阈值（低于此亮度切换回深色主题），形成迟滞带防止临界壁纸闪烁
-const LIGHT_EXIT_THRESHOLD: f32 = 0.54;
+pub mod hysteresis;
+pub mod oklch;
+
+pub use hysteresis::{
+    adjusted_dynamic_poll_interval_ms, is_live_thumb_fresh, DynamicPollHealth,
+    ThemeStabilizeInput, WallpaperThemeStabilizer,
+};
+pub use oklch::lerp_srgb_oklab;
+
+/// 浅色主题进入阈值（高于此感知明度切换为浅色主题）
+const LIGHT_ENTER_THRESHOLD: f32 = 0.70;
+/// 浅色主题退出阈值（低于此感知明度切换回深色主题），形成迟滞带防止临界壁纸闪烁
+const LIGHT_EXIT_THRESHOLD: f32 = 0.60;
 /// 首次采样无历史状态时的中点阈值
-const LIGHT_INITIAL_THRESHOLD: f32 = 0.58;
+const LIGHT_INITIAL_THRESHOLD: f32 = 0.66;
+
+const HUE_BINS: usize = 36;
+const MIN_CHROMATIC_AREA_RATIO: f64 = 0.06;
+const MIN_PEAK_HUE_SHARE: f32 = 0.04;
+const MIN_PIXEL_LIGHTNESS: f32 = 0.16;
+const MAX_PIXEL_LIGHTNESS: f32 = 0.96;
+const MIN_PIXEL_CHROMA: f32 = 0.032;
+const PALE_HIGHLIGHT_LIGHTNESS: f32 = 0.92;
+const PALE_HIGHLIGHT_CHROMA: f32 = 0.05;
+const MIN_ACCENT_CHROMA: f32 = 0.035;
+const NEIGHBOR_WEIGHT_RATIO: f64 = 0.25;
+const NEIGHBOR_BLEND_FACTOR: f64 = 0.45;
+const TRIM_LOW_FRACTION: f64 = 0.10;
+const TRIM_HIGH_FRACTION: f64 = 0.85;
+const TRIMMED_MEAN_WEIGHT: f32 = 0.65;
+const MEDIAN_WEIGHT: f32 = 0.35;
+const CIE_Y_EPSILON: f32 = 0.008_856_452;
+const CIE_KAPPA_DIV_100: f32 = 9.032_963;
+
+/// 36 桶（每桶 10°）环状平滑后的色相面积占比分布。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HueProfile {
+    pub bins: [f32; HUE_BINS],
+}
+
+impl Default for HueProfile {
+    fn default() -> Self {
+        Self {
+            bins: [0.0; HUE_BINS],
+        }
+    }
+}
+
+impl HueProfile {
+    /// 返回指定色相角度（度）所在桶的平滑得分。
+    pub fn score_at_hue(&self, hue_deg: f32) -> f32 {
+        let bin = hue_to_bin(hue_deg);
+        self.bins[bin]
+    }
+
+    /// 返回平滑得分最高的桶索引与得分；全零时返回 `None`。
+    pub fn peak(&self) -> Option<(usize, f32)> {
+        self.bins
+            .iter()
+            .copied()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|(_, score)| *score > 0.0)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgeThemeMetrics {
     pub luminance: f32,
     pub accent_rgb: Option<[u8; 3]>,
+    pub hue_profile: HueProfile,
 }
 
-/// 对 32-bit BGRA 壁纸缩略图采样触发侧亮度与全局加权主题色。
-/// 亮度仅聚焦触发侧 0%..25%（左）或 75%..100%（右）且垂直 12%..88% 的面板主体区；
-/// 主题色按饱和度平方加权提取（触发侧权重 1.8×），过滤极暗/极亮/低饱和灰阶噪声。
-pub fn sample_edge_theme_bgra(
+struct SampleRegion {
+    luma_x0: usize,
+    luma_x1: usize,
+    luma_y0: usize,
+    luma_y1: usize,
+    accent_x0: usize,
+    accent_x1: usize,
+    accent_y0: usize,
+    accent_y1: usize,
+    trigger_boost: f64,
+}
+
+#[inline]
+fn hue_to_bin(hue_deg: f32) -> usize {
+    ((oklch::normalize_hue_deg(hue_deg) / 10.0).floor() as usize).min(HUE_BINS - 1)
+}
+
+#[inline]
+fn linear_rgb_to_cie_lightness(rl: f32, gl: f32, bl: f32) -> f32 {
+    let y = (0.2126 * rl + 0.7152 * gl + 0.0722 * bl).clamp(0.0, 1.0);
+    let l_star = if y > CIE_Y_EPSILON {
+        1.16 * y.cbrt() - 0.16
+    } else {
+        CIE_KAPPA_DIV_100 * y
+    };
+    l_star.clamp(0.0, 1.0)
+}
+
+fn summarize_perceived_luminance(samples: &mut [f32]) -> Option<f32> {
+    if samples.is_empty() {
+        return None;
+    }
+    samples.sort_by(f32::total_cmp);
+    let n = samples.len();
+    let lo = ((n as f64) * TRIM_LOW_FRACTION).floor() as usize;
+    let hi = ((n as f64) * TRIM_HIGH_FRACTION).ceil() as usize;
+    let trimmed = if n >= 4 && hi > lo && hi <= n {
+        &samples[lo..hi]
+    } else {
+        &samples[..]
+    };
+    let trimmed_mean =
+        (trimmed.iter().map(|&v| f64::from(v)).sum::<f64>() / (trimmed.len() as f64)) as f32;
+    let median = if n % 2 == 1 {
+        samples[n / 2]
+    } else {
+        0.5 * (samples[n / 2 - 1] + samples[n / 2])
+    };
+    Some((TRIMMED_MEAN_WEIGHT * trimmed_mean + MEDIAN_WEIGHT * median).clamp(0.0, 1.0))
+}
+
+fn sample_theme_with_region(
     width: u32,
     height: u32,
     bgra: &[u8],
-    is_right: bool,
+    region: SampleRegion,
 ) -> Option<EdgeThemeMetrics> {
+    let w = width as usize;
+    let h = height as usize;
+    let luma_cap = (region.luma_x1.saturating_sub(region.luma_x0))
+        .saturating_mul(region.luma_y1.saturating_sub(region.luma_y0));
+    let mut luma_samples = Vec::with_capacity(luma_cap);
+
+    let mut raw_weight = [0.0f64; HUE_BINS];
+    let mut l_sum = [0.0f64; HUE_BINS];
+    let mut a_sum = [0.0f64; HUE_BINS];
+    let mut b_sum = [0.0f64; HUE_BINS];
+    let mut total_area_weight = 0.0f64;
+    let mut chromatic_area_weight = 0.0f64;
+
+    for y in 0..h {
+        let row_offset = y * w * 4;
+        let in_luma_y = y >= region.luma_y0 && y < region.luma_y1;
+        let in_accent_y = y >= region.accent_y0 && y < region.accent_y1;
+        if !in_luma_y && !in_accent_y {
+            continue;
+        }
+        for x in 0..w {
+            let in_trigger = in_luma_y && x >= region.luma_x0 && x < region.luma_x1;
+            let in_accent = in_accent_y && x >= region.accent_x0 && x < region.accent_x1;
+            if !in_trigger && !in_accent {
+                continue;
+            }
+            let idx = row_offset + x * 4;
+            let bl = oklch::srgb_to_linear(f32::from(bgra[idx]) / 255.0);
+            let gl = oklch::srgb_to_linear(f32::from(bgra[idx + 1]) / 255.0);
+            let rl = oklch::srgb_to_linear(f32::from(bgra[idx + 2]) / 255.0);
+
+            if in_trigger {
+                luma_samples.push(linear_rgb_to_cie_lightness(rl, gl, bl));
+            }
+            if !in_accent {
+                continue;
+            }
+
+            let region_boost = if in_trigger {
+                region.trigger_boost
+            } else {
+                1.0
+            };
+            total_area_weight += region_boost;
+
+            let lab = oklch::linear_srgb_to_oklab(rl, gl, bl);
+            let lch = oklch::oklab_to_oklch(lab);
+            let is_pale_highlight =
+                lab.l > PALE_HIGHLIGHT_LIGHTNESS && lch.c < PALE_HIGHLIGHT_CHROMA;
+            if (MIN_PIXEL_LIGHTNESS..=MAX_PIXEL_LIGHTNESS).contains(&lab.l)
+                && lch.c >= MIN_PIXEL_CHROMA
+                && !is_pale_highlight
+            {
+                chromatic_area_weight += region_boost;
+                let chroma_bonus = 1.0 + 1.8 * (lch.c / 0.18).min(1.2);
+                let lightness_bonus = 1.0 - ((lab.l - 0.58).abs() * 0.7).min(0.45);
+                let weight = region_boost * f64::from(chroma_bonus) * f64::from(lightness_bonus);
+                let bin = hue_to_bin(lch.h_deg);
+                raw_weight[bin] += weight;
+                l_sum[bin] += f64::from(lab.l) * weight;
+                a_sum[bin] += f64::from(lab.a) * weight;
+                b_sum[bin] += f64::from(lab.b) * weight;
+            }
+        }
+    }
+
+    let luminance = summarize_perceived_luminance(&mut luma_samples)?;
+    let inv_total = if total_area_weight > 0.0 {
+        1.0 / total_area_weight
+    } else {
+        0.0
+    };
+
+    let mut profile_bins = [0.0f32; HUE_BINS];
+    for (i, slot) in profile_bins.iter_mut().enumerate() {
+        let prev = (i + HUE_BINS - 1) % HUE_BINS;
+        let next = (i + 1) % HUE_BINS;
+        let smoothed = 0.25 * raw_weight[prev] + 0.50 * raw_weight[i] + 0.25 * raw_weight[next];
+        *slot = (smoothed * inv_total) as f32;
+    }
+    let hue_profile = HueProfile { bins: profile_bins };
+
+    let accent_rgb = if total_area_weight <= 0.0
+        || chromatic_area_weight / total_area_weight < MIN_CHROMATIC_AREA_RATIO
+    {
+        None
+    } else {
+        hue_profile
+            .peak()
+            .filter(|(_, peak_share)| *peak_share >= MIN_PEAK_HUE_SHARE)
+            .and_then(|(b, _)| {
+                let center_raw = raw_weight[b];
+                let mut tw = center_raw;
+                let mut sl = l_sum[b];
+                let mut sa = a_sum[b];
+                let mut sb = b_sum[b];
+                for nb in [(b + HUE_BINS - 1) % HUE_BINS, (b + 1) % HUE_BINS] {
+                    if raw_weight[nb] > center_raw * NEIGHBOR_WEIGHT_RATIO {
+                        tw += raw_weight[nb] * NEIGHBOR_BLEND_FACTOR;
+                        sl += l_sum[nb] * NEIGHBOR_BLEND_FACTOR;
+                        sa += a_sum[nb] * NEIGHBOR_BLEND_FACTOR;
+                        sb += b_sum[nb] * NEIGHBOR_BLEND_FACTOR;
+                    }
+                }
+                if tw <= 0.0 {
+                    return None;
+                }
+                let avg_lab = oklch::Oklab {
+                    l: (sl / tw) as f32,
+                    a: (sa / tw) as f32,
+                    b: (sb / tw) as f32,
+                };
+                let avg_lch = oklch::oklab_to_oklch(avg_lab);
+                if avg_lch.c < MIN_ACCENT_CHROMA {
+                    None
+                } else {
+                    Some(oklch::oklch_to_srgb_gamut_mapped(
+                        avg_lch.l,
+                        avg_lch.c,
+                        avg_lch.h_deg,
+                    ))
+                }
+            })
+    };
+
+    Some(EdgeThemeMetrics {
+        luminance,
+        accent_rgb,
+        hue_profile,
+    })
+}
+
+fn validate_bgra_dims(width: u32, height: u32, bgra: &[u8]) -> Option<(usize, usize)> {
     if width == 0 || height == 0 {
         return None;
     }
@@ -29,102 +270,70 @@ pub fn sample_edge_theme_bgra(
     if bgra.len() < expected {
         return None;
     }
+    Some((width as usize, height as usize))
+}
 
-    let w = width as usize;
-    let h = height as usize;
-
-    let (x0, x1) = if is_right {
+/// 对整屏 32-bit BGRA 壁纸缩略图采样触发侧感知明度与 36 桶平滑主题色。
+/// 亮度聚焦触发侧 0%..25%（左）或 75%..100%（右）且垂直 12%..88% 的面板主体区；
+/// 提色覆盖全图，触发侧面积权重 1.6×、其余区域 1.0×。
+pub fn sample_edge_theme_bgra(
+    width: u32,
+    height: u32,
+    bgra: &[u8],
+    is_right: bool,
+) -> Option<EdgeThemeMetrics> {
+    let (w, h) = validate_bgra_dims(width, height, bgra)?;
+    let (luma_x0, luma_x1) = if is_right {
         let start = ((w as f32) * 0.75).floor() as usize;
         (start.min(w - 1), w)
     } else {
         let end = ((w as f32) * 0.25).ceil().max(1.0) as usize;
         (0, end.min(w))
     };
+    let luma_y0 = (((h as f32) * 0.12).floor() as usize).min(h - 1);
+    let luma_y1 = (((h as f32) * 0.88).ceil() as usize).clamp(luma_y0 + 1, h);
 
-    let y0 = (((h as f32) * 0.12).floor() as usize).min(h - 1);
-    let y1 = (((h as f32) * 0.88).ceil() as usize).clamp(y0 + 1, h);
+    sample_theme_with_region(
+        width,
+        height,
+        bgra,
+        SampleRegion {
+            luma_x0,
+            luma_x1,
+            luma_y0,
+            luma_y1,
+            accent_x0: 0,
+            accent_x1: w,
+            accent_y0: 0,
+            accent_y1: h,
+            trigger_boost: 1.6,
+        },
+    )
+}
 
-    let mut sum_luma = 0.0f64;
-    let mut luma_count = 0u64;
+/// 对已裁剪的触发侧窄条 32-bit BGRA 缩略图（如实时折射抓屏）采样感知明度与 36 桶平滑主题色。
+/// 亮度与提色均使用全宽 `x: 0%..100%`、垂直 `y: 8%..92%`，`region_boost = 1.0`，绝不二次裁边。
+pub fn sample_strip_theme_bgra(width: u32, height: u32, bgra: &[u8]) -> Option<EdgeThemeMetrics> {
+    let (w, h) = validate_bgra_dims(width, height, bgra)?;
+    let y0 = (((h as f32) * 0.08).floor() as usize).min(h - 1);
+    let y1 = (((h as f32) * 0.92).ceil() as usize).clamp(y0 + 1, h);
 
-    // 12 个色相桶（每桶 30°），避免互补色直接平均后坍缩成泥灰色
-    let mut hue_weight = [0.0f64; 12];
-    let mut hue_r = [0.0f64; 12];
-    let mut hue_g = [0.0f64; 12];
-    let mut hue_b = [0.0f64; 12];
-
-    for y in 0..h {
-        let row_offset = y * w * 4;
-        let in_y = y >= y0 && y < y1;
-        for x in 0..w {
-            let idx = row_offset + x * 4;
-            let b = f64::from(bgra[idx]) / 255.0;
-            let g = f64::from(bgra[idx + 1]) / 255.0;
-            let r = f64::from(bgra[idx + 2]) / 255.0;
-
-            // ITU-R BT.709 相对感知亮度
-            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            let in_trigger = in_y && x >= x0 && x < x1;
-            if in_trigger {
-                sum_luma += luma;
-                luma_count += 1;
-            }
-
-            let (hue_deg, sat, val) = rgb_to_hsv(r as f32, g as f32, b as f32);
-            if sat >= 0.16 && val >= 0.12 && !(sat < 0.22 && val > 0.92) {
-                let bucket = ((hue_deg / 30.0).floor() as usize) % 12;
-                let region_boost = if in_trigger { 1.8 } else { 1.0 };
-                let mid_val_bonus = 1.0 - ((val - 0.62).abs() as f64 * 0.65).min(0.55);
-                let weight = (f64::from(sat) * f64::from(sat) + 0.06) * mid_val_bonus * region_boost;
-                hue_weight[bucket] += weight;
-                hue_r[bucket] += r * weight;
-                hue_g[bucket] += g * weight;
-                hue_b[bucket] += b * weight;
-            }
-        }
-    }
-
-    if luma_count == 0 {
-        return None;
-    }
-
-    let luminance = (sum_luma / (luma_count as f64)) as f32;
-
-    let best_bucket = hue_weight
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.total_cmp(b.1))
-        .filter(|(_, &w)| w > 0.35)
-        .map(|(i, _)| i);
-
-    let accent_rgb = best_bucket.map(|b| {
-        let mut tw = hue_weight[b];
-        let mut sr = hue_r[b];
-        let mut sg = hue_g[b];
-        let mut sb = hue_b[b];
-        // 轻微融合相邻 1 个色相桶，减少色相边界抖动
-        let prev = (b + 11) % 12;
-        let next = (b + 1) % 12;
-        for nb in [prev, next] {
-            if hue_weight[nb] > hue_weight[b] * 0.35 {
-                let f = 0.35;
-                tw += hue_weight[nb] * f;
-                sr += hue_r[nb] * f;
-                sg += hue_g[nb] * f;
-                sb += hue_b[nb] * f;
-            }
-        }
-        [
-            ((sr / tw).clamp(0.0, 1.0) * 255.0).round() as u8,
-            ((sg / tw).clamp(0.0, 1.0) * 255.0).round() as u8,
-            ((sb / tw).clamp(0.0, 1.0) * 255.0).round() as u8,
-        ]
-    });
-
-    Some(EdgeThemeMetrics {
-        luminance,
-        accent_rgb,
-    })
+    sample_theme_with_region(
+        width,
+        height,
+        bgra,
+        SampleRegion {
+            luma_x0: 0,
+            luma_x1: w,
+            luma_y0: y0,
+            luma_y1: y1,
+            accent_x0: 0,
+            accent_x1: w,
+            accent_y0: y0,
+            accent_y1: y1,
+            trigger_boost: 1.0,
+        },
+    )
 }
 
 /// 兼容旧接口：仅返回触发侧平均相对亮度。
@@ -161,59 +370,9 @@ pub fn is_likely_black_frame_bgra(bgra: &[u8]) -> bool {
     max_ch <= 8 || avg < 2.0
 }
 
-/// 将原始提取的壁纸主题色按深色/浅色模式钳位到高可读、柔和高级的 UI 强调色区间。
+/// 将原始提取的壁纸主题色按深色/浅色模式在 OKLCH 空间微调到高可读、柔和高级的 UI 强调色区间。
 pub fn tune_accent_for_theme(rgb: [u8; 3], is_light: bool) -> [u8; 3] {
-    let (h, s, v) = rgb_to_hsv(
-        f32::from(rgb[0]) / 255.0,
-        f32::from(rgb[1]) / 255.0,
-        f32::from(rgb[2]) / 255.0,
-    );
-    let (ns, nv) = if is_light {
-        // 浅色壁纸上压深保对比度，同时避免过灰
-        (s.clamp(0.42, 0.86), v.clamp(0.32, 0.62))
-    } else {
-        // 深色壁纸上柔和提亮，避免刺眼荧光或沉暗不可见
-        (s.clamp(0.34, 0.78), v.clamp(0.68, 0.94))
-    };
-    let (r, g, b) = hsv_to_rgb(h, ns, nv);
-    [
-        (r.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (g.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (b.clamp(0.0, 1.0) * 255.0).round() as u8,
-    ]
-}
-
-fn rgb_to_hsv(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
-    let max_c = r.max(g).max(b);
-    let min_c = r.min(g).min(b);
-    let delta = max_c - min_c;
-    let h = if delta <= 1e-5 {
-        0.0
-    } else if (max_c - r).abs() <= 1e-5 {
-        60.0 * (((g - b) / delta).rem_euclid(6.0))
-    } else if (max_c - g).abs() <= 1e-5 {
-        60.0 * (((b - r) / delta) + 2.0)
-    } else {
-        60.0 * (((r - g) / delta) + 4.0)
-    };
-    let s = if max_c <= 1e-5 { 0.0 } else { delta / max_c };
-    (h, s, max_c)
-}
-
-fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
-    let c = v * s;
-    let hp = (h.rem_euclid(360.0)) / 60.0;
-    let x = c * (1.0 - ((hp % 2.0) - 1.0).abs());
-    let (r1, g1, b1) = match hp as u32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    let m = v - c;
-    (r1 + m, g1 + m, b1 + m)
+    oklch::tune_accent_for_theme_oklch(rgb, is_light)
 }
 
 /// 根据采样亮度与上一状态决定是否使用浅色主题，内置迟滞防抖避免频繁切换。
@@ -243,81 +402,4 @@ pub fn is_uwp_aumid(parsing_name: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn make_split_bgra(w: u32, h: u32, left_val: u8, right_val: u8) -> Vec<u8> {
-        let mut buf = vec![0u8; (w * h * 4) as usize];
-        for y in 0..h {
-            for x in 0..w {
-                let v = if x < w / 2 { left_val } else { right_val };
-                let idx = ((y * w + x) * 4) as usize;
-                buf[idx] = v;
-                buf[idx + 1] = v;
-                buf[idx + 2] = v;
-                buf[idx + 3] = 255;
-            }
-        }
-        buf
-    }
-
-    #[test]
-    fn samples_only_trigger_side_quarter() {
-        let buf = make_split_bgra(64, 36, 240, 20);
-        let left_luma = sample_edge_luminance_bgra(64, 36, &buf, false).unwrap();
-        let right_luma = sample_edge_luminance_bgra(64, 36, &buf, true).unwrap();
-        assert!(left_luma > 0.90);
-        assert!(right_luma < 0.12);
-    }
-
-    #[test]
-    fn extracts_dominant_wallpaper_accent_without_muddy_averaging() {
-        let mut buf = vec![0u8; (64 * 36 * 4) as usize];
-        // 左侧 75% 饱和暖橙，右侧 25% 暗蓝；左边缘面板应提取暖橙而不是泥灰
-        for y in 0..36 {
-            for x in 0..64 {
-                let idx = ((y * 64 + x) * 4) as usize;
-                if x < 48 {
-                    buf[idx..idx + 4].copy_from_slice(&[30, 145, 240, 255]); // BGRA 橙色
-                } else {
-                    buf[idx..idx + 4].copy_from_slice(&[200, 90, 30, 255]); // BGRA 蓝色
-                }
-            }
-        }
-        let metrics = sample_edge_theme_bgra(64, 36, &buf, false).unwrap();
-        let accent = metrics.accent_rgb.expect("应提取出暖橙主色");
-        assert!(accent[0] > 180 && accent[2] < 90, "got {accent:?}");
-
-        let dark_tuned = tune_accent_for_theme([40, 20, 120], false);
-        let light_tuned = tune_accent_for_theme([220, 235, 255], true);
-        assert!(dark_tuned[2] > 170, "深色主题下暗紫应被提亮: {dark_tuned:?}");
-        assert!(light_tuned[0] < 170, "浅色主题下过淡冰蓝应被压深: {light_tuned:?}");
-    }
-
-    #[test]
-    fn detects_black_protected_video_frame() {
-        let black = vec![0u8; 32 * 18 * 4];
-        assert!(is_likely_black_frame_bgra(&black));
-        let non_black = make_split_bgra(32, 18, 90, 40);
-        assert!(!is_likely_black_frame_bgra(&non_black));
-    }
-
-    #[test]
-    fn hysteresis_prevents_borderline_flicker() {
-        assert!(!decide_light_theme(0.57, None));
-        assert!(decide_light_theme(0.59, None));
-        assert!(decide_light_theme(0.56, Some(true)));
-        assert!(!decide_light_theme(0.50, Some(true)));
-        assert!(!decide_light_theme(0.60, Some(false)));
-        assert!(decide_light_theme(0.65, Some(false)));
-    }
-
-    #[test]
-    fn uwp_aumid_filter_distinguishes_store_apps_from_win32_paths() {
-        assert!(is_uwp_aumid("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"));
-        assert!(is_uwp_aumid("Microsoft.WindowsStore_8wekyb3d8bbwe!App"));
-        assert!(!is_uwp_aumid(r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe"));
-        assert!(!is_uwp_aumid(r"C:\Program Files\App\app.exe"));
-        assert!(!is_uwp_aumid("plain_without_bang"));
-    }
-}
+mod tests;
