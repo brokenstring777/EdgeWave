@@ -4,6 +4,26 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.4.0] - 2026-12-24
+
+### 新增 Added
+
+- **原生 3 页极简纯色设置面板（F1–F4）**：托盘倒数第二项新增「设置... / Settings...」，按需创建标准桌面窗口（`WS_OVERLAPPEDWINDOW`，默认 `760×580 DIP`、最小 `640×460 DIP`，浅 / 深两套高对比纯色 Direct2D Token 与 Win11 原生深浅标题栏，零 WebView2 / Electron、零玻璃折射与背景抓屏）。固定 3 页覆盖呼出与屏蔽、内容与习惯、外观与备份；草稿 / 显式预览 / 取消还原 / 保存应用四态严格隔离（预览零落盘，取消、关窗或退出全路径无损还原基线，并封堵托盘 / 主面板右键 / 拖拽旁路写盘）；接通全部 8 项宿主联动动作与双向同步；关闭设置窗口立即销毁 HWND 并释放全部 Direct2D / DirectWrite 资源，绝不留常驻窗口。
+- **普通桌面应用「已运行则切回窗口」（G1）**：新增可选配置 `edge.switch_to_running`（默认 `false`，可在设置面板第 2 页一键开关）。开启后点击无参 `.exe` 或无参 `.lnk` 桌面程序时，按 Z 序查找匹配完整路径的正常窗口并还原 / 切回前台（跳过隐藏窗、工具窗、非当前虚拟桌面 cloaked 窗、UWP、目录、`.url`、文档及带启动参数的 `.lnk`）；提供 `Shift + 左键`、`Shift + Enter` 及右键「打开新实例 / Open New Instance」三种强制新开方式。
+- **公开安全政策与发布校验指南（H2）**：新增中英双语 `SECURITY.md` 与 `docs/RELEASE-VERIFICATION.md`，公开 GitHub Actions Release Build 构建链路、`SHA256SUMS.txt` 与 PE 属性分步校验方法、路径脱敏打包边界以及 SignPath Foundation 申请路线。
+
+### 优化与重构 Changed
+
+- **双语 README 首屏转化改版（H1）**：前置直白价值钩子、可信要点条与快速开始，将开发者架构亮点与详尽特性表顺移其后，降低普通用户上手门槛。
+- **全仓运行时超大生产文件零行为变化拆瘦（G2-A / G2-B）**：将 `config/schema.rs`（拆出 `validate.rs`）、`config/ops.rs`、`top_bar_painter.rs`、`worker.rs`、`fullscreen.rs`、`app_scanner.rs`、`edge_watcher.rs`、`scrim_layer.rs`、`icon_normalize.rs` 全部零行为变化拆回 500 行软上限以内（运行时 `src/` 非测试生产文件除明确豁免的 `qyin_glass.rs` 外已全部 `<= 500` 行）。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.3.0` 升至 `1.4.0`。
+- 权威 CI MSVC 包哈希与实测性能：待 v1.4.0 Release Build CI 产物实测后回填（与 v1.3.0 R1 同口径；本阶段不写入任何本地 GNU 构建数字）。
+
+**English summary**: v1.4.0 adds a native three-page plain-solid settings panel (F1–F4): a "Settings..." entry is placed second from the bottom in the tray menu and lazily creates a standard desktop window (`WS_OVERLAPPEDWINDOW`, default `760×580 DIP`, minimum `640×460 DIP`) with light and dark high-contrast plain-solid Direct2D tokens and native Windows 11 light/dark title bars — zero WebView2 / Electron, zero glass refraction, and zero backdrop capture. Its fixed three pages cover Trigger & Quiet, Content & Shortcuts, and Appearance & Backup; draft, explicit preview, cancel-restore, and save-apply are strictly isolated (preview never writes to disk; cancel, window close, or exit restores the baseline losslessly and closes tray / main-panel context-menu / drag write-through paths); all eight host-linked actions and two-way synchronization are wired; closing the settings window immediately destroys its HWND and releases all Direct2D / DirectWrite resources, never leaving a resident window. It adds "Switch to Running Window" for ordinary desktop apps (G1): the opt-in `edge.switch_to_running` option (default `false`, toggled on page 2 of the settings panel) makes a plain click on an argument-free `.exe` or argument-free `.lnk` search windows in Z order for a normal window matching the full executable path and restore or bring it to the foreground (skipping hidden windows, tool windows, cloaked windows on other virtual desktops, UWP, directories, `.url` files, documents, and shortcuts with launch arguments); `Shift + click`, `Shift + Enter`, and the context-menu "Open New Instance" entry force a new instance in three ways. It also publishes a bilingual `SECURITY.md` and `docs/RELEASE-VERIFICATION.md` (H2) covering the GitHub Actions Release Build pipeline, step-by-step `SHA256SUMS.txt` and PE attribute verification, the path-redacted packaging boundary, and the SignPath Foundation application route. The bilingual README landing sections are reworked (H1) to lead with a plain value hook, trust points, and Quick Start, moving developer architecture highlights and the detailed feature table further down. Oversized runtime production files are slimmed with zero behavior change (G2-A / G2-B): `config/schema.rs` (with `validate.rs` split out), `config/ops.rs`, `top_bar_painter.rs`, `worker.rs`, `fullscreen.rs`, `app_scanner.rs`, `edge_watcher.rs`, `scrim_layer.rs`, and `icon_normalize.rs` all return under the 500-line soft cap (every non-test runtime production file under `src/` is now `<= 500` lines except the explicitly exempt `qyin_glass.rs`). Version bumped from `1.3.0` to `1.4.0`; the authoritative CI MSVC package hashes and measured performance will be backfilled after the v1.4.0 Release Build CI artifact is measured (same policy as v1.3.0 R1; no local GNU build numbers are included at this stage).
+
 ## [v1.3.0] - 2026-12-24
 
 ### 新增 Added

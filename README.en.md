@@ -8,7 +8,7 @@
 
 Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.58%20MiB-0F766E?style=flat-square" alt="Size: 2.58 MiB" /> <img src="https://img.shields.io/badge/Release-v1.3.0-1E40AF?style=flat-square" alt="Release: v1.3.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.58%20MiB-0F766E?style=flat-square" alt="Size: 2.58 MiB" /> <img src="https://img.shields.io/badge/Release-v1.4.0-1E40AF?style=flat-square" alt="Release: v1.4.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,23 +37,23 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 ## Quick Start
 
-**Three steps**: get `EdgeWave-v1.3.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
+**Three steps**: get `EdgeWave-v1.4.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
 
 > **Trust at a glance**　`2.58 MiB` single-file, portable, extract-and-run · 100% local and offline, zero telemetry · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
 
-1. Download `EdgeWave-v1.3.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.3.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
+1. Download `EdgeWave-v1.4.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.4.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.3.0-windows-x64/
+   EdgeWave-v1.4.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search shortcut are both off by default.
+   Launch `D:\Apps\EdgeWave-v1.4.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search shortcut are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"开机自动启动" (Start with Windows)**.
 
 > **Package-manager manifest templates**: The `packaging/` directory ships Scoop and WinGet 1.9.0 manifest templates validated by `scripts/validate-manifests.ps1`. EdgeWave itself has **no built-in network updater**; the templates and published manifests are strictly bound to the `SHA256SUMS.txt` checksums produced by the Release Build CI (MSVC), never local build hashes.
@@ -95,6 +95,8 @@ If you are here to check whether EdgeWave is genuinely native, how the glass is 
 | **Bounded Drag Reordering & Keyboard Fallback** | Mouse drag-and-drop reordering for pinned `★ Favorites`, custom folder/group order, and virtual-group membership (8 DIP dead zone, theme-colored insertion line, in-place save without rescan flicker, safe cancellation on `Esc` / right-click / focus loss; real directory file order is never draggable), backed by `Alt+↑` / `Alt+↓` keyboard reordering. |
 | **Runtime Laptop Power Saver** | `appearance.auto_power_saver` (default `true`, toggleable under tray **System & Maintenance → Auto Power Saver on Battery**): full effect on AC power, dynamic wallpaper refresh and theme sampling slowed to `1.5 s` on battery, and a temporary switch to `minimal` plain solid with dynamic refresh and motion paused while Windows power-saver mode is active (light toast on first downgrade, auto-recovery on exit or AC power, never rewriting saved appearance settings). |
 | **Local Config Backup, Restore & Missing-Path Relocation** | Tray **System & Maintenance → Config Backup & Migration** provides versioned `.toml` export (excluding personal recent-launch records by default), pre-import diff and missing-path preview, automatic pre-import snapshot + atomic write + read-back verification + rollback on failure, on-demand "Restore Pre-Import Backup...", and "Check & Relocate Missing Paths..." (skips UWP and virtual groups, never silently deletes, supports per-item relocation). |
+| **Native 3-Page Settings Panel** | Opens on demand from tray **Settings...** as a minimal plain-solid Direct2D window with three pages — Trigger & Quiet / Content & Shortcuts / Appearance & Backup — supporting explicit preview, lossless cancel/restore, and save; closing the window immediately releases all graphics resources. |
+| **Switch to Running Window** | Optional `edge.switch_to_running` switch, off by default and toggleable on page 2 of the settings panel; matches only argument-free ordinary desktop `.exe` / `.lnk` targets and skips shortcuts with arguments / UWP / documents; `Shift+click`, `Shift+Enter`, and the context-menu **Open New Instance** entry force a new instance. |
 | **Liquid Glass 2.0** | Native D3D11 / HLSL optical refraction and crisp highlights, with three visual densities and `crystal` / `soft` / `subtle` reflection levels; the `minimal` mode is a plain solid look with zero refraction capture and never triggers `D3DCompile`. |
 | **Wallpaper & Bilingual UI** | Auto light/dark tone from the wallpaper, optional wallpaper accent color following, and frameless Desktop Clock & Favorites mode (supports static, slideshow, and dynamic wallpapers); live wallpaper glass refresh is off by default and, when explicitly enabled, offers four exclusive choices — off / power saver 1.5 s / standard 0.85 s / smooth 0.5 s; main-list and pop-out scrollbar colors follow the light/dark theme and wallpaper accent in one smooth transition; built-in Simplified Chinese and English UI (`language = "auto" \| "zh-CN" \| "en-US"`, following Windows display language by default and switchable live from the tray). |
 | **Multi-Monitor & Control** | Switch between Desktop mode and Apps mode (Desktop + Start Menu + optional UWP) with automatic duplicate merging; pin/reorder favorites, hide/restore items, native shell context menus, multi-monitor trigger modes, sensitivity presets, and a per-app Quiet List; on mixed-DPI setups the edge trigger band is normalized per display scale, and left/right/top non-bottom taskbars (including the 4K 200% tray zone) are supported. |
@@ -125,6 +127,7 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 | Hover a folder row | Expand pop-out folder preview after ≈150 ms; an overflowing pop-out folder is scrollable (legacy default 15 lifted to 80 items, hard cap 200); right-click to rename natively via the top glass capsule or switch sort order (modified time / name); left-clicking an expanded folder row again collapses it (the top-right "Open Folder" action and right-click still open the directory) |
 | Scroll inside a pop-out folder / press `↑` `↓` `Home` `End` | Independent wheel routing scrolls only the pop-out folder and never leaks to the main list; arrow keys and `Home` / `End` move the selection and auto-scroll to follow; soft top/bottom fades and a thin scroll indicator show the scroll position |
 | Left-click an app or file | Launch target and auto-hide panel |
+| `Shift + click` / `Shift + Enter` / right-click **Open New Instance** | With `edge.switch_to_running` enabled, these three ways force a new instance instead of switching to a running window; only argument-free ordinary desktop `.exe` / `.lnk` targets are eligible for switching |
 | Left-click an empty click-through area of the panel | Collapse the panel immediately |
 | Rename / type / create a group in the top capsule | `←` / `→`, `Home` / `End`, click text to place the caret, `Delete`, `Ctrl+Backspace`, `Ctrl+A/C/X/V`; long text scrolls horizontally and is clipped; the Chinese IME composition and candidate windows follow the caret, and typing after Select All overwrites the selection; creating a virtual app group reuses the same editor and IME |
 | Create / manage virtual app groups | Right-click empty space, a folder, or an app row (including UWP) and choose "New app group..." or "New group with app..."; duplicate names are rejected; app rows can one-click add/remove groups (up to 6 groups shown; when more than 6 exist, already-joined groups take priority and their original indices are preserved); inside a virtual group, right-click offers "Remove from group" and hides "Move to Recycle Bin"; group edits are saved in place without a full rescan |
@@ -142,7 +145,7 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 
 <br />
 
-Right-click the EdgeWave blue wave badge in the notification area. Since `v1.2.1` the menu is regrouped by task, and since `v1.3.0` it has **11 top-level items** (separators not counted, adding the top-level **Pause for 30 Minutes** live countdown item), fully rewritten in plain bilingual wording and collapsed back to **at most three levels** so it no longer zig-zags on high-DPI displays:
+Right-click the EdgeWave blue wave badge in the notification area. Since `v1.2.1` the menu is regrouped by task, and since `v1.3.0` it had 11 top-level items (adding the top-level **Pause for 30 Minutes** live countdown item); since `v1.4.0` it has **12 top-level items** (separators not counted, adding item 11 **Settings...** above **Exit EdgeWave**), fully rewritten in plain bilingual wording and collapsed back to **at most three levels** so it no longer zig-zags on high-DPI displays:
 
 1. **Show Panel Now**
 2. **Pause Edge Trigger** (checkable)
@@ -154,7 +157,8 @@ Right-click the EdgeWave blue wave badge in the notification area. Since `v1.2.1
 8. **Appearance & Glass ▸**: **Color Mode** (Auto (Match Background) / Light / Dark), **Panel Glass Effect** (Minimal Solid (No Capture) / Light Frosted Glass / Crystal Frosted Glass), **Edge Highlight** (Bright / Soft / Subtle); Glass Icon Bases, **Letter Scrub Bubble** (off by default), Tint Accents to Wallpaper, **Desktop Ambient Mode ▸** (Desktop Clock & Favorites toggle, Clock Only (Time & Date), Follow System / 24-Hour Clock / 12-Hour Clock); **Live Wallpaper Blur** with four exclusive choices (Off (Power Saver · Default) / Power Saver (1.5 s) / Standard (0.85 s) / Smooth (0.5 s), mapped to `appearance.live_backdrop_interval_ms`)
 9. **Edge Trigger ▸**: Left Edge / Right Edge, All Outer Screen Edges / Primary Screen Only, hover-open speed (Open After 0.06 s (Fast) / Open After 0.10 s (Default) / Open After 0.18 s (Delayed)), trigger zone presets (standard `16%–84%` / center-guarded `28%–72%`, custom ranges preserved)
 10. **System & Maintenance ▸**: Refresh Apps & Icons, Open Config File, Open Logs Folder, **Config Backup & Migration ▸** (Export Config Backup..., Import Config Backup..., Restore Pre-Import Backup..., Check & Relocate Missing Paths...), **Auto Power Saver on Battery** (`appearance.auto_power_saver`, default on; slows refresh on battery and temporarily switches to `minimal` plain solid in Windows power-saver mode without rewriting saved settings), the **Language (语言)** submenu (Follow System (Auto) by default / 简体中文 / English, switching live), Start with Windows
-11. **Exit EdgeWave**
+11. **Settings...** (lazily creates the native 3-page plain-solid settings panel; closing destroys the window and releases all graphics resources)
+12. **Exit EdgeWave**
 
 > The mouse-release short buffer `edge.release_guard_ms` (default `350 ms`, `0` to disable, capped at `2000 ms`) is a `config.toml` option, not a tray menu item; custom trigger-zone ranges are likewise preserved in configuration, while the tray offers only the two presets.
 
@@ -226,7 +230,7 @@ Reclaimed at +10.0 s after collapse vs. the expanded baseline: working set 12,89
 
 ## Unsigned Binary Notice
 
-The `v1.3.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.4.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets (the hash of the extracted `EdgeWave.exe` is listed in the same file); for full verification steps, PE version-property checks, and scope notes, see the [Release Verification guide](./docs/RELEASE-VERIFICATION.md).
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -236,7 +240,7 @@ The `v1.3.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**.
 
 ## Security & Verify
 
-- [SECURITY.md](./SECURITY.md): supported versions (`1.3.x`), vulnerability reporting via GitHub Security Advisories / Private vulnerability reporting, security and privacy architecture, binary authenticity, and code signing status.
+- [SECURITY.md](./SECURITY.md): supported versions (`1.4.x`), vulnerability reporting via GitHub Security Advisories / Private vulnerability reporting, security and privacy architecture, binary authenticity, and code signing status.
 - [docs/RELEASE-VERIFICATION.md](./docs/RELEASE-VERIFICATION.md): the authoritative build chain (GitHub Actions `windows-latest` · `Release Build`), step-by-step checks of `SHA256SUMS.txt` and PE version properties, the boundary that path-scrubbed packaging is not a byte-for-byte reproducible build, and the roadmap for applying for free open-source code signing from the SignPath Foundation.
 - The current signing status is stated plainly as **unsigned**: EdgeWave does not ask users to disable any Windows security feature. If SignPath is approved and integrated in the future, the signing certificate publisher will be shown as the SignPath Foundation, signing will happen at the CI boundary, and it will not change EdgeWave's runtime commitments of zero network access and zero telemetry.
 
@@ -269,13 +273,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.3.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.4.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.3.0-windows-x64.zip`
-- `dist/EdgeWave-v1.3.0-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.4.0-windows-x64.zip`
+- `dist/EdgeWave-v1.4.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>

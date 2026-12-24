@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.3.0"
+version = "1.4.0"
 edition = "2021"
 
 [dependencies]
@@ -99,7 +99,9 @@ edgewave/
     │   ├── config/defaults.rs       # E3：默认 config.toml 文本模板（含 v1.3.0 新增字段）
     │   ├── config/aliases.rs        # E2：overrides.<name>.aliases 自定义搜索别名读写
     │   ├── config/schema.rs         # AppConfig/AppearanceConfig 等结构、默认值与未知键检测
+    │   ├── config/validate.rs       # G1：从 schema.rs 拆出的键名白名单校验与无效字段值告警
     │   ├── config/ops.rs            # 配置操作与 live_backdrop_interval_ms 夹紧/预设（C4）
+    │   ├── config/ops/live_backdrop.rs # G2-A：从 ops.rs 拆出的动态壁纸跟随节拍夹紧/预设纯逻辑
     │   ├── config/icon_overrides.rs # E3：overrides.<name>.custom_icon 校验与路径展开
     │   ├── config/reorder.rs        # E4：常用/文件夹/虚拟分组原位轻量排序写回
     │   ├── config/folders.rs        # 文件夹与 app_group 虚拟分组增删改（C3）
@@ -123,6 +125,18 @@ edgewave/
     │   ├── quick_actions.rs         # E2：键盘快操动作映射纯逻辑
     │   ├── pinyin_index.rs          # 中英文首字母归类、多音字表、A–Z 分组、拼音过滤
     │   ├── icon_normalize.rs        # 图标光学归一化（幽灵Alpha修复、裁边、方底圆角、居中缩放、软影）
+    │   ├── icon_normalize/{glass_plate,pixel_ops,png_io,tests}.rs # G2-B：玻璃底座、像素操作、PNG 读写与单测
+    │   ├── settings_ui.rs           # F1–F4：原生 3 页设置面板纯逻辑门面
+    │   ├── settings_ui/state.rs     # F1：草稿 / 显式预览 / 取消还原 / 保存四态状态机
+    │   ├── settings_ui/activate.rs  # F1：控件点击与键盘激活分派
+    │   ├── settings_ui/compare.rs   # F1：配置全字段对比、可预览视觉差异与滚动夹紧
+    │   ├── settings_ui/layout.rs    # F2：控件清单、DIP 排版几何、命中测试与键盘导航
+    │   ├── settings_ui/pages.rs     # F2：导航、底栏与 3 页卡片构建器
+    │   ├── settings_ui/geometry.rs  # F2：矩形交集、滚动条、命中与焦点顺序辅助
+    │   ├── settings_ui/theme.rs     # F2：浅 / 深两套高对比纯色 Token 与排版尺寸
+    │   ├── settings_ui/texts.rs     # F2：设置面板中英双语独立文案表
+    │   ├── settings_ui/tests.rs     # 设置面板纯逻辑单测
+    │   ├── window_switch.rs         # G1：已运行切回窗口的路径规范化与资格判定纯逻辑
     │   ├── qyin_glass.rs            # 青音玻璃 2.0 纯逻辑：密度/反光档位、抓屏开关、动效与弹簧状态
     │   ├── recent_launches.rs       # 最近启动哈希加权
     │   ├── search.rs                # 全局热键解析与拼音/关键词实时搜索
@@ -141,13 +155,20 @@ edgewave/
     │   ├── mod.rs
     │   ├── monitor.rs               # EnumDisplayMonitors 多屏物理坐标、DPI 与外边缘拓扑
     │   ├── fullscreen.rs            # SHQueryUserNotificationState + 全屏窗口/黑名单检测 + 桌面露出检测
+    │   ├── fullscreen/backdrop_scene.rs # G2-A：面板后方窗口 Z 序与几何指纹防抖跟踪
+    │   ├── fullscreen/tests.rs      # G2-A：全屏 / 背景场景纯逻辑单测
     │   ├── edge_watcher.rs          # 30 Hz GetCursorPos 后台线程（唤醒/自动收起/外部点击/配置热重载）
+    │   ├── edge_watcher/watcher_loop.rs # G2-B：从 edge_watcher.rs 拆出的边缘监控循环
+    │   ├── edge_watcher/tests.rs    # G2-B：边缘监控纯逻辑单测
     │   ├── desktop_watcher.rs       # 桌面目录变更通知监听，向重置扫描队列投递事件
     │   ├── app_scanner.rs           # 开始菜单 .lnk 扫描 + shell:AppsFolder UWP 扫描（支持取消）
+    │   ├── app_scanner/sources.rs   # G2-A：桌面 / 开始菜单 / 商店应用来源采集
     │   ├── backup_dialogs.rs        # E6：配置导出/导入/失效路径重定位原生文件对话框
     │   ├── icon_cache.rs            # IShellItemImageFactory 图标提取、归一化与 PNG 缓存
     │   ├── power.rs                 # E5：本地只读 GetSystemPowerStatus 电池/节能状态探测
     │   ├── worker.rs                # 后台 STA 工作线程、有界合并队列、WorkerSync.shutdown 协作取消（C1）
+    │   ├── worker/tests.rs          # G2-A：STA 工作线程相关纯逻辑单测
+    │   ├── window_switch.rs         # G1：按 Z 序查找匹配 exe 路径的正常窗口并安全切回前台
     │   ├── launcher.rs              # ShellExecuteW 启动 / 管理员运行 / 资源管理器定位 / UWP 激活
     │   ├── shell_menu.rs            # IContextMenu 系统右键菜单桥接与命令分发
     │   ├── tray.rs                  # C1 拆瘦后的薄门面（托盘图标/菜单/动作接线）
@@ -175,8 +196,13 @@ edgewave/
         ├── painter.rs               # 绘制器薄门面
         ├── painter/micro_ui_painter.rs # D1：滑动字母气泡与滚动指示条绘制
         ├── painter/toast_painter.rs # C2：列表底部玻璃轻量 Toast 绘制
+        ├── painter/top_bar_painter/search_button.rs # G2-A：从 top_bar_painter.rs 拆出的搜索按钮绘制
         ├── painter/…                # ambient/context_menu/editor_field/glass_lenses/helpers/icons/list/onboarding/popover/rail/surfaces/top_bar
         ├── window.rs                # Win32 无焦点置顶窗口创建与消息分发薄门面
+        ├── window/settings_actions.rs # F3/F4：设置面板生命周期、预览/取消/保存与 8 项宿主联动动作闭环
+        ├── window/scrim_layer/*     # G2-B：scrim_layer 拆出的 {region,tests,micro_ui_tests}.rs（羽化幕区域计算与单测）
+        ├── settings_window.rs       # F2：按需创建的独立纯色 Direct2D 设置窗口（WS_OVERLAPPEDWINDOW）门面
+        ├── settings_window/{surface,text,painter,wnd_proc,metrics,tests}.rs # F2：纯色 HwndRenderTarget、DirectWrite 缓存、绘制器、独立消息过程、窗口换算与单测
         ├── window/alias_editor.rs   # E2：自定义搜索别名编辑器（复用顶部玻璃胶囊）
         ├── window/backup_actions.rs # E6：备份导出/导入预览/恢复与失效路径重定位动作分发
         ├── window/context_actions.rs# C3：自绘右键菜单动作分发与 app_group 原位轻量管理
@@ -216,6 +242,12 @@ edgewave/
 - **E4（有限拖拽排序与键盘排位）**：`core/drag_reorder.rs` 与 `app/drag_reorder.rs`、`render/window/drag_reorder.rs` 实现 8 DIP 死区、主题色插入指示线、原位落盘无重扫闪烁、`Esc` / 右键 / 失焦全路径安全取消；仅允许 `★ 常用`（已固定项）、自定义文件夹/分组顺序与虚拟分组内部成员排序，**严禁拖拽真实磁盘目录文件顺序**；`core/config/reorder.rs` 负责原位写回，`Alt+↑` / `Alt+↓` 为键盘排序后备。
 - **E5（笔记本运行态自动省电）**：`platform/power.rs` 仅调用本地只读 `GetSystemPowerStatus`；`core/power_mode.rs`、`app/power_mode.rs`、`render/window/power_mode.rs` 依据 `appearance.auto_power_saver`（默认 `true`）实现插电全效、电池时动态壁纸刷新与取色轮询放慢至 `1.5s`、Windows 节能模式临时切 `minimal` 并暂停动态刷新与动效（首次降级轻弹 Toast，退出节能或插电自动恢复，**绝不改写用户保存的外观配置**）。
 - **E6（配置备份、恢复与失效路径重定位）**：`core/config_backup.rs` 定义 `ConfigBackupEnvelope`（`backup_format_version = 1`、严格不含 `RecentLaunches`）、`BackupImportPreview` 与 `MissingPathItem`；`core/config_backup/txn.rs` 实现导入前自动留底、原子写入、写后校验与失败自动回滚；`platform/backup_dialogs.rs` 与 `render/window/backup_actions.rs` 承载「配置备份与迁移」全流程，失效路径检查跳过 UWP 与虚拟分组、绝不静默删除、支持逐项重定位。
+
+### 2.4 `v1.4.0` 新增 / 拆出模块与契约（F1–F4、G1–G2）
+
+- **F1–F4（原生 3 页极简纯色设置面板）**：`core/settings_ui/{state,activate,compare,layout,pages,geometry,theme,texts,tests}.rs` 承载纯逻辑门面（零 `unsafe`、零 Windows 依赖）。托盘倒数第二项「设置... / Settings...」按需创建标准桌面窗口（`WS_OVERLAPPEDWINDOW`，默认 `760×580 DIP`、最小 `640×460 DIP`），固定 3 页覆盖呼出与屏蔽 / 内容与习惯 / 外观与备份。草稿 / 显式预览 / 取消还原 / 保存应用四态严格隔离：编辑只改 `draft`；`previewed` 仅在显式点击「预览效果」时生成且零落盘；取消、关窗或退出全路径无损还原 `baseline`，并封堵托盘 / 主面板右键 / 拖拽旁路写盘。`render/settings_window/{surface,text,painter,wnd_proc,metrics,tests}.rs` 使用独立纯色 Direct2D `HwndRenderTarget`、Win11 原生深浅标题栏与浅 / 深两套高对比纯色 Token，零 WebView2 / Electron、零玻璃折射与背景抓屏；关闭窗口立即销毁 HWND 并释放全部 Direct2D / DirectWrite 资源，不留常驻窗口。`render/window/settings_actions.rs` 接通全部 8 项宿主联动动作（快捷键录入、添加快捷方式、编辑别名、检查失效路径、导出备份、导入备份、恢复导入前备份、开机自启切换）与双向同步。
+- **G1（普通桌面应用「已运行则切回窗口」）**：`core/window_switch.rs` 负责路径规范化与资格判定（`normalize_exe_path_key` / `classify_switch_target` / `should_try_switch_to_running`），`platform/window_switch.rs` 负责按 Z 序 `EnumWindows` 查找匹配完整 exe 路径的正常窗口并还原 / 切回前台。仅对无参 `.exe` 与无参 `.lnk` 生效，跳过隐藏窗、工具窗、DWM cloaked（非当前虚拟桌面）窗、UWP、目录、`.url`、文档及带启动参数的 `.lnk`；命中失败或受 UIPI 前台限制时返回 `false` 并回退正常启动，不新增常驻线程或定时器。`Shift + 左键`、`Shift + Enter` 与右键「打开新实例 / Open New Instance」三种方式强制新开。
+- **G2-A / G2-B（全仓运行时超大生产文件零行为变化拆瘦）**：`core/config/schema.rs` 拆出 `config/validate.rs`（键名白名单与无效字段值告警）；`config/ops.rs` 拆出 `ops/live_backdrop.rs`；`render/painter/top_bar_painter.rs` 拆出 `top_bar_painter/search_button.rs`；`platform/worker.rs` 拆出 `worker/tests.rs`；`platform/fullscreen.rs` 拆出 `fullscreen/{backdrop_scene,tests}.rs`；`platform/app_scanner.rs` 拆出 `app_scanner/sources.rs`；`platform/edge_watcher.rs` 拆出 `edge_watcher/{watcher_loop,tests}.rs`；`render/window/scrim_layer.rs` 拆出 `scrim_layer/{region,tests,micro_ui_tests}.rs`；`core/icon_normalize.rs` 拆出 `icon_normalize/{glass_plate,pixel_ops,png_io,tests}.rs`。全部零行为变化并落回 500 行软上限以内；运行时 `src/` 非测试生产文件除明确豁免的 `src/core/qyin_glass.rs`（588 行）外已全部 `<= 500` 行，根目录构建脚本 `build.rs`（502 行）另行保留。
 
 ---
 
@@ -377,6 +409,7 @@ primary_monitor_only = false    # false = 全部外边缘；true = 仅主显示�
 trigger_width_px = 2            # 贴边触发区物理宽度 (px)
 vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]（预设：常规 16%–84% / 仅中部防误触 28%–72%；自定义保留不覆写）
 release_guard_ms = 350          # 鼠标拖放松手短缓冲 (ms，0 关闭，上限 2000)
+switch_to_running = false       # 点击无参普通桌面应用时优先切回已运行窗口（默认关闭；Shift 强制新开）
 hover_delay_ms = 100            # 停靠多久后展开 (ms)
 auto_hide_delay_ms = 250        # 离开交互区多久后收起 (ms)
 cooldown_after_launch_ms = 400  # 启动后防重触发冷却 (ms)
@@ -488,3 +521,10 @@ exported_at_unix = 0            # 导出时间（Unix 秒）
 - 导出为版本化 `.toml`，默认**不含个人最近启动记录 `recent_launches`**；格式版本或配置版本非法/超限时拒绝导入并给出可读错误；未知配置键仅记录键名并在导入前预览提示与忽略。
 - 导入前给出数量差异与失效路径预览；导入前自动留底至 `%APPDATA%\EdgeWave\backups\`，采用原子写入 + 写后校验 + 失败自动回滚，并支持随时「恢复导入前备份」。
 - 「检查并修复失效路径…」跳过 UWP `shell:AppsFolder\...` 与虚拟分组，绝不静默删除配置项，支持逐项重定位自定义应用、真实目录与自定义图标路径。
+
+### 5.4 `v1.4.0` Schema 口径补充：`edge.switch_to_running` 与切窗安全边界
+
+- **`edge.switch_to_running`**：可选布尔值，默认 `false`（关闭）；`core/config/validate.rs` 的键名白名单接纳该键，旧配置缺省自动补 `false`，序列化往返保持原值。可在原生设置面板第 2 页（内容与习惯，`SettingsHitId::SwitchToRunningToggle`）一键开关；该开关只修改草稿并随「保存」写盘，不触发重新扫描。
+- **切窗语义与适用边界**：开启后，左键点击（或 `Enter` 启动）无参普通桌面 `.exe` 或无参 `.lnk` 程序时，先解析快捷方式得到真实 `.exe`（`platform::app_scanner::resolve_shortcut_target`）并规范化完整路径，再按系统 Z 序从前到后查找首个匹配该完整路径的正常窗口；命中后从最小化还原（`IsIconic` → `SW_RESTORE`）并 `BringWindowToTop` / `SetForegroundWindow` 切回前台。仅匹配完整 exe 路径，绝不按同名不同目录匹配；跳过隐藏窗、仅工具窗（`WS_EX_TOOLWINDOW` 且无 `WS_EX_APPWINDOW`）、`WS_EX_NOACTIVATE` / `WS_EX_TRANSPARENT` 窗、DWM cloaked（非当前虚拟桌面）窗、空标题窗、非最小化且小于 `40px` 的窗口，以及 `Progman` / `WorkerW` / 任务栏 / 输入切换 / `Windows.UI.Core.CoreWindow` / EdgeWave 自身 `EdgeWaveOverlayWindow`、`EdgeWaveSettingsWindow` 等忽略类。UWP（`shell:`）、目录、`.url`、普通文档、带启动参数的 `.lnk`、管理员运行（`as_admin`）与自身进程一律不参与切回。
+- **强制新开与安全回退**：`Shift + 左键`、`Shift + Enter` 以及右键「打开新实例 / Open New Instance」在开启该选项时强制新开新实例，不进入切窗路径；未命中窗口、UIPI 拒绝前台激活或受限时安全返回 `false`，回退原启动器正常 `ShellExecuteW` 拉起，不杀进程、不重启宿主、不注入、不常驻线程/定时器。
+- **`config/validate.rs` 拆分**：`v1.4.0`（G1）将 `core/config/schema.rs` 中的配置键白名单校验与无效字段值告警移至 `config/validate.rs`，`schema.rs` 保留结构与默认值、归一化逻辑；纯拆分零行为变化，`edge.switch_to_running` 已纳入白名单校验。
