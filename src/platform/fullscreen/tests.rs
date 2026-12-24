@@ -81,3 +81,310 @@ fn backdrop_scene_tracker_debounces_resets_baseline_and_fires_once() {
     assert!(!tracker.observe(t3 + Duration::from_millis(400), rect_wide, 1000, delay));
     assert!(!tracker.observe(t3 + Duration::from_millis(800), rect_wide, 1000, delay));
 }
+
+fn primary_and_secondary() -> (per_monitor::RectPx, per_monitor::RectPx) {
+    (
+        per_monitor::RectPx::from_tuple((0, 0, 1920, 1080)),
+        per_monitor::RectPx::from_tuple((-1920, 0, 0, 1080)),
+    )
+}
+
+#[test]
+fn per_monitor_secondary_fullscreen_does_not_block_primary() {
+    let (primary, secondary) = primary_and_secondary();
+    let fg = per_monitor::ForegroundSnapshot {
+        win_rc: secondary,
+        mon_rc: Some(secondary),
+        has_caption: false,
+        is_non_app: false,
+        blacklisted: false,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(true, Some(&fg), secondary),
+        Some(true)
+    );
+    let primary_fg_decision = per_monitor::evaluate_foreground_decision(true, Some(&fg), primary);
+    assert_eq!(primary_fg_decision, None);
+    let primary_candidates = [per_monitor::MonitorWindowCandidate {
+        win_rc: per_monitor::RectPx::from_tuple((100, 100, 1200, 800)),
+        has_caption: true,
+        blacklisted: false,
+    }];
+    assert!(!per_monitor::evaluate_z_order_candidates(
+        &primary_candidates,
+        primary
+    ));
+}
+
+#[test]
+fn per_monitor_unfocused_borderless_game_blocks_its_monitor() {
+    let (primary, secondary) = primary_and_secondary();
+    let fg_secondary = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((-1800, 100, -400, 900)),
+        mon_rc: Some(secondary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: false,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_secondary), primary),
+        None
+    );
+    let primary_candidates = [per_monitor::MonitorWindowCandidate {
+        win_rc: per_monitor::RectPx::from_tuple((2, 2, 1918, 1078)),
+        has_caption: false,
+        blacklisted: false,
+    }];
+    assert!(per_monitor::covers_monitor(
+        primary_candidates[0].win_rc,
+        primary
+    ));
+    assert!(!per_monitor::covers_monitor(
+        per_monitor::RectPx::from_tuple((3, 0, 1920, 1080)),
+        primary
+    ));
+    assert!(per_monitor::evaluate_z_order_candidates(
+        &primary_candidates,
+        primary
+    ));
+}
+
+#[test]
+fn per_monitor_small_pip_above_borderless_game_still_blocks() {
+    let (primary, secondary) = primary_and_secondary();
+    let fg_secondary = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((-1700, 80, -300, 920)),
+        mon_rc: Some(secondary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: false,
+    };
+    let pip = per_monitor::MonitorWindowCandidate {
+        win_rc: per_monitor::RectPx::from_tuple((1400, 700, 1880, 970)),
+        has_caption: true,
+        blacklisted: false,
+    };
+    let game = per_monitor::MonitorWindowCandidate {
+        win_rc: primary,
+        has_caption: false,
+        blacklisted: false,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_secondary), primary),
+        None
+    );
+    assert!(!per_monitor::is_substantial_normal_window(
+        pip.win_rc, primary, true
+    ));
+    assert!(per_monitor::evaluate_z_order_candidates(
+        &[pip, game],
+        primary
+    ));
+}
+
+#[test]
+fn per_monitor_maximized_or_half_area_normal_window_unblocks_game_below() {
+    let (primary, secondary) = primary_and_secondary();
+    let fg_secondary = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((-1700, 80, -300, 920)),
+        mon_rc: Some(secondary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: false,
+    };
+    let game = per_monitor::MonitorWindowCandidate {
+        win_rc: primary,
+        has_caption: false,
+        blacklisted: false,
+    };
+    let maximized_normal = per_monitor::MonitorWindowCandidate {
+        win_rc: primary,
+        has_caption: true,
+        blacklisted: false,
+    };
+    let half_normal = per_monitor::MonitorWindowCandidate {
+        win_rc: per_monitor::RectPx::from_tuple((0, 0, 960, 1080)),
+        has_caption: true,
+        blacklisted: false,
+    };
+    let below_half_normal = per_monitor::RectPx::from_tuple((0, 0, 959, 1080));
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_secondary), primary),
+        None
+    );
+    assert!(per_monitor::is_substantial_normal_window(
+        half_normal.win_rc,
+        primary,
+        true
+    ));
+    assert!(!per_monitor::is_substantial_normal_window(
+        below_half_normal,
+        primary,
+        true
+    ));
+    assert!(!per_monitor::evaluate_z_order_candidates(
+        &[maximized_normal, game],
+        primary
+    ));
+    assert!(!per_monitor::evaluate_z_order_candidates(
+        &[half_normal, game],
+        primary
+    ));
+}
+
+#[test]
+fn per_monitor_primary_normal_foreground_allows_even_with_background_game() {
+    let (primary, _) = primary_and_secondary();
+    let fg_normal = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((120, 80, 1400, 960)),
+        mon_rc: Some(primary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: false,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_normal), primary),
+        Some(false)
+    );
+}
+
+#[test]
+fn per_monitor_blacklist_matches_only_on_same_monitor() {
+    let (primary, secondary) = primary_and_secondary();
+    let blacklist = vec!["  ".to_string(), "  Game.EXE ".to_string()];
+
+    assert!(per_monitor::matches_blacklist(Some("game.exe"), &blacklist));
+    assert!(per_monitor::matches_blacklist(
+        Some("  GAME.EXE  "),
+        &blacklist
+    ));
+    assert!(!per_monitor::matches_blacklist(
+        Some("editor.exe"),
+        &blacklist
+    ));
+    assert!(!per_monitor::matches_blacklist(None, &blacklist));
+
+    let fg_primary_bl = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((200, 150, 1200, 850)),
+        mon_rc: Some(primary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: true,
+    };
+    let fg_secondary_bl = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((-1600, 150, -600, 850)),
+        mon_rc: Some(secondary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: true,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_primary_bl), primary),
+        Some(true)
+    );
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_secondary_bl), primary),
+        None
+    );
+    assert!(!per_monitor::evaluate_z_order_candidates(&[], primary));
+}
+
+#[test]
+fn per_monitor_z_order_captioned_blacklisted_fullscreen_blocks_monitor() {
+    let (primary, secondary) = primary_and_secondary();
+    let fg_secondary = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((-1800, 100, -400, 900)),
+        mon_rc: Some(secondary),
+        has_caption: true,
+        is_non_app: false,
+        blacklisted: false,
+    };
+    let blacklisted_fullscreen = per_monitor::MonitorWindowCandidate {
+        win_rc: primary,
+        has_caption: true,
+        blacklisted: true,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_secondary), primary),
+        None
+    );
+    assert!(per_monitor::evaluate_z_order_candidates(
+        &[blacklisted_fullscreen],
+        primary
+    ));
+}
+
+#[test]
+fn per_monitor_spanning_borderless_window_blocks_both_monitors() {
+    let (primary, secondary) = primary_and_secondary();
+    let span = per_monitor::RectPx::from_tuple((-1920, 0, 1920, 1080));
+    let fg_span = per_monitor::ForegroundSnapshot {
+        win_rc: span,
+        mon_rc: Some(primary),
+        has_caption: false,
+        is_non_app: false,
+        blacklisted: false,
+    };
+    let candidate = per_monitor::MonitorWindowCandidate {
+        win_rc: span,
+        has_caption: false,
+        blacklisted: false,
+    };
+
+    assert!(per_monitor::window_belongs_to_monitor(
+        span,
+        Some(primary),
+        primary
+    ));
+    assert!(per_monitor::window_belongs_to_monitor(
+        span,
+        Some(primary),
+        secondary
+    ));
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_span), primary),
+        Some(true)
+    );
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_span), secondary),
+        Some(true)
+    );
+    assert!(per_monitor::evaluate_z_order_candidates(
+        &[candidate],
+        primary
+    ));
+    assert!(per_monitor::evaluate_z_order_candidates(
+        &[candidate],
+        secondary
+    ));
+}
+
+#[test]
+fn per_monitor_non_app_foreground_falls_through_to_z_order() {
+    let (primary, _) = primary_and_secondary();
+    let fg_tiny_helper = per_monitor::ForegroundSnapshot {
+        win_rc: per_monitor::RectPx::from_tuple((10, 10, 11, 11)),
+        mon_rc: Some(primary),
+        has_caption: false,
+        is_non_app: true,
+        blacklisted: false,
+    };
+    let game = per_monitor::MonitorWindowCandidate {
+        win_rc: primary,
+        has_caption: false,
+        blacklisted: false,
+    };
+
+    assert_eq!(
+        per_monitor::evaluate_foreground_decision(false, Some(&fg_tiny_helper), primary),
+        None
+    );
+    assert!(per_monitor::evaluate_z_order_candidates(&[game], primary));
+}

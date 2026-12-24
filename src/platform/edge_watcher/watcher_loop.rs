@@ -229,8 +229,13 @@ pub(super) fn watcher_loop(
                     };
                     let delay = Duration::from_millis(snap.config.edge.hover_delay_ms);
                     if !trigger_sent_for_hover && now.duration_since(started) >= delay {
-                        if !fullscreen::is_blocked(
+                        let target_mon_rect = snap
+                            .monitors
+                            .get(mon_idx)
+                            .map(|m| (m.left, m.top, m.right, m.bottom));
+                        if !fullscreen::is_blocked_on_monitor(
                             hwnd_raw,
+                            target_mon_rect,
                             snap.config.edge.ignore_fullscreen,
                             &snap.config.edge.fullscreen_blacklist,
                         ) {

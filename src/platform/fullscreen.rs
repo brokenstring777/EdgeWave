@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 mod backdrop_scene;
+mod per_monitor;
 #[cfg(test)]
 mod tests;
 pub use backdrop_scene::BackdropSceneTracker;
@@ -33,6 +34,24 @@ impl Drop for HandleGuard {
                 let _ = CloseHandle(self.0);
             }
         }
+    }
+}
+
+/// 按目标显示器独立判定全屏游戏/视频与黑名单免打扰；无目标矩形时回退全局判定。
+pub fn is_blocked_on_monitor(
+    self_hwnd_raw: isize,
+    target_monitor_rect: Option<(i32, i32, i32, i32)>,
+    ignore_fullscreen: bool,
+    blacklist: &[String],
+) -> bool {
+    match target_monitor_rect {
+        Some(rc) => per_monitor::is_blocked_for_monitor(
+            self_hwnd_raw,
+            per_monitor::RectPx::from_tuple(rc),
+            ignore_fullscreen,
+            blacklist,
+        ),
+        None => is_blocked(self_hwnd_raw, ignore_fullscreen, blacklist),
     }
 }
 
@@ -107,7 +126,7 @@ fn is_ignored_shell_class(class_name: &str) -> bool {
     )
 }
 
-unsafe fn is_shell_desktop_window(hwnd: HWND) -> bool {
+pub(super) unsafe fn is_shell_desktop_window(hwnd: HWND) -> bool {
     let mut buf = [0u16; 64];
     let len = GetClassNameW(hwnd, &mut buf);
     if len <= 0 {
@@ -116,12 +135,12 @@ unsafe fn is_shell_desktop_window(hwnd: HWND) -> bool {
     is_ignored_shell_class(&String::from_utf16_lossy(&buf[..len as usize]))
 }
 
-fn is_non_app_ex_style(ex_style: u32) -> bool {
+pub(super) fn is_non_app_ex_style(ex_style: u32) -> bool {
     let tool_only = (ex_style & WS_EX_TOOLWINDOW.0) != 0 && (ex_style & WS_EX_APPWINDOW.0) == 0;
     tool_only || (ex_style & (WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0)) != 0
 }
 
-fn is_thin_edge_bar_rect(
+pub(super) fn is_thin_edge_bar_rect(
     win_rc: (i32, i32, i32, i32),
     mon_rc: (i32, i32, i32, i32),
     has_caption: bool,
@@ -143,7 +162,7 @@ fn is_thin_edge_bar_rect(
     horiz || vert
 }
 
-unsafe fn window_and_monitor_rect(hwnd: HWND) -> Option<(RECT, RECT)> {
+pub(super) unsafe fn window_and_monitor_rect(hwnd: HWND) -> Option<(RECT, RECT)> {
     let mut win_rc = RECT::default();
     if GetWindowRect(hwnd, &mut win_rc).is_err() {
         return None;
@@ -153,13 +172,13 @@ unsafe fn window_and_monitor_rect(hwnd: HWND) -> Option<(RECT, RECT)> {
     GetMonitorInfoW(hmon, &mut info).as_bool().then_some((win_rc, info.rcMonitor))
 }
 
-unsafe fn is_dwm_cloaked(hwnd: HWND) -> bool {
+pub(super) unsafe fn is_dwm_cloaked(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let p = (&mut cloaked as *mut u32).cast();
     DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, p, size_of::<u32>() as u32).is_ok() && cloaked != 0
 }
 
-unsafe fn is_non_app_foreground_window(hwnd: HWND) -> bool {
+pub(super) unsafe fn is_non_app_foreground_window(hwnd: HWND) -> bool {
     if is_shell_desktop_window(hwnd)
         || is_non_app_ex_style(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32)
     {
@@ -235,13 +254,13 @@ unsafe extern "system" fn enum_topmost_app_proc(hwnd: HWND, lparam: LPARAM) -> B
     BOOL(1)
 }
 
-unsafe fn foreground_process_name(hwnd: HWND) -> Option<String> {
+pub(super) unsafe fn foreground_process_name(hwnd: HWND) -> Option<String> {
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
     (pid != 0).then(|| process_name_by_pid(pid)).flatten()
 }
 
-unsafe fn process_name_by_pid(pid: u32) -> Option<String> {
+pub(super) unsafe fn process_name_by_pid(pid: u32) -> Option<String> {
     let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
     let guard = HandleGuard(handle);
 
