@@ -74,6 +74,7 @@ impl WindowHost {
                     let target_pal = self.resolve_palette();
                     self.transition_palette_to(target_pal, true);
                     self.sync_global_hotkey();
+                    self.sync_settings_from_live_config();
                     self.request_wallpaper_sample();
                     self.watcher.set_pause_leave_timer(false);
                     self.watcher
@@ -210,6 +211,7 @@ impl WindowHost {
                     if changed {
                         let next_pal = self.resolve_palette();
                         self.transition_palette_to(next_pal, true);
+                        self.sync_settings_theme_if_auto();
                     }
                 }
             }

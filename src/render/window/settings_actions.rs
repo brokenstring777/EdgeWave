@@ -1,18 +1,25 @@
-//! 主宿主层对原生设置面板的开关生命周期与 F2 副作用薄路由。
-//!
-//! 本阶段 F2 完整打通开窗/置前/安全关窗释放；预览/保存与外部宿主动作留待 F3 接入实现。
+//! 主宿主层对原生设置面板的生命周期、预览/撤销/保存与 8 项外部动作闭环。
 
 use super::{WindowHost, WM_APP_WAKE};
+use crate::core::config::{self, AppConfig};
 use crate::core::config_backup::{self, MissingPathKind};
+use crate::core::i18n::UiLang;
 use crate::core::logger;
-use crate::core::settings_ui::{SettingsEffect, SettingsExternalState};
+use crate::core::model::WorkerTask;
+use crate::core::settings_ui::{
+    config_eq, needs_app_rescan, SettingsEffect, SettingsExternalState,
+};
 use crate::platform::{autostart, monitor};
 use crate::render::settings_window::SettingsWindow;
 use std::collections::BTreeSet;
 
 impl WindowHost {
     fn collect_settings_external_state(&self) -> SettingsExternalState {
-        let missing = config_backup::find_missing_paths(&self.app.config);
+        let live_cfg = self
+            .settings_preview_baseline
+            .as_ref()
+            .unwrap_or(&self.app.config);
+        let missing = config_backup::find_missing_paths(live_cfg);
         let missing_custom_paths: BTreeSet<String> = missing
             .iter()
             .filter_map(|item| match &item.kind {
@@ -30,12 +37,18 @@ impl WindowHost {
                 &config_backup::pre_import_backup_dir(),
             )
             .is_some(),
-            hotkey_label: self.app.config.hotkey_display_label(),
+            hotkey_label: live_cfg.hotkey_display_label(),
             hotkey_conflict: self.hotkey_conflict,
             missing_path_count: missing.len(),
             missing_custom_paths,
             system_lang: self.app.system_lang,
         }
+    }
+
+    pub(super) fn saved_config_for_mutation(&self) -> AppConfig {
+        self.settings_preview_baseline
+            .clone()
+            .unwrap_or_else(|| self.app.config.clone())
     }
 
     fn settings_is_light(&self) -> bool {
@@ -49,13 +62,230 @@ impl WindowHost {
         }
     }
 
+    pub(super) fn sync_settings_external_only(&mut self) {
+        if self.settings_window.is_none() {
+            return;
+        }
+        let external = self.collect_settings_external_state();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.update_external(external);
+        }
+    }
+
+    pub(super) fn sync_settings_from_live_config(&mut self) {
+        self.settings_preview_baseline = None;
+        if self.settings_window.is_none() {
+            return;
+        }
+        let external = self.collect_settings_external_state();
+        let is_light = self.settings_is_light();
+        let live_cfg = self.app.config.clone();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.sync_from_external_config(live_cfg, external, is_light);
+        }
+    }
+
+    pub(super) fn sync_settings_theme_if_auto(&mut self) {
+        if !self.app.config.appearance.theme.trim().eq_ignore_ascii_case("auto") {
+            return;
+        }
+        let is_light = self.settings_is_light();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.apply_theme(is_light);
+        }
+    }
+
+    /// 主窗口销毁时的兜底预览还原：仅恢复内存与 watcher，不触发重扫、弹窗或写盘。
+    pub(super) fn revert_settings_preview_on_destroy(&mut self) {
+        if let Some(baseline) = self.settings_preview_baseline.take() {
+            self.app.apply_config(baseline.clone());
+            self.watcher
+                .update_config_and_monitors(baseline, self.monitors.clone());
+            self.sync_watcher_effective_backdrop();
+            logger::info("主窗口退出时已兜底撤销未提交的设置预览");
+        }
+    }
+
+    fn apply_runtime_config_in_memory(
+        &mut self,
+        cfg: AppConfig,
+        rescan_if_needed: bool,
+        show_for_preview: bool,
+    ) {
+        let prev_cfg = self.app.config.clone();
+        let prev_side = self.app.side;
+        let prev_width_dip = self.app.desired_panel_width_dip();
+        let prev_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
+        let prev_power_tier = self.app.power_tier;
+        let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
+        let need_rescan = rescan_if_needed && needs_app_rescan(&prev_cfg, &cfg);
+        let prev_custom_icons: BTreeSet<String> = if need_rescan {
+            config_backup::custom_icon_expanded_paths(&prev_cfg)
+                .into_iter()
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+
+        self.app.apply_config(cfg.clone());
+        let next_power_tier = self.app.power_tier;
+        if next_power_tier != prev_power_tier {
+            self.apply_power_tier_transition(prev_power_tier, next_power_tier);
+        }
+        self.watcher
+            .update_config_and_monitors(cfg.clone(), self.monitors.clone());
+        self.sync_watcher_effective_backdrop();
+        self.sync_drag_auto_hide_lock();
+
+        let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
+        let side_changed = self.app.side != prev_side;
+        if !next_allows_capture || side_changed {
+            if let Some(glass) = &mut self.glass {
+                glass.clear_backdrop();
+            }
+        }
+        if !self.app.config.appearance.rail_scrub_bubble {
+            self.app.rail_bubble.reset();
+        }
+        if !self.app.config.appearance.desktop_ambient && self.app.is_ambient {
+            self.hide_ambient();
+        } else if self.app.is_ambient {
+            self.refresh_ambient_clock_if_active();
+        }
+
+        let target_pal = self.resolve_palette();
+        self.transition_palette_to(target_pal, true);
+        self.request_wallpaper_sample();
+        self.update_wallpaper_poll_timer();
+        self.update_live_backdrop_timer();
+
+        if show_for_preview && !self.app.is_expanded {
+            let mon_idx = self.monitor_under_cursor();
+            self.show_panel_on_monitor(mon_idx, true);
+        } else if self.app.is_visible() {
+            let width_changed = (self.app.desired_panel_width_dip() - prev_width_dip).abs() > 1.0;
+            let live_turned_on =
+                cfg.appearance.live_backdrop_refresh && !prev_cfg.appearance.live_backdrop_refresh;
+            let need_refresh_backdrop = next_allows_capture
+                && (side_changed || !prev_allows_capture || !has_backdrop || live_turned_on);
+            if side_changed || width_changed {
+                self.sync_panel_geometry(false, None);
+            }
+            if need_refresh_backdrop {
+                self.refresh_backdrop_if_visible();
+            } else {
+                self.dirty = true;
+                self.request_frame();
+            }
+        }
+
+        if need_rescan {
+            let next_custom_icons: BTreeSet<String> =
+                config_backup::custom_icon_expanded_paths(&cfg)
+                    .into_iter()
+                    .collect();
+            let changed_icons: Vec<String> = prev_custom_icons
+                .symmetric_difference(&next_custom_icons)
+                .cloned()
+                .collect();
+            if !changed_icons.is_empty() {
+                self.queue_icon_cache_invalidations(&changed_icons);
+            }
+            self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+        }
+    }
+
+    fn preview_settings_config(&mut self, preview_cfg: AppConfig) {
+        self.settings_preview_baseline
+            .get_or_insert_with(|| self.app.config.clone());
+        self.apply_runtime_config_in_memory(preview_cfg, true, true);
+        let is_light = self.settings_is_light();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.apply_theme(is_light);
+        }
+        logger::info("已应用设置面板临时预览（未写入 config.toml）");
+    }
+
+    fn revert_settings_preview(&mut self, expected_baseline: Option<&AppConfig>) {
+        let Some(baseline) = self.settings_preview_baseline.take() else {
+            return;
+        };
+        if let Some(expected) = expected_baseline {
+            if !config_eq(&baseline, expected) {
+                logger::warn("设置面板撤销预览时快照基线与宿主不一致，已以宿主真实基线为准还原");
+            }
+        }
+        self.apply_runtime_config_in_memory(baseline, true, false);
+        let is_light = self.settings_is_light();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.apply_theme(is_light);
+        }
+        logger::info("已撤销设置面板临时预览并无损还原基线（未写入 config.toml）");
+    }
+
+    fn commit_settings_config(&mut self, next_cfg: AppConfig) {
+        let prev_real_cfg = self.saved_config_for_mutation();
+        let prev_lang = prev_real_cfg
+            .resolved_language_pref()
+            .resolve(self.app.system_lang);
+        if let Err(err) = config::save_config(&next_cfg) {
+            logger::error(&format!("设置面板保存 config.toml 失败: {err}"));
+            let msg = match self.app.ui_lang {
+                UiLang::ZhCn => format!("保存配置失败：{err}"),
+                UiLang::EnUs => format!("Failed to save config: {err}"),
+            };
+            self.notify_warning(&msg);
+            return;
+        }
+        self.settings_preview_baseline = None;
+        self.watcher.note_config_saved();
+        logger::set_diagnostic_enabled(next_cfg.diagnostic_logging);
+
+        let need_hotkey_sync = prev_real_cfg.edge.hotkey != next_cfg.edge.hotkey
+            || prev_real_cfg.edge.hotkey_enabled != next_cfg.edge.hotkey_enabled;
+        let rescan_triggered = needs_app_rescan(&self.app.config, &next_cfg);
+        self.apply_runtime_config_in_memory(next_cfg.clone(), true, false);
+        if need_hotkey_sync {
+            self.sync_global_hotkey();
+            if next_cfg.is_hotkey_enabled() && self.hotkey_conflict {
+                let label = self.app.config.hotkey_display_label();
+                let msg = self.app.ui_lang.hotkey_register_failed(&label);
+                self.notify_warning(&msg);
+            }
+        }
+        self.tray.update_tooltip(self.app.ui_lang);
+
+        let next_lang = self.app.ui_lang;
+        let is_light = self.settings_is_light();
+        let external = self.collect_settings_external_state();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.mark_committed();
+            win.apply_theme(is_light);
+            win.update_external(external);
+            if next_lang != prev_lang {
+                win.refresh_lang(next_lang);
+            }
+        }
+        if self.app.is_expanded && !self.app.is_ambient {
+            let toast = match next_lang {
+                UiLang::ZhCn => "设置已保存并应用",
+                UiLang::EnUs => "Settings saved and applied",
+            };
+            self.show_toast(toast);
+        }
+        logger::info(&format!(
+            "设置面板已保存并应用配置（后台重扫={rescan_triggered}）"
+        ));
+    }
+
     pub(super) fn open_settings_window(&mut self) {
         if let Some(win) = self.settings_window.as_mut() {
             if win.is_open() {
                 win.focus();
                 return;
             }
-            // 若句柄已被外部销毁，先清理旧封装再按需新建。
+            // 若句柄已被外部销毁，先清理旧封装并兜底还原残留预览态再按需新建。
+            self.revert_settings_preview(None);
             self.settings_window = None;
         }
         let external = self.collect_settings_external_state();
@@ -87,47 +317,64 @@ impl WindowHost {
     pub(super) fn handle_settings_effects(&mut self, effects: Vec<SettingsEffect>) {
         for effect in effects {
             match effect {
+                SettingsEffect::PreviewConfig(cfg) => self.preview_settings_config(*cfg),
+                SettingsEffect::RevertPreview(expected) => {
+                    self.revert_settings_preview(Some(&expected));
+                }
+                SettingsEffect::CommitConfig(cfg) => self.commit_settings_config(*cfg),
                 SettingsEffect::CloseWindow => {
+                    self.revert_settings_preview(None);
                     self.settings_window = None;
                     logger::info("设置面板已关闭并释放图形资源");
                 }
-                SettingsEffect::PreviewConfig(_) => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 预览外观配置");
-                }
-                SettingsEffect::RevertPreview(_) => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 撤销临时预览并恢复基线");
-                }
-                SettingsEffect::CommitConfig(_) => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 保存并应用配置");
+                SettingsEffect::RequestToggleAutostart(enable) => {
+                    if let Err(err) = autostart::set_enabled(enable) {
+                        let action_label = if enable { "开启" } else { "关闭" };
+                        logger::error(&format!("{action_label}「开机自动启动」失败: {err}"));
+                        let message = self.app.ui_lang.autostart_failed(enable, &err);
+                        self.notify_warning(&message);
+                    }
+                    // 开机自启不改写 config.toml，仅刷新外部只读状态并保留用户未保存草稿。
+                    self.sync_settings_external_only();
                 }
                 SettingsEffect::RequestHotkeyRecorder => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 打开全局热键录制");
+                    let mon_idx = self.monitor_under_cursor();
+                    self.show_panel_interactive(mon_idx, true);
                 }
                 SettingsEffect::RequestAddCustomShortcut => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 添加自定义快捷方式");
+                    self.pick_and_add_shortcut(false);
+                    if let Some(win) = &self.settings_window {
+                        win.focus();
+                    }
                 }
                 SettingsEffect::RequestEditAliases(app_name) => {
-                    let shown = logger::redact_path(&app_name);
-                    logger::info(&format!(
-                        "设置面板动作已接收（待 F3 接入）: 编辑搜索别名 ({shown})"
-                    ));
+                    if !self.app.is_expanded {
+                        let mon_idx = self.monitor_under_cursor();
+                        self.show_panel_on_monitor(mon_idx, true);
+                    }
+                    self.open_alias_editor_for(&app_name);
                 }
                 SettingsEffect::RequestCheckMissingPaths => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 检查并修复失效路径");
+                    let fixed = self.check_and_relocate_missing_paths();
+                    if !fixed {
+                        self.sync_settings_external_only();
+                    }
+                    if let Some(win) = &self.settings_window {
+                        win.focus();
+                    }
                 }
-                SettingsEffect::RequestExportBackup => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 导出配置备份");
-                }
+                SettingsEffect::RequestExportBackup => self.export_config_backup(),
                 SettingsEffect::RequestImportBackup => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 导入配置备份");
+                    self.import_config_backup();
+                    if let Some(win) = &self.settings_window {
+                        win.focus();
+                    }
                 }
                 SettingsEffect::RequestRestorePreImportBackup => {
-                    logger::info("设置面板动作已接收（待 F3 接入）: 恢复导入前备份");
-                }
-                SettingsEffect::RequestToggleAutostart(enable) => {
-                    logger::info(&format!(
-                        "设置面板动作已接收（待 F3 接入）: 切换开机自启 ({enable})"
-                    ));
+                    self.restore_pre_import_backup();
+                    if let Some(win) = &self.settings_window {
+                        win.focus();
+                    }
                 }
             }
         }

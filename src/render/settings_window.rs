@@ -41,9 +41,9 @@ use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetClientRect, GetSystemMetrics, GetWindowLongPtrW, IsWindow,
     LoadCursorW, LoadImageW, PostMessageW, RegisterClassExW, SetForegroundWindow,
-    SetWindowLongPtrW, ShowWindow, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HICON, IDC_ARROW,
-    IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON,
-    SW_RESTORE, SW_SHOW, WINDOW_EX_STYLE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    SetWindowLongPtrW, SetWindowTextW, ShowWindow, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HICON,
+    IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, SM_CXICON, SM_CXSMICON, SM_CYICON,
+    SM_CYSMICON, SW_RESTORE, SW_SHOW, WINDOW_EX_STYLE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 const SETTINGS_WINDOW_CLASS: PCWSTR = w!("EdgeWaveSettingsWindow");
@@ -357,7 +357,6 @@ impl SettingsWindow {
         }
     }
 
-    #[allow(dead_code)]
     pub fn apply_theme(&mut self, is_light: bool) {
         // SAFETY: 仅在借用空闲时更新主题与标题栏深浅色并请求重绘。
         unsafe {
@@ -369,29 +368,53 @@ impl SettingsWindow {
         }
     }
 
-    #[allow(dead_code)]
     pub fn update_external(&mut self, external: SettingsExternalState) {
+        // SAFETY: 仅在借用空闲时更新外部只读状态并重建布局缓存（保留未保存草稿）。
         unsafe {
             if let Some(mut inner) = SettingsSlot::try_borrow(self.hwnd) {
                 inner.session.update_external(external);
+                inner.rebuild_frame();
                 let _ = InvalidateRect(self.hwnd, None, false);
             }
         }
     }
 
-    #[allow(dead_code)]
+    pub fn sync_from_external_config(
+        &mut self,
+        live_cfg: AppConfig,
+        external: SettingsExternalState,
+        is_light: bool,
+    ) {
+        // SAFETY: 外部流程修改磁盘配置后，同步基线/草稿、主题、语言文字缓存与窗口标题。
+        unsafe {
+            if let Some(mut inner) = SettingsSlot::try_borrow(self.hwnd) {
+                let prev_lang = inner.session.ui_lang();
+                inner.session.sync_from_external_config(live_cfg, external);
+                let next_lang = inner.session.ui_lang();
+                inner.theme = SettingsTheme::for_mode(is_light);
+                apply_dwm_dark_mode(self.hwnd, is_light);
+                if next_lang != prev_lang {
+                    if let Ok(text) = SettingsTextCache::new(next_lang) {
+                        inner.text = text;
+                    }
+                    let title = HSTRING::from(settings_texts(next_lang).window_title);
+                    let _ = SetWindowTextW(self.hwnd, &title);
+                }
+                inner.rebuild_frame();
+                let _ = InvalidateRect(self.hwnd, None, false);
+            }
+        }
+    }
+
     pub fn mark_committed(&mut self) {
+        // SAFETY: 落盘成功后将当前草稿晋升为基线并重建布局缓存。
         unsafe {
             if let Some(mut inner) = SettingsSlot::try_borrow(self.hwnd) {
                 inner.session.mark_committed();
+                inner.rebuild_frame();
                 let _ = InvalidateRect(self.hwnd, None, false);
             }
         }
-    }
-
-    #[allow(dead_code)]
-    pub fn hwnd(&self) -> HWND {
-        self.hwnd
     }
 
     pub fn is_open(&self) -> bool {
@@ -399,14 +422,17 @@ impl SettingsWindow {
         unsafe { !self.hwnd.0.is_null() && IsWindow(self.hwnd).as_bool() }
     }
 
-    #[allow(dead_code)]
     pub fn refresh_lang(&mut self, lang: UiLang) {
+        // SAFETY: 语言切换后重建 DirectWrite 格式缓存并同步更新窗口标题。
         unsafe {
             if let Some(mut inner) = SettingsSlot::try_borrow(self.hwnd) {
                 if let Ok(text) = SettingsTextCache::new(lang) {
                     inner.text = text;
-                    let _ = InvalidateRect(self.hwnd, None, false);
                 }
+                let title = HSTRING::from(settings_texts(lang).window_title);
+                let _ = SetWindowTextW(self.hwnd, &title);
+                inner.rebuild_frame();
+                let _ = InvalidateRect(self.hwnd, None, false);
             }
         }
     }

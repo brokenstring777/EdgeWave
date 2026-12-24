@@ -7,7 +7,7 @@
 //! - 取消/关闭窗口丢弃 `draft`；若曾进入预览态，必产出 `RevertPreview(baseline)`。
 
 use super::activate::activate_control;
-pub use super::compare::{config_eq, visual_config_diff};
+pub use super::compare::{config_eq, needs_app_rescan, visual_config_diff};
 pub(super) use super::compare::clamp_scroll_value;
 use crate::core::ambient_clock::AmbientClockFormat;
 use crate::core::config::{
@@ -64,12 +64,14 @@ pub enum SettingsPage {
 }
 
 impl SettingsPage {
+    #[cfg(test)]
     pub const ALL: [Self; 3] = [
         Self::TriggerQuiet,
         Self::ContentShortcuts,
         Self::AppearanceBackup,
     ];
 
+    #[cfg(test)]
     pub const fn index(self) -> usize {
         match self {
             Self::TriggerQuiet => 0,
@@ -204,8 +206,11 @@ pub enum SettingsAction {
     SetFocus(Option<SettingsHitId>),
     SetScrollY { scroll_y: f32, max_scroll: f32 },
     ScrollBy { delta_y: f32, max_scroll: f32 },
+    #[cfg(test)]
     ClickPreview,
+    #[cfg(test)]
     ClickCancel,
+    #[cfg(test)]
     ClickApply,
     RequestClose,
 }
@@ -311,7 +316,21 @@ impl SettingsSession {
         self.previewed = None;
     }
 
-    /// 更新不属于 `config.toml` 的宿主只读状态（如开机自启、热键冲突、失效路径数）。
+    /// 外部流程直接改写了磁盘与宿主生效配置（如备份导入/恢复、失效路径修复、新增快捷方式、
+    /// 录键成功、别名编辑提交或 `config.toml` 热重载）时调用：同步更新 `baseline` / `draft`
+    /// 并清零 `previewed`，避免过期草稿在点保存时覆写外部新配置。
+    pub fn sync_from_external_config(
+        &mut self,
+        live_cfg: AppConfig,
+        external: SettingsExternalState,
+    ) {
+        self.baseline = live_cfg.clone();
+        self.draft = live_cfg;
+        self.previewed = None;
+        self.external = external;
+    }
+
+    /// 更新不属于 `config.toml` 的宿主只读状态（如开机自启、热键冲突、失效路径数），保留未保存草稿。
     pub fn update_external(&mut self, external: SettingsExternalState) {
         self.external = external;
     }
@@ -339,6 +358,7 @@ impl SettingsSession {
     }
 
     /// 将当前滚动位置夹紧到 `[0.0, max_scroll]`。
+    #[cfg(test)]
     pub fn clamp_scroll_to(&mut self, max_scroll: f32) {
         self.scroll_y = clamp_scroll_value(self.scroll_y, max_scroll);
     }
@@ -383,9 +403,13 @@ impl SettingsSession {
                 self.scroll_y = clamp_scroll_value(next, max_scroll);
                 Vec::new()
             }
+            #[cfg(test)]
             SettingsAction::ClickPreview => self.trigger_preview(),
-            SettingsAction::ClickCancel | SettingsAction::RequestClose => self.cancel_and_close(),
+            #[cfg(test)]
+            SettingsAction::ClickCancel => self.cancel_and_close(),
+            #[cfg(test)]
             SettingsAction::ClickApply => self.trigger_apply(),
+            SettingsAction::RequestClose => self.cancel_and_close(),
         }
     }
 

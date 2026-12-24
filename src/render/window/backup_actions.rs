@@ -61,7 +61,7 @@ fn display_file_name(path: &Path) -> String {
 }
 
 impl WindowHost {
-    fn queue_icon_cache_invalidations(&mut self, sources: &[String]) {
+    pub(super) fn queue_icon_cache_invalidations(&mut self, sources: &[String]) {
         let mut seen = HashSet::new();
         for source in sources {
             let trimmed = source.trim();
@@ -129,6 +129,7 @@ impl WindowHost {
             }
         }
 
+        self.sync_settings_from_live_config();
         self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
     }
 
@@ -148,7 +149,8 @@ impl WindowHost {
         let dst_path = Path::new(&dst);
         let shown = logger::redact_path(&dst);
         let stamp = unix_timestamp_secs();
-        let result = config_backup::serialize_backup(&self.app.config, env!("CARGO_PKG_VERSION"), stamp)
+        let saved_cfg = self.saved_config_for_mutation();
+        let result = config_backup::serialize_backup(&saved_cfg, env!("CARGO_PKG_VERSION"), stamp)
             .and_then(|body| config_backup::write_backup_file_atomic(dst_path, &body));
 
         match result {
@@ -196,9 +198,10 @@ impl WindowHost {
             }
         };
 
+        let base_cfg = self.saved_config_for_mutation();
         let missing_paths = config_backup::find_missing_paths(&envelope.config);
         let preview = BackupImportPreview::build(
-            &self.app.config,
+            &base_cfg,
             &envelope,
             unknown_keys,
             missing_paths.clone(),
@@ -298,28 +301,30 @@ impl WindowHost {
         }
     }
 
-    pub(super) fn check_and_relocate_missing_paths(&mut self) {
+    pub(super) fn check_and_relocate_missing_paths(&mut self) -> bool {
         let _pause = AutoHidePauseGuard::enter(&self.watcher);
         let lang = self.app.ui_lang;
         let title = config_backup::backup_dialog_title(lang);
 
-        let missing = config_backup::find_missing_paths(&self.app.config);
+        let base_cfg = self.saved_config_for_mutation();
+        let missing = config_backup::find_missing_paths(&base_cfg);
         if missing.is_empty() {
             let body = config_backup::format_all_paths_valid(lang);
             backup_dialogs::show_info_dialog(self.hwnd, title, &body);
-            return;
+            return false;
         }
 
         let report_body = config_backup::format_missing_paths_report(lang, &missing, false);
         if backup_dialogs::confirm_yes_no(self.hwnd, title, &report_body) {
-            self.run_relocate_missing_paths_loop(&missing);
+            return self.run_relocate_missing_paths_loop(&missing);
         }
+        false
     }
 
-    fn run_relocate_missing_paths_loop(&mut self, missing: &[MissingPathItem]) {
+    fn run_relocate_missing_paths_loop(&mut self, missing: &[MissingPathItem]) -> bool {
         let lang = self.app.ui_lang;
         let title = config_backup::backup_dialog_title(lang);
-        let mut next_cfg = self.app.config.clone();
+        let mut next_cfg = self.saved_config_for_mutation();
         let mut fixed_count = 0usize;
         let mut kept_count = 0usize;
         let mut invalidated_sources = Vec::new();
@@ -368,7 +373,7 @@ impl WindowHost {
                 logger::error(&format!("保存重定位后的配置失败: {err}"));
                 let body = config_backup::format_relocate_save_failed(lang, &err);
                 backup_dialogs::show_warning_dialog(self.hwnd, title, &body);
-                return;
+                return false;
             }
             self.apply_replaced_config(next_cfg, &invalidated_sources);
         }
@@ -378,5 +383,6 @@ impl WindowHost {
         ));
         let summary = config_backup::format_relocate_result(lang, fixed_count, kept_count);
         backup_dialogs::show_info_dialog(self.hwnd, title, &summary);
+        fixed_count > 0
     }
 }

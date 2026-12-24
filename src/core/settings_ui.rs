@@ -22,9 +22,6 @@
 //!   `取消` / 关窗丢弃草稿并在预览态发 `RevertPreview(baseline)`；`保存并应用` 发 `CommitConfig`，宿主落盘成功后调 `mark_committed()`。
 //! - **键盘与无障碍**：完整 `Tab` / `Shift+Tab` / `↑` / `↓` 环绕焦点，移动焦点时自动滚入可视区防底栏遮挡；`Space`/`Enter` 激活，`Esc` 取消并撤销预览。
 
-// F1 阶段仅交付纯逻辑地基与单测；F2/F3 接入 Win32/D2D 渲染窗口后移除此属性。
-#![allow(dead_code)]
-
 mod activate;
 mod compare;
 mod geometry;
@@ -37,36 +34,34 @@ pub mod theme;
 #[cfg(test)]
 mod tests;
 
-// F1 阶段仅落地纯逻辑与单测，F2/F3 渲染与宿主层接入前保留完整公共导出面。
-#[allow(unused_imports)]
+#[cfg(test)]
 pub use self::geometry::rect_intersect;
 pub(crate) use self::pages::{
     estimate_lines, ROW_DESC_LINE_H_DIP, ROW_LABEL_LINE_H_DIP, ROW_TEXT_GAP_DIP,
     ROW_TEXT_PAD_Y_DIP,
 };
-#[allow(unused_imports)]
 pub use self::layout::{
-    build_layout, handle_key, ButtonTone, FooterButtonLayout, HitRegion, InlineAction,
-    NavItemLayout, SegmentOption, SettingsControlKind, SettingsHit, SettingsKey,
+    build_layout, handle_key, ButtonTone, InlineAction, SettingsControlKind, SettingsKey,
     SettingsLayoutFrame, SettingsRow, SettingsSection,
 };
-#[allow(unused_imports)]
+#[cfg(test)]
+pub use self::layout::HitRegion;
 pub use self::state::{
-    can_step_release_guard_down, can_step_release_guard_up, config_eq, step_release_guard_down,
-    step_release_guard_up, visual_config_diff, FooterStatus, SettingsAction, SettingsEffect,
-    SettingsExternalState, SettingsHitId, SettingsPage, SettingsSession, ThemeChoice,
-    RELEASE_GUARD_STEPS,
+    config_eq, needs_app_rescan, FooterStatus, SettingsAction, SettingsEffect,
+    SettingsExternalState, SettingsHitId, SettingsSession,
 };
-#[allow(unused_imports)]
+#[cfg(test)]
+pub use self::state::{
+    step_release_guard_down, step_release_guard_up, SettingsPage, ThemeChoice,
+};
+pub use self::texts::settings_texts;
+#[cfg(test)]
 pub use self::texts::{
     custom_hover_delay_note, custom_live_interval_note, custom_source_note,
     custom_trigger_zone_note, format_ms_value, hotkey_status_note, missing_paths_badge,
-    settings_texts, SettingsTexts,
 };
-#[allow(unused_imports)]
 pub use self::theme::{
-    RgbaColor, SettingsTheme, SettingsTypography, CARD_RADIUS_DIP, CONTROL_RADIUS_DIP,
-    DEFAULT_WINDOW_H_DIP, DEFAULT_WINDOW_W_DIP, FOCUS_RING_STROKE_DIP, FOOTER_H_DIP,
-    MIN_WINDOW_H_DIP, MIN_WINDOW_W_DIP, SCROLL_BAR_MARGIN_DIP, SCROLL_BAR_W_DIP, SCROLL_STEP_DIP,
-    SETTINGS_TYPOGRAPHY, SIDEBAR_BREAKPOINT_W_DIP, SIDEBAR_W_COMPACT_DIP, SIDEBAR_W_WIDE_DIP,
+    RgbaColor, SettingsTheme, CARD_RADIUS_DIP, CONTROL_RADIUS_DIP, DEFAULT_WINDOW_H_DIP,
+    DEFAULT_WINDOW_W_DIP, FOCUS_RING_STROKE_DIP, MIN_WINDOW_H_DIP, MIN_WINDOW_W_DIP,
+    SCROLL_STEP_DIP, SETTINGS_TYPOGRAPHY,
 };

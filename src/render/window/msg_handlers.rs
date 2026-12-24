@@ -130,6 +130,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 if let Some(scrim) = &mut host.scrim {
                     scrim.hide();
                 }
+                host.revert_settings_preview_on_destroy();
                 host.settings_window = None;
             }
             PostQuitMessage(0);

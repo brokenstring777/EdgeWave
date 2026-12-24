@@ -692,3 +692,140 @@ fn partial_clip_keyboard_activation_and_scroll_helpers() {
     assert!(matches!(&esc_effects[0], SettingsEffect::RevertPreview(_)));
     assert!(matches!(&esc_effects[1], SettingsEffect::CloseWindow));
 }
+
+#[test]
+fn needs_app_rescan_only_for_icon_source_and_override_changes() {
+    let base = sample_config();
+    assert!(!needs_app_rescan(&base, &base));
+
+    // 纯外观、玻璃、触发区、松手缓冲、黑名单、空桌面时钟、省电、语言、热键、侧边变更不应触发重扫。
+    let mut no_rescan = base.clone();
+    no_rescan.appearance.theme = "light".to_string();
+    no_rescan.appearance.glass_density = "minimal".to_string();
+    no_rescan.appearance.glass_reflection = "subtle".to_string();
+    no_rescan.appearance.rail_scrub_bubble = true;
+    no_rescan.appearance.follow_wallpaper_accent = true;
+    no_rescan.appearance.desktop_ambient = true;
+    no_rescan.appearance.ambient_clock_only = true;
+    no_rescan.appearance.ambient_clock_format = "12h".to_string();
+    no_rescan.appearance.live_backdrop_refresh = true;
+    no_rescan.appearance.live_backdrop_interval_ms = 500;
+    no_rescan.appearance.auto_power_saver = false;
+    no_rescan.appearance.language = "en-US".to_string();
+    no_rescan.edge.side = "right".to_string();
+    no_rescan.edge.primary_monitor_only = true;
+    no_rescan.edge.vertical_range = [0.28, 0.72];
+    no_rescan.edge.hover_delay_ms = 180;
+    no_rescan.edge.release_guard_ms = 600;
+    no_rescan.edge.ignore_fullscreen = false;
+    no_rescan.edge.fullscreen_blacklist.push("mpv.exe".to_string());
+    no_rescan.edge.hotkey = "Ctrl+Shift+Space".to_string();
+    no_rescan.edge.hotkey_enabled = Some(true);
+    assert!(!needs_app_rescan(&base, &no_rescan));
+
+    // 图标风格/规范化、应用来源、UWP、排除词、隐藏名单、自定义快捷方式、收藏、文件夹与覆写（含别名/自选图标）均需重扫。
+    let mut cases: Vec<(&str, AppConfig)> = Vec::new();
+    let mut c = base.clone();
+    c.appearance.icon_style = "squircle".to_string();
+    cases.push(("icon_style", c));
+
+    let mut c = base.clone();
+    c.appearance.normalize_icons = false;
+    cases.push(("normalize_icons", c));
+
+    let mut c = base.clone();
+    c.filters.source = "apps".to_string();
+    cases.push(("filters.source", c));
+
+    let mut c = base.clone();
+    c.filters.include_uwp = false;
+    cases.push(("filters.include_uwp", c));
+
+    let mut c = base.clone();
+    c.filters.exclude_keywords.push("Setup".to_string());
+    cases.push(("filters.exclude_keywords", c));
+
+    let mut c = base.clone();
+    c.filters.hidden_apps.push("Notepad".to_string());
+    cases.push(("filters.hidden_apps", c));
+
+    let mut c = base.clone();
+    c.custom_apps.push(CustomAppConfig {
+        name: "Added".to_string(),
+        path: "C:\\Tools\\added.exe".to_string(),
+    });
+    cases.push(("custom_apps", c));
+
+    let mut c = base.clone();
+    c.favorites.apps.push("Code".to_string());
+    cases.push(("favorites", c));
+
+    let mut c = base.clone();
+    c.folders.push(crate::core::config::FolderConfig {
+        name: "Dev".to_string(),
+        kind: "group".to_string(),
+        ..Default::default()
+    });
+    cases.push(("folders", c));
+
+    let mut c = base.clone();
+    c.set_app_aliases("Code", &["editor".to_string()]);
+    cases.push(("overrides.aliases", c));
+
+    let mut c = base.clone();
+    c.clear_app_custom_icon("WeChat");
+    cases.push(("overrides.custom_icon", c));
+
+    for (label, changed) in cases {
+        assert!(
+            needs_app_rescan(&base, &changed),
+            "expected rescan for {label}"
+        );
+    }
+}
+
+#[test]
+fn sync_from_external_config_resets_dirty_and_preview_while_update_external_keeps_draft() {
+    let mut session = SettingsSession::new(sample_config(), sample_external());
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::Theme(
+        ThemeChoice::Dark,
+    )));
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::SideRight));
+    assert!(session.is_dirty());
+    assert!(session.can_preview());
+    let _ = session.dispatch(SettingsAction::ClickPreview);
+    assert!(session.is_previewing());
+
+    // 切换开机自启只调 update_external，必须保留未保存草稿与预览状态。
+    let mut autostart_ext = sample_external();
+    autostart_ext.autostart_enabled = true;
+    session.update_external(autostart_ext);
+    assert!(session.external.autostart_enabled);
+    assert!(session.is_dirty());
+    assert!(session.is_previewing());
+    assert_eq!(session.draft.edge.side, "right");
+    assert_eq!(session.draft.appearance.theme, "dark");
+
+    // 外部导入/修复成功后调 sync_from_external_config：baseline 与 draft 同步更新、previewed 归零、is_dirty 为 false。
+    let mut imported = sample_config();
+    imported.appearance.theme = "light".to_string();
+    imported.appearance.language = "en-US".to_string();
+    imported.edge.hotkey = "Ctrl+K".to_string();
+    let mut imported_ext = sample_external();
+    imported_ext.hotkey_label = "Ctrl+K".to_string();
+    imported_ext.hotkey_conflict = false;
+    imported_ext.missing_path_count = 0;
+    imported_ext.missing_custom_paths.clear();
+
+    session.sync_from_external_config(imported.clone(), imported_ext);
+    assert!(!session.is_dirty());
+    assert!(!session.is_previewing());
+    assert!(!session.is_preview_stale());
+    assert!(config_eq(&session.baseline, &imported));
+    assert!(config_eq(&session.draft, &imported));
+    assert_eq!(session.external.hotkey_label, "Ctrl+K");
+    assert!(!session.external.hotkey_conflict);
+    assert_eq!(session.external.missing_path_count, 0);
+    assert_eq!(session.ui_lang(), UiLang::EnUs);
+    assert_eq!(session.footer_status(), FooterStatus::Synced);
+}

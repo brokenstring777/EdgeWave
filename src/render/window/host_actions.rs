@@ -22,17 +22,40 @@ impl WindowHost {
     }
 
     pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
+        let prev_side = self.app.side;
+        let prev_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
         self.save_config_noted(&cfg, "config.toml");
         logger::set_diagnostic_enabled(cfg.diagnostic_logging);
         self.app.apply_config(cfg.clone());
+        let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
         let target_pal = self.resolve_palette();
         self.transition_palette_to(target_pal, true);
         self.sync_global_hotkey();
+        self.sync_watcher_effective_backdrop();
         self.request_wallpaper_sample();
+        self.update_wallpaper_poll_timer();
+        self.update_live_backdrop_timer();
+        if (!next_allows_capture || self.app.side != prev_side)
+            && self.glass.is_some()
+        {
+            if let Some(glass) = &mut self.glass {
+                glass.clear_backdrop();
+            }
+        }
+        if self.app.is_visible() && (self.app.side != prev_side || prev_allows_capture != next_allows_capture) {
+            self.sync_panel_geometry(false, None);
+            if next_allows_capture {
+                self.refresh_backdrop_if_visible();
+            } else {
+                self.dirty = true;
+                self.request_frame();
+            }
+        }
         self.watcher
             .set_pause_leave_timer(self.app.needs_interactive_top_bar());
         self.watcher
             .update_config_and_monitors(cfg.clone(), self.monitors.clone());
+        self.sync_settings_from_live_config();
         self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
     }
 
@@ -42,7 +65,7 @@ impl WindowHost {
         self.watcher.set_pause_auto_hide(false);
 
         if let Some((name, path)) = picked {
-            let mut cfg = self.app.config.clone();
+            let mut cfg = self.saved_config_for_mutation();
             cfg.add_custom_app(name.clone(), path.clone(), pin_to_favorites);
             logger::info(&format!(
                 "用户手动添加快捷方式: {} -> {} (置顶★={})",

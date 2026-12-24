@@ -24,7 +24,7 @@ impl WindowHost {
             return;
         };
         let cleared = aliases.is_empty();
-        let mut cfg = self.app.config.clone();
+        let mut cfg = self.saved_config_for_mutation();
         if cleared {
             cfg.clear_app_aliases(&app_name);
         } else {

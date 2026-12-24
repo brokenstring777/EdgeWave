@@ -32,11 +32,13 @@ impl RgbaColor {
     }
 
     /// 返回 `[r, g, b, a]` 数组。
+    #[cfg(test)]
     pub const fn to_array(self) -> [f32; 4] {
         [self.r, self.g, self.b, self.a]
     }
 
     /// 计算 WCAG 2.1 sRGB 相对亮度（假定不透明前景色）。
+    #[cfg(test)]
     pub fn relative_luminance(self) -> f32 {
         fn linearize(c: f32) -> f32 {
             let v = c.clamp(0.0, 1.0);
@@ -50,6 +52,7 @@ impl RgbaColor {
     }
 
     /// 计算与另一不透明颜色之间的 WCAG 2.1 对比度（范围 `1.0..=21.0`）。
+    #[cfg(test)]
     pub fn contrast_ratio(self, other: Self) -> f32 {
         let l1 = self.relative_luminance();
         let l2 = other.relative_luminance();

@@ -52,6 +52,7 @@ impl WindowHost {
                 let enabled = cfg.toggle_hotkey_enabled();
                 self.apply_saved_config(cfg, "热键开关");
                 self.sync_global_hotkey();
+                self.sync_settings_external_only();
                 let label = self.app.config.hotkey_display_label();
                 logger::info(&format!(
                     "托盘切换全局搜索热键: enabled={enabled}, conflict={}, hotkey={label}",
@@ -322,7 +323,9 @@ impl WindowHost {
             TrayAction::ExportConfigBackup => self.export_config_backup(),
             TrayAction::ImportConfigBackup => self.import_config_backup(),
             TrayAction::RestorePreImportBackup => self.restore_pre_import_backup(),
-            TrayAction::CheckMissingPaths => self.check_and_relocate_missing_paths(),
+            TrayAction::CheckMissingPaths => {
+                let _ = self.check_and_relocate_missing_paths();
+            }
             TrayAction::UnhideApp(idx) => {
                 if let Some(name) = hidden_apps.get(idx) {
                     let mut cfg = self.app.config.clone();
@@ -356,6 +359,7 @@ impl WindowHost {
                     let message = self.app.ui_lang.autostart_failed(enable, &err);
                     self.notify_warning(&message);
                 }
+                self.sync_settings_external_only();
             }
             TrayAction::OpenSettings => self.open_settings_window(),
             TrayAction::Exit => {

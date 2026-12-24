@@ -135,6 +135,7 @@ impl WindowHost {
             event_tx,
             event_rx,
             settings_window: None,
+            settings_preview_baseline: None,
             worker,
             watcher,
             _desktop_watcher: desktop_watcher,

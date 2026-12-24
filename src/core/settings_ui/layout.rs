@@ -146,7 +146,6 @@ pub struct SettingsSection {
 /// 左侧导航项布局。
 #[derive(Debug, Clone)]
 pub struct NavItemLayout {
-    pub page: SettingsPage,
     pub id: SettingsHitId,
     pub label: &'static str,
     pub rect: RectF,
@@ -166,6 +165,7 @@ pub struct FooterButtonLayout {
 /// 单帧确定性布局结果。
 #[derive(Debug, Clone)]
 pub struct SettingsLayoutFrame {
+    #[cfg(test)]
     pub window_rect: RectF,
     pub sidebar_rect: RectF,
     pub nav_items: Vec<NavItemLayout>,
@@ -176,7 +176,6 @@ pub struct SettingsLayoutFrame {
     pub sections: Vec<SettingsSection>,
     pub scrollbar_track_rect: Option<RectF>,
     pub scrollbar_thumb_rect: Option<RectF>,
-    pub content_height: f32,
     pub max_scroll: f32,
     pub scroll_y: f32,
     pub footer_rect: RectF,
@@ -208,6 +207,7 @@ pub fn build_layout(
     }
     .min(w);
 
+    #[cfg(test)]
     let window_rect = RectF { x: 0.0, y: 0.0, w, h };
     let sidebar_rect = RectF { x: 0.0, y: 0.0, w: sidebar_w, h: body_h };
     let content_clip_rect = RectF {
@@ -273,6 +273,7 @@ pub fn build_layout(
     let focus_order = collect_focus_order(&nav_items, &sections, &footer_buttons);
 
     SettingsLayoutFrame {
+        #[cfg(test)]
         window_rect,
         sidebar_rect,
         nav_items,
@@ -283,7 +284,6 @@ pub fn build_layout(
         sections,
         scrollbar_track_rect,
         scrollbar_thumb_rect,
-        content_height,
         max_scroll,
         scroll_y: clamped_scroll,
         footer_rect,

@@ -41,7 +41,6 @@ pub(super) fn build_nav_items(
         .into_iter()
         .enumerate()
         .map(|(i, (page, label))| NavItemLayout {
-            page,
             id: SettingsHitId::NavPage(page),
             label,
             rect: RectF {

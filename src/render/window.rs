@@ -29,6 +29,7 @@ use self::host_lifecycle::{
 
 use self::scrim_layer::ScrimOverlay;
 use crate::app::AppState;
+use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
 use crate::core::layout::PanelSide;
 use crate::core::model::AppEvent;
@@ -116,6 +117,7 @@ struct WindowHost {
     event_tx: Sender<AppEvent>,
     event_rx: Receiver<AppEvent>,
     settings_window: Option<SettingsWindow>,
+    settings_preview_baseline: Option<AppConfig>,
     worker: StaWorker,
     watcher: EdgeWatcherHandle,
     _desktop_watcher: DesktopWatcherHandle,

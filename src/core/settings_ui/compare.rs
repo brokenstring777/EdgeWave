@@ -45,6 +45,26 @@ pub fn visual_config_diff(a: &AppConfig, b: &AppConfig) -> bool {
         && f32_eq(xa.wave_sigma_px, xb.wave_sigma_px))
 }
 
+/// 判断配置变更是否需要后台重新扫描应用与图标。
+///
+/// 仅在应用来源、图标风格、自定义快捷方式、收藏、文件夹或覆写（含别名/自选图标）变更时返回 `true`；
+/// 单纯修改主题、玻璃三档、高光、气泡、触发区、松手缓冲、黑名单、空桌面时钟、省电或语言时返回 `false`。
+pub fn needs_app_rescan(old: &AppConfig, new: &AppConfig) -> bool {
+    let icon_changed = old.appearance.normalize_icons != new.appearance.normalize_icons
+        || old.appearance.icon_style != new.appearance.icon_style;
+    icon_changed
+        || !filters_eq(&old.filters, &new.filters)
+        || !slice_eq(&old.custom_apps, &new.custom_apps, custom_app_eq)
+        || !favorites_eq(&old.favorites, &new.favorites)
+        || !slice_eq(&old.folders, &new.folders, folder_eq)
+        || old.overrides.len() != new.overrides.len()
+        || old
+            .overrides
+            .iter()
+            .zip(new.overrides.iter())
+            .any(|((ka, va), (kb, vb))| ka != kb || !override_eq(va, vb))
+}
+
 /// 穷举解构对比 `AppConfig` 全字段，确保未来新增字段时由编译器强制同步校验。
 pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
     let AppConfig {
