@@ -4,7 +4,6 @@ use crate::core::icon_normalize::decode_png_to_premul_bgra;
 use crate::core::logger;
 use crate::core::model::{fnv1a64_hex, AppEntry, AppKind, DecodedIcon, LauncherSnapshot};
 use crate::core::pinyin_index;
-use crate::core::theme_luminance::is_uwp_aumid;
 use crate::platform::icon_cache::{
     extract_or_load_custom_icon, extract_or_load_icon, IconCacheStats,
 };
@@ -12,16 +11,19 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use windows::core::{GUID, HSTRING, Interface};
+use windows::core::{GUID, HSTRING};
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ,
-};
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_Desktop, FOLDERID_Documents,
-    FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_PublicDesktop, IEnumShellItems, IShellItem,
-    IShellLinkW, SHCreateItemFromParsingName, SHGetKnownFolderItem, SHGetKnownFolderPath,
-    ShellLink, KF_FLAG_DEFAULT, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SLGP_RAWPATH,
+    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures,
+    FOLDERID_PublicDesktop, IShellItem, SHCreateItemFromParsingName, SHGetKnownFolderPath,
+    KF_FLAG_DEFAULT, SIGDN_NORMALDISPLAY,
+};
+
+mod sources;
+pub(super) use sources::resolve_shortcut_target;
+use sources::{
+    collect_start_menu_dirs, collect_uwp_items, shell_item_display_name, walk_lnk_files,
 };
 
 #[cfg(windows)]
@@ -320,75 +322,6 @@ pub fn scan_apps_in_current_sta_cancellable(
     Some(snapshot)
 }
 
-/// 枚举 `FOLDERID_AppsFolder` 中的 Microsoft Store / UWP 应用（仅保留真实 AUMID，不混入传统开始菜单项）。
-fn collect_uwp_items(config: &AppConfig, out: &mut Vec<RawItem>, shutdown: &AtomicBool) {
-    // SAFETY: 在 STA 线程调用 Shell KnownFolder 与 IEnumShellItems，所有 PWSTR 均通过 CoTaskMemFree 释放。
-    unsafe {
-        let Ok(folder): windows::core::Result<IShellItem> =
-            SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, HANDLE::default())
-        else {
-            logger::warn("无法打开 FOLDERID_AppsFolder，跳过 UWP 扫描");
-            return;
-        };
-
-        let Ok(enum_items): windows::core::Result<IEnumShellItems> =
-            folder.BindToHandler(None, &BHID_EnumItems)
-        else {
-            logger::warn("无法绑定 AppsFolder 枚举器，跳过 UWP 扫描");
-            return;
-        };
-
-        let mut batch: [Option<IShellItem>; 16] = Default::default();
-        loop {
-            if shutdown.load(Ordering::Acquire) {
-                return;
-            }
-            let mut fetched = 0u32;
-            let _ = enum_items.Next(&mut batch, Some(&mut fetched));
-            if fetched == 0 {
-                break;
-            }
-            for slot in batch.iter_mut().take(fetched as usize) {
-                if shutdown.load(Ordering::Acquire) {
-                    return;
-                }
-                let Some(item) = slot.take() else {
-                    continue;
-                };
-                let Some(aumid) = shell_item_display_name(&item, SIGDN_PARENTRELATIVEPARSING)
-                else {
-                    continue;
-                };
-                if !is_uwp_aumid(&aumid) {
-                    continue;
-                }
-                let Some(display_name) = shell_item_display_name(&item, SIGDN_NORMALDISPLAY) else {
-                    continue;
-                };
-                if display_name.is_empty() || config.is_excluded(&display_name) {
-                    continue;
-                }
-                out.push(RawItem {
-                    source: AppSource::Uwp,
-                    name: display_name,
-                    target: format!(r"shell:AppsFolder\{aumid}"),
-                    kind: AppKind::Uwp,
-                    is_custom: false,
-                });
-            }
-        }
-    }
-}
-
-unsafe fn shell_item_display_name(
-    item: &IShellItem,
-    sigdn: windows::Win32::UI::Shell::SIGDN,
-) -> Option<String> {
-    let pwstr = item.GetDisplayName(sigdn).ok()?;
-    let result = pwstr.to_string().ok();
-    CoTaskMemFree(Some(pwstr.0.cast()));
-    result.map(|s| s.trim().to_string())
-}
 
 fn known_folder_path(folder_id: &GUID) -> Option<PathBuf> {
     // SAFETY: SHGetKnownFolderPath 返回的 PWSTR 通过 CoTaskMemFree 成对释放。
@@ -424,47 +357,6 @@ fn resolve_folders_with_known_paths(config: &AppConfig) -> Vec<crate::core::mode
     folders
 }
 
-/// 使用 COM `IShellLinkW` 解析 `.lnk` 的真实目标路径与参数（供跨来源去重）；失败时安全返回 `(None, None)`。
-pub(super) fn resolve_shortcut_target(lnk_path: &str) -> (Option<String>, Option<String>) {
-    // SAFETY: 在已初始化 STA COM 的后台线程中创建 ShellLink 对象并按只读模式读取目标路径与参数。
-    unsafe {
-        let Ok(link): windows::core::Result<IShellLinkW> =
-            CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)
-        else {
-            return (None, None);
-        };
-        let Ok(persist): windows::core::Result<IPersistFile> = link.cast() else {
-            return (None, None);
-        };
-        if persist.Load(&HSTRING::from(lnk_path), STGM_READ).is_err() {
-            return (None, None);
-        }
-
-        let mut path_buf = [0u16; 1024];
-        let target = link
-            .GetPath(&mut path_buf, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)
-            .ok()
-            .and_then(|_| wide_buf_to_nonempty(&path_buf))
-            .map(|s| expand_env_vars(&s));
-
-        let mut args_buf = [0u16; 1024];
-        let args = link
-            .GetArguments(&mut args_buf)
-            .ok()
-            .and_then(|_| wide_buf_to_nonempty(&args_buf));
-
-        (target, args)
-    }
-}
-
-fn wide_buf_to_nonempty(buf: &[u16]) -> Option<String> {
-    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    if end == 0 {
-        return None;
-    }
-    let s = String::from_utf16_lossy(&buf[..end]).trim().to_string();
-    (!s.is_empty()).then_some(s)
-}
 
 pub fn user_desktop_dir() -> Option<PathBuf> {
     known_folder_path(&FOLDERID_Desktop)
@@ -570,43 +462,6 @@ fn is_hidden_or_system(_meta: &fs::Metadata) -> bool {
     false
 }
 
-fn collect_start_menu_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        let p = PathBuf::from(appdata).join(r"Microsoft\Windows\Start Menu\Programs");
-        if p.exists() {
-            dirs.push(p);
-        }
-    }
-    if let Some(program_data) = std::env::var_os("ProgramData") {
-        let p = PathBuf::from(program_data).join(r"Microsoft\Windows\Start Menu\Programs");
-        if p.exists() {
-            dirs.push(p);
-        }
-    }
-    dirs
-}
-
-fn walk_lnk_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
-    if depth > 6 {
-        return;
-    }
-    let Ok(read_dir) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in read_dir.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            walk_lnk_files(&path, out, depth + 1);
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
-        {
-            out.push(path);
-        }
-    }
-}
 
 pub fn localized_display_name(path: &str) -> Option<String> {
     // SAFETY: 在 STA 线程调用 Shell API，并使用 CoTaskMemFree 释放返回的 PWSTR。

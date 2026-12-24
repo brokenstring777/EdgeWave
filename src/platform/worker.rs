@@ -17,6 +17,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
+#[cfg(test)]
+mod tests;
+
 /// 弹出文件夹首屏优先预解码的图标上限；滚出首屏的条目保留缓存路径由渲染端懒加载。
 const POPOVER_PREDECODE_LIMIT: usize = 20;
 
@@ -400,130 +403,5 @@ fn wake_ui(hwnd_raw: isize, wake_msg: u32) {
     // SAFETY: 向主 UI 线程投递无数据轻量唤醒消息。
     unsafe {
         let _ = PostMessageW(HWND(hwnd_raw as *mut _), wake_msg, WPARAM(0), LPARAM(0));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn make_scan_task(side: &str) -> WorkerTask {
-        let mut cfg = AppConfig::default();
-        cfg.edge.side = side.to_string();
-        WorkerTask::ScanApps(Box::new(cfg))
-    }
-
-    #[test]
-    fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
-        let mut q = CoalescingQueue::default();
-
-        for i in 0..10 {
-            q.push(make_scan_task(if i % 2 == 0 { "left" } else { "right" }));
-            q.push(WorkerTask::ReadFolder {
-                folder_id: format!("f{i}"),
-                path: format!(r"C:\Dir{i}"),
-                max_items: i + 1,
-                sort_by: if i % 2 == 0 {
-                    FolderSort::Modified
-                } else {
-                    FolderSort::Name
-                },
-                icon_style: IconStyle::LiquidGlass,
-            });
-            q.push(WorkerTask::SampleWallpaper {
-                is_right: i % 2 == 1,
-                prev_is_light: Some(i % 2 == 0),
-            });
-        }
-
-        // 三类任务各自只保留最新一份，队列总长恒有界 (<= 3)
-        assert_eq!(q.len(), 3);
-
-        match q.pop().expect("应取出最新 ScanApps") {
-            WorkerTask::ScanApps(cfg) => assert_eq!(cfg.edge.side, "right"),
-            other => panic!("预期 ScanApps，实际 {other:?}"),
-        }
-        match q.pop().expect("应取出最新 ReadFolder") {
-            WorkerTask::ReadFolder {
-                folder_id,
-                path,
-                max_items,
-                sort_by,
-                ..
-            } => {
-                assert_eq!(folder_id, "f9");
-                assert_eq!(path, r"C:\Dir9");
-                assert_eq!(max_items, 10);
-                assert_eq!(sort_by, FolderSort::Name);
-            }
-            other => panic!("预期 ReadFolder，实际 {other:?}"),
-        }
-        match q.pop().expect("应取出最新 SampleWallpaper") {
-            WorkerTask::SampleWallpaper {
-                is_right,
-                prev_is_light,
-            } => {
-                assert!(is_right);
-                assert_eq!(prev_is_light, Some(false));
-            }
-            other => panic!("预期 SampleWallpaper，实际 {other:?}"),
-        }
-        assert!(q.pop().is_none());
-        assert!(q.is_empty());
-    }
-
-    #[test]
-    fn coalescing_queue_shutdown_clears_pending_and_rejects_further_pushes() {
-        let mut q = CoalescingQueue::default();
-        q.push(make_scan_task("left"));
-        q.push(WorkerTask::SampleWallpaper {
-            is_right: false,
-            prev_is_light: None,
-        });
-        assert_eq!(q.len(), 2);
-
-        q.push(WorkerTask::Shutdown);
-        assert!(q.is_empty());
-        assert!(q.pop().is_none());
-
-        q.push(make_scan_task("right"));
-        assert!(q.is_empty());
-        assert!(q.pop().is_none());
-    }
-
-    #[test]
-    fn worker_sync_bounded_wait_succeeds_fast_and_times_out_when_stuck() {
-        // 正常退出路径：立即唤醒并在远小于超时值内返回 true
-        let fast = Arc::new(WorkerSync::new());
-        let fast_bg = Arc::clone(&fast);
-        let handle = thread::spawn(move || {
-            let _guard = ExitSignalGuard(Arc::clone(&fast_bg));
-            let _ = fast_bg.recv();
-        });
-        assert!(fast.close_and_wait_exit(Duration::from_millis(500)));
-        handle.join().expect("正常退出线程应可立即 join");
-
-        // 卡死路径：线程不标记退出时，应在有界时间内返回 false 而不无限阻塞
-        let stuck = Arc::new(WorkerSync::new());
-        let started = Instant::now();
-        assert!(!stuck.close_and_wait_exit(Duration::from_millis(40)));
-        assert!(stuck.is_shutting_down());
-        assert!(started.elapsed() < Duration::from_millis(500));
-    }
-
-    #[test]
-    fn worker_sync_shutdown_flag_cancels_in_progress_work_quickly() {
-        let sync = Arc::new(WorkerSync::new());
-        let bg = Arc::clone(&sync);
-        let handle = thread::spawn(move || {
-            let _guard = ExitSignalGuard(Arc::clone(&bg));
-            while !bg.is_shutting_down() {
-                thread::sleep(Duration::from_millis(5));
-            }
-        });
-        let started = Instant::now();
-        assert!(sync.close_and_wait_exit(Duration::from_millis(500)));
-        assert!(started.elapsed() < Duration::from_millis(200));
-        handle.join().expect("协作取消线程应快速 join");
     }
 }
