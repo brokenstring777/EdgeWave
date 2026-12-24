@@ -240,11 +240,11 @@ impl WindowHost {
         logger::info("用户已完成首次运行欢迎引导");
     }
 
+    fn reset_show_timers(&mut self) { self.stop_ambient_clock_timer(); self.cancel_record_done_timer(); self.cancel_list_scroll_cue_timer(); }
+
     pub(super) fn show_panel_on_monitor(&mut self, monitor_idx: usize, wait_for_entry: bool) {
         self.pending_hide = None;
-        self.stop_ambient_clock_timer();
-        self.cancel_record_done_timer();
-        self.cancel_list_scroll_cue_timer();
+        self.reset_show_timers();
         self.set_window_activatable(false);
         self.prev_foreground_hwnd = HWND::default();
         self.active_monitor = if monitor_idx < self.monitors.len() {
@@ -259,6 +259,7 @@ impl WindowHost {
         }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
+        self.sync_running_apps_snapshot();
         self.watcher.set_pause_leave_timer(false);
         self.sync_panel_geometry(false, Some(wait_for_entry));
         self.render();
@@ -325,9 +326,7 @@ impl WindowHost {
 
     pub(super) fn show_panel_interactive(&mut self, monitor_idx: usize, for_hotkey_record: bool) {
         if self.pending_hide.take().is_some() { self.app.entrance.cancel_exit(); }
-        self.stop_ambient_clock_timer();
-        self.cancel_record_done_timer();
-        self.cancel_list_scroll_cue_timer();
+        self.reset_show_timers();
         let target_monitor = if monitor_idx < self.monitors.len() {
             monitor_idx
         } else {
@@ -355,6 +354,7 @@ impl WindowHost {
         }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
+        self.sync_running_apps_snapshot();
         if for_hotkey_record {
             self.app.enter_hotkey_recording();
         } else {

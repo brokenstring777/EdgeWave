@@ -62,6 +62,7 @@ impl WindowHost {
                     let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
+                    self.sync_running_apps_snapshot();
                     let new_allows_capture =
                         self.app.effective_glass_density().allows_backdrop_capture();
                     let should_clear_backdrop = !new_allows_capture || side_changed;
@@ -175,6 +176,9 @@ impl WindowHost {
                     self.bitmaps.invalidate_failed_entries();
                     self.bitmaps.upload_predecoded(self.device.context(), &predecoded);
                     self.app.on_snapshot(snap);
+                    if self.app.is_expanded {
+                        self.sync_running_apps_snapshot();
+                    }
                     self.sync_drag_auto_hide_lock();
                     if self.app.is_visible() {
                         self.sync_panel_geometry(false, None);

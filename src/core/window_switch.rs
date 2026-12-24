@@ -107,7 +107,115 @@ pub fn should_try_switch_to_running(
     )
 }
 
+/// Z 序候选窗口摘要（由平台层单次 `EnumWindows` 采集，纯逻辑层零 `windows::`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowCandidate {
+    pub hwnd_raw: isize,
+    pub is_iconic: bool,
+}
+
+/// 同一应用多窗轮切状态机：记录上次成功切到的应用键与本轮已访问句柄。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WindowCycleState {
+    last_exe_key: Option<String>,
+    visited_hwnds: Vec<isize>,
+}
+
+impl WindowCycleState {
+    /// 清空多窗轮切记忆。
+    pub fn clear(&mut self) {
+        self.last_exe_key = None;
+        self.visited_hwnds.clear();
+    }
+
+    /// 规划下一个应切往的窗口句柄；仅返回新状态而不原地修改 `self`，避免 UIPI 失败污染状态。
+    pub fn plan_next_window(
+        &self,
+        exe_key: &str,
+        candidates_z_order: &[WindowCandidate],
+        active_fg_hwnd: Option<isize>,
+    ) -> Option<(isize, WindowCycleState)> {
+        if candidates_z_order.is_empty() {
+            return None;
+        }
+        if candidates_z_order.len() == 1 {
+            let hwnd_raw = candidates_z_order[0].hwnd_raw;
+            return Some((
+                hwnd_raw,
+                WindowCycleState {
+                    last_exe_key: Some(exe_key.to_string()),
+                    visited_hwnds: vec![hwnd_raw],
+                },
+            ));
+        }
+
+        let active_fg =
+            active_fg_hwnd.filter(|fg| candidates_z_order.iter().any(|c| c.hwnd_raw == *fg));
+        let Some(fg) = active_fg else {
+            let picked = candidates_z_order
+                .iter()
+                .find(|c| !c.is_iconic)
+                .unwrap_or(&candidates_z_order[0])
+                .hwnd_raw;
+            return Some((
+                picked,
+                WindowCycleState {
+                    last_exe_key: Some(exe_key.to_string()),
+                    visited_hwnds: vec![picked],
+                },
+            ));
+        };
+
+        let mut visited = if self.last_exe_key.as_deref() == Some(exe_key) {
+            let mut kept: Vec<isize> = self
+                .visited_hwnds
+                .iter()
+                .copied()
+                .filter(|h| candidates_z_order.iter().any(|c| c.hwnd_raw == *h))
+                .collect();
+            if !kept.contains(&fg) {
+                kept.push(fg);
+            }
+            kept
+        } else {
+            vec![fg]
+        };
+
+        let next_unvisited = candidates_z_order
+            .iter()
+            .find(|c| c.hwnd_raw != fg && !visited.contains(&c.hwnd_raw) && !c.is_iconic)
+            .or_else(|| {
+                candidates_z_order
+                    .iter()
+                    .find(|c| c.hwnd_raw != fg && !visited.contains(&c.hwnd_raw))
+            })
+            .map(|c| c.hwnd_raw);
+
+        let picked = match next_unvisited {
+            Some(hwnd_raw) => hwnd_raw,
+            None => {
+                visited = vec![fg];
+                candidates_z_order
+                    .iter()
+                    .rev()
+                    .find(|c| c.hwnd_raw != fg)
+                    .map(|c| c.hwnd_raw)?
+            }
+        };
+        visited.push(picked);
+
+        Some((
+            picked,
+            WindowCycleState {
+                last_exe_key: Some(exe_key.to_string()),
+                visited_hwnds: visited,
+            },
+        ))
+    }
+}
+
 /// 精确比对两个可执行文件路径（均经 `normalize_exe_path_key` 规范化后相等，杜绝同名不同目录误匹配）。
+#[cfg(test)]
 pub fn exe_paths_match(candidate_exe: &str, target_exe: &str) -> bool {
     match (
         normalize_exe_path_key(candidate_exe),
@@ -218,5 +326,119 @@ mod tests {
                 "expected UnsupportedNonExe for {target}"
             );
         }
+    }
+
+    fn cand(hwnd_raw: isize, is_iconic: bool) -> WindowCandidate {
+        WindowCandidate { hwnd_raw, is_iconic }
+    }
+
+    fn bring_to_front(z_order: &mut Vec<WindowCandidate>, hwnd_raw: isize) {
+        if let Some(pos) = z_order.iter().position(|c| c.hwnd_raw == hwnd_raw) {
+            let mut item = z_order.remove(pos);
+            item.is_iconic = false;
+            z_order.insert(0, item);
+        }
+    }
+
+    #[test]
+    fn plan_next_window_handles_empty_and_single_candidate() {
+        let state = WindowCycleState::default();
+        assert_eq!(state.plan_next_window("a.exe", &[], Some(1)), None);
+
+        let (picked, next) = state
+            .plan_next_window("a.exe", &[cand(42, true)], None)
+            .expect("single window should return candidate");
+        assert_eq!(picked, 42);
+        assert_eq!(next.last_exe_key.as_deref(), Some("a.exe"));
+        assert_eq!(next.visited_hwnds, vec![42]);
+    }
+
+    #[test]
+    fn plan_next_window_prefers_non_iconic_when_app_not_foreground() {
+        let state = WindowCycleState::default();
+        let mixed = [cand(1, true), cand(2, false), cand(3, false)];
+        let (picked, next) = state.plan_next_window("a.exe", &mixed, Some(999)).unwrap();
+        assert_eq!(picked, 2);
+        assert_eq!(next.visited_hwnds, vec![2]);
+
+        let all_min = [cand(10, true), cand(20, true)];
+        let (picked_min, next_min) = state.plan_next_window("a.exe", &all_min, None).unwrap();
+        assert_eq!(picked_min, 10);
+        assert_eq!(next_min.visited_hwnds, vec![10]);
+    }
+
+    #[test]
+    fn plan_next_window_cycles_two_windows_without_stalling() {
+        let mut z = vec![cand(1, false), cand(2, false)];
+        let mut state = WindowCycleState::default();
+        let mut fg = None;
+        let mut seq = Vec::new();
+        for _ in 0..4 {
+            let (picked, next) = state.plan_next_window("a.exe", &z, fg).unwrap();
+            seq.push(picked);
+            state = next;
+            bring_to_front(&mut z, picked);
+            fg = Some(picked);
+        }
+        assert_eq!(seq, vec![1, 2, 1, 2]);
+    }
+
+    #[test]
+    fn plan_next_window_cycles_three_windows_without_ping_pong() {
+        let mut z = vec![cand(1, false), cand(2, false), cand(3, false)];
+        let mut state = WindowCycleState::default();
+        let mut fg = None;
+        let mut seq = Vec::new();
+        for _ in 0..6 {
+            let (picked, next) = state.plan_next_window("a.exe", &z, fg).unwrap();
+            seq.push(picked);
+            state = next;
+            bring_to_front(&mut z, picked);
+            fg = Some(picked);
+        }
+        assert_eq!(seq, vec![1, 2, 3, 1, 2, 3]);
+    }
+
+    #[test]
+    fn plan_next_window_handles_closed_window_and_app_switch_cleanly() {
+        let z3 = vec![cand(1, false), cand(2, false), cand(3, false)];
+        let (p1, s1) = WindowCycleState::default().plan_next_window("a.exe", &z3, None).unwrap();
+        assert_eq!(p1, 1);
+        let (p2, s2) = s1.plan_next_window("a.exe", &z3, Some(1)).unwrap();
+        assert_eq!(p2, 2);
+
+        // 窗口 2 关闭后继续轮切，不崩溃且转向剩余窗口 3。
+        let z_after_close = vec![cand(1, false), cand(3, false)];
+        let (p3, s3) = s2.plan_next_window("a.exe", &z_after_close, Some(1)).unwrap();
+        assert_eq!(p3, 3);
+        assert_eq!(s3.visited_hwnds, vec![1, 3]);
+
+        // 切到其他应用（前台为 999）再切回时干净重置。
+        let (p4, s4) = s3.plan_next_window("a.exe", &z_after_close, Some(999)).unwrap();
+        assert_eq!(p4, 1);
+        assert_eq!(s4.visited_hwnds, vec![1]);
+
+        // 换目标 exe 时不继承旧应用的 visited 记录。
+        let z_other = vec![cand(10, false), cand(20, false)];
+        let (p5, s5) = s3.plan_next_window("b.exe", &z_other, Some(10)).unwrap();
+        assert_eq!(p5, 20);
+        assert_eq!(s5.last_exe_key.as_deref(), Some("b.exe"));
+        assert_eq!(s5.visited_hwnds, vec![10, 20]);
+    }
+
+    #[test]
+    fn plan_next_window_does_not_mutate_self_on_call() {
+        let mut original = WindowCycleState::default();
+        let z = vec![cand(1, false), cand(2, false), cand(3, false)];
+        let (_, s1) = original.plan_next_window("a.exe", &z, None).unwrap();
+        assert_eq!(original, WindowCycleState::default());
+
+        let snapshot_before = s1.clone();
+        let (p2, s2) = s1.plan_next_window("a.exe", &z, Some(1)).unwrap();
+        assert_eq!(p2, 2);
+        assert_eq!(s1, snapshot_before);
+        assert_ne!(s2, snapshot_before);
+        original.clear();
+        assert_eq!(original, WindowCycleState::default());
     }
 }

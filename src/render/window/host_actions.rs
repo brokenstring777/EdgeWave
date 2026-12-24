@@ -3,7 +3,7 @@ use crate::core::config::{AppConfig, SensitivityPreset, SourcePreset, TriggerZon
 use crate::core::i18n;
 use crate::core::logger;
 use crate::core::micro_ui::LIST_SCROLL_CUE_HOLD_MS;
-use crate::core::model::WorkerTask;
+use crate::core::model::{fnv1a64_hex, WorkerTask};
 use crate::core::toast::{TOAST_HEIGHT_DIP, TOAST_HOLD_MS};
 use crate::core::window_switch::should_try_switch_to_running;
 use crate::platform::{launcher, monitor, shell_menu, window_switch};
@@ -11,6 +11,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 impl WindowHost {
+    pub(super) fn sync_running_apps_snapshot(&mut self) {
+        if !self.app.config.edge.switch_to_running {
+            self.app.clear_running_exe_keys();
+            self.app.window_cycle.clear();
+        } else if self.app.is_expanded {
+            let keys = window_switch::collect_running_exe_keys(&[self.hwnd]);
+            self.app.set_running_exe_keys(keys);
+        } else {
+            self.app.clear_running_exe_keys();
+        }
+    }
+
     pub(super) fn launch_and_record(&mut self, target: &str, as_admin: bool) {
         self.launch_and_record_ex(target, as_admin, false);
     }
@@ -23,6 +35,15 @@ impl WindowHost {
     ) {
         let is_uwp = target.trim().to_ascii_lowercase().starts_with("shell:");
         let is_dir = !is_uwp && std::path::Path::new(target).is_dir();
+        let target_id = fnv1a64_hex(target);
+        let cached_exe = self
+            .app
+            .snapshot
+            .switch_exe_keys
+            .get(&target_id)
+            .map(String::as_str);
+        let active_fg = (self.activatable_mode && !self.prev_foreground_hwnd.0.is_null())
+            .then_some(self.prev_foreground_hwnd);
         let switched = should_try_switch_to_running(
             self.app.config.edge.switch_to_running,
             as_admin,
@@ -31,7 +52,13 @@ impl WindowHost {
             is_dir,
             target,
             None,
-        ) && window_switch::try_switch_to_running_window(target, &[self.hwnd]);
+        ) && window_switch::try_switch_to_running_window(
+            target,
+            cached_exe,
+            &[self.hwnd],
+            active_fg,
+            &mut self.app.window_cycle,
+        );
 
         if switched || launcher::launch_path(target, as_admin).is_ok() {
             let now_ts = SystemTime::now()
@@ -55,6 +82,7 @@ impl WindowHost {
             let prev_side = self.app.side;
             let prev_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
             self.app.apply_config(cfg.clone());
+            self.sync_running_apps_snapshot();
             let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
             let target_pal = self.resolve_palette();
             self.transition_palette_to(target_pal, true);

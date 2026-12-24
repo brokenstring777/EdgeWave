@@ -143,6 +143,7 @@ impl WindowHost {
         };
 
         self.app.apply_config(cfg.clone());
+        self.sync_running_apps_snapshot();
         let next_power_tier = self.app.power_tier;
         if next_power_tier != prev_power_tier {
             self.apply_power_tier_transition(prev_power_tier, next_power_tier);

@@ -327,9 +327,15 @@ pub(super) unsafe fn draw_list_area(
                 let id = identity_matrix();
                 ctx.SetTransform(&id);
             }
+            let show_running_dot = !is_group_picker && app.is_app_running(&entry.id);
             let drawn_text_rect = if is_group_picker {
                 D2D_RECT_F {
                     right: (text_rect.right - 14.0).max(text_rect.left),
+                    ..text_rect
+                }
+            } else if show_running_dot {
+                D2D_RECT_F {
+                    right: (text_rect.right - 10.0).max(text_rect.left),
                     ..text_rect
                 }
             } else {
@@ -344,6 +350,19 @@ pub(super) unsafe fn draw_list_area(
                 with_alpha(palette.text_primary, alpha),
                 with_alpha(palette.text_shadow, alpha),
             );
+            if show_running_dot {
+                let cx = row_rect.right - 10.0;
+                let cy = (row_rect.top + row_rect.bottom) * 0.5;
+                sb.set(with_alpha(palette.accent, alpha * 0.90));
+                ctx.FillEllipse(
+                    &D2D1_ELLIPSE {
+                        point: D2D_POINT_2F { x: cx, y: cy },
+                        radiusX: 1.5,
+                        radiusY: 1.5,
+                    },
+                    &sb.as_brush,
+                );
+            }
             if is_group_picker {
                 let checked = app.is_app_in_active_group(&entry.name);
                 let cx = row_rect.right - 16.0;

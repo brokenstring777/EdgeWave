@@ -18,7 +18,7 @@ use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_GRADIENT_STOP, D2D_POINT_2F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
-    ID2D1DeviceContext, ID2D1RenderTarget, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    ID2D1DeviceContext, ID2D1RenderTarget, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ELLIPSE,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
 };
 
@@ -208,6 +208,9 @@ pub(super) unsafe fn draw_popover(
 
     let clip_f = pop.list_clip_rect;
     let clip = to_d2d_rect(clip_f);
+    let is_app_group = app
+        .open_folder_spec()
+        .is_some_and(|f| f.kind == FolderKind::AppGroup);
     ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
     for row in &pop.rows {
@@ -276,15 +279,37 @@ pub(super) unsafe fn draw_popover(
             ctx.SetTransform(&id);
         }
 
+        let show_running_dot = is_app_group && !item.is_dir && app.is_target_running(&item.path);
+        let drawn_text_rect = if show_running_dot {
+            D2D_RECT_F {
+                right: (text_rect.right - 10.0).max(text_rect.left),
+                ..text_rect
+            }
+        } else {
+            text_rect
+        };
         draw_text_with_shadow(
             ctx,
             sb,
             &item.name,
             &text.row_name,
-            text_rect,
+            drawn_text_rect,
             with_alpha(palette.text_primary, row_alpha),
             with_alpha(palette.text_shadow, row_alpha),
         );
+        if show_running_dot {
+            let cx = pill_rect.right - 9.0;
+            let cy = (pill_rect.top + pill_rect.bottom) * 0.5;
+            sb.set(with_alpha(palette.accent, row_alpha * 0.90));
+            ctx.FillEllipse(
+                &D2D1_ELLIPSE {
+                    point: D2D_POINT_2F { x: cx, y: cy },
+                    radiusX: 1.5,
+                    radiusY: 1.5,
+                },
+                &sb.as_brush,
+            );
+        }
     }
 
     if let Some(active) = app.drag.active() {

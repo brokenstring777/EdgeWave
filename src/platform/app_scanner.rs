@@ -4,6 +4,7 @@ use crate::core::icon_normalize::decode_png_to_premul_bgra;
 use crate::core::logger;
 use crate::core::model::{fnv1a64_hex, AppEntry, AppKind, DecodedIcon, LauncherSnapshot};
 use crate::core::pinyin_index;
+use crate::core::window_switch::normalize_exe_path_key;
 use crate::platform::icon_cache::{
     extract_or_load_custom_icon, extract_or_load_icon, IconCacheStats,
 };
@@ -178,6 +179,7 @@ pub fn scan_apps_in_current_sta_cancellable(
 
     let deduped = deduplicate_entries(candidates);
     let mut apps = Vec::with_capacity(deduped.len());
+    let mut switch_exe_keys = HashMap::new();
     let mut stats = IconCacheStats::default();
     let mut uwp_count = 0usize;
 
@@ -227,6 +229,20 @@ pub fn scan_apps_in_current_sta_cancellable(
         }
 
         let id = fnv1a64_hex(&raw.target);
+        if raw.kind != AppKind::Uwp && !Path::new(&raw.target).is_dir() {
+            let exe_key = normalize_exe_path_key(&raw.target).or_else(|| {
+                let is_lnk = raw.target.to_ascii_lowercase().ends_with(".lnk");
+                let no_args = entry.resolved_args.as_deref().is_none_or(|a| a.trim().is_empty());
+                (is_lnk && no_args)
+                    .then_some(entry.resolved_target.as_deref())
+                    .flatten()
+                    .filter(|t| !Path::new(t).is_dir())
+                    .and_then(normalize_exe_path_key)
+            });
+            if let Some(key) = exe_key {
+                switch_exe_keys.insert(id.clone(), key);
+            }
+        }
         apps.push(AppEntry {
             id,
             name: display_name,
@@ -263,6 +279,7 @@ pub fn scan_apps_in_current_sta_cancellable(
         folders,
         groups,
         predecoded_icons: HashMap::new(),
+        switch_exe_keys,
         total_apps,
         uwp_count,
         icon_cache_hits: stats.cache_hits,

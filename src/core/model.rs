@@ -118,6 +118,8 @@ pub struct LauncherSnapshot {
     pub folders: Vec<FolderSpec>,
     pub groups: BTreeMap<String, Vec<AppEntry>>,
     pub predecoded_icons: HashMap<String, DecodedIcon>,
+    /// 可切窗应用键缓存（键为 `AppEntry.id`，值为经 `normalize_exe_path_key` 规范化的 `.exe` 路径）。
+    pub switch_exe_keys: HashMap<String, String>,
     pub total_apps: usize,
     pub uwp_count: usize,
     pub icon_cache_hits: usize,

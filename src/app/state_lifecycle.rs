@@ -4,14 +4,15 @@ use crate::core::drag_reorder::DragSession;
 use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
-use crate::core::model::{LauncherSnapshot, RectF};
+use crate::core::model::{fnv1a64_hex, LauncherSnapshot, RectF};
 use crate::core::power_mode::{self, SystemPowerSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
 use crate::core::toast::{compute_toast_rect_with_gap, ToastState};
 use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
-use std::collections::HashMap;
+use crate::core::window_switch::{normalize_exe_path_key, WindowCycleState};
+use std::collections::{HashMap, HashSet};
 
 impl AppState {
     pub fn new(config: AppConfig, width_dip: f32, height_dip: f32, system_lang: UiLang) -> Self {
@@ -47,6 +48,8 @@ impl AppState {
             system_lang,
             ui_lang,
             snapshot: LauncherSnapshot::default(),
+            running_exe_keys: HashSet::new(),
+            window_cycle: WindowCycleState::default(),
             home_apps: Vec::new(),
             all_apps_cache: Vec::new(),
             top_bar: TopBarMode::Hidden,
@@ -278,6 +281,35 @@ impl AppState {
         self.rebuild_layout();
     }
 
+    pub fn set_running_exe_keys(&mut self, keys: HashSet<String>) {
+        self.running_exe_keys = keys;
+    }
+
+    pub fn clear_running_exe_keys(&mut self) {
+        self.running_exe_keys.clear();
+    }
+
+    pub fn is_app_running(&self, app_id: &str) -> bool {
+        if !self.config.edge.switch_to_running {
+            return false;
+        }
+        self.snapshot
+            .switch_exe_keys
+            .get(app_id)
+            .is_some_and(|key| self.running_exe_keys.contains(key))
+    }
+
+    pub fn is_target_running(&self, target: &str) -> bool {
+        if !self.config.edge.switch_to_running {
+            return false;
+        }
+        let id = fnv1a64_hex(target);
+        if let Some(key) = self.snapshot.switch_exe_keys.get(&id) {
+            return self.running_exe_keys.contains(key);
+        }
+        normalize_exe_path_key(target).is_some_and(|key| self.running_exe_keys.contains(&key))
+    }
+
     pub fn on_show(&mut self) {
         self.is_expanded = true;
         self.is_ambient = false;
@@ -340,6 +372,7 @@ impl AppState {
         self.rail_tab_motion.snap_position(0.0, 1.0);
         self.row_motions.clear();
         self.popover_row_motions.clear();
+        self.running_exe_keys.clear();
         self.close_folder();
         self.wave.reset_immediate();
         self.entrance.restart_panel();
@@ -458,3 +491,6 @@ impl AppState {
             || !(wave_done && self.entrance.is_settled())
     }
 }
+
+#[cfg(test)]
+mod tests;

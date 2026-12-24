@@ -22,7 +22,8 @@ use crate::core::recent_launches::RecentLaunches;
 use crate::core::text_edit::SingleLineEditor;
 use crate::core::toast::ToastState;
 use crate::core::wave_physics::{EntranceAnim, WavePhysics};
-use std::collections::HashMap;
+use crate::core::window_switch::WindowCycleState;
+use std::collections::{HashMap, HashSet};
 
 pub const SEARCH_MAX_CHARS: usize = 48;
 pub const RENAME_MAX_CHARS: usize = 32;
@@ -82,6 +83,8 @@ pub struct AppState {
     pub system_lang: UiLang,
     pub ui_lang: UiLang,
     pub snapshot: LauncherSnapshot,
+    pub running_exe_keys: HashSet<String>,
+    pub window_cycle: WindowCycleState,
     home_apps: Vec<AppEntry>,
     all_apps_cache: Vec<AppEntry>,
     pub top_bar: TopBarMode,
