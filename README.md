@@ -4,15 +4,15 @@
 
 # EdgeWave
 
-**把桌面还给壁纸，把应用放在指尖。**
+**鼠标贴边，常用应用滑出来；点完就消失。**
 
-Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
+把桌面还给壁纸 · Windows 11 原生边缘启动器
 
 <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.58%20MiB-0F766E?style=flat-square" alt="Size: 2.58 MiB" /> <img src="https://img.shields.io/badge/Release-v1.3.0-1E40AF?style=flat-square" alt="Release: v1.3.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
-简体中文 · [English](./README.en.md) | [下载体验](#快速开始) · [实测性能](#实测性能) · [隐私说明](#隐私与数据) · [源码构建](#从源码构建) · [更新日志](./CHANGELOG.md)
+简体中文 · [English](./README.en.md) | [快速开始](#快速开始) · [核心特性](#核心特性) · [实测性能](#实测性能) · [隐私说明](#隐私与数据) · [安全与校验](#安全与校验) · [源码构建](#从源码构建) · [更新日志](./CHANGELOG.md)
 
 </div>
 
@@ -32,6 +32,48 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 <sub>红夜雨景 · 字母轨波浪滑选与青音液态玻璃 2.0 真实折射</sub>
 
 </div>
+
+---
+
+## 快速开始
+
+**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.3.0-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
+
+> **可信要点**　`2.58 MiB` 单文件绿色解压即用 · 100% 本地离线零遥测 · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
+
+1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.3.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.3.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
+3. 压缩包内已含一层顶层目录，解压后的实际结构为：
+
+   ```text
+   EdgeWave-v1.3.0-windows-x64/
+   ├── EdgeWave.exe
+   ├── README.md
+   ├── LICENSE
+   └── THIRD-PARTY-NOTICES.txt
+   ```
+
+   双击运行 `D:\Apps\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
+4. 如需开机自启，右键托盘图标勾选「开机自动启动」。
+
+> **包管理器清单模板**：仓库 `packaging/` 目录提供 Scoop 与 WinGet 1.9.0 清单模板，并配套 `scripts/validate-manifests.ps1` 校验脚本。EdgeWave 本体**不含任何内置联网更新器**，模板与对外清单强绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt` 校验和，不采信本地构建产物哈希。
+>
+> **首次运行提示（未签名）**：当前构建未做 Authenticode 签名，Windows SmartScreen 可能提示「Windows 已保护你的电脑」。确认已从上方 Release 链接下载并核对 `SHA256SUMS.txt` 后，点击 **「更多信息」→「仍要运行」** 即可；详细说明见「未签名说明」，安全架构与漏洞报告见 [SECURITY.md](./SECURITY.md)。
+>
+> **系统要求**：Windows 11（x64，推荐开启硬件加速 GPU）。
+
+---
+
+## 架构亮点（面向开发者）
+
+关心「为什么这么小、玻璃怎么做的、是否真的原生」的读者，可以先看这四点：
+
+- **纯 Rust 原生管线**：Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite，配合 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口；无 WebView2 / Electron。`v1.3.0` 权威 CI 包内的 `EdgeWave.exe` 仅 `2.58 MiB`（`2,710,528` 字节）。
+- **青音液态玻璃 2.0**：原生 D3D11 / HLSL 光学折射与通透高光，提供 `crystal`（晶莹玻璃，默认）/ `balanced`（轻盈玻璃）/ `minimal`（极简纯色）三档视觉密度，以及 `crystal`（晶莹）/ `soft`（柔和，默认）/ `subtle`（微光）三档反光强度；`minimal` 档零折射抓屏且永不触发 `D3DCompile`。
+- **克制的运行态**：面板隐藏即停帧休眠，玻璃轻量 Toast 与滚动指示条只靠一次性定时器驱动淡出；边缘唤醒采用 30 Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子。
+- **公开可核查的构建链路**：正式 Release 压缩包由 GitHub Actions `windows-latest` 上的 Release Build 工作流从公开源码以 `--locked` 依赖构建，并产出 `SHA256SUMS.txt`；路径脱敏打包的边界与核验方法见[发布校验](./docs/RELEASE-VERIFICATION.md)。
+
+> 只想快速上手？可直接跳到[操作速查](#操作速查)。关心真实占用请看[实测性能](#实测性能)：`v1.3.0` 隐藏冷启动静置工作集约 `62.14 MiB`，**不是 10–20 MB 级低常驻**，页面如实给出全部数字。
 
 ---
 
@@ -61,7 +103,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 视觉密度
 
-开箱默认配置为 `glass_density = "crystal"`、`glass_reflection = "soft"`（柔和反光）、`follow_wallpaper_accent = false`、`live_backdrop_refresh = false`，均可在系统托盘「外观与玻璃」子菜单实时切换；动态壁纸玻璃刷新显式开启后可在托盘「动态壁纸玻璃刷新」中四选一：关闭 / 省电 `1.5s` / 标准 `0.85s` / 流畅 `0.5s`，对应 `appearance.live_backdrop_interval_ms`（默认 `850`，夹紧 `250~5000`，`0` 回退 `850`）。
+开箱默认配置为 `glass_density = "crystal"`、`glass_reflection = "soft"`（柔和反光）、`follow_wallpaper_accent = false`、`live_backdrop_refresh = false`，均可在系统托盘「外观与玻璃」子菜单实时切换；动态壁纸玻璃刷新显式开启后可在托盘「动态壁纸玻璃刷新」中四选一：关闭 / 省电 `1.5s` / 标准 `0.85s` / 流畅 `0.5s`，对应 `appearance.live_backdrop_interval_ms`（默认 `850`，夹紧 `250–5000`，`0` 回退 `850`）。
 
 | 档位 | 折射范围 | 折射抓屏 | 适用场景 |
 | :--- | :--- | :---: | :--- |
@@ -70,31 +112,6 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 | `minimal`（极简纯色） | 关闭 D3D11 折射，仅保留羽化幕与精简的 D2D 半透明表面/悬停胶囊 | **否**（零抓屏，且永不触发 `D3DCompile`） | 偏好不抓折射背景、较低 GPU 负载或极简桌面风格 |
 
 > 上表的「折射抓屏」仅指玻璃折射背景采样；在 `crystal` / `balanced` 档下，展开期间可见态也会按需刷新折射（受密度、`live_backdrop_refresh` 开关与 `live_backdrop_interval_ms` 节拍控制）。壁纸主题取色是独立路径，由主题设置控制且默认开启，详见[隐私与数据](#隐私与数据)。
-
----
-
-## 快速开始
-
-1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.3.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
-2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.3.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
-3. 压缩包内已含一层顶层目录，解压后的实际结构为：
-
-   ```text
-   EdgeWave-v1.3.0-windows-x64/
-   ├── EdgeWave.exe
-   ├── README.md
-   ├── LICENSE
-   └── THIRD-PARTY-NOTICES.txt
-   ```
-
-   双击运行 `D:\Apps\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
-4. 如需开机自启，右键托盘图标勾选「开机自动启动」。
-
-> **包管理器清单模板**：仓库 `packaging/` 目录提供 Scoop 与 WinGet 1.9.0 清单模板，并配套 `scripts/validate-manifests.ps1` 校验脚本。EdgeWave 本体**不含任何内置联网更新器**，模板与对外清单强绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt` 校验和，不采信本地构建产物哈希。
->
-> **首次运行提示（未签名）**：当前构建未做 Authenticode 签名，Windows SmartScreen 可能提示「Windows 已保护你的电脑」。确认已从上方 Release 链接下载并核对 `SHA256SUMS.txt` 后，点击 **「更多信息」→「仍要运行」** 即可；详细说明见「未签名说明」。
->
-> **系统要求**：Windows 11（x64，推荐开启硬件加速 GPU）。
 
 ---
 
@@ -149,7 +166,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 - **100% 本地离线运行**：零遥测、零统计上报、零联网请求，不含任何内置联网更新器（`packaging/` 模板仅是外部 Scoop / WinGet 仓库的元数据）。所有配置、图标缓存与日志仅保存在本机。
 - **严格区分「屏幕背景折射采样」与「壁纸主题取色」**：
-  - **屏幕背景折射采样（受玻璃密度控制）**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，除在面板展开前抓取触发侧 620 DIP 宽、显示器全高区域的一帧图像外，展开期间若底层窗口切换/最小化、切换壁纸或显式开启「动态壁纸玻璃刷新」（`live_backdrop_refresh = true`，默认关闭；开启后可在托盘四选一：关闭 / 省电 1.5s / 标准 0.85s / 流畅 0.5s，底层对应 `appearance.live_backdrop_interval_ms`，默认 850ms、夹紧 250~5000ms），会优先通过临时 `WDA_EXCLUDEFROMCAPTURE`（不支持时仅事件触发路径回退临时隐藏）零闪烁更新内存中的折射纹理，仅交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**；面板隐藏（普通收起与空桌面时钟与常用隐藏）后立即释放该抓屏纹理，下次展开时再重新抓取。切至 `minimal`（极简纯色）关闭的是这条折射抓屏路径（即使开启 `live_backdrop_refresh` 也不抓屏），仅保留羽化幕与精简的 D2D 半透明表面，且永不触发折射着色器的 `D3DCompile`。
+  - **屏幕背景折射采样（受玻璃密度控制）**：仅在 `crystal`（晶莹玻璃）与 `balanced`（轻盈玻璃）档位下，除在面板展开前抓取触发侧 620 DIP 宽、显示器全高区域的一帧图像外，展开期间若底层窗口切换/最小化、切换壁纸或显式开启「动态壁纸玻璃刷新」（`live_backdrop_refresh = true`，默认关闭；开启后可在托盘四选一：关闭 / 省电 1.5s / 标准 0.85s / 流畅 0.5s，底层对应 `appearance.live_backdrop_interval_ms`，默认 850ms、夹紧 250–5000ms），会优先通过临时 `WDA_EXCLUDEFROMCAPTURE`（不支持时仅事件触发路径回退临时隐藏）零闪烁更新内存中的折射纹理，仅交给 GPU 进行高斯模糊与光学折射合成，**不写入磁盘、不上传、不持久保存**；面板隐藏（普通收起与空桌面时钟与常用隐藏）后立即释放该抓屏纹理，下次展开时再重新抓取。切至 `minimal`（极简纯色）关闭的是这条折射抓屏路径（即使开启 `live_backdrop_refresh` 也不抓屏），仅保留羽化幕与精简的 D2D 半透明表面，且永不触发折射着色器的 `D3DCompile`。
   - **壁纸主题取色（受主题设置控制，独立于玻璃密度）**：主题跟随壁纸（`theme = "auto"`）**默认为开**，`follow_wallpaper_accent = true` 也会启用取色。开启时，静态/幻灯片壁纸通过读取壁纸文件取色，动态壁纸会抓取壁纸宿主窗口帧取色；开启「动态壁纸玻璃刷新」且面板露出纯壁纸时，会复用该帧低分辨率采样更新主题明暗与强调色（仍独立受主题与强调色开关控制）。`minimal` 档不会关闭这条路径。将主题固定为 `light` 或 `dark` 并关闭「高亮与滚动条随壁纸」后，不再进行壁纸取色采样。主列表与弹出层的滚动条颜色统一取自同一调色板取值，随深 / 浅明暗与壁纸强调色平滑联动，属于纯本地配色计算，不产生任何额外采样或数据留存。
 - **日志脱敏与轮转**：默认日志保存在 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，默认开启路径脱敏并对单文件做 `1 MiB` 自动轮转；排查故障时可在配置中主动开启 `diagnostic_logging = true`（或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）进入诊断模式。
 - **本地最近启动排序记录**：保存在 `%LOCALAPPDATA%\EdgeWave\recent_launches.toml`（上限 64 条，自动淘汰最旧项），**仅存储规范化目标路径的 FNV-1a 64-bit 哈希、启动次数与时间戳，绝不落盘任何原始路径或应用名称**，不上传不联网。
@@ -211,8 +228,17 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 `v1.3.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
-1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希；确认无误后点击「更多信息」→「仍要运行」继续启动；
+1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希（解压后 `EdgeWave.exe` 的哈希也在同一文件中）；完整核验步骤、PE 版本属性核对与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)。
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
+3. 安全与隐私架构（100% 本地离线、零遥测、无全局输入钩子、日志默认脱敏）及漏洞私下报告渠道见[安全政策 SECURITY.md](./SECURITY.md)。
+
+---
+
+## 安全与校验
+
+- [SECURITY.md](./SECURITY.md)：受支持的版本（`1.3.x`）、漏洞报告流程（GitHub Security Advisories / Private vulnerability reporting）、安全与隐私架构、二进制真实性与代码签名现状。
+- [docs/RELEASE-VERIFICATION.md](./docs/RELEASE-VERIFICATION.md)：权威构建链路（GitHub Actions `windows-latest` · `Release Build`）、`SHA256SUMS.txt` 与 PE 版本属性的分步核验、路径脱敏打包 ≠ 逐字节可复现构建的边界，以及申请 SignPath Foundation 免费开源代码签名的路线。
+- 当前签名状态如实标注为**未签名**：不要求、也不建议关闭任何 Windows 安全功能；若未来获批接入 SignPath，签名证书发布者将显示为 SignPath Foundation，签名在 CI 边界执行，且不会改变 EdgeWave 运行时零联网、零遥测的承诺。
 
 ---
 
@@ -281,4 +307,5 @@ EdgeWave 不修改 `HKLM` 注册表，不安装系统服务或驱动程序。卸
 - 液态玻璃原生光学折射与动效模块（`src/core/qyin_glass.rs`、`src/render/glass_renderer.rs` 及 `src/render/glass/`）移植自 [`Qyin24/qyin-liquid-glass`](https://github.com/Qyin24/qyin-liquid-glass) **v2.0.0（MIT License）** 运行库源码；不含该仓库中任何 GPL-3.0-only v1.0 示例、HTML 预览页或第三方摄影素材。
 - 完整第三方依赖与许可声明见 [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt)。
 - 架构与技术规范文档归档于 [`docs/`](./docs/)。
+- 安全政策与漏洞报告：[SECURITY.md](./SECURITY.md)；发布校验、下载完整性核验与代码签名路线：[docs/RELEASE-VERIFICATION.md](./docs/RELEASE-VERIFICATION.md)。
 - 边缘 `A–Z` 波浪滑选与弹出文件夹的交互灵感参考了 Android 端的 Niagara Launcher；EdgeWave 为面向 Windows 11 的纯 Rust 独立实现，不包含对方任何代码或资源，与 Niagara Launcher 及其开发团队无隶属、合作或背书关系。
