@@ -339,3 +339,12 @@ fn settings_tray_text_is_bilingual_and_cjk_clean() {
     assert_eq!(en, "Settings...");
     assert!(!contains_cjk_or_fullwidth(en));
 }
+
+#[test]
+fn open_new_instance_menu_text_is_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn).menu_open_new_instance;
+    let en = texts(UiLang::EnUs).menu_open_new_instance;
+    assert_eq!(zh, "打开新实例");
+    assert_eq!(en, "Open New Instance");
+    assert!(!contains_cjk_or_fullwidth(en));
+}

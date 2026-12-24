@@ -351,6 +351,7 @@ define_ui_texts! {
     tray_exit: ("退出 EdgeWave", "Exit EdgeWave"),
 
     menu_open: ("打开", "Open"),
+    menu_open_new_instance: ("打开新实例", "Open New Instance"),
     menu_remove_favorite: ("从 ★ 常用移除", "Remove from ★ Favorites"),
     menu_pin_favorite: ("固定到 ★ 常用", "Pin to ★ Favorites"),
     menu_move_fav_up: ("上移常用", "Move favorite up"),

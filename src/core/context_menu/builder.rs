@@ -70,6 +70,35 @@ fn push_app_group_items(
     ));
 }
 
+fn push_fav_move_items(
+    out: &mut Vec<ContextMenuItem>,
+    is_favorite: bool,
+    can_move_fav_up: bool,
+    can_move_fav_down: bool,
+    lang: UiLang,
+) {
+    let t = i18n::texts(lang);
+    out.push(item(
+        if is_favorite {
+            t.menu_remove_favorite
+        } else {
+            t.menu_pin_favorite
+        },
+        ContextMenuAction::ToggleFavorite,
+        true,
+        false,
+        false,
+    ));
+    if is_favorite && can_move_fav_up {
+        out.push(item(t.menu_move_fav_up, ContextMenuAction::MoveFavoriteUp, false, false, false));
+        out.push(item(t.menu_move_fav_top, ContextMenuAction::MoveFavoriteToTop, false, false, false));
+    }
+    if is_favorite && can_move_fav_down {
+        out.push(item(t.menu_move_fav_down, ContextMenuAction::MoveFavoriteDown, false, false, false));
+        out.push(item(t.menu_move_fav_bottom, ContextMenuAction::MoveFavoriteToBottom, false, false, false));
+    }
+}
+
 fn push_icon_items(out: &mut Vec<ContextMenuItem>, has_custom_icon: bool, lang: UiLang) {
     let t = i18n::texts(lang);
     out.push(item(
@@ -97,57 +126,14 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
             is_custom,
             is_uwp,
             can_run_as_admin,
+            show_open_new_instance,
             has_custom_icon,
             app_groups,
             ..
         } => {
             if *is_uwp {
-                let mut out = vec![
-                    item(t.menu_open, ContextMenuAction::Open, false, false, false),
-                    item(
-                        if *is_favorite {
-                            t.menu_remove_favorite
-                        } else {
-                            t.menu_pin_favorite
-                        },
-                        ContextMenuAction::ToggleFavorite,
-                        true,
-                        false,
-                        false,
-                    ),
-                ];
-                if *is_favorite && *can_move_fav_up {
-                    out.push(item(
-                        t.menu_move_fav_up,
-                        ContextMenuAction::MoveFavoriteUp,
-                        false,
-                        false,
-                        false,
-                    ));
-                    out.push(item(
-                        t.menu_move_fav_top,
-                        ContextMenuAction::MoveFavoriteToTop,
-                        false,
-                        false,
-                        false,
-                    ));
-                }
-                if *is_favorite && *can_move_fav_down {
-                    out.push(item(
-                        t.menu_move_fav_down,
-                        ContextMenuAction::MoveFavoriteDown,
-                        false,
-                        false,
-                        false,
-                    ));
-                    out.push(item(
-                        t.menu_move_fav_bottom,
-                        ContextMenuAction::MoveFavoriteToBottom,
-                        false,
-                        false,
-                        false,
-                    ));
-                }
+                let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
+                push_fav_move_items(&mut out, *is_favorite, *can_move_fav_up, *can_move_fav_down, lang);
                 push_app_group_items(&mut out, app_groups, lang);
                 out.push(item(
                     t.menu_edit_search_aliases,
@@ -179,6 +165,15 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
             }
 
             let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
+            if *show_open_new_instance {
+                out.push(item(
+                    t.menu_open_new_instance,
+                    ContextMenuAction::OpenNewInstance,
+                    false,
+                    false,
+                    false,
+                ));
+            }
             if *can_run_as_admin {
                 out.push(item(
                     t.menu_run_as_admin,
@@ -188,49 +183,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     false,
                 ));
             }
-            out.push(item(
-                if *is_favorite {
-                    t.menu_remove_favorite
-                } else {
-                    t.menu_pin_favorite
-                },
-                ContextMenuAction::ToggleFavorite,
-                true,
-                false,
-                false,
-            ));
-            if *is_favorite && *can_move_fav_up {
-                out.push(item(
-                    t.menu_move_fav_up,
-                    ContextMenuAction::MoveFavoriteUp,
-                    false,
-                    false,
-                    false,
-                ));
-                out.push(item(
-                    t.menu_move_fav_top,
-                    ContextMenuAction::MoveFavoriteToTop,
-                    false,
-                    false,
-                    false,
-                ));
-            }
-            if *is_favorite && *can_move_fav_down {
-                out.push(item(
-                    t.menu_move_fav_down,
-                    ContextMenuAction::MoveFavoriteDown,
-                    false,
-                    false,
-                    false,
-                ));
-                out.push(item(
-                    t.menu_move_fav_bottom,
-                    ContextMenuAction::MoveFavoriteToBottom,
-                    false,
-                    false,
-                    false,
-                ));
-            }
+            push_fav_move_items(&mut out, *is_favorite, *can_move_fav_up, *can_move_fav_down, lang);
             push_app_group_items(&mut out, app_groups, lang);
             out.push(item(
                 t.menu_edit_search_aliases,

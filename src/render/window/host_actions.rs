@@ -5,13 +5,35 @@ use crate::core::logger;
 use crate::core::micro_ui::LIST_SCROLL_CUE_HOLD_MS;
 use crate::core::model::WorkerTask;
 use crate::core::toast::{TOAST_HEIGHT_DIP, TOAST_HOLD_MS};
-use crate::platform::{launcher, monitor, shell_menu};
+use crate::core::window_switch::should_try_switch_to_running;
+use crate::platform::{launcher, monitor, shell_menu, window_switch};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 impl WindowHost {
     pub(super) fn launch_and_record(&mut self, target: &str, as_admin: bool) {
-        if launcher::launch_path(target, as_admin).is_ok() {
+        self.launch_and_record_ex(target, as_admin, false);
+    }
+
+    pub(super) fn launch_and_record_ex(
+        &mut self,
+        target: &str,
+        as_admin: bool,
+        force_new_instance: bool,
+    ) {
+        let is_uwp = target.trim().to_ascii_lowercase().starts_with("shell:");
+        let is_dir = !is_uwp && std::path::Path::new(target).is_dir();
+        let switched = should_try_switch_to_running(
+            self.app.config.edge.switch_to_running,
+            as_admin,
+            force_new_instance,
+            is_uwp,
+            is_dir,
+            target,
+            None,
+        ) && window_switch::try_switch_to_running_window(target, &[self.hwnd]);
+
+        if switched || launcher::launch_path(target, as_admin).is_ok() {
             let now_ts = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()

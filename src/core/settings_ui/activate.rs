@@ -79,6 +79,10 @@ pub(super) fn activate_control(
             session.draft.toggle_uwp_source();
             Vec::new()
         }
+        SettingsHitId::SwitchToRunningToggle => {
+            session.draft.edge.switch_to_running = !session.draft.edge.switch_to_running;
+            Vec::new()
+        }
         SettingsHitId::AddCustomShortcut => vec![SettingsEffect::RequestAddCustomShortcut],
         SettingsHitId::CustomShortcutRemove(idx) => {
             session.draft.remove_custom_app_at(*idx);

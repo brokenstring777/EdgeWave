@@ -43,6 +43,7 @@ impl AppState {
                             .any(|n| n.trim().eq_ignore_ascii_case(&entry.name)),
                     })
                     .collect();
+                let is_uwp = entry.kind == AppKind::Uwp;
                 ContextMenuTarget::App {
                     has_custom_icon: self.config.app_custom_icon(&entry.name).is_some(),
                     name: entry.name,
@@ -51,8 +52,9 @@ impl AppState {
                     can_move_fav_up,
                     can_move_fav_down,
                     is_custom: entry.is_custom,
-                    is_uwp: entry.kind == AppKind::Uwp,
+                    is_uwp,
                     can_run_as_admin,
+                    show_open_new_instance: self.config.edge.switch_to_running && can_run_as_admin,
                     app_groups,
                 }
             }

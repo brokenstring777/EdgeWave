@@ -11,6 +11,7 @@ fn menu_clamps_inside_narrow_canvas_bounds() {
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
+        show_open_new_instance: false,
         has_custom_icon: false,
         app_groups: Vec::new(),
     };
@@ -54,6 +55,7 @@ fn custom_app_does_not_offer_recycle_bin_deletion() {
         is_custom: true,
         is_uwp: false,
         can_run_as_admin: true,
+        show_open_new_instance: false,
         has_custom_icon: false,
         app_groups: Vec::new(),
     };
@@ -82,6 +84,7 @@ fn uwp_menu_omits_filesystem_only_actions() {
         is_custom: false,
         is_uwp: true,
         can_run_as_admin: false,
+        show_open_new_instance: false,
         has_custom_icon: false,
         app_groups: Vec::new(),
     };
@@ -227,6 +230,7 @@ fn english_app_menu_uses_localized_labels() {
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
+        show_open_new_instance: false,
         has_custom_icon: false,
         app_groups: vec![
             AppGroupMenuEntry {
@@ -284,6 +288,7 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_custom: false,
             is_uwp: false,
             can_run_as_admin: true,
+            show_open_new_instance: false,
             has_custom_icon: false,
             app_groups: vec![AppGroupMenuEntry {
                 id: "g1".to_string(),
@@ -300,6 +305,7 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_custom: true,
             is_uwp: true,
             can_run_as_admin: false,
+            show_open_new_instance: false,
             has_custom_icon: false,
             app_groups: vec![AppGroupMenuEntry {
                 id: "g2".to_string(),
@@ -400,6 +406,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
+            show_open_new_instance: false,
             has_custom_icon: false,
             app_groups: groups_tail.clone(),
         };
@@ -437,6 +444,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
+        show_open_new_instance: false,
         has_custom_icon: false,
         app_groups: groups_multi,
     };
@@ -466,6 +474,7 @@ fn app_menu_offers_search_alias_edit_for_normal_and_uwp_apps() {
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
+            show_open_new_instance: false,
             has_custom_icon: false,
             app_groups: Vec::new(),
         };
@@ -496,6 +505,7 @@ fn app_menu_icon_items_switch_between_restore_and_reextract_for_normal_and_uwp()
                 is_custom: false,
                 is_uwp,
                 can_run_as_admin: !is_uwp,
+                show_open_new_instance: false,
                 has_custom_icon,
                 app_groups: Vec::new(),
             };
@@ -526,6 +536,49 @@ fn app_menu_icon_items_switch_between_restore_and_reextract_for_normal_and_uwp()
                     assert!(!item.label.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn open_new_instance_item_visibility_for_desktop_and_uwp_apps() {
+    for (is_uwp, show_flag, expect_visible) in [
+        (false, true, true),
+        (false, false, false),
+        (true, true, false),
+        (true, false, false),
+    ] {
+        let target = ContextMenuTarget::App {
+            name: if is_uwp { "Calculator" } else { "Notepad" }.to_string(),
+            target: if is_uwp {
+                r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+            } else {
+                r"C:\Windows\System32\notepad.exe"
+            }
+            .to_string(),
+            is_favorite: false,
+            can_move_fav_up: false,
+            can_move_fav_down: false,
+            is_custom: false,
+            is_uwp,
+            can_run_as_admin: !is_uwp,
+            show_open_new_instance: show_flag,
+            has_custom_icon: false,
+            app_groups: Vec::new(),
+        };
+        let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
+        let en = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+        if expect_visible {
+            assert_eq!(zh.items[0].action, ContextMenuAction::Open);
+            assert_eq!(zh.items[1].action, ContextMenuAction::OpenNewInstance);
+            assert_eq!(zh.items[1].label, "打开新实例");
+            assert_eq!(en.items[0].action, ContextMenuAction::Open);
+            assert_eq!(en.items[1].action, ContextMenuAction::OpenNewInstance);
+            assert_eq!(en.items[1].label, "Open New Instance");
+            assert!(!en.items[1].label.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
+        } else {
+            assert!(!zh.items.iter().any(|i| i.action == ContextMenuAction::OpenNewInstance));
+            assert!(!en.items.iter().any(|i| i.action == ContextMenuAction::OpenNewInstance));
         }
     }
 }

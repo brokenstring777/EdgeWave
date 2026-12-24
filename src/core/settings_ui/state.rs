@@ -170,6 +170,7 @@ pub enum SettingsHitId {
     BlacklistClearAll,
     SourcePreset(SourcePreset),
     IncludeUwpToggle,
+    SwitchToRunningToggle,
     AddCustomShortcut,
     CustomShortcutRemove(usize),
     AliasEdit(String),

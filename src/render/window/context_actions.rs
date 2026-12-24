@@ -26,6 +26,12 @@ impl WindowHost {
                     self.hide_panel(cooldown);
                 }
             }
+            ContextMenuAction::OpenNewInstance => {
+                if let Some(path) = target.file_path() {
+                    self.launch_and_record_ex(path, false, true);
+                    self.hide_panel(cooldown);
+                }
+            }
             ContextMenuAction::RunAsAdmin => {
                 if let Some(path) = target.file_path() {
                     self.launch_and_record(path, true);

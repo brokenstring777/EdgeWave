@@ -25,3 +25,4 @@ pub mod text_edit;
 pub mod theme_luminance;
 pub mod toast;
 pub mod wave_physics;
+pub mod window_switch;

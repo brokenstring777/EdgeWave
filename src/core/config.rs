@@ -5,6 +5,7 @@ mod icon_overrides;
 mod ops;
 mod reorder;
 mod schema;
+mod validate;
 #[cfg(test)]
 mod tests;
 
@@ -23,12 +24,15 @@ pub use self::defaults::{default_config_toml_for_lang, DEFAULT_CONFIG_TOML};
 // 保持 `crate::core::config::*` 原路径兼容；部分类型由子模块或测试使用。
 #[allow(unused_imports)]
 pub use self::schema::{
-    find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
-    normalize_release_guard_ms, warn_invalid_glass_config, warn_invalid_language_config,
-    warn_unknown_config_keys, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION,
+    normalize_release_guard_ms, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION,
     CustomAppConfig, DEFAULT_RELEASE_GUARD_MS, EdgeConfig, FavoritesConfig, FiltersConfig,
     FolderConfig, MAX_RELEASE_GUARD_MS, OverrideEntry, SensitivityPreset, SourcePreset,
     TriggerZonePreset,
+};
+#[allow(unused_imports)]
+pub use self::validate::{
+    find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
+    warn_invalid_glass_config, warn_invalid_language_config, warn_unknown_config_keys,
 };
 
 use crate::core::i18n::UiLang;

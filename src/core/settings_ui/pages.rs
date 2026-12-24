@@ -165,6 +165,7 @@ pub(super) fn build_page_content(
     let s1 = SectionBuilder::new(t.p2_sec_sources, x, w, *cy)
         .segmented(t.p2_source_title, Some(t.p2_source_desc), src_note, &[(SettingsHitId::SourcePreset(SourcePreset::Desktop), t.p2_source_desktop), (SettingsHitId::SourcePreset(SourcePreset::Apps), t.p2_source_apps)], src_idx)
         .toggle(t.p2_uwp_title, t.p2_uwp_desc, None, false, SettingsHitId::IncludeUwpToggle, s.draft.should_scan_uwp())
+        .toggle(t.p2_switch_running_title, t.p2_switch_running_desc, None, false, SettingsHitId::SwitchToRunningToggle, s.draft.edge.switch_to_running)
         .finish(cy);
 
     let mut b2 = SectionBuilder::new_with_action(t.p2_sec_custom, x, w, *cy, Some((SettingsHitId::AddCustomShortcut, t.p2_add_shortcut, ButtonTone::Secondary)));

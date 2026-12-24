@@ -215,7 +215,8 @@ pub(super) unsafe fn handle_keydown(
                 if let Some(fid) = host.app.selected_search_folder_id() {
                     host.open_folder_popover(&fid);
                 } else if let Some(target) = host.app.selected_search_target() {
-                    host.launch_and_record(&target, false);
+                    let force_new = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+                    host.launch_and_record_ex(&target, false, force_new);
                     let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                     host.hide_panel_ex(cooldown, false);
                 }
@@ -311,7 +312,8 @@ pub(super) unsafe fn handle_keydown(
             } else if vk == u32::from(VK_RETURN.0) || vk == u32::from(VK_SPACE.0) {
                 match host.app.on_keyboard_activate() {
                     ClickOutcome::LaunchAndHide(target) => {
-                        host.launch_and_record(&target, false);
+                        let force_new = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+                        host.launch_and_record_ex(&target, false, force_new);
                         let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                         host.hide_panel_ex(cooldown, false);
                     }

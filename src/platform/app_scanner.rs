@@ -425,7 +425,7 @@ fn resolve_folders_with_known_paths(config: &AppConfig) -> Vec<crate::core::mode
 }
 
 /// 使用 COM `IShellLinkW` 解析 `.lnk` 的真实目标路径与参数（供跨来源去重）；失败时安全返回 `(None, None)`。
-fn resolve_shortcut_target(lnk_path: &str) -> (Option<String>, Option<String>) {
+pub(super) fn resolve_shortcut_target(lnk_path: &str) -> (Option<String>, Option<String>) {
     // SAFETY: 在已初始化 STA COM 的后台线程中创建 ShellLink 对象并按只读模式读取目标路径与参数。
     unsafe {
         let Ok(link): windows::core::Result<IShellLinkW> =

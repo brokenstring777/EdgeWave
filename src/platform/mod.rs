@@ -14,6 +14,7 @@ pub mod shell_menu;
 pub mod tray;
 mod tray_zone;
 pub mod wallpaper;
+pub mod window_switch;
 pub mod worker;
 
 pub use self::lang::{detect_system_ui_lang, detect_system_uses_12_hour_time};

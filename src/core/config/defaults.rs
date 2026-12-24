@@ -17,6 +17,7 @@ ignore_fullscreen = true        # 全屏游戏/视频自动屏蔽
 fullscreen_blacklist = []       # 额外静默进程名，如 ["cs2.exe"]
 hotkey = "Alt+Z"                # 全局拼音搜索热键（也可在托盘右键一键开关/录制更换）
 hotkey_enabled = false          # 是否启用全局搜索热键
+switch_to_running = false       # 点击普通桌面应用时优先切回已运行窗口（默认关闭；按住 Shift 点击强制新开）
 
 [appearance]
 theme = "auto"                  # "auto"（采样触发侧壁纸明暗自适应）| "dark" | "light"

@@ -26,6 +26,7 @@ pub enum ContextMenuTarget {
         is_custom: bool,
         is_uwp: bool,
         can_run_as_admin: bool,
+        show_open_new_instance: bool,
         has_custom_icon: bool,
         app_groups: Vec<AppGroupMenuEntry>,
     },
@@ -63,6 +64,7 @@ impl ContextMenuTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContextMenuAction {
     Open,
+    OpenNewInstance,
     RunAsAdmin,
     ToggleFavorite,
     MoveFavoriteUp,

@@ -1332,3 +1332,28 @@ fn anchor_auto_power_saver_toggle_only_flips_that_flag() {
     cfg.appearance.auto_power_saver = true;
     assert!(cfg.appearance.auto_power_saver);
 }
+
+#[test]
+fn switch_to_running_defaults_false_round_trips_and_whitelisted() {
+    let old = "[edge]\nside = \"left\"\n";
+    let old_cfg: AppConfig = toml::from_str(old).expect("old edge config");
+    assert!(!old_cfg.edge.switch_to_running);
+    assert!(!AppConfig::default().edge.switch_to_running);
+
+    let defaults = default_config_toml_for_lang(UiLang::ZhCn);
+    assert!(defaults.contains("switch_to_running = false"));
+    assert!(find_unknown_config_keys(&defaults)
+        .expect("defaults table")
+        .is_empty());
+
+    let raw = "[edge]\nswitch_to_running = true\n";
+    let parsed: AppConfig = toml::from_str(raw).expect("parse edge");
+    assert!(parsed.edge.switch_to_running);
+    assert!(find_unknown_config_keys(raw).expect("parse table").is_empty());
+
+    let mut cfg = AppConfig::default();
+    cfg.edge.switch_to_running = true;
+    let dumped = toml::to_string(&cfg).expect("serialize config");
+    let reparsed: AppConfig = toml::from_str(&dumped).expect("reparse config");
+    assert!(reparsed.edge.switch_to_running);
+}

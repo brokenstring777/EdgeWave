@@ -1,7 +1,7 @@
 use super::super::host_lifecycle::try_borrow_host;
 use crate::app::ClickOutcome;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_SHIFT};
 
 pub(super) unsafe fn handle_mouse_move(hwnd: HWND, lparam: LPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
@@ -146,7 +146,8 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                     if host.app.onboarding_active {
                         host.complete_onboarding();
                     }
-                    host.launch_and_record(&target, false);
+                    let force_new = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+                    host.launch_and_record_ex(&target, false, force_new);
                     let cooldown = host.app.config.edge.cooldown_after_launch_ms;
                     host.hide_panel(cooldown);
                 }

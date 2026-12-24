@@ -872,3 +872,51 @@ fn external_sync_during_preview_converges_baseline_and_never_reverts_to_old_prev
     }
     assert!(matches!(&cancel_effects[1], SettingsEffect::CloseWindow));
 }
+
+#[test]
+fn switch_to_running_toggle_updates_draft_without_rescan_or_preview_and_lays_out_cleanly() {
+    let mut session = SettingsSession::new(sample_config(), sample_external());
+    assert!(!session.draft.edge.switch_to_running);
+
+    let effects = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::SwitchToRunningToggle,
+    ));
+    assert!(effects.is_empty());
+    assert!(session.draft.edge.switch_to_running);
+    assert!(!session.baseline.edge.switch_to_running);
+    assert!(session.is_dirty());
+    assert!(!session.can_preview());
+    assert!(!needs_app_rescan(&session.baseline, &session.draft));
+
+    for (w, h) in [(640.0, 460.0), (760.0, 580.0)] {
+        for lang in [UiLang::ZhCn, UiLang::EnUs] {
+            let frame = build_layout(w, h, SettingsPage::ContentShortcuts, 0.0, &session, lang);
+            let (rect, in_content) = frame
+                .control_rect(&SettingsHitId::SwitchToRunningToggle)
+                .expect("SwitchToRunningToggle rect");
+            assert!(in_content);
+            assert_rect_valid(rect, "SwitchToRunningToggle");
+            // 验证与页面 2 首个分组卡片内各行顺序排列无纵向重叠。
+            let rows = &frame.sections[0].rows;
+            assert_eq!(rows.len(), 3);
+            for pair in rows.windows(2) {
+                assert!(
+                    pair[0].rect.y + pair[0].rect.h <= pair[1].rect.y + 0.01,
+                    "page 2 source/launch rows overlap at {w}x{h} {lang:?}"
+                );
+            }
+        }
+    }
+    assert!(
+        !settings_texts(UiLang::EnUs)
+            .p2_switch_running_title
+            .chars()
+            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    );
+    assert!(
+        !settings_texts(UiLang::EnUs)
+            .p2_switch_running_desc
+            .chars()
+            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    );
+}

@@ -116,17 +116,17 @@ fn edge_eq(a: &EdgeConfig, b: &EdgeConfig) -> bool {
         side: s_a, primary_monitor_only: p_a, trigger_width_px: w_a, vertical_range: vr_a,
         release_guard_ms: rg_a, hover_delay_ms: h_a, auto_hide_delay_ms: ah_a,
         cooldown_after_launch_ms: c_a, ignore_fullscreen: ig_a, fullscreen_blacklist: bl_a,
-        hotkey: hk_a, hotkey_enabled: hke_a,
+        hotkey: hk_a, hotkey_enabled: hke_a, switch_to_running: sr_a,
     } = a;
     let EdgeConfig {
         side: s_b, primary_monitor_only: p_b, trigger_width_px: w_b, vertical_range: vr_b,
         release_guard_ms: rg_b, hover_delay_ms: h_b, auto_hide_delay_ms: ah_b,
         cooldown_after_launch_ms: c_b, ignore_fullscreen: ig_b, fullscreen_blacklist: bl_b,
-        hotkey: hk_b, hotkey_enabled: hke_b,
+        hotkey: hk_b, hotkey_enabled: hke_b, switch_to_running: sr_b,
     } = b;
     s_a == s_b && p_a == p_b && w_a == w_b && f32_eq(vr_a[0], vr_b[0]) && f32_eq(vr_a[1], vr_b[1])
         && rg_a == rg_b && h_a == h_b && ah_a == ah_b && c_a == c_b && ig_a == ig_b
-        && bl_a == bl_b && hk_a == hk_b && hke_a == hke_b
+        && bl_a == bl_b && hk_a == hk_b && hke_a == hke_b && sr_a == sr_b
 }
 
 fn appearance_eq(a: &AppearanceConfig, b: &AppearanceConfig) -> bool {

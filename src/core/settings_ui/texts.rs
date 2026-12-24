@@ -81,7 +81,7 @@ define_settings_texts! {
     p1_remove: ("移除", "Remove"),
 
     // 页面 2 分组与控件
-    p2_sec_sources: ("应用来源", "App Sources"),
+    p2_sec_sources: ("应用来源与启动", "App Sources & Launch"),
     p2_source_title: ("应用来源预设", "Source Preset"),
     p2_source_desc: ("仅展示桌面图标，或包含开始菜单与商店应用", "Show desktop icons only, or include Start & Store"),
     p2_source_desktop: ("仅桌面", "Desktop Only"),
@@ -89,6 +89,11 @@ define_settings_texts! {
 
     p2_uwp_title: ("包含微软商店应用", "Include Microsoft Store Apps"),
     p2_uwp_desc: ("将已安装的 UWP / Store 应用纳入列表与搜索", "Include installed UWP / Store apps in list and search"),
+    p2_switch_running_title: ("已运行则切回窗口", "Switch to Running Window"),
+    p2_switch_running_desc: (
+        "点击普通桌面应用时优先切回已打开的窗口（按住 Shift 点击可强制新开）",
+        "Focus an already-open desktop app instead of launching a duplicate (Shift+click forces new)"
+    ),
 
     p2_sec_custom: ("自定义快捷方式", "Custom Shortcuts"),
     p2_add_shortcut: ("添加快捷方式...", "Add Shortcut..."),
