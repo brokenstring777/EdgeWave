@@ -330,3 +330,12 @@ fn backup_tray_texts_are_bilingual_and_cjk_clean() {
         );
     }
 }
+
+#[test]
+fn settings_tray_text_is_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn).tray_settings;
+    let en = texts(UiLang::EnUs).tray_settings;
+    assert_eq!(zh, "设置...");
+    assert_eq!(en, "Settings...");
+    assert!(!contains_cjk_or_fullwidth(en));
+}

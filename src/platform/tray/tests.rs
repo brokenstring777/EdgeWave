@@ -488,3 +488,34 @@ fn map_command_covers_backup_migration_submenu_without_id_overlap() {
     ids.dedup();
     assert_eq!(ids.len(), 8, "backup tray command ids must stay unique");
 }
+
+#[test]
+fn map_command_covers_open_settings_without_id_overlap() {
+    use crate::core::i18n::{texts, UiLang};
+    assert_eq!(
+        map_command(CMD_OPEN_SETTINGS, 0, 0, 0),
+        Some(TrayAction::OpenSettings)
+    );
+    assert_eq!(tray_cmd_id(CMD_OPEN_SETTINGS), 1077);
+    assert_eq!(
+        map_command(CMD_OPEN_SETTINGS, 10, 10, 10),
+        Some(TrayAction::OpenSettings)
+    );
+    let mut ids = vec![
+        CMD_BACKUP_CHECK_PATHS,
+        CMD_OPEN_SETTINGS,
+        CMD_AUTOSTART,
+        CMD_EXIT,
+        CMD_UNHIDE_BASE,
+        CMD_REMOVE_CUSTOM_BASE,
+        CMD_BLACKLIST_REMOVE_BASE,
+    ];
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 7, "open settings command id must stay unique");
+    let zh = texts(UiLang::ZhCn).tray_settings;
+    let en = texts(UiLang::EnUs).tray_settings;
+    assert_eq!(zh, "设置...");
+    assert_eq!(en, "Settings...");
+    assert!(!has_cjk_or_fullwidth(en));
+}

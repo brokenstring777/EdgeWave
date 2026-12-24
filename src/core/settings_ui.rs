@@ -40,6 +40,10 @@ mod tests;
 // F1 阶段仅落地纯逻辑与单测，F2/F3 渲染与宿主层接入前保留完整公共导出面。
 #[allow(unused_imports)]
 pub use self::geometry::rect_intersect;
+pub(crate) use self::pages::{
+    estimate_lines, ROW_DESC_LINE_H_DIP, ROW_LABEL_LINE_H_DIP, ROW_TEXT_GAP_DIP,
+    ROW_TEXT_PAD_Y_DIP,
+};
 #[allow(unused_imports)]
 pub use self::layout::{
     build_layout, handle_key, ButtonTone, FooterButtonLayout, HitRegion, InlineAction,

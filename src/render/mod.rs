@@ -4,5 +4,6 @@ mod glass;
 pub mod glass_renderer;
 pub mod painter;
 pub mod palette;
+pub mod settings_window;
 pub mod text_cache;
 pub mod window;

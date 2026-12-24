@@ -67,7 +67,7 @@ impl WindowHost {
         let watcher = EdgeWatcherHandle::spawn(
             hwnd_raw,
             WM_APP_WAKE,
-            event_tx,
+            event_tx.clone(),
             config.clone(),
             monitors.clone(),
         );
@@ -132,7 +132,9 @@ impl WindowHost {
             pending_high_surrogate: None,
             start_instant: now,
             last_tick: now,
+            event_tx,
             event_rx,
+            settings_window: None,
             worker,
             watcher,
             _desktop_watcher: desktop_watcher,

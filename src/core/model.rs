@@ -204,6 +204,8 @@ pub enum AppEvent {
     },
     /// 系统电源状态变化（插电 / 电池 / 节能模式），仅运行态生效，绝不写回配置。
     PowerStatusChanged(SystemPowerSnapshot),
+    /// 设置面板异步回传的状态机副作用（由主窗口消息循环安全串行消费）。
+    SettingsEffects(Vec<crate::core::settings_ui::SettingsEffect>),
 }
 
 #[derive(Debug)]

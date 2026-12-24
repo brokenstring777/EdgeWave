@@ -65,6 +65,7 @@ pub(super) const CMD_BACKUP_EXPORT: usize = 1073;
 pub(super) const CMD_BACKUP_IMPORT: usize = 1074;
 pub(super) const CMD_BACKUP_RESTORE: usize = 1075;
 pub(super) const CMD_BACKUP_CHECK_PATHS: usize = 1076;
+pub(super) const CMD_OPEN_SETTINGS: usize = 1077;
 pub(super) const CMD_UNHIDE_BASE: usize = 2000;
 pub(super) const MAX_UNHIDE_MENU_ITEMS: usize = 200;
 pub(super) const CMD_REMOVE_CUSTOM_BASE: usize = 2300;
@@ -163,6 +164,7 @@ pub(super) fn map_command(
             Some(TrayAction::RemoveBlacklistItem(c - CMD_BLACKLIST_REMOVE_BASE))
         }
         CMD_AUTOSTART => Some(TrayAction::ToggleAutostart),
+        CMD_OPEN_SETTINGS => Some(TrayAction::OpenSettings),
         CMD_EXIT => Some(TrayAction::Exit),
         _ => None,
     }

@@ -430,7 +430,12 @@ fn btn_width_for(label: &str) -> f32 {
     (text_w + 22.0).clamp(58.0, 180.0)
 }
 
-pub(super) fn estimate_lines(text: &str, max_w: f32, font_dip: f32) -> usize {
+pub(crate) const ROW_TEXT_PAD_Y_DIP: f32 = 10.0;
+pub(crate) const ROW_TEXT_GAP_DIP: f32 = 2.0;
+pub(crate) const ROW_LABEL_LINE_H_DIP: f32 = 18.0;
+pub(crate) const ROW_DESC_LINE_H_DIP: f32 = 15.5;
+
+pub(crate) fn estimate_lines(text: &str, max_w: f32, font_dip: f32) -> usize {
     if text.is_empty() || max_w <= font_dip {
         return 1;
     }
@@ -442,12 +447,13 @@ pub(super) fn estimate_lines(text: &str, max_w: f32, font_dip: f32) -> usize {
 }
 
 fn text_block_h(label: &str, desc: Option<&str>, note: Option<&str>, max_w: f32) -> f32 {
-    let mut h = 10.0 + 18.0 * (estimate_lines(label, max_w, 13.5) as f32);
+    let mut h = ROW_TEXT_PAD_Y_DIP
+        + ROW_LABEL_LINE_H_DIP * (estimate_lines(label, max_w, 13.5) as f32);
     if let Some(d) = desc {
-        h += 2.0 + 15.5 * (estimate_lines(d, max_w, 12.0) as f32);
+        h += ROW_TEXT_GAP_DIP + ROW_DESC_LINE_H_DIP * (estimate_lines(d, max_w, 12.0) as f32);
     }
     if let Some(n) = note {
-        h += 2.0 + 15.5 * (estimate_lines(n, max_w, 12.0) as f32);
+        h += ROW_TEXT_GAP_DIP + ROW_DESC_LINE_H_DIP * (estimate_lines(n, max_w, 12.0) as f32);
     }
-    h + 10.0
+    h + ROW_TEXT_PAD_Y_DIP
 }

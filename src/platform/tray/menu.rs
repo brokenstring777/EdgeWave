@@ -81,6 +81,8 @@ pub(super) fn show_context_menu(hwnd: HWND, state: &TrayMenuState<'_>) -> Option
             populate_system_submenu(sub, state);
         });
         let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
+        append_item(guard.0, CMD_OPEN_SETTINGS, t.tray_settings);
+        let _ = AppendMenuW(guard.0, MF_SEPARATOR, 0, None);
         append_item(guard.0, CMD_EXIT, t.tray_exit);
 
         let mut pt = POINT::default();

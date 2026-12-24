@@ -347,6 +347,7 @@ define_ui_texts! {
     tray_backup_check_paths: ("检查并修复失效路径...", "Check & Relocate Missing Paths..."),
     tray_autostart: ("开机自动启动", "Start with Windows"),
     tray_auto_power_saver: ("电池与节能自动省电", "Auto Power Saver on Battery"),
+    tray_settings: ("设置...", "Settings..."),
     tray_exit: ("退出 EdgeWave", "Exit EdgeWave"),
 
     menu_open: ("打开", "Open"),

@@ -133,6 +133,9 @@ impl WindowHost {
                 AppEvent::PowerStatusChanged(snap) => {
                     self.apply_power_snapshot(snap);
                 }
+                AppEvent::SettingsEffects(effects) => {
+                    self.handle_settings_effects(effects);
+                }
                 AppEvent::SnapshotReady(mut snap) => {
                     let predecoded = std::mem::take(&mut snap.predecoded_icons);
                     let mut keep: HashSet<String> = snap

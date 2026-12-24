@@ -357,6 +357,7 @@ impl WindowHost {
                     self.notify_warning(&message);
                 }
             }
+            TrayAction::OpenSettings => self.open_settings_window(),
             TrayAction::Exit => {
                 // 不在持 &mut WindowHost 借用期间同步调 DestroyWindow，交由 WM_APP_TRAY 后的 slot.request_exit() 触发。
                 self.exit_requested = true;

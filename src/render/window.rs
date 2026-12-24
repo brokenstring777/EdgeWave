@@ -15,6 +15,7 @@ mod panel_lifecycle;
 mod power_mode;
 mod quick_actions;
 mod scrim_layer;
+mod settings_actions;
 mod text_input;
 mod tray_actions;
 mod tray_hotkey;
@@ -40,9 +41,10 @@ use crate::render::bitmap_cache::BitmapCache;
 use crate::render::dcomp_device::DCompDevice;
 use crate::render::glass_renderer::QyinGlassRenderer;
 use crate::render::palette::Palette;
+use crate::render::settings_window::SettingsWindow;
 use crate::render::text_cache::TextCache;
 use std::collections::HashSet;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 use windows::Win32::Foundation::{BOOL, HWND};
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -111,7 +113,9 @@ struct WindowHost {
     pending_high_surrogate: Option<u16>,
     start_instant: Instant,
     last_tick: Instant,
+    event_tx: Sender<AppEvent>,
     event_rx: Receiver<AppEvent>,
+    settings_window: Option<SettingsWindow>,
     worker: StaWorker,
     watcher: EdgeWatcherHandle,
     _desktop_watcher: DesktopWatcherHandle,
