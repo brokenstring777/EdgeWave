@@ -8,7 +8,7 @@
 
 Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.36%20MiB-0F766E?style=flat-square" alt="Size: 2.36 MiB" /> <img src="https://img.shields.io/badge/Release-v1.2.1-1E40AF?style=flat-square" alt="Release: v1.2.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.36%20MiB-0F766E?style=flat-square" alt="Size: 2.36 MiB" /> <img src="https://img.shields.io/badge/Release-v1.3.0-1E40AF?style=flat-square" alt="Release: v1.3.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -47,6 +47,12 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 | **可选滑动字母气泡** | 沿字母轨滑动时可显示当前字母气泡（`appearance.rail_scrub_bubble`，**默认关闭**）：右侧面板紧凑贴合不压文字，左侧为独立走廊不压图标；轻量化磨砂圆底、平滑跟随与缩放弹出，激活时压暗轨道内对应激活字母，避免重复显示同字母视觉。 |
 | **玻璃轻量 Toast** | 操作反馈以列表底部的玻璃轻量 Toast 呈现：`FadeIn → Holding（停帧）→ FadeOut`，保持期仅靠一次性定时器唤醒淡出，不空转帧循环；Toast 与 `edge_watcher` 穿透判定解耦，不阻挡面板点击与自动收起，消失后自动回收窗口绘制区域；内置双语高频操作反馈（复制路径、隐藏、排序、固定/移除常用、文件夹重命名、切换应用模式、刷新、分组增删与置顶/置底等）。 |
 | **键鼠两栖搜索** | 点击展开面板右上角放大镜图标，或启用并按下全局搜索热键（默认 `Alt+Z`，初始关闭），实时支持拼音首字母、多词空格分词匹配与本地隐私哈希最近启动加权；搜索结果右键不提前收起。 |
+| **防误触护栏与运行态暂停** | 托盘「贴边唤出」可选触发区范围预设（常规 `16%–84%` / 仅中部防误触 `28%–72%`，自定义区间保留不覆写），并新增鼠标拖放松手短缓冲 `edge.release_guard_ms`（默认 `350ms`、`0` 关闭、上限 `2000ms`，为配置项）；托盘顶层「暂停 30 分钟」动态显示剩余分钟、可提前取消、到期自动恢复，不写盘、不新增线程。 |
+| **文件夹 / 分组搜索、键盘快操与自定义别名** | 搜索框支持命中自定义文件夹与虚拟应用分组（中英文、全拼与首字母），合并选区贯通、回车展开弹出层、`Esc` 分层关闭；补齐 `Ctrl+Shift+Enter` 管理员运行、`Ctrl+Enter` 打开所在位置、`Ctrl+Shift+C` 复制路径（保留 `Ctrl+C` 文本复制）；右键应用可设置自定义搜索别名（`overrides.<name>.aliases`），复用顶部原生单行输入框。 |
+| **单项图标修复与空桌面时钟选项** | 右键应用支持「自选图标…」（`.png`/`.ico`/`.exe`，自动按当前风格归一化，异常回退原图标或字母兜底）与「重新提取图标 / 恢复默认图标」（延后式单项缓存失效，无闪烁）；空桌面欣赏模式新增 12/24 小时制（`appearance.ambient_clock_format`，默认跟随系统）与纯时钟档（`appearance.ambient_clock_only`，隐藏常用列表），收纳至托盘「壁纸欣赏模式 ▸」二级子菜单。 |
+| **有限拖拽排序与键盘排位** | `★ 常用`（仅已固定项）、自定义文件夹/分组顺序、虚拟分组内部成员支持鼠标拖拽排序（8 DIP 死区、主题色插入指示线、原位落盘无重扫闪烁、`Esc`/右键/失焦全路径安全取消；绝不拖拽真实磁盘目录文件顺序），并补齐 `Alt+↑` / `Alt+↓` 键盘排序后备。 |
+| **笔记本运行态自动省电** | `appearance.auto_power_saver`（默认 `true`，托盘「系统与维护 → 电池与节能自动省电」可切换）：插电全效，电池供电时动态壁纸刷新与取色轮询放慢至 `1.5s`，Windows 节能模式开启时临时切为「极简纯色」并暂停动态刷新与动效（首次降级轻弹 Toast，退出节能或插电自动恢复，绝不改写用户保存的外观配置）。 |
+| **本地配置备份、恢复与失效路径重定位** | 托盘「系统与维护 → 配置备份与迁移」支持版本化 `.toml` 导出（默认不含个人最近启动记录）、导入前差异与失效路径预览、导入前自动留底 + 原子写入 + 写后校验 + 失败自动回滚、随时「恢复导入前备份」以及「检查并修复失效路径...」（跳过 UWP 与虚拟分组、绝不静默删除，支持逐项重定位）。 |
 | **液态玻璃 2.0** | 原生 D3D11 / HLSL 光学折射与通透高光，提供三档视觉密度与柔和/晶莹/微光三档反光强度；`minimal` 档为「极简纯色」，零折射抓屏且永不触发 `D3DCompile`。 |
 | **壁纸自适应与双语界面** | 按壁纸明暗自动切换浅/深色主题，可选跟随壁纸主题色与无暗幕「空桌面时钟与常用」（兼容静态/幻灯片/动态壁纸）；动态壁纸玻璃刷新默认关闭，显式开启后可选关闭 / 省电 1.5s / 标准 0.85s / 流畅 0.5s 四选一；主列表与弹出层滚动条配色统一随深 / 浅明暗与壁纸强调色平滑联动；内置中英双语界面（`language = "auto" \| "zh-CN" \| "en-US"`，默认跟随 Windows 系统界面语言，托盘可一键实时切换）。 |
 | **多屏触发与去重管理** | 支持桌面模式与应用模式（桌面 + 开始菜单 + 可选 UWP）自动合并同名项；支持收藏固定排序、隐藏恢复与系统右键菜单，并提供多屏触发策略、触发灵敏度预设与前台应用「免打扰名单」；混合 DPI 多屏按显示器缩放归一化触发带宽度，适配左/右/顶异位任务栏（含 4K 200% 托盘区）。 |
@@ -69,19 +75,19 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 快速开始
 
-1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.2.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
-2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.2.1-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
+1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.3.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.3.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对。
 3. 压缩包内已含一层顶层目录，解压后的实际结构为：
 
    ```text
-   EdgeWave-v1.2.1-windows-x64/
+   EdgeWave-v1.3.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   双击运行 `D:\Apps\EdgeWave-v1.2.1-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
+   双击运行 `D:\Apps\EdgeWave-v1.3.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
 4. 如需开机自启，右键托盘图标勾选「开机自动启动」。
 
 > **包管理器清单模板**：仓库 `packaging/` 目录提供 Scoop 与 WinGet 1.9.0 清单模板，并配套 `scripts/validate-manifests.ps1` 校验脚本。EdgeWave 本体**不含任何内置联网更新器**，模板与对外清单强绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt` 校验和，不采信本地构建产物哈希。
@@ -107,6 +113,8 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 | 新建 / 管理虚拟应用分组 | 空白处、文件夹或应用行（含 UWP）右键「新建应用分组...」或「新建分组并加入...」，重名会被拒绝；应用行右键可一键加入/移出已有分组（最多展示 6 个分组，超过 6 个时优先展示已加入分组并保留原下标）；虚拟分组内右键「从当前分组移除」，且不提供「移至回收站」；分组增删改原位轻量保存，不重扫全盘 |
 | 分组快速勾选组建模式 | 新建分组后自动进入；弹出层右上角「管理」或分组右键「管理成员...」亦可进入；顶部胶囊支持拼音 / 多词空格分词实时筛选，已加入项恒置顶，连续勾选即原位轻量保存，退出时显示完成汇总 Toast |
 | 右键应用 / 文件夹 / 面板空白 | 固定或移出 `★ 常用`、置顶 / 置底、排序、重命名、隐藏、新建应用分组、更多系统选项（搜索结果右键不提前收起） |
+| 右键应用「设置搜索别名...」/「自选图标...」/「重新提取图标 / 恢复默认图标」 | 在顶部原生单行输入框编辑 `overrides.<name>.aliases`（中英文/全拼/首字母命中）；自选 `.png`/`.ico`/`.exe` 图标按当前风格归一化，异常回退原图标或字母兜底；单项缓存延后失效无闪烁 |
+| `Ctrl+Shift+Enter` / `Ctrl+Enter` / `Ctrl+Shift+C` / `Alt+↑` `Alt+↓` | 管理员运行 / 打开所在位置 / 复制路径（保留 `Ctrl+C` 文本复制）/ 键盘排序后备；拖拽排序仅限 `★ 常用` 已固定项、自定义文件夹/分组顺序与虚拟分组内部成员，绝不拖拽真实磁盘目录文件顺序 |
 | 触发高频操作反馈 | 复制路径、隐藏、排序、固定/移除常用、文件夹重命名、切换应用模式、刷新、分组增删与置顶/置底等操作会在列表底部显示玻璃轻量 Toast；保持期停帧，不进入交互命中区，不阻挡点击与自动收起 |
 | 点击面板右上角放大镜 / 启用并按下搜索热键（默认 `Alt+Z`） | 进入拼音/多词空格分词实时搜索（结合本地隐私哈希最近启动加权） |
 | `↑` / `↓`、`Enter`、`Esc` | 移动选中项、启动当前项、逐级清空搜索或收起面板 |
@@ -117,18 +125,21 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 <br />
 
-右键右下角 EdgeWave 蓝色波浪托盘图标可访问全部设置。`v1.2.1` 起菜单按任务重组为 **10 个顶层项**（分隔线不计），全部中英双语白话化，整棵菜单**压回 3 层以内**（高 DPI 下不再层层折返）：
+右键右下角 EdgeWave 蓝色波浪托盘图标可访问全部设置。`v1.2.1` 起菜单按任务重组，`v1.3.0` 起为 **11 个顶层项**（分隔线不计，新增顶部「暂停 30 分钟」动态倒计时项），全部中英双语白话化，整棵菜单**压回 3 层以内**（高 DPI 下不再层层折返）：
 
 1. **立即展开面板**
 2. **暂停贴边唤出**（可勾选）
-3. **搜索快捷键 ▸**：启用/停用快捷键（显示当前键位与冲突状态）、更换快捷键...
-4. **全屏与免打扰 ▸**：全屏时自动隐藏开关；免打扰名单操作（一键暂不触发/恢复当前前台应用、逐项移除、清空暂停名单；无可用前台应用且名单为空时显示禁用提示）
-5. **内容与快捷方式 ▸**：添加快捷方式到 `★ 常用`、添加快捷方式到面板、添加常用文件夹；存在手动添加项时提供「移除自定义快捷方式」子菜单（支持清理失效项），存在隐藏项时提供「恢复已隐藏项目」子菜单（逐项或一键恢复）
-6. **应用来源 ▸**：仅桌面图标、全部应用（桌面、开始菜单、商店）、包含微软商店应用
-7. **外观与玻璃 ▸**：**明暗模式**（自动（随背景明暗）/ 浅色 / 深色）、**面板玻璃效果**（极简纯色（不抓屏）/ 轻盈毛玻璃 / 晶莹毛玻璃）、**边缘高光强弱**（明亮 / 柔和 / 微光）；图标加玻璃底座、**滑动字母显示气泡**（默认关闭）、高亮与滚动条随壁纸、空桌面时钟与常用；**动态壁纸玻璃刷新**四选一（关闭（省电 · 默认）/ 省电 (1.5秒) / 标准 (0.85秒) / 流畅 (0.5秒)，对应 `appearance.live_backdrop_interval_ms`）
-8. **贴边唤出 ▸**：屏幕左侧 / 屏幕右侧、全部显示器外边缘 / 仅主显示器、悬停展开速度（悬停快速展开 (0.06秒) / 悬停适中展开 (0.10秒) / 悬停防误触展开 (0.18秒)）
-9. **系统与维护 ▸**：刷新应用与图标、打开配置文件、打开日志目录、**语言 (Language)** 子菜单（跟随系统 (Auto) 默认 / 简体中文 / English，实时切换）、开机自动启动
-10. **退出 EdgeWave**
+3. **暂停 30 分钟**（运行时动态显示剩余分钟、可提前取消、到期自动恢复，不写盘、不新增线程）
+4. **搜索快捷键 ▸**：启用/停用快捷键（显示当前键位与冲突状态）、更换快捷键...
+5. **全屏与免打扰 ▸**：全屏时自动隐藏开关；免打扰名单操作（一键暂不触发/恢复当前前台应用、逐项移除、清空暂停名单；无可用前台应用且名单为空时显示禁用提示）
+6. **内容与快捷方式 ▸**：添加快捷方式到 `★ 常用`、添加快捷方式到面板、添加常用文件夹；存在手动添加项时提供「移除自定义快捷方式」子菜单（支持清理失效项），存在隐藏项时提供「恢复已隐藏项目」子菜单（逐项或一键恢复）
+7. **应用来源 ▸**：仅桌面图标、全部应用（桌面、开始菜单、商店）、包含微软商店应用
+8. **外观与玻璃 ▸**：**明暗模式**（自动（随背景明暗）/ 浅色 / 深色）、**面板玻璃效果**（极简纯色（不抓屏）/ 轻盈毛玻璃 / 晶莹毛玻璃）、**边缘高光强弱**（明亮 / 柔和 / 微光）；图标加玻璃底座、**滑动字母显示气泡**（默认关闭）、高亮与滚动条随壁纸、**壁纸欣赏模式 ▸**（空桌面时钟与常用开关、纯时钟档（仅时钟与日期）、跟随系统 / 24 小时制 / 12 小时制）；**动态壁纸玻璃刷新**四选一（关闭（省电 · 默认）/ 省电 (1.5秒) / 标准 (0.85秒) / 流畅 (0.5秒)，对应 `appearance.live_backdrop_interval_ms`）
+9. **贴边唤出 ▸**：屏幕左侧 / 屏幕右侧、全部显示器外边缘 / 仅主显示器、悬停展开速度（悬停快速展开 (0.06秒) / 悬停适中展开 (0.10秒) / 悬停防误触展开 (0.18秒)）、触发区范围（常规 `16%–84%` / 仅中部防误触 `28%–72%`，自定义区间保留不覆写）
+10. **系统与维护 ▸**：刷新应用与图标、打开配置文件、打开日志目录、**配置备份与迁移 ▸**（导出配置备份...、导入配置备份...、恢复导入前备份...、检查并修复失效路径...）、**电池与节能自动省电**（`appearance.auto_power_saver` 默认开启，电池放慢刷新、系统节能临时切「极简纯色」且不改写保存配置）、**语言 (Language)** 子菜单（跟随系统 (Auto) 默认 / 简体中文 / English，实时切换）、开机自动启动
+11. **退出 EdgeWave**
+
+> 鼠标拖放松手短缓冲 `edge.release_guard_ms`（默认 `350ms`、`0` 关闭、上限 `2000ms`）为 `config.toml` 配置项，不在托盘菜单中；触发区范围自定义值同样保留在配置中，托盘两档预设仅覆盖预设值。
 
 </details>
 
@@ -142,6 +153,8 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
   - **壁纸主题取色（受主题设置控制，独立于玻璃密度）**：主题跟随壁纸（`theme = "auto"`）**默认为开**，`follow_wallpaper_accent = true` 也会启用取色。开启时，静态/幻灯片壁纸通过读取壁纸文件取色，动态壁纸会抓取壁纸宿主窗口帧取色；开启「动态壁纸玻璃刷新」且面板露出纯壁纸时，会复用该帧低分辨率采样更新主题明暗与强调色（仍独立受主题与强调色开关控制）。`minimal` 档不会关闭这条路径。将主题固定为 `light` 或 `dark` 并关闭「高亮与滚动条随壁纸」后，不再进行壁纸取色采样。主列表与弹出层的滚动条颜色统一取自同一调色板取值，随深 / 浅明暗与壁纸强调色平滑联动，属于纯本地配色计算，不产生任何额外采样或数据留存。
 - **日志脱敏与轮转**：默认日志保存在 `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log`，默认开启路径脱敏并对单文件做 `1 MiB` 自动轮转；排查故障时可在配置中主动开启 `diagnostic_logging = true`（或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）进入诊断模式。
 - **本地最近启动排序记录**：保存在 `%LOCALAPPDATA%\EdgeWave\recent_launches.toml`（上限 64 条，自动淘汰最旧项），**仅存储规范化目标路径的 FNV-1a 64-bit 哈希、启动次数与时间戳，绝不落盘任何原始路径或应用名称**，不上传不联网。
+- **本地配置备份与导入留底（v1.3.0）**：版本化 `.toml` 备份导出**默认不包含个人最近启动记录（`recent_launches`）**；导入前自动留底仅保存在本机 `%APPDATA%\EdgeWave\backups\`，配合原子写入、写后校验与失败回滚；备份、差异预览与失效路径重定位全程纯离线、零联网。
+- **电池与节能模式检测（v1.3.0）**：运行态自动省电仅调用本地只读 Win32 `GetSystemPowerStatus` 判断电池 / 节能状态，不采集位置、不联网、不改写用户保存的外观配置。
 - **文件夹打开联动（Rust Explorer）**：若检测到本机安装了 Rust Explorer，打开文件夹与定位文件动作会转交 `rust-explorer.exe`（定位文件时附带 `--select`），仅在转交启动失败时回退系统打开方式。仅探测以下路径：`%ProgramFiles%\rust-explorer\rust-explorer.exe`、`C:\Program Files\rust-explorer\rust-explorer.exe`、`%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`。
 - **无全局键盘/鼠标钩子**：边缘唤醒采用 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子，不替换 `explorer.exe`。
 
@@ -196,7 +209,7 @@ Windows 11 · 小体积纯 Rust 原生边缘启动器 · 零 WebView2 / Electron
 
 ## 未签名说明
 
-`v1.2.1` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
+`v1.3.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
 1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希；确认无误后点击「更多信息」→「仍要运行」继续启动；
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
@@ -230,13 +243,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.2.1`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
+> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.3.0`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
 >
 > **路径脱敏的本地打包，不承诺逐字节可复现**：脚本仅通过 `--locked` 固定依赖，并用 `--remap-path-prefix` 脱敏已知构建路径；压缩前对 staged exe 做 VersionInfo、图标与**已知构建根路径扫描**（只筛查已知构建根路径，并非对所有可能路径的穷尽保证）。当前未锁定 Rust 工具链版本，PE 时间戳与 zip 条目 mtime 不受控，`build.rs` 也存在资源编译器与纯 Rust COFF 双产物路径，因此第三方重新构建不保证得到相同 SHA-256。`SHA256SUMS.txt` 用于核对下载/传输完整性，不承诺可复现构建。
 
 产物输出至 `dist/`：
-- `dist/EdgeWave-v1.2.1-windows-x64.zip`
-- `dist/EdgeWave-v1.2.1-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.3.0-windows-x64.zip`
+- `dist/EdgeWave-v1.3.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>

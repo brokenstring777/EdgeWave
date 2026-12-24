@@ -4,6 +4,24 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.3.0] - 2026-12-24
+
+### 新增 Added
+
+- **防误触护栏补全（E1）**：托盘「贴边唤出」新增可选触发区范围预设（常规 `16%–84%` / 仅中部防误触 `28%–72%`，对应 `edge.vertical_range`；自定义区间原样保留不覆写）；鼠标拖放松手短缓冲 `edge.release_guard_ms`（默认 `350ms`、`0` 关闭、上限 `2000ms`），避免松手瞬间误触面板；托盘运行态新增「暂停 30 分钟」（动态显示剩余分钟、可提前取消、到期自动恢复，不写盘、不新增线程）。
+- **搜索升级、键盘快操与自定义别名（E2）**：搜索框支持命中自定义文件夹与虚拟应用分组（中英文、全拼与首字母），合并选区贯通、回车展开弹出层、`Esc` 分层关闭；补齐键盘快操（`Ctrl+Shift+Enter` 管理员运行、`Ctrl+Enter` 打开所在位置、`Ctrl+Shift+C` 复制路径，保留 `Ctrl+C` 文本复制）；右键应用支持设置自定义搜索别名（`overrides.<name>.aliases`），复用顶部原生单行输入框与 IME。
+- **单项图标修复与空桌面时钟选项（E3）**：右键应用支持「自选图标…」（`.png` / `.ico` / `.exe`，自动按当前图标风格归一化，异常回退原图标或字母兜底）与「重新提取图标 / 恢复默认图标」（延后式单项缓存失效，无闪烁）；空桌面欣赏模式新增 12/24 小时制（`appearance.ambient_clock_format`，默认 `"auto"` 跟随系统）与纯时钟档（`appearance.ambient_clock_only`，默认 `false`，隐藏常用列表），收纳至托盘二级子菜单。
+- **有限拖拽排序与键盘排位（E4）**：`★ 常用`（仅已固定项）、自定义文件夹/分组顺序、虚拟分组内部成员支持鼠标拖拽排序（8 DIP 死区、主题色插入指示线、原位落盘无重扫闪烁、`Esc` / 右键 / 失焦全路径安全取消；严禁拖拽真实磁盘目录文件顺序）；补齐 `Alt+↑` / `Alt+↓` 键盘排序后备。
+- **笔记本运行态自动省电模式（E5）**：新增 `appearance.auto_power_saver` 总开关（默认 `true`，托盘「系统与维护」可切换）；插电全效，电池供电时动态壁纸刷新与取色轮询放慢至 `1.5s`，Windows 节能模式开启时临时切为「极简纯色」并暂停动态刷新与动效（首次降级展开轻弹 Toast，退出节能或插电自动恢复，绝不改写用户保存的外观配置）。
+- **本地配置备份、恢复与失效路径重定位（E6）**：托盘「系统与维护 → 配置备份与迁移」支持版本化 `.toml` 导出（默认不含个人最近启动记录 `recent_launches`）、导入前差异与失效路径预览、导入前自动留底至 `%APPDATA%\EdgeWave\backups\` + 原子写入 + 写后校验 + 失败自动回滚、随时「恢复导入前备份」以及「检查并修复失效路径…」（跳过 UWP 与虚拟分组、绝不静默删除，支持逐项重定位）。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.2.1` 升至 `1.3.0`。
+- 权威 CI MSVC 包哈希与实测性能：待 `v1.3.0` Release Build CI 产物实测后回填（与 `v1.2.1` R1 同口径；本阶段不写入任何本地 GNU 构建数字）。
+
+**English summary**: v1.3.0 completes accidental-trigger guards (E1) with tray presets for the edge trigger zone (`edge.vertical_range`: standard `16%–84%` / center-guarded `28%–72%`, custom ranges preserved), a mouse-release short buffer (`edge.release_guard_ms`, default `350 ms`, `0` to disable, capped at `2000 ms`), and a runtime "Pause for 30 Minutes" tray action with live countdown, early cancel, and disk/thread-free auto-resume; upgrades search (E2) to match custom folders and virtual app groups by Chinese/English text, full pinyin, and initials with unified selection, Enter to expand pop-outs, layered Esc dismissal, adds keyboard quick actions (`Ctrl+Shift+Enter` run as admin, `Ctrl+Enter` open containing folder, `Ctrl+Shift+C` copy path while preserving `Ctrl+C` text copy), and per-app custom search aliases (`overrides.<name>.aliases`) edited in the existing top capsule; adds per-item icon repair (E3) via "Choose custom icon…" (`.png` / `.ico` / `.exe`, normalized to the current icon style with fallback to the original icon or letter badge) and "Re-extract / Restore default icon" with deferred single-item cache invalidation, plus ambient desktop 12/24-hour format (`appearance.ambient_clock_format`, default `"auto"`) and clock-only mode (`appearance.ambient_clock_only`, hiding favorites); enables bounded drag-and-drop reordering (E4) for pinned `★ Favorites`, custom folder/group order, and virtual-group membership (8 DIP dead zone, theme-colored insertion line, in-place save without rescan flicker, safe cancellation on `Esc` / right-click / focus loss; real directory file order is never draggable) with `Alt+↑` / `Alt+↓` keyboard fallback; adds a runtime laptop power saver (E5, `appearance.auto_power_saver`, default `true`) that slows dynamic wallpaper refresh and theme sampling to `1.5 s` on battery and temporarily switches to `minimal` plain solid with dynamic refresh and motion paused while Windows power-saver mode is active (auto-recovers on exit or AC power, never rewriting saved appearance settings); and introduces local versioned config backup, restore, and missing-path relocation (E6) via the tray "System & Maintenance → Config Backup & Migration", including `.toml` export excluding `recent_launches`, pre-import diff and missing-path preview, automatic pre-import snapshot under `%APPDATA%\EdgeWave\backups\`, atomic write with read-back verification and rollback on failure, on-demand pre-import restore, and per-item relocation that skips UWP and virtual groups and never silently deletes. Version bumped from `1.2.1` to `1.3.0`; authoritative CI MSVC package hashes and measured performance are pending measurement on the `v1.3.0` Release Build CI artifact (same convention as the `v1.2.1` R1 entry).
+
 ## [v1.2.1] - 2026-12-23
 
 ### 新增 Added

@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.2.1"
+version = "1.3.0"
 edition = "2021"
 
 [dependencies]
@@ -89,31 +89,44 @@ edgewave/
 └── src/
     ├── main.rs                      # #![windows_subsystem = "windows"]、DPI 初始化、装配启动
     ├── app.rs                       # 主 UI 状态协调器（连接 core、platform、render）
-    ├── app/                         # folders / group_picker / keyboard / micro_ui / pointer / search_state / state_lifecycle / view_layout
+    ├── app/                         # drag_reorder / folders / group_picker / keyboard / micro_ui / pointer / power_mode / search_state / state_lifecycle / view_layout
     │
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
     │   ├── model.rs                 # AppEntry / FolderSpec / FolderItem / LauncherSnapshot / Rect
     │   ├── app_dedup.rs             # 桌面、开始菜单、UWP 与自定义项的来源优先级去重
     │   ├── config.rs                # config.toml 读写门面、环境变量展开、默认配置生成、安全写回
+    │   ├── config/defaults.rs       # E3：默认 config.toml 文本模板（含 v1.3.0 新增字段）
+    │   ├── config/aliases.rs        # E2：overrides.<name>.aliases 自定义搜索别名读写
     │   ├── config/schema.rs         # AppConfig/AppearanceConfig 等结构、默认值与未知键检测
     │   ├── config/ops.rs            # 配置操作与 live_backdrop_interval_ms 夹紧/预设（C4）
+    │   ├── config/icon_overrides.rs # E3：overrides.<name>.custom_icon 校验与路径展开
+    │   ├── config/reorder.rs        # E4：常用/文件夹/虚拟分组原位轻量排序写回
     │   ├── config/folders.rs        # 文件夹与 app_group 虚拟分组增删改（C3）
     │   ├── config/tests.rs          # 配置纯逻辑单测
+    │   ├── config_backup.rs         # E6：ConfigBackupEnvelope、差异预览与失效路径检查
+    │   ├── config_backup/{messages,txn}.rs  # 双语对话框文案与原子写/留底/回滚事务
     │   ├── context_menu.rs          # C3：右键菜单模型门面（含 app_group 菜单项裁剪）
     │   ├── context_menu/builder.rs  # D3-A：右键菜单条目构建与动作裁剪实现
     │   ├── context_menu/tests.rs    # 右键菜单纯逻辑单测
+    │   ├── drag_reorder.rs          # E4：有限拖拽排序纯状态机（8 DIP 死区/插入指示线/取消）
+    │   ├── edge_guard.rs            # E1：触发区范围预设与松手短缓冲纯逻辑
     │   ├── folder_reader.rs         # 目录读取与 app_group 解析；effective_popover_max_items（C2）
+    │   ├── folder_search.rs         # E2：自定义文件夹与虚拟分组搜索命中纯逻辑
     │   ├── i18n.rs                  # 中英双语文案（含 Toast / 托盘 / 右键）
     │   ├── i18n/tests.rs            # D3-A：文案与单复数/一致性单测
     │   ├── logger.rs                # 轻量线程安全文件日志（%LOCALAPPDATA%\EdgeWave\logs\）
     │   ├── micro_ui.rs              # D1：滑动字母气泡与主列表滚动指示条纯状态逻辑
     │   ├── micro_ui/tests.rs        # micro_ui 纯逻辑单测
+    │   ├── ambient_clock.rs         # E3：空桌面 12/24 小时制与纯时钟档纯逻辑
+    │   ├── power_mode.rs            # E5：电池/节能运行态降级判定与恢复纯逻辑
+    │   ├── quick_actions.rs         # E2：键盘快操动作映射纯逻辑
     │   ├── pinyin_index.rs          # 中英文首字母归类、多音字表、A–Z 分组、拼音过滤
     │   ├── icon_normalize.rs        # 图标光学归一化（幽灵Alpha修复、裁边、方底圆角、居中缩放、软影）
     │   ├── qyin_glass.rs            # 青音玻璃 2.0 纯逻辑：密度/反光档位、抓屏开关、动效与弹簧状态
     │   ├── recent_launches.rs       # 最近启动哈希加权
     │   ├── search.rs                # 全局热键解析与拼音/关键词实时搜索
+    │   ├── search_match.rs          # E2：搜索匹配与合并选区贯通纯逻辑
     │   ├── text_edit.rs             # 顶部胶囊单行光标编辑纯逻辑
     │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤
     │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
@@ -131,7 +144,9 @@ edgewave/
     │   ├── edge_watcher.rs          # 30 Hz GetCursorPos 后台线程（唤醒/自动收起/外部点击/配置热重载）
     │   ├── desktop_watcher.rs       # 桌面目录变更通知监听，向重置扫描队列投递事件
     │   ├── app_scanner.rs           # 开始菜单 .lnk 扫描 + shell:AppsFolder UWP 扫描（支持取消）
+    │   ├── backup_dialogs.rs        # E6：配置导出/导入/失效路径重定位原生文件对话框
     │   ├── icon_cache.rs            # IShellItemImageFactory 图标提取、归一化与 PNG 缓存
+    │   ├── power.rs                 # E5：本地只读 GetSystemPowerStatus 电池/节能状态探测
     │   ├── worker.rs                # 后台 STA 工作线程、有界合并队列、WorkerSync.shutdown 协作取消（C1）
     │   ├── launcher.rs              # ShellExecuteW 启动 / 管理员运行 / 资源管理器定位 / UWP 激活
     │   ├── shell_menu.rs            # IContextMenu 系统右键菜单桥接与命令分发
@@ -162,8 +177,14 @@ edgewave/
         ├── painter/toast_painter.rs # C2：列表底部玻璃轻量 Toast 绘制
         ├── painter/…                # ambient/context_menu/editor_field/glass_lenses/helpers/icons/list/onboarding/popover/rail/surfaces/top_bar
         ├── window.rs                # Win32 无焦点置顶窗口创建与消息分发薄门面
+        ├── window/alias_editor.rs   # E2：自定义搜索别名编辑器（复用顶部玻璃胶囊）
+        ├── window/backup_actions.rs # E6：备份导出/导入预览/恢复与失效路径重定位动作分发
         ├── window/context_actions.rs# C3：自绘右键菜单动作分发与 app_group 原位轻量管理
+        ├── window/drag_reorder.rs   # E4：鼠标拖拽排序宿主动作与插入指示线接线
+        ├── window/icon_actions.rs   # E3：单项自选图标/重新提取/恢复默认动作
         ├── window/group_picker.rs   # D2：分组快速勾选组建模式宿主动作
+        ├── window/power_mode.rs     # E5：运行态自动省电降级/恢复动作分发
+        ├── window/quick_actions.rs  # E2：键盘快操宿主动作分发
         ├── window/tray_actions.rs   # C4：托盘动作分发（含 live_backdrop_interval_ms 预设）
         ├── window/tray_hotkey.rs    # 搜索热键与托盘动作辅助
         ├── window/msg_handlers.rs   # C1 拆瘦后的消息分发门面
@@ -186,6 +207,15 @@ edgewave/
 - **D3-A（i18n / pointer / context_menu / layout 拆瘦）**：`core/i18n.rs` 拆出 `i18n/tests.rs`；`app/pointer.rs` 拆出 `pointer/tests.rs`；`core/context_menu.rs` 拆出 `context_menu/{builder,tests}.rs`；`core/layout.rs` 拆出 `layout/{ambient,hit,popover,tests}.rs`。**纯拆瘦、零行为变化**，各文件均落回 500 行软上限以内。
 - **D3-B（wallpaper 拆瘦与有界抓帧熔断竞态修复）**：`platform/wallpaper.rs` 拆出 `wallpaper/{bounded,dynamic,tests}.rs`；`bounded::run_bounded_with_cancel` 的熔断门改为在 `tx.send` **之前**释放，消除原先「发送完成后才释放」留下的竞态窗口。
 - **D5（>6 分组索引、混合 DPI 夹紧与文案一致性）**：`core/context_menu/builder.rs` 修复分组数超过 6 时由上游提前截断的问题——右键菜单**优先展示已加入的分组**，并严格保留原始下标 `orig_idx`，确保加入/移出作用于正确分组；`core/layout/popover.rs` 在混合 DPI 与顶部/底部异位任务栏下按工作区缩进夹紧弹出层并修复滚动到底部提前截停；`core/toast.rs` 修复极矮高 DPI 屏上 Toast 顶部安全区未夹紧；`core/i18n.rs` 修正虚拟分组右键、空状态、重命名与移除 Toast 中把「分组」误称为「文件夹」的文案错位，并修正英文单复数。
+
+### 2.3 `v1.3.0` 新增 / 拆出模块与契约（E1–E6）
+
+- **E1（防误触护栏与运行态暂停）**：`core/edge_guard.rs` 提供触发区范围预设（`[0.16, 0.84]` 常规 / `[0.28, 0.72]` 仅中部防误触，自定义区间原样保留）与松手短缓冲状态机（`edge.release_guard_ms`，默认 `350`，`0` 关闭，上限 `2000`）；托盘「暂停 30 分钟」仅维护内存倒计时与剩余分钟显示，可提前取消、到期自动恢复，不写盘、不新增线程。
+- **E2（搜索升级、键盘快操与自定义别名）**：`core/search_match.rs` 与 `core/folder_search.rs` 支持中英文 / 全拼 / 首字母命中自定义文件夹与虚拟应用分组、合并选区贯通、回车展开弹出层与 `Esc` 分层关闭；`core/quick_actions.rs` 与 `render/window/quick_actions.rs` 映射 `Ctrl+Shift+Enter`（管理员运行）、`Ctrl+Enter`（打开所在位置）、`Ctrl+Shift+C`（复制路径，保留 `Ctrl+C` 文本复制）；`core/config/aliases.rs` 与 `render/window/alias_editor.rs` 复用顶部原生单行编辑器编辑 `overrides.<name>.aliases`。
+- **E3（单项图标修复与空桌面时钟选项）**：`core/config/icon_overrides.rs` 校验并展开 `overrides.<name>.custom_icon`（`.png` / `.ico` / `.exe`），`render/window/icon_actions.rs` 负责「自选图标…」与「重新提取图标 / 恢复默认图标」，异常回退原图标或字母兜底，单项缓存失效延后执行以避免闪烁；`core/ambient_clock.rs` 提供 `appearance.ambient_clock_format`（`"auto"` / `"24h"` / `"12h"`）与 `appearance.ambient_clock_only`，收口于托盘二级子菜单。
+- **E4（有限拖拽排序与键盘排位）**：`core/drag_reorder.rs` 与 `app/drag_reorder.rs`、`render/window/drag_reorder.rs` 实现 8 DIP 死区、主题色插入指示线、原位落盘无重扫闪烁、`Esc` / 右键 / 失焦全路径安全取消；仅允许 `★ 常用`（已固定项）、自定义文件夹/分组顺序与虚拟分组内部成员排序，**严禁拖拽真实磁盘目录文件顺序**；`core/config/reorder.rs` 负责原位写回，`Alt+↑` / `Alt+↓` 为键盘排序后备。
+- **E5（笔记本运行态自动省电）**：`platform/power.rs` 仅调用本地只读 `GetSystemPowerStatus`；`core/power_mode.rs`、`app/power_mode.rs`、`render/window/power_mode.rs` 依据 `appearance.auto_power_saver`（默认 `true`）实现插电全效、电池时动态壁纸刷新与取色轮询放慢至 `1.5s`、Windows 节能模式临时切 `minimal` 并暂停动态刷新与动效（首次降级轻弹 Toast，退出节能或插电自动恢复，**绝不改写用户保存的外观配置**）。
+- **E6（配置备份、恢复与失效路径重定位）**：`core/config_backup.rs` 定义 `ConfigBackupEnvelope`（`backup_format_version = 1`、严格不含 `RecentLaunches`）、`BackupImportPreview` 与 `MissingPathItem`；`core/config_backup/txn.rs` 实现导入前自动留底、原子写入、写后校验与失败自动回滚；`platform/backup_dialogs.rs` 与 `render/window/backup_actions.rs` 承载「配置备份与迁移」全流程，失效路径检查跳过 UWP 与虚拟分组、绝不静默删除、支持逐项重定位。
 
 ---
 
@@ -345,7 +375,8 @@ diagnostic_logging = false      # 诊断日志开关（默认脱敏；也可设 
 side = "left"                   # "left" | "right"
 primary_monitor_only = false    # false = 全部外边缘；true = 仅主显示器
 trigger_width_px = 2            # 贴边触发区物理宽度 (px)
-vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]
+vertical_range = [0.16, 0.84]   # 触发区垂直覆盖比例 [上界, 下界]（预设：常规 16%–84% / 仅中部防误触 28%–72%；自定义保留不覆写）
+release_guard_ms = 350          # 鼠标拖放松手短缓冲 (ms，0 关闭，上限 2000)
 hover_delay_ms = 100            # 停靠多久后展开 (ms)
 auto_hide_delay_ms = 250        # 离开交互区多久后收起 (ms)
 cooldown_after_launch_ms = 400  # 启动后防重触发冷却 (ms)
@@ -364,10 +395,13 @@ glass_density = "crystal"       # "crystal" | "balanced" | "minimal"（minimal �
 glass_reflection = "soft"       # "soft" | "crystal" | "subtle"
 # reduce_motion = true          # 缺省 = 跟随系统；可显式 true / false
 desktop_ambient = false         # 壁纸欣赏模式
+ambient_clock_format = "auto"   # 空桌面时钟制式："auto"（跟随系统）| "24h" | "12h"
+ambient_clock_only = false      # 空桌面纯时钟档：true 只显示时钟与日期，隐藏常用应用列表
 follow_wallpaper_accent = false # 跟随壁纸主题色（默认关闭）
 live_backdrop_refresh = false   # 动态壁纸实时跟随（默认关闭）
 live_backdrop_interval_ms = 850 # 实时跟随节拍 (ms)，有效范围 250~5000；0 回退 850
 rail_scrub_bubble = false       # 滑动字母显示气泡（默认关闭；托盘「外观与玻璃」可开关）
+auto_power_saver = true         # 电池/节能自动省电（默认开启；绝不改写上方 glass_density 保存值）
 wave_max_offset_px = 6.0        # 波浪最大水平弹出距离 (DIP)
 wave_sigma_px = 46.0            # 波浪高斯扩散半宽 (DIP)
 folder_hover_delay_ms = 150     # 悬停文件夹展开延迟 (ms)
@@ -415,6 +449,8 @@ hidden_apps = []
 
 [overrides]
 # "NetEase Cloud Music" = { display_name = "网易云音乐", letter = "W" }
+# "NetEase Cloud Music" = { aliases = ["网易云", "wangyiyun", "wyy"] }
+# "NetEase Cloud Music" = { custom_icon = "D:\\\\Icons\\\\netease.png" }
 ```
 
 ### 5.1 `v1.2.0` Schema 口径补充
@@ -428,3 +464,27 @@ hidden_apps = []
 - **`appearance.rail_scrub_bubble`**：默认 `false`（**默认关闭**）；`config/ops.rs::toggle_rail_scrub_bubble` 原地取反并返回新值，托盘「外观与玻璃 ▸ 滑动字母显示气泡」为可勾选项。该开关仅控制字母轨滑选时是否显示当前字母气泡（`core/micro_ui.rs::RailBubbleState`），不影响波浪聚焦本身；关闭时不激活、不占动画帧、不进入绘制与窗口区域（`SetWindowRgn`）。
 - **分组快速勾选组建模式（Group Picker）**：不引入新的配置键。模式由 `TopBarMode::EditAppGroup { group_id, group_name, initial_count }` 承载，进入路径为「新建分组成功 → 自动进入」与「弹出层右上角『管理』/ 分组右键『管理成员...』」；`initial_count` 用于退出时判断成员数是否变化，变化时才输出汇总 Toast（「已更新分组（N 项）」，英文按 1 / N 区分单复数）。组内成员顺序稳定，勾选与取消均为原位轻量保存，不触发全盘重扫。
 - **`>6 app_group` 的菜单裁剪口径**：分组总数超过 6 时**不**由上游提前截断分组列表；右键菜单优先展示当前已加入的分组，并严格保留各分组的原始下标 `orig_idx`，确保「加入 / 移出」作用于正确分组。
+
+### 5.3 `v1.3.0` Schema 口径补充与配置备份事务契约
+
+- **`edge.release_guard_ms`**：默认 `350`；`0` 关闭松手短缓冲，其余夹紧至 `1..=2000`（`config/schema.rs::normalize_release_guard_ms`）。配合托盘「贴边唤出」的 `edge.vertical_range` 预设（常规 `[0.16, 0.84]` / 仅中部防误触 `[0.28, 0.72]`；自定义区间原样保留不覆写）共同降低误触。
+- **`appearance.ambient_clock_format`**：默认 `"auto"`（跟随系统），可选 `"24h"` / `"12h"`；非法值告警仅含键名与回退值并 fail-closed 回退 `"auto"`。仅在 `appearance.desktop_ambient = true` 的空桌面欣赏态生效，托盘二级子菜单单选切换。
+- **`appearance.ambient_clock_only`**：默认 `false`；开启后空桌面欣赏态只显示时钟与日期，隐藏分割线与常用应用列表。
+- **`appearance.auto_power_saver`**：默认 `true`，托盘「系统与维护」可切换。`platform/power.rs` 仅调用本地只读 `GetSystemPowerStatus`：电池供电时动态壁纸刷新与取色轮询放慢至 `1.5s`；Windows 节能模式开启时运行态临时降级为 `minimal` 纯色并暂停动态刷新与动效，退出节能或插电自动恢复，运行态降级**绝不改写**用户保存的 `glass_density` 等外观配置。
+- **`overrides.<name>.aliases`**：可选字符串数组（`core/config/aliases.rs`），命中中英文、全拼与首字母搜索；复用顶部原生单行输入框与 IME 编辑，空数组表示清除别名。
+- **`overrides.<name>.custom_icon`**：可选字符串路径（`core/config/icon_overrides.rs`），支持 `.png` / `.ico` / `.exe`，按当前图标风格归一化；非法或缺失时回退原图标或字母兜底，单项缓存失效延后执行以避免闪烁。
+
+**`ConfigBackupEnvelope` 与留底事务契约（`core/config_backup.rs`）**：
+
+```toml
+backup_format_version = 1       # 当前备份文件格式版本（CURRENT_BACKUP_FORMAT_VERSION）
+exported_app_version = "1.3.0"  # 导出时的 EdgeWave 版本
+exported_at_unix = 0            # 导出时间（Unix 秒）
+
+[config]
+# 完整 AppConfig（等价于 config.toml 内容），严格不包含 RecentLaunches 启动历史
+```
+
+- 导出为版本化 `.toml`，默认**不含个人最近启动记录 `recent_launches`**；格式版本或配置版本非法/超限时拒绝导入并给出可读错误；未知配置键仅记录键名并在导入前预览提示与忽略。
+- 导入前给出数量差异与失效路径预览；导入前自动留底至 `%APPDATA%\EdgeWave\backups\`，采用原子写入 + 写后校验 + 失败自动回滚，并支持随时「恢复导入前备份」。
+- 「检查并修复失效路径…」跳过 UWP `shell:AppsFolder\...` 与虚拟分组，绝不静默删除配置项，支持逐项重定位自定义应用、真实目录与自定义图标路径。
