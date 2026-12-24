@@ -4,6 +4,7 @@ pub mod config;
 pub mod config_backup;
 pub mod context_menu;
 pub mod drag_reorder;
+pub mod drop_import;
 pub mod edge_guard;
 pub mod folder_search;
 pub mod folder_reader;

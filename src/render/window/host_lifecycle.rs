@@ -16,6 +16,7 @@ use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{InvalidateRect, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Shell::DragAcceptFiles;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
     GetSystemMetrics, GetWindowLongPtrW, IsWindow, LoadCursorW, LoadImageW, PostMessageW,
@@ -108,6 +109,7 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
             None,
         )
         .map_err(|e| format!("CreateWindowExW 失败: {e}"))?;
+        DragAcceptFiles(hwnd, true);
 
         let dpi = (GetDpiForWindow(hwnd) as f32).max(mon.dpi);
         let start_hidden =

@@ -105,6 +105,28 @@ impl AppConfig {
         folder.app_names.len() != before
     }
 
+    /// 幂等地将应用加入指定虚拟应用分组；仅在目标分组存在且尚不包含该应用（去空白、ASCII 大小写无关）时追加并返回 `true`。
+    pub fn add_app_to_group_by_id(&mut self, group_id: &str, app_name: &str) -> bool {
+        let trimmed = app_name.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let Some(folder) = self.folders.iter_mut().find(|f| {
+            f.kind.eq_ignore_ascii_case("app_group") && folder_config_id(f) == group_id
+        }) else {
+            return false;
+        };
+        if folder
+            .app_names
+            .iter()
+            .any(|a| a.trim().eq_ignore_ascii_case(trimmed))
+        {
+            return false;
+        }
+        folder.app_names.push(trimmed.to_string());
+        true
+    }
+
     pub fn rename_folder_by_id(&mut self, folder_id: &str, new_name: &str) -> Option<String> {
         let trimmed = new_name.trim();
         if trimmed.is_empty() {

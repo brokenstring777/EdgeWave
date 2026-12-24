@@ -2,7 +2,7 @@ use super::WindowHost;
 use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
-use crate::core::model::{AppEvent, WorkerTask};
+use crate::core::model::{AppEvent, FolderKind, WorkerTask};
 use crate::core::theme_luminance::DynamicPollHealth;
 use std::collections::HashSet;
 
@@ -178,6 +178,14 @@ impl WindowHost {
                     self.app.on_snapshot(snap);
                     if self.app.is_expanded {
                         self.sync_running_apps_snapshot();
+                        if let Some(fid) = self
+                            .app
+                            .open_folder_spec()
+                            .filter(|f| f.kind == FolderKind::AppGroup)
+                            .map(|f| f.id.clone())
+                        {
+                            self.open_folder_popover(&fid);
+                        }
                     }
                     self.sync_drag_auto_hide_lock();
                     if self.app.is_visible() {

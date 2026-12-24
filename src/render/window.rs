@@ -4,6 +4,7 @@ mod backdrop_refresh;
 mod backup_actions;
 mod context_actions;
 mod drag_reorder;
+mod drop_files;
 mod event_pump;
 mod frame_render;
 mod group_picker;

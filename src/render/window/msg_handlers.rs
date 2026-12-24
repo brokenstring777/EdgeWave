@@ -14,13 +14,14 @@ use crate::platform::monitor;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, UnregisterHotKey};
+use windows::Win32::UI::Shell::DragAcceptFiles;
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetWindowLongPtrW,
     GWLP_USERDATA, WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND, WM_HOTKEY,
-    WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND,
+    WM_HOTKEY, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
 /// Win32 电源广播消息（本地定义常量，避免为单一常量改动 `windows` crate 的 feature 集合）。
@@ -78,6 +79,10 @@ unsafe fn handle_reentrant_message(
             let _ = ReleaseCapture();
             LRESULT(0)
         }
+        WM_DROPFILES => {
+            super::drop_files::finish_drop_handle(wparam);
+            LRESULT(0)
+        }
         WM_APP_TRAY
         | WM_APP_SHOW_EXISTING
         | WM_HOTKEY
@@ -109,6 +114,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
     match msg {
         WM_ERASEBKGND => return LRESULT(1),
         WM_DESTROY => {
+            DragAcceptFiles(hwnd, false);
             let _ = UnregisterHotKey(hwnd, HOTKEY_ID_SEARCH);
             if let Some(mut host) = try_borrow_host(hwnd) {
                 host.stop_anim_timer();
@@ -234,6 +240,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
         }
         WM_SIZE => system::handle_size(hwnd, lparam),
         WM_DPICHANGED => system::handle_dpi_changed(hwnd),
+        WM_DROPFILES => super::drop_files::handle_drop_files(hwnd, wparam),
         WM_MOUSEMOVE => pointer::handle_mouse_move(hwnd, lparam),
         WM_MOUSELEAVE => pointer::handle_mouse_leave(hwnd),
         WM_MOUSEWHEEL => pointer::handle_mouse_wheel(hwnd, wparam),
