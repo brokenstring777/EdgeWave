@@ -6,7 +6,7 @@
 
 ## 一、极简依赖锁定（`Cargo.toml`）
 
-整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.04 MiB**（`v1.5.0` 正式包 `3,187,712` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay，`v1.5.0` 实测隐藏冷启动静置工作集压降至约 **33.70 MiB**（私有约 **8.94 MiB**，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降 `45.74%` / `85.10%`），`11.986 s` CPU 时间增量 `0.000 ms`（低于 15.625 ms 记账粒度、0 tick，理论单核上限 `<0.130%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `362–393 ms`、展开后工作集约 `107.00 MiB`，以 README「实测性能」为准：
+整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.11 MiB**（`v1.6.0` 正式包 `3,265,024` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.6.0` 实测隐藏冷启动静置工作集压降至约 **34.34 MiB**（私有约 **9.40 MiB**，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降 `44.71%` / `84.33%`），`12.000 s` CPU 时间增量 `0.000 ms`（低于 15.625 ms 记账粒度、0 tick，理论单核上限 `<0.131%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `330.5–332.4 ms`、展开后工作集约 `109.85 MiB`，以 README「实测性能」为准：
 
 ```toml
 [package]
@@ -220,7 +220,7 @@ edgewave/
         ├── dcomp_device.rs          # D3D11 + DXGI SwapChain + DirectComposition + D2D1 DeviceContext
         ├── glass_renderer.rs        # 青音玻璃 2.0 原生 D3D11/HLSL 真实折射、抓屏纹理生命周期
         ├── glass/                   # mod / capture / pipeline / shaders（按需延迟编译）
-        ├── glass/d3d_helpers.rs     # M22：D3D11 双底图交叉淡入与双纹理辅助
+        ├── glass/d3d_helpers.rs     # M22：着色器编译与常量缓冲辅助（双底图交叉淡入位于 capture.rs / pipeline.rs）
         ├── text_cache.rs            # DirectWrite Factory + 预创建 TextFormat（Grayscale）
         ├── bitmap_cache.rs          # PNG 解码 -> 预乘 BGRA -> ID2D1Bitmap GPU 缓存（自动重建）
         ├── palette.rs               # 深色/浅色无框羽化色板与阴影颜色定义（含 scroll_thumb）
@@ -243,9 +243,9 @@ edgewave/
         ├── window/drop_files.rs     # M4：纯 Win32 WM_DROPFILES 消息接线（零 OLE COM）
         ├── window/graphics_init.rs  # M6：首次展开/欣赏态延迟初始化 DComp/DirectWrite/ScrimOverlay
         ├── window/graphics_init/hibernation.rs # M23：三层显存休眠、锁屏/挂起卸载与设备丢失自愈
-        ├── window/ambient_theme/ambient_mode.rs # M22：主题过渡动画与双底图切换模式拆出
-        ├── window/backdrop_refresh/decision.rs # M21：底图刷新/交叉淡入决策拆出
-        ├── window/panel_lifecycle/init.rs # M21/M23：面板生命周期初始化与休眠恢复拆出
+        ├── window/ambient_theme/ambient_mode.rs # 欣赏态时钟文本与窗口显隐逻辑拆出
+        ├── window/backdrop_refresh/decision.rs # HiddenCaptureAction / RefreshBackdropAction 刷新决策枚举拆出
+        ├── window/panel_lifecycle/init.rs # 宿主状态字段初始化拆出
         ├── window/host_actions/panel_ops.rs # M19/M20：面板宿主操作拆出
         ├── window/msg_handlers/keyboard/{editor_modes,navigation}.rs # M19/M20：键盘编辑模式与导航拆出
         ├── window/text_input/popover_filter.rs # M19：弹出层快筛输入与 Ctrl+C 冲突保护拆出

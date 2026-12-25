@@ -31,7 +31,7 @@
 4. **纯逻辑与 `unsafe` 彻底物理隔离**：
    - `src/core/` 目录下**禁止出现任何 `unsafe` 代码或 `windows` crate 导入**！波浪物理、斜向移出锁、布局坐标与命中测试、拼音分组、图标视觉归一化、玻璃档位与配置读写全部位于 `core/`，必须可脱离 Windows GUI 直接通过 `cargo test` 完整测试。
    - 全部 `unsafe` Win32/COM/D2D/D3D11 调用严格收口在 `src/platform/` 与 `src/render/` 内。
-5. **按需渲染：隐藏停帧 + 30Hz 边缘轮询**：面板收起态（`Collapsed`）必须 `SW_HIDE` 且停止渲染定时器；展开态仅在波浪/入场动画未收敛时以帧循环驱动，所有弹簧/阻尼进入误差阈值（`0.05px`）后**立刻停帧休眠**，禁止后台空转 `Present`。隐藏停帧不等于整进程“静默 0% CPU/GPU”：独立边缘监控线程仍以约 30 Hz 轮询 `GetCursorPos` 并检查全屏/配置状态；实测口径以 README「实测性能」的 `v1.5.0` 权威 CI MSVC 包实测数字为准（`v1.5.0` 起 M6 隐藏冷启动延迟初始化 GPU/DirectWrite/ScrimOverlay，隐藏冷启动静置工作集压降至约 `33.70 MiB`、私有约 `8.94 MiB`，`11.986 s` CPU 时间增量 `0.000 ms` / 0 tick，理论单核上限 `<0.130%`，不得据此宣称绝对 0% CPU/GPU；展开后工作集约 `107.00 MiB`，收起后保留复用图形设备约 `93.43 MiB`）。
+5. **按需渲染：隐藏停帧 + 30Hz 边缘轮询**：面板收起态（`Collapsed`）必须 `SW_HIDE` 且停止渲染定时器；展开态仅在波浪/入场动画未收敛时以帧循环驱动，所有弹簧/阻尼进入误差阈值（`0.05px`）后**立刻停帧休眠**，禁止后台空转 `Present`。隐藏停帧不等于整进程“静默 0% CPU/GPU”：独立边缘监控线程仍以约 30 Hz 轮询 `GetCursorPos` 并检查全屏/配置状态；实测口径以 README「实测性能」的 `v1.6.0` 权威 CI MSVC 包实测数字为准（`v1.5.0` 起 M6 隐藏冷启动延迟初始化 GPU/DirectWrite/ScrimOverlay，`v1.6.0` 加入 M23 分层休眠；隐藏冷启动静置工作集压降至约 `34.34 MiB`、私有约 `9.40 MiB`，`12.000 s` CPU 时间增量 `0.000 ms` / 0 tick，理论单核上限 `<0.131%`，不得据此宣称绝对 0% CPU/GPU；展开后工作集约 `109.85 MiB`，收起后保留复用图形设备约 `98.02 MiB`）。
 6. **GDI / COM / DXGI 资源零泄漏与安全 Resize**：
    - `IShellItemImageFactory::GetImage` 返回的 `HBITMAP` 必须立即用 RAII `HBitmapGuard` 包装并在 `Drop` 时 `DeleteObject`。
    - 调用 `IDXGISwapChain::ResizeBuffers` 前**必须**先 `d2d_ctx.SetTarget(None)` 并释放旧目标 `ID2D1Bitmap1`。
