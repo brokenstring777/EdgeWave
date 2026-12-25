@@ -170,7 +170,17 @@ impl WindowHost {
         )
     }
 
-    fn capture_backdrop_now(&mut self, want_thumb_64x36: bool) -> Option<Vec<u8>> {
+    fn allows_wallpaper_crossfade(&self) -> bool {
+        self.allows_theme_motion() && self.app.effective_glass_density().allows_backdrop_capture()
+    }
+
+    pub(super) fn is_backdrop_crossfading(&self) -> bool {
+        self.glass
+            .as_ref()
+            .is_some_and(QyinGlassRenderer::is_backdrop_crossfading)
+    }
+
+    fn capture_backdrop_now(&mut self, want_thumb_64x36: bool, crossfade: bool) -> Option<Vec<u8>> {
         if !self.ensure_glass_ready() {
             return None;
         }
@@ -186,6 +196,7 @@ impl WindowHost {
             dpi,
             anchor_right,
             want_thumb_64x36,
+            crossfade,
         );
         thumb
     }
@@ -203,13 +214,19 @@ impl WindowHost {
             }
             HiddenCaptureAction::SkipVisible => {}
             HiddenCaptureAction::CaptureNow => {
-                let _ = self.capture_backdrop_now(false);
+                let _ = self.capture_backdrop_now(false, false);
             }
         }
     }
 
     pub(super) fn refresh_backdrop_if_visible(&mut self) {
-        let _ = self.refresh_backdrop_if_visible_ex(true, false, false);
+        let _ = self.refresh_backdrop_if_visible_inner(true, false, false, false);
+    }
+
+    /// 仅用于同屏壁纸轮换事件触发的重抓底图；面板可见且允许动效时启用 420 ms 双纹理 Crossfade。
+    pub(super) fn refresh_backdrop_for_wallpaper_change(&mut self) {
+        let crossfade = self.allows_wallpaper_crossfade();
+        let _ = self.refresh_backdrop_if_visible_inner(true, true, false, crossfade);
     }
 
     pub(super) fn refresh_backdrop_if_visible_ex(
@@ -217,6 +234,21 @@ impl WindowHost {
         allow_hide_fallback: bool,
         force_recapture: bool,
         want_thumb_64x36: bool,
+    ) -> Option<Vec<u8>> {
+        self.refresh_backdrop_if_visible_inner(
+            allow_hide_fallback,
+            force_recapture,
+            want_thumb_64x36,
+            false,
+        )
+    }
+
+    fn refresh_backdrop_if_visible_inner(
+        &mut self,
+        allow_hide_fallback: bool,
+        force_recapture: bool,
+        want_thumb_64x36: bool,
+        crossfade: bool,
     ) -> Option<Vec<u8>> {
         let app_visible = self.app.is_visible();
         let allows = self.app.effective_glass_density().allows_backdrop_capture();
@@ -252,12 +284,13 @@ impl WindowHost {
                 None
             }
             RefreshBackdropAction::CaptureDirectly => {
-                let captured = self.capture_backdrop_now(want_thumb_64x36);
+                let captured = self.capture_backdrop_now(want_thumb_64x36, false);
                 self.dirty = true;
                 self.request_frame();
                 captured
             }
             RefreshBackdropAction::HideFlushCaptureRenderShow => {
+                let use_crossfade = crossfade && self.allows_wallpaper_crossfade();
                 let scrim_hwnd = self
                     .scrim
                     .as_ref()
@@ -269,12 +302,13 @@ impl WindowHost {
                         let _ = DwmFlush();
                         let _ = DwmFlush();
                     }
-                    let captured = self.capture_backdrop_now(want_thumb_64x36);
+                    let captured = self.capture_backdrop_now(want_thumb_64x36, use_crossfade);
                     drop(guard);
                     self.dirty = false;
                     self.render();
                     if !self.anim_running
-                        && (self.palette_blend_t < 1.0
+                        && (self.theme_transition.is_active()
+                            || self.is_backdrop_crossfading()
                             || !self.app.wave.is_settled()
                             || !self.app.entrance.is_settled())
                     {
@@ -296,7 +330,7 @@ impl WindowHost {
                     let _ = DwmFlush();
                 }
                 self.tracking_mouse = false;
-                let captured = self.capture_backdrop_now(want_thumb_64x36);
+                let captured = self.capture_backdrop_now(want_thumb_64x36, use_crossfade);
                 self.dirty = false;
                 self.render();
                 let z_insert = if self.app.is_ambient && !self.app.is_expanded {
@@ -325,7 +359,8 @@ impl WindowHost {
                     scrim.hide();
                 }
                 if !self.anim_running
-                    && (self.palette_blend_t < 1.0
+                    && (self.theme_transition.is_active()
+                        || self.is_backdrop_crossfading()
                         || !self.app.wave.is_settled()
                         || !self.app.entrance.is_settled())
                 {

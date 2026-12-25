@@ -5,7 +5,11 @@
  */
 
 mod capture;
+mod d3d_helpers;
 mod pipeline;
 mod shaders;
+
+#[cfg(test)]
+mod tests;
 
 pub use pipeline::{GlassLensDraw, QyinGlassRenderer};

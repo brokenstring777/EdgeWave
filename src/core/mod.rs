@@ -33,6 +33,7 @@ pub mod shortcut_help;
 pub mod smooth_motion;
 pub mod text_edit;
 pub mod theme_luminance;
+pub mod theme_transition;
 pub mod toast;
 pub mod wave_physics;
 pub mod window_switch;

@@ -1,45 +1,24 @@
+mod ambient_mode;
+
 use super::{
-    format_local_clock_date, WindowHost, PALETTE_TRANSITION_AUTO_SEC,
-    PALETTE_TRANSITION_MANUAL_SEC, TIMER_AMBIENT_CLOCK, TIMER_WALLPAPER_DEBOUNCE,
-    TIMER_WALLPAPER_POLL, WALLPAPER_CHANGE_DEBOUNCE_MS,
+    WindowHost, PALETTE_TRANSITION_AUTO_SEC, PALETTE_TRANSITION_MANUAL_SEC,
+    TIMER_WALLPAPER_DEBOUNCE, TIMER_WALLPAPER_POLL, WALLPAPER_CHANGE_DEBOUNCE_MS,
 };
-use crate::core::ambient_clock::AmbientPosition;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::model::{MonitorKey, MonitorWallpaperSample, WorkerTask};
+use crate::core::power_mode::RuntimePowerTier;
 use crate::core::theme_luminance::{
     adjusted_dynamic_poll_interval_ms, is_likely_black_frame_bgra, is_live_thumb_fresh,
-    sample_strip_theme_bgra, DynamicPollHealth, EdgeThemeMetrics, MonitorThemeOutput,
-    ThemeStabilizeInput,
+    sample_strip_theme_bgra, tune_accent_for_theme, DynamicPollHealth, EdgeThemeMetrics,
+    MonitorThemeOutput, ThemeStabilizeInput,
 };
 use crate::platform::monitor;
 use crate::render::palette::Palette;
 use std::time::Instant;
-use windows::Win32::Graphics::Dwm::DwmFlush;
-use windows::Win32::Graphics::Gdi::{SetWindowRgn, HRGN};
-use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, SetTimer, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
-};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 impl WindowHost {
-    /// 按当前配置的时钟制式与系统 12/24h 设置生成空桌面时钟与日期文本。
-    pub(crate) fn current_ambient_clock_text(&self) -> (String, String) {
-        format_local_clock_date(
-            self.app.ui_lang,
-            self.app.config.resolved_ambient_clock_format(),
-        )
-    }
-
-    /// 空桌面欣赏态下立即按最新配置重算时钟文本并请求重绘。
-    pub(super) fn refresh_ambient_clock_if_active(&mut self) {
-        if self.app.is_ambient {
-            let (t_str, d_str) = self.current_ambient_clock_text();
-            self.app.update_ambient_clock(t_str, d_str);
-            self.dirty = true;
-            self.request_frame();
-        }
-    }
-
     pub(super) fn active_monitor_key(&self) -> MonitorKey {
         self.current_monitor().key()
     }
@@ -80,6 +59,9 @@ impl WindowHost {
     /// 跨屏唤出或切屏时立即瞬切至当前激活屏的缓存色（无旧屏→新屏渐变闪烁）；
     /// 若该屏尚未有缓存，先通过 `effective_for` 无闪烁回退主屏/系统主题，并异步派发一次采样。
     pub(super) fn snap_palette_for_active_monitor(&mut self) {
+        if let Some(glass) = &mut self.glass {
+            glass.snap_backdrop_crossfade();
+        }
         let target_pal = self.resolve_palette();
         self.transition_palette_to(target_pal, false);
         self.sync_settings_theme_from_host();
@@ -87,6 +69,42 @@ impl WindowHost {
         if !self.theme_cache.has_cached(active_key) {
             self.request_wallpaper_sample();
         }
+    }
+
+    pub(super) fn allows_theme_motion(&self) -> bool {
+        self.app.is_visible()
+            && !self.app.glass_style.reduce_motion
+            && self.app.power_tier != RuntimePowerTier::EnergySaver
+    }
+
+    pub(super) fn resolve_target_accent(&self) -> Option<[u8; 3]> {
+        if !self.app.config.appearance.follow_wallpaper_accent {
+            return None;
+        }
+        let (auto_is_light, wallpaper_accent, _) = self.effective_theme_state();
+        let theme = self.app.config.appearance.theme.trim();
+        let is_light = if theme.eq_ignore_ascii_case("light") {
+            true
+        } else if theme.eq_ignore_ascii_case("dark") {
+            false
+        } else {
+            auto_is_light == Some(true)
+        };
+        if let Some(rgb) = wallpaper_accent {
+            Some(tune_accent_for_theme(rgb, is_light))
+        } else if auto_is_light.is_some() {
+            Some(tune_accent_for_theme([128, 128, 128], is_light))
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn snap_palette_transition_to_target(&mut self) {
+        let target = self.palette_target;
+        let accent = self.resolve_target_accent();
+        self.palette_from = target;
+        self.palette = target;
+        self.theme_transition.snap_to(target.is_light(), accent);
     }
 
     pub(super) fn resolve_palette(&self) -> Palette {
@@ -125,17 +143,26 @@ impl WindowHost {
         animate: bool,
         duration_sec: f32,
     ) {
+        let target_accent = self.resolve_target_accent();
         self.palette_target = target;
-        if animate && self.app.is_visible() && !self.app.glass_style.reduce_motion {
+        if animate && self.allows_theme_motion() {
             self.palette_from = self.palette;
-            self.palette_transition_sec = duration_sec.max(0.05);
-            self.palette_blend_t = 0.0;
+            self.theme_transition.start_to_with_duration(
+                target.is_light(),
+                target_accent,
+                duration_sec,
+            );
+            if !self.theme_transition.is_active() {
+                self.palette_from = target;
+                self.palette = target;
+            }
             self.dirty = true;
             self.request_frame();
         } else {
             self.palette_from = target;
             self.palette = target;
-            self.palette_blend_t = 1.0;
+            self.theme_transition
+                .snap_to(target.is_light(), target_accent);
             if self.app.is_visible() {
                 self.dirty = true;
                 self.request_frame();
@@ -335,118 +362,6 @@ impl WindowHost {
                 self.wallpaper_poll_interval_ms = None;
                 self.wallpaper_poll_running = false;
             }
-        }
-    }
-
-    pub(super) fn start_ambient_clock_timer(&mut self) {
-        if !self.ambient_clock_running {
-            // SAFETY: 仅壁纸欣赏态下每秒校验本地时间，仅分钟跳变时触发重绘。
-            unsafe {
-                let _ = SetTimer(self.hwnd, TIMER_AMBIENT_CLOCK, 1000, None);
-            }
-            self.ambient_clock_running = true;
-        }
-    }
-
-    pub(super) fn stop_ambient_clock_timer(&mut self) {
-        if self.ambient_clock_running {
-            // SAFETY: 离开壁纸欣赏态后立即停用时钟定时器。
-            unsafe {
-                let _ = KillTimer(self.hwnd, TIMER_AMBIENT_CLOCK);
-            }
-            self.ambient_clock_running = false;
-        }
-    }
-
-    /// 从居中或对侧欣赏态切往展开抽屉前先隐藏窗口并清除旧抓屏，确保随后重抓触发侧背景零错位。
-    pub(super) fn prepare_transition_from_ambient(&mut self) {
-        if self.app.is_ambient
-            && !self.app.is_expanded
-            && self.app.config.resolved_ambient_position() != AmbientPosition::Edge
-        {
-            self.app.is_ambient = false;
-            if let Some(glass) = &mut self.glass {
-                glass.clear_backdrop();
-            }
-            // SAFETY: 先隐藏欣赏态窗口并等待 DWM 提交，避免后续触发侧抓屏自捕获或串用居中/对侧纹理。
-            unsafe {
-                let _ = ShowWindow(self.hwnd, SW_HIDE);
-                let _ = DwmFlush();
-                let _ = DwmFlush();
-            }
-        }
-    }
-
-    pub(super) fn show_ambient_on_primary(&mut self) {
-        if self.app.is_expanded || !self.app.config.appearance.desktop_ambient {
-            return;
-        }
-        self.cancel_record_done_timer();
-        self.cancel_toast_dismiss_timer();
-        self.cancel_list_scroll_cue_timer();
-        self.set_window_activatable(false);
-        self.active_monitor = monitor::primary_index(&self.monitors);
-        self.snap_palette_for_active_monitor();
-        if !self.ensure_graphics_ready() {
-            return;
-        }
-        if let Some(scrim) = &mut self.scrim {
-            scrim.hide();
-        }
-        self.last_region_rects.clear();
-        self.last_interactive_rects.clear();
-        self.last_region_origin = None;
-        // SAFETY: 壁纸欣赏模式清除可能残留的展开态裁剪区域，以完整透明窗口贴附壁纸。
-        unsafe {
-            let _ = SetWindowRgn(self.hwnd, HRGN::default(), false);
-        }
-        let (t_str, d_str) = self.current_ambient_clock_text();
-        self.app.enter_ambient(t_str, d_str);
-        self.capture_backdrop_if_hidden();
-        self.sync_panel_geometry(false, None);
-        self.render();
-        // SAFETY: 壁纸欣赏模式以非置顶无焦点方式安静贴附在桌面壁纸之上。
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-        }
-        self.sync_panel_geometry(true, None);
-        self.start_ambient_clock_timer();
-        self.request_wallpaper_sample();
-        self.update_wallpaper_poll_timer();
-        self.update_live_backdrop_timer();
-        self.request_frame();
-    }
-
-    pub(super) fn hide_ambient(&mut self) {
-        if !self.app.is_ambient {
-            return;
-        }
-        self.stop_anim_timer();
-        self.stop_ambient_clock_timer();
-        self.cancel_wallpaper_backdrop_timer();
-        self.cancel_list_scroll_cue_timer();
-        self.dirty = false;
-        self.last_live_theme_samples.clear();
-        self.tracking_mouse = false;
-        self.app.on_hide();
-        self.update_wallpaper_poll_timer();
-        self.update_live_backdrop_timer();
-        if let Some(scrim) = &mut self.scrim {
-            scrim.hide_and_release();
-        }
-        self.last_region_rects.clear();
-        self.last_interactive_rects.clear();
-        self.last_region_origin = None;
-        // SAFETY: 退出壁纸欣赏态立刻 SW_HIDE 休眠。
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_HIDE);
-        }
-        // 隐藏后立即释放抓屏纹理并缩容 SwapChain；下次展示时按档位重建。
-        if let Some(glass) = &mut self.glass {
-            glass.clear_backdrop();
-        }
-        if let Some(dev) = &mut self.device {
-            dev.shrink_for_hidden();
         }
     }
 }

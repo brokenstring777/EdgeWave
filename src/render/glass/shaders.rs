@@ -44,9 +44,11 @@ float4 main(PSIn i) : SV_Target {
 
 /// 青音液态玻璃 2.0 原生 D3D11 HLSL 片元着色器（逐公式移植自 `GlassShader.java` / `optics.js`）。
 pub(super) const QYIN_GLASS_PS_HLSL: &str = r#"
-Texture2D sceneTex   : register(t0);
-Texture2D frostedTex : register(t1);
-SamplerState linSamp : register(s0);
+Texture2D sceneTex       : register(t0);
+Texture2D frostedTex     : register(t1);
+Texture2D prevSceneTex   : register(t2);
+Texture2D prevFrostedTex : register(t3);
+SamplerState linSamp     : register(s0);
 
 cbuffer GlassCB : register(b0) {
     float4 box;           // cx_dip, cy_dip, half_w_dip, half_h_dip
@@ -56,6 +58,7 @@ cbuffer GlassCB : register(b0) {
     float4 params1;       // bend, focus, finish, thickness
     float4 params2;       // frost, coat, darkInk, corner_override
     float4 viewportDpi;   // panel_w_dip, panel_h_dip, dpi_scale, panel_alpha
+    float4 crossfade;     // backdrop_blend [0..1], 0, 0, 0
 };
 
 struct PSIn {
@@ -70,11 +73,25 @@ float sat(float a) { return saturate(a); }
 float band(float x, float w) { return exp(-sq(x / max(w, 0.0001))); }
 
 float3 sampleScene(float2 uv) {
-    return sceneTex.Sample(linSamp, clamp(uv, float2(0.001, 0.001), float2(0.999, 0.999))).rgb;
+    float2 cUv = clamp(uv, float2(0.001, 0.001), float2(0.999, 0.999));
+    float3 curr = sceneTex.SampleLevel(linSamp, cUv, 0.0).rgb;
+    [branch]
+    if (crossfade.x >= 0.999) {
+        return curr;
+    }
+    float3 prev = prevSceneTex.SampleLevel(linSamp, cUv, 0.0).rgb;
+    return lerp(prev, curr, saturate(crossfade.x));
 }
 
 float3 sampleFrosted(float2 uv) {
-    return frostedTex.Sample(linSamp, clamp(uv, float2(0.001, 0.001), float2(0.999, 0.999))).rgb;
+    float2 cUv = clamp(uv, float2(0.001, 0.001), float2(0.999, 0.999));
+    float3 curr = frostedTex.SampleLevel(linSamp, cUv, 0.0).rgb;
+    [branch]
+    if (crossfade.x >= 0.999) {
+        return curr;
+    }
+    float3 prev = prevFrostedTex.SampleLevel(linSamp, cUv, 0.0).rgb;
+    return lerp(prev, curr, saturate(crossfade.x));
 }
 
 float3 rich(float3 rgb, float k) {

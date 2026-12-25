@@ -109,7 +109,7 @@ pub fn render_launcher_frame(
         ctx.EndDraw(None, None)?;
 
         // --- Pass 2: D3D11 Qyin Liquid Glass 2.0 Real Refraction Lenses ---
-        glass.draw_lenses(dev, &base_lenses, app.glass_style, palette.is_light(), panel_alpha);
+        glass.draw_lenses(dev, &base_lenses, app.glass_style, palette.light_factor(), panel_alpha);
 
         // --- Pass 3: D2D Foreground Content (Icons, Text, Focus Rings) ---
         ctx.BeginDraw();
@@ -153,7 +153,7 @@ pub fn render_launcher_frame(
             ctx.EndDraw(None, None)?;
 
             // --- Pass 4: D3D11 Topmost Context Menu Refraction ---
-            glass.draw_lenses(dev, &menu_lenses, app.glass_style, palette.is_light(), panel_alpha);
+            glass.draw_lenses(dev, &menu_lenses, app.glass_style, palette.light_factor(), panel_alpha);
 
             // --- Pass 5: D2D Context Menu Dividers & Labels ---
             ctx.BeginDraw();

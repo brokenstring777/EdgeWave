@@ -54,6 +54,12 @@ pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM)
         let reduced = query_system_reduce_motion();
         if reduced != host.app.system_reduce_motion {
             host.app.set_system_reduce_motion(reduced);
+            if host.app.glass_style.reduce_motion {
+                host.snap_palette_transition_to_target();
+                if let Some(glass) = &mut host.glass {
+                    glass.snap_backdrop_crossfade();
+                }
+            }
             logger::info(&format!(
                 "检测到系统减少动态效果变化: reduce_motion={reduced}"
             ));
@@ -175,7 +181,7 @@ pub(super) unsafe fn handle_timer(
                 && host.app.context_menu.is_none()
                 && host.ensure_glass_ready()
             {
-                let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
+                host.refresh_backdrop_for_wallpaper_change();
             }
         }
     } else if wparam.0 == TIMER_LIVE_BACKDROP {

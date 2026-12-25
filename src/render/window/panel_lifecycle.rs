@@ -334,6 +334,7 @@ impl WindowHost {
         if let Some(glass) = &mut self.glass {
             glass.clear_backdrop();
         }
+        self.snap_palette_transition_to_target();
         let home_keys = self.app.home_icon_paths();
         let _ = self.bitmaps.retain_keys(&home_keys);
         self.set_window_activatable(false);

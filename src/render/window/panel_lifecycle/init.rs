@@ -3,6 +3,7 @@ use crate::core::config::AppConfig;
 use crate::core::model::WorkerTask;
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::theme_luminance::PerMonitorThemeCache;
+use crate::core::theme_transition::ThemeTransitionState;
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::app_scanner;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
@@ -13,10 +14,7 @@ use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::Palette;
 use crate::render::window::graphics_init::{clamp_dpi, px_to_dip};
-use crate::render::window::{
-    query_system_reduce_motion, WindowHost, PALETTE_TRANSITION_MANUAL_SEC, WM_APP_TRAY,
-    WM_APP_WAKE,
-};
+use crate::render::window::{query_system_reduce_motion, WindowHost, WM_APP_TRAY, WM_APP_WAKE};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
 use std::time::Instant;
@@ -96,8 +94,7 @@ impl WindowHost {
             palette,
             palette_from: palette,
             palette_target: palette,
-            palette_blend_t: 1.0,
-            palette_transition_sec: PALETTE_TRANSITION_MANUAL_SEC,
+            theme_transition: ThemeTransitionState::new(palette.is_light(), None),
             theme_cache: PerMonitorThemeCache::new(),
             last_live_theme_samples: HashMap::new(),
             desktop_exposed: false,

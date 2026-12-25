@@ -39,6 +39,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP, POPOVER_PANEL_WIDTH_DIP};
 use crate::core::model::{AppEvent, DecodedIcon, MonitorKey};
 use crate::core::theme_luminance::PerMonitorThemeCache;
+use crate::core::theme_transition::{ThemeTransitionState, DEFAULT_THEME_TRANSITION_SEC};
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
@@ -75,7 +76,7 @@ const TIMER_WALLPAPER_DEBOUNCE: usize = 11;
 const TIMER_WORKSPACE_LAUNCH: usize = 12;
 const WALLPAPER_CHANGE_DEBOUNCE_MS: u32 = 450;
 const PALETTE_TRANSITION_MANUAL_SEC: f32 = 0.22;
-const PALETTE_TRANSITION_AUTO_SEC: f32 = 0.55;
+const PALETTE_TRANSITION_AUTO_SEC: f32 = DEFAULT_THEME_TRANSITION_SEC;
 const HOTKEY_ID_SEARCH: i32 = 1;
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const WM_APP_TRAY: u32 = WM_APP + 2;
@@ -108,8 +109,7 @@ struct WindowHost {
     palette: Palette,
     palette_from: Palette,
     palette_target: Palette,
-    palette_blend_t: f32,
-    palette_transition_sec: f32,
+    theme_transition: ThemeTransitionState,
     theme_cache: PerMonitorThemeCache,
     last_live_theme_samples: HashMap<MonitorKey, Instant>,
     desktop_exposed: bool,

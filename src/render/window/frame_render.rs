@@ -247,17 +247,42 @@ impl WindowHost {
         self.last_tick = now;
 
         let mut palette_animating = false;
-        if self.palette_blend_t < 1.0 {
-            let duration = self.palette_transition_sec.max(0.05);
-            self.palette_blend_t = (self.palette_blend_t + dt / duration).min(1.0);
-            let eased = 1.0 - (1.0 - self.palette_blend_t).powi(3);
-            self.palette = Palette::lerp(self.palette_from, self.palette_target, eased);
-            palette_animating = self.palette_blend_t < 1.0;
+        if self.theme_transition.is_active() {
+            if !self.allows_theme_motion() {
+                self.snap_palette_transition_to_target();
+            } else {
+                palette_animating = self.theme_transition.tick(dt);
+                if palette_animating {
+                    // palette_from / palette_target 已含各自端点强调色与滚动条色，走 None 在 OKLab 空间平滑插值，避免 None ↔ Some 切换时 scroll_thumb 跳变。
+                    self.palette = Palette::lerp_staged(
+                        &self.palette_from,
+                        &self.palette_target,
+                        self.theme_transition.surface_t(),
+                        self.theme_transition.text_t(),
+                        None,
+                    );
+                } else {
+                    self.palette_from = self.palette_target;
+                    self.palette = self.palette_target;
+                }
+            }
+            self.dirty = true;
+        }
+
+        let mut backdrop_animating = false;
+        if self.is_backdrop_crossfading() {
+            if !self.allows_theme_motion() {
+                if let Some(glass) = &mut self.glass {
+                    glass.snap_backdrop_crossfade();
+                }
+            } else if let Some(glass) = &mut self.glass {
+                backdrop_animating = glass.tick_backdrop_crossfade(dt);
+            }
             self.dirty = true;
         }
 
         let had_toast = self.app.toast.is_some();
-        let needs_more = self.app.tick(dt) || palette_animating;
+        let needs_more = self.app.tick(dt) || palette_animating || backdrop_animating;
         if self.app.entrance.is_exit_finished() {
             if let Some(pending) = self.pending_hide.take() {
                 self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);

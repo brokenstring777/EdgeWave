@@ -38,6 +38,7 @@ impl WindowHost {
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();
             }
+            self.snap_palette_transition_to_target();
             // 节能态下有效间隔为 None，两个定时器都会被停掉。
             self.update_live_backdrop_timer();
             self.update_wallpaper_poll_timer();

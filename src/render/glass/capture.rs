@@ -4,11 +4,13 @@
  * Copyright (c) 2026 Qyin24 | SPDX-License-Identifier: MIT
  */
 
-use super::pipeline::{create_tex2d, BlurCB, QyinGlassRenderer};
+use super::d3d_helpers::create_tex2d;
+use super::pipeline::{BlurCB, QyinGlassRenderer, CROSSFADE_DONE_EPS};
 use crate::core::logger;
+use crate::core::theme_transition::DEFAULT_THEME_TRANSITION_SEC;
 use crate::render::dcomp_device::DCompDevice;
 use std::ffi::c_void;
-use std::mem::size_of;
+use std::mem::{replace, size_of};
 use std::ptr::null_mut;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D::D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -21,22 +23,103 @@ use windows::Win32::Graphics::Gdi::{
     HGDIOBJ, SRCCOPY,
 };
 
-pub(super) struct BackdropTextures {
-    width_px: u32,
-    height_px: u32,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct BackdropGeometry {
+    pub(super) screen_x_px: i32,
+    pub(super) screen_y_px: i32,
+    pub(super) width_px: u32,
+    pub(super) height_px: u32,
     pub(super) backdrop_w_dip: f32,
     pub(super) backdrop_h_dip: f32,
     pub(super) anchor_right: bool,
-    _scene_tex: ID3D11Texture2D,
+}
+
+pub(super) struct BackdropTextures {
+    pub(super) screen_x_px: i32,
+    pub(super) screen_y_px: i32,
+    pub(super) width_px: u32,
+    pub(super) height_px: u32,
+    pub(super) backdrop_w_dip: f32,
+    pub(super) backdrop_h_dip: f32,
+    pub(super) anchor_right: bool,
+    pub(super) _scene_tex: ID3D11Texture2D,
     pub(super) scene_srv: ID3D11ShaderResourceView,
-    _tmp_tex: ID3D11Texture2D,
-    tmp_srv: ID3D11ShaderResourceView,
-    tmp_rtv: ID3D11RenderTargetView,
-    _frosted_tex: ID3D11Texture2D,
+    pub(super) _tmp_tex: ID3D11Texture2D,
+    pub(super) tmp_srv: ID3D11ShaderResourceView,
+    pub(super) tmp_rtv: ID3D11RenderTargetView,
+    pub(super) _frosted_tex: ID3D11Texture2D,
     pub(super) frosted_srv: ID3D11ShaderResourceView,
-    frosted_rtv: ID3D11RenderTargetView,
-    blur_w: u32,
-    blur_h: u32,
+    pub(super) frosted_rtv: ID3D11RenderTargetView,
+    pub(super) prev_scene_srv: Option<ID3D11ShaderResourceView>,
+    pub(super) prev_frosted_srv: Option<ID3D11ShaderResourceView>,
+    pub(super) prev_backdrop_w_dip: f32,
+    pub(super) prev_backdrop_h_dip: f32,
+    pub(super) prev_anchor_right: bool,
+    pub(super) blur_w: u32,
+    pub(super) blur_h: u32,
+}
+
+impl BackdropTextures {
+    pub(super) fn geometry(&self) -> BackdropGeometry {
+        BackdropGeometry {
+            screen_x_px: self.screen_x_px,
+            screen_y_px: self.screen_y_px,
+            width_px: self.width_px,
+            height_px: self.height_px,
+            backdrop_w_dip: self.backdrop_w_dip,
+            backdrop_h_dip: self.backdrop_h_dip,
+            anchor_right: self.anchor_right,
+        }
+    }
+
+    pub(super) fn clear_prev(&mut self) {
+        self.prev_scene_srv = None;
+        self.prev_frosted_srv = None;
+    }
+
+    pub(super) fn has_valid_prev(&self) -> bool {
+        self.prev_scene_srv.is_some()
+            && self.prev_frosted_srv.is_some()
+            && self.prev_anchor_right == self.anchor_right
+            && (self.prev_backdrop_w_dip - self.backdrop_w_dip).abs() < 0.5
+            && (self.prev_backdrop_h_dip - self.backdrop_h_dip).abs() < 0.5
+    }
+}
+
+/// 仅当同屏、同像素/DIP 尺寸且同 `anchor_right` 时才允许启用双纹理 Crossfade，防止切屏/尺寸变化 UV 错位。
+pub(super) fn can_crossfade_backdrop(
+    want_crossfade: bool,
+    prev: Option<BackdropGeometry>,
+    next: BackdropGeometry,
+) -> bool {
+    if !want_crossfade {
+        return false;
+    }
+    let Some(p) = prev else {
+        return false;
+    };
+    p.screen_x_px == next.screen_x_px
+        && p.screen_y_px == next.screen_y_px
+        && p.width_px == next.width_px
+        && p.height_px == next.height_px
+        && p.anchor_right == next.anchor_right
+        && (p.backdrop_w_dip - next.backdrop_w_dip).abs() < 0.5
+        && (p.backdrop_h_dip - next.backdrop_h_dip).abs() < 0.5
+}
+
+/// 过渡到达终点（`blend >= 0.999`）时立即释放 `prev_*` 槽位，确保稳态零额外显存。
+pub(super) fn release_prev_if_settled<S>(
+    blend: f32,
+    prev_scene_srv: &mut Option<S>,
+    prev_frosted_srv: &mut Option<S>,
+) -> bool {
+    if blend >= CROSSFADE_DONE_EPS {
+        *prev_scene_srv = None;
+        *prev_frosted_srv = None;
+        true
+    } else {
+        false
+    }
 }
 
 struct ScreenDcGuard(HDC);
@@ -96,6 +179,7 @@ impl QyinGlassRenderer {
         dpi: f32,
         anchor_right: bool,
         want_thumb_64x36: bool,
+        crossfade: bool,
     ) -> (bool, Option<Vec<u8>>) {
         let w = width_px.clamp(1, 2048);
         let h = height_px.clamp(1, 2560);
@@ -165,7 +249,17 @@ impl QyinGlassRenderer {
             for px in pixels.as_chunks_mut::<4>().0 {
                 px[3] = 255;
             }
-            if let Err(err) = self.upload_and_blur_backdrop(dev, w, h, dpi, anchor_right, pixels) {
+            if let Err(err) = self.upload_and_blur_backdrop(
+                dev,
+                screen_x_px,
+                screen_y_px,
+                w,
+                h,
+                dpi,
+                anchor_right,
+                pixels,
+                crossfade,
+            ) {
                 logger::warn(&format!("更新青音折射背景纹理失败: {err}"));
                 return (false, None);
             }
@@ -178,66 +272,123 @@ impl QyinGlassRenderer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn upload_and_blur_backdrop(
         &mut self,
         dev: &DCompDevice,
+        screen_x_px: i32,
+        screen_y_px: i32,
         w: u32,
         h: u32,
         dpi: f32,
         anchor_right: bool,
         bgra: &[u8],
+        crossfade: bool,
     ) -> Result<(), String> {
         let d3d = dev.d3d_device();
         let ctx = dev.d3d_context();
         let scale = (dpi / 96.0).max(1.0);
         let blur_w = (w / 2).max(1);
         let blur_h = (h / 2).max(1);
+        let next_geom = BackdropGeometry {
+            screen_x_px,
+            screen_y_px,
+            width_px: w,
+            height_px: h,
+            backdrop_w_dip: w as f32 / scale,
+            backdrop_h_dip: h as f32 / scale,
+            anchor_right,
+        };
+        let do_crossfade = can_crossfade_backdrop(
+            crossfade,
+            self.backdrop.as_ref().map(BackdropTextures::geometry),
+            next_geom,
+        );
 
-        // SAFETY: 创建或复用 scene/tmp/frosted 纹理并在 GPU 执行两轮双通道高斯模糊。
+        // SAFETY: 创建或复用 scene/tmp/frosted 纹理并在 GPU 执行两轮双通道高斯模糊；
+        // 仅同屏壁纸更新且几何一致时暂存旧 SRV 于 prev_* 并在 420 ms 结束后立刻释放。
         unsafe {
-            let need_realloc = match &self.backdrop {
-                Some(b) => b.width_px != w || b.height_px != h,
-                None => true,
-            };
-            if need_realloc {
+            if do_crossfade {
                 let (scene_tex, scene_srv, _) = create_tex2d(d3d, w, h, Some(bgra), false)?;
-                let (tmp_tex, tmp_srv, tmp_rtv) = create_tex2d(d3d, blur_w, blur_h, None, true)?;
                 let (frosted_tex, frosted_srv, frosted_rtv) =
                     create_tex2d(d3d, blur_w, blur_h, None, true)?;
-                self.backdrop = Some(BackdropTextures {
-                    width_px: w,
-                    height_px: h,
-                    backdrop_w_dip: w as f32 / scale,
-                    backdrop_h_dip: h as f32 / scale,
-                    anchor_right,
-                    _scene_tex: scene_tex,
-                    scene_srv,
-                    _tmp_tex: tmp_tex,
-                    tmp_srv,
-                    tmp_rtv: tmp_rtv.ok_or("tmp RTV 为空")?,
-                    _frosted_tex: frosted_tex,
-                    frosted_srv,
-                    frosted_rtv: frosted_rtv.ok_or("frosted RTV 为空")?,
-                    blur_w,
-                    blur_h,
-                });
-            } else if let Some(b) = &mut self.backdrop {
-                b.backdrop_w_dip = w as f32 / scale;
-                b.backdrop_h_dip = h as f32 / scale;
-                b.anchor_right = anchor_right;
-                ctx.UpdateSubresource(
-                    &b._scene_tex,
-                    0,
-                    None,
-                    bgra.as_ptr().cast(),
-                    w * 4,
-                    0,
-                );
+                let frosted_rtv = frosted_rtv.ok_or("frosted RTV 为空")?;
+                if let Some(b) = &mut self.backdrop {
+                    let old_scene_srv = replace(&mut b.scene_srv, scene_srv);
+                    let old_frosted_srv = replace(&mut b.frosted_srv, frosted_srv);
+                    b._scene_tex = scene_tex;
+                    b._frosted_tex = frosted_tex;
+                    b.frosted_rtv = frosted_rtv;
+                    b.prev_backdrop_w_dip = b.backdrop_w_dip;
+                    b.prev_backdrop_h_dip = b.backdrop_h_dip;
+                    b.prev_anchor_right = b.anchor_right;
+                    b.prev_scene_srv = Some(old_scene_srv);
+                    b.prev_frosted_srv = Some(old_frosted_srv);
+                    b.screen_x_px = screen_x_px;
+                    b.screen_y_px = screen_y_px;
+                    b.backdrop_w_dip = next_geom.backdrop_w_dip;
+                    b.backdrop_h_dip = next_geom.backdrop_h_dip;
+                    b.anchor_right = anchor_right;
+                }
+                self.backdrop_crossfade.start(DEFAULT_THEME_TRANSITION_SEC);
+            } else {
+                self.backdrop_crossfade.snap();
+                let need_realloc = match &self.backdrop {
+                    Some(b) => b.width_px != w || b.height_px != h,
+                    None => true,
+                };
+                if need_realloc {
+                    let (scene_tex, scene_srv, _) = create_tex2d(d3d, w, h, Some(bgra), false)?;
+                    let (tmp_tex, tmp_srv, tmp_rtv) =
+                        create_tex2d(d3d, blur_w, blur_h, None, true)?;
+                    let (frosted_tex, frosted_srv, frosted_rtv) =
+                        create_tex2d(d3d, blur_w, blur_h, None, true)?;
+                    self.backdrop = Some(BackdropTextures {
+                        screen_x_px,
+                        screen_y_px,
+                        width_px: w,
+                        height_px: h,
+                        backdrop_w_dip: next_geom.backdrop_w_dip,
+                        backdrop_h_dip: next_geom.backdrop_h_dip,
+                        anchor_right,
+                        _scene_tex: scene_tex,
+                        scene_srv,
+                        _tmp_tex: tmp_tex,
+                        tmp_srv,
+                        tmp_rtv: tmp_rtv.ok_or("tmp RTV 为空")?,
+                        _frosted_tex: frosted_tex,
+                        frosted_srv,
+                        frosted_rtv: frosted_rtv.ok_or("frosted RTV 为空")?,
+                        prev_scene_srv: None,
+                        prev_frosted_srv: None,
+                        prev_backdrop_w_dip: 0.0,
+                        prev_backdrop_h_dip: 0.0,
+                        prev_anchor_right: false,
+                        blur_w,
+                        blur_h,
+                    });
+                } else if let Some(b) = &mut self.backdrop {
+                    b.clear_prev();
+                    b.screen_x_px = screen_x_px;
+                    b.screen_y_px = screen_y_px;
+                    b.backdrop_w_dip = next_geom.backdrop_w_dip;
+                    b.backdrop_h_dip = next_geom.backdrop_h_dip;
+                    b.anchor_right = anchor_right;
+                    ctx.UpdateSubresource(
+                        &b._scene_tex,
+                        0,
+                        None,
+                        bgra.as_ptr().cast(),
+                        w * 4,
+                        0,
+                    );
+                }
             }
 
             let Some(b) = &self.backdrop else {
                 return Ok(());
             };
+            ctx.PSSetShaderResources(0, Some(&[None, None, None, None]));
 
             let vp = D3D11_VIEWPORT {
                 TopLeftX: 0.0,
@@ -298,7 +449,7 @@ impl QyinGlassRenderer {
             ctx.PSSetShaderResources(0, Some(&[Some(b.tmp_srv.clone())]));
             ctx.Draw(3, 0);
 
-            ctx.PSSetShaderResources(0, Some(&[None]));
+            ctx.PSSetShaderResources(0, Some(&[None, None, None, None]));
             ctx.OMSetRenderTargets(None, None);
             Ok(())
         }
@@ -331,43 +482,4 @@ pub fn downsample_bgra_64x36(w: u32, h: u32, bgra: &[u8]) -> Option<Vec<u8>> {
         }
     }
     Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn downsample_bgra_64x36_samples_quadrants_and_rejects_invalid_input() {
-        assert!(downsample_bgra_64x36(0, 10, &[]).is_none());
-        assert!(downsample_bgra_64x36(10, 0, &[]).is_none());
-        assert!(downsample_bgra_64x36(4, 4, &[0u8; 63]).is_none());
-
-        let (w, h) = (128u32, 72u32);
-        let mut src = vec![0u8; (w * h * 4) as usize];
-        for y in 0..h {
-            for x in 0..w {
-                let idx = ((y * w + x) * 4) as usize;
-                let px = if x < w / 2 && y < h / 2 {
-                    [10, 20, 30, 255]
-                } else if x >= w / 2 && y < h / 2 {
-                    [40, 50, 60, 255]
-                } else if x < w / 2 {
-                    [70, 80, 90, 255]
-                } else {
-                    [100, 110, 120, 255]
-                };
-                src[idx..idx + 4].copy_from_slice(&px);
-            }
-        }
-        let thumb = downsample_bgra_64x36(w, h, &src).expect("有效缓冲应返回 64x36 缩略图");
-        assert_eq!(thumb.len(), 64 * 36 * 4);
-        assert_eq!(&thumb[0..4], &[10, 20, 30, 255]);
-        let tr = (63) * 4;
-        assert_eq!(&thumb[tr..tr + 4], &[40, 50, 60, 255]);
-        let bl = (35 * 64) * 4;
-        assert_eq!(&thumb[bl..bl + 4], &[70, 80, 90, 255]);
-        let br = (35 * 64 + 63) * 4;
-        assert_eq!(&thumb[br..br + 4], &[100, 110, 120, 255]);
-    }
 }

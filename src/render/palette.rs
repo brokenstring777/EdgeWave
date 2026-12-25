@@ -149,6 +149,11 @@ impl Palette {
         self.scrim_rgb.0 > 128
     }
 
+    /// 连续明暗因子（`0.0` = 纯深色，`1.0` = 纯浅色），供 D3D11 玻璃着色器平滑过渡 `darkInk`。
+    pub fn light_factor(&self) -> f32 {
+        ((f32::from(self.scrim_rgb.0) - 12.0) / (246.0 - 12.0)).clamp(0.0, 1.0)
+    }
+
     pub fn from_theme_name(theme: &str) -> Self {
         if theme.eq_ignore_ascii_case("light") {
             Self::light()
@@ -236,41 +241,80 @@ impl Palette {
         self.with_wallpaper_accent([128, 128, 128], is_light)
     }
 
-    /// 调色板感知平滑插值（彩色/氛围字段走 OKLab），避免幻灯片切图或动态壁纸变色时发灰或跳变。
-    pub fn lerp(from: Self, to: Self, t: f32) -> Self {
-        let t = t.clamp(0.0, 1.0);
-        Self {
+    /// 分阶段调色板感知插值：文字/高对比前景色按 `text_t` 推进，表面/玻璃/遮罩按 `surface_t` 推进；
+    /// 传入 `accent_rgb` 时同步按现有调色板规则更新强调色、折射柔边与滚动条联动色，保证主窗与 Scrim 锁步。
+    pub fn lerp_staged(
+        from: &Palette,
+        to: &Palette,
+        surface_t: f32,
+        text_t: f32,
+        accent_rgb: Option<[u8; 3]>,
+    ) -> Palette {
+        let st = surface_t.clamp(0.0, 1.0);
+        let tt = text_t.clamp(0.0, 1.0);
+        let mut out = Self {
             scrim_rgb: (
-                lerp_u8(from.scrim_rgb.0, to.scrim_rgb.0, t),
-                lerp_u8(from.scrim_rgb.1, to.scrim_rgb.1, t),
-                lerp_u8(from.scrim_rgb.2, to.scrim_rgb.2, t),
+                lerp_u8(from.scrim_rgb.0, to.scrim_rgb.0, st),
+                lerp_u8(from.scrim_rgb.1, to.scrim_rgb.1, st),
+                lerp_u8(from.scrim_rgb.2, to.scrim_rgb.2, st),
             ),
-            text_primary: lerp_color(from.text_primary, to.text_primary, t),
-            text_secondary: lerp_color(from.text_secondary, to.text_secondary, t),
-            text_shadow: lerp_color(from.text_shadow, to.text_shadow, t),
-            text_danger: lerp_color(from.text_danger, to.text_danger, t),
-            pill_fill: lerp_color(from.pill_fill, to.pill_fill, t),
-            pill_fill_hover: lerp_color(from.pill_fill_hover, to.pill_fill_hover, t),
-            pill_border: lerp_color(from.pill_border, to.pill_border, t),
-            glass_top: lerp_color_oklab(from.glass_top, to.glass_top, t),
-            glass_bottom: lerp_color_oklab(from.glass_bottom, to.glass_bottom, t),
-            glass_sheen: lerp_color(from.glass_sheen, to.glass_sheen, t),
-            glass_rim_bright: lerp_color(from.glass_rim_bright, to.glass_rim_bright, t),
-            glass_rim_soft: lerp_color_oklab(from.glass_rim_soft, to.glass_rim_soft, t),
-            glass_cursor_glow: lerp_color(from.glass_cursor_glow, to.glass_cursor_glow, t),
-            glass_cursor_rim: lerp_color(from.glass_cursor_rim, to.glass_cursor_rim, t),
-            menu_top: lerp_color_oklab(from.menu_top, to.menu_top, t),
-            menu_bottom: lerp_color_oklab(from.menu_bottom, to.menu_bottom, t),
-            menu_hover: lerp_color_oklab(from.menu_hover, to.menu_hover, t),
-            menu_shadow: lerp_color(from.menu_shadow, to.menu_shadow, t),
-            folder_back: lerp_color_oklab(from.folder_back, to.folder_back, t),
-            folder_front_top: lerp_color_oklab(from.folder_front_top, to.folder_front_top, t),
-            folder_front_bottom: lerp_color_oklab(from.folder_front_bottom, to.folder_front_bottom, t),
-            folder_glyph: lerp_color(from.folder_glyph, to.folder_glyph, t),
-            divider: lerp_color(from.divider, to.divider, t),
-            accent: lerp_color_oklab(from.accent, to.accent, t),
-            scroll_thumb: lerp_color_oklab(from.scroll_thumb, to.scroll_thumb, t),
+            text_primary: lerp_color(from.text_primary, to.text_primary, tt),
+            text_secondary: lerp_color(from.text_secondary, to.text_secondary, tt),
+            text_shadow: lerp_color(from.text_shadow, to.text_shadow, tt),
+            text_danger: lerp_color(from.text_danger, to.text_danger, tt),
+            pill_fill: lerp_color(from.pill_fill, to.pill_fill, st),
+            pill_fill_hover: lerp_color(from.pill_fill_hover, to.pill_fill_hover, st),
+            pill_border: lerp_color(from.pill_border, to.pill_border, st),
+            glass_top: lerp_color_oklab(from.glass_top, to.glass_top, st),
+            glass_bottom: lerp_color_oklab(from.glass_bottom, to.glass_bottom, st),
+            glass_sheen: lerp_color(from.glass_sheen, to.glass_sheen, st),
+            glass_rim_bright: lerp_color(from.glass_rim_bright, to.glass_rim_bright, st),
+            glass_rim_soft: lerp_color_oklab(from.glass_rim_soft, to.glass_rim_soft, st),
+            glass_cursor_glow: lerp_color(from.glass_cursor_glow, to.glass_cursor_glow, st),
+            glass_cursor_rim: lerp_color(from.glass_cursor_rim, to.glass_cursor_rim, st),
+            menu_top: lerp_color_oklab(from.menu_top, to.menu_top, st),
+            menu_bottom: lerp_color_oklab(from.menu_bottom, to.menu_bottom, st),
+            menu_hover: lerp_color_oklab(from.menu_hover, to.menu_hover, st),
+            menu_shadow: lerp_color(from.menu_shadow, to.menu_shadow, st),
+            folder_back: lerp_color_oklab(from.folder_back, to.folder_back, st),
+            folder_front_top: lerp_color_oklab(from.folder_front_top, to.folder_front_top, st),
+            folder_front_bottom: lerp_color_oklab(
+                from.folder_front_bottom,
+                to.folder_front_bottom,
+                st,
+            ),
+            folder_glyph: lerp_color(from.folder_glyph, to.folder_glyph, tt),
+            divider: lerp_color(from.divider, to.divider, st),
+            accent: lerp_color_oklab(from.accent, to.accent, st),
+            scroll_thumb: lerp_color_oklab(from.scroll_thumb, to.scroll_thumb, st),
+        };
+        if let Some(rgb) = accent_rgb {
+            let a = [
+                f32::from(rgb[0]) / 255.0,
+                f32::from(rgb[1]) / 255.0,
+                f32::from(rgb[2]) / 255.0,
+            ];
+            out.accent = D2D1_COLOR_F {
+                r: a[0],
+                g: a[1],
+                b: a[2],
+                a: out.accent.a,
+            };
+            out.scroll_thumb = with_alpha(out.accent, 0.82);
+            out.glass_rim_soft = D2D1_COLOR_F {
+                r: a[0],
+                g: a[1],
+                b: a[2],
+                a: out.glass_rim_soft.a,
+            };
         }
+        out
+    }
+
+    /// 调色板感知平滑插值（彩色/氛围字段走 OKLab），避免幻灯片切图或动态壁纸变色时发灰或跳变。
+    #[allow(dead_code)]
+    pub fn lerp(from: Self, to: Self, t: f32) -> Self {
+        Self::lerp_staged(&from, &to, t, t, None)
     }
 
     pub fn scrim_stops(&self, max_opacity: f32, alpha_scale: f32) -> [D2D1_GRADIENT_STOP; 4] {
@@ -383,30 +427,67 @@ mod tests {
         }
     }
 
+    fn oklab_l(c: D2D1_COLOR_F) -> f32 {
+        use crate::core::theme_luminance::oklch::{linear_srgb_to_oklab, srgb_to_linear};
+        linear_srgb_to_oklab(
+            srgb_to_linear(c.r),
+            srgb_to_linear(c.g),
+            srgb_to_linear(c.b),
+        )
+        .l
+    }
+
     #[test]
     fn blue_to_orange_oklab_midpoint_is_brighter_than_srgb_midpoint() {
-        use crate::core::theme_luminance::oklch::{linear_srgb_to_oklab, srgb_to_linear};
-
         let blue = Palette::dark().with_wallpaper_accent([30, 120, 255], false);
         let orange = Palette::dark().with_wallpaper_accent([255, 130, 20], false);
-        let mid_oklab = Palette::lerp(blue, orange, 0.5).accent;
-        let mid_srgb = lerp_color(blue.accent, orange.accent, 0.5);
-
-        let l_oklab = linear_srgb_to_oklab(
-            srgb_to_linear(mid_oklab.r),
-            srgb_to_linear(mid_oklab.g),
-            srgb_to_linear(mid_oklab.b),
-        )
-        .l;
-        let l_srgb = linear_srgb_to_oklab(
-            srgb_to_linear(mid_srgb.r),
-            srgb_to_linear(mid_srgb.g),
-            srgb_to_linear(mid_srgb.b),
-        )
-        .l;
+        let l_oklab = oklab_l(Palette::lerp(blue, orange, 0.5).accent);
+        let l_srgb = oklab_l(lerp_color(blue.accent, orange.accent, 0.5));
         assert!(
             l_oklab > l_srgb,
             "expected OKLab midpoint L ({l_oklab:.4}) > sRGB midpoint L ({l_srgb:.4})"
         );
+    }
+
+    #[test]
+    fn lerp_staged_separates_surface_and_text_and_syncs_accent() {
+        let dark = Palette::dark();
+        let light = Palette::light();
+        assert_eq!(dark.light_factor(), 0.0);
+        assert_eq!(light.light_factor(), 1.0);
+
+        let start = Palette::lerp_staged(&dark, &light, 0.0, 0.0, None);
+        assert_eq!(start.scrim_rgb, dark.scrim_rgb);
+        assert!((start.text_primary.r - dark.text_primary.r).abs() < 1e-5);
+
+        let end = Palette::lerp_staged(&dark, &light, 1.0, 1.0, None);
+        assert_eq!(end.scrim_rgb, light.scrim_rgb);
+        assert!((end.text_primary.r - light.text_primary.r).abs() < 1e-5);
+
+        // surface_t = 0.875 时背景与 Scrim 已贴近浅色，text_t = 0.0 时文字仍保深色模式高对比白字
+        let staged = Palette::lerp_staged(&dark, &light, 0.875, 0.0, Some([240, 120, 40]));
+        assert!(staged.scrim_rgb.0 > 200);
+        assert!((staged.text_primary.r - dark.text_primary.r).abs() < 1e-5);
+        assert!((staged.text_secondary.r - dark.text_secondary.r).abs() < 1e-5);
+        assert!((staged.text_shadow.r - dark.text_shadow.r).abs() < 1e-5);
+        assert!((staged.text_danger.r - dark.text_danger.r).abs() < 1e-5);
+        assert!((staged.folder_glyph.a - dark.folder_glyph.a).abs() < 1e-5);
+        assert!((staged.accent.r - 240.0 / 255.0).abs() < 1e-4);
+        assert!((staged.accent.g - 120.0 / 255.0).abs() < 1e-4);
+        assert!((staged.accent.b - 40.0 / 255.0).abs() < 1e-4);
+        assert!((staged.scroll_thumb.r - staged.accent.r).abs() < 1e-5);
+        assert!((staged.scroll_thumb.a - staged.accent.a * 0.82).abs() < 1e-4);
+        assert!((staged.glass_rim_soft.r - staged.accent.r).abs() < 1e-5);
+
+        // None → Some 强调色切换走 lerp_staged(..., None)：0.05 处 scroll_thumb 无跳变，中点 accent 保持 OKLab 高明度
+        let to_acc = dark.with_wallpaper_accent([240, 120, 40], false);
+        let early = Palette::lerp_staged(&dark, &to_acc, 0.05, 0.05, None);
+        assert!((early.scroll_thumb.r - dark.scroll_thumb.r).abs() < 0.04);
+        assert!((early.scroll_thumb.g - dark.scroll_thumb.g).abs() < 0.04);
+        assert!((early.scroll_thumb.b - dark.scroll_thumb.b).abs() < 0.04);
+        assert!((early.scroll_thumb.a - dark.scroll_thumb.a).abs() < 0.02);
+        let l_oklab = oklab_l(Palette::lerp_staged(&dark, &to_acc, 0.5, 0.5, None).accent);
+        let l_srgb = oklab_l(lerp_color(dark.accent, to_acc.accent, 0.5));
+        assert!(l_oklab > l_srgb, "expected OKLab mid L ({l_oklab:.4}) > sRGB ({l_srgb:.4})");
     }
 }

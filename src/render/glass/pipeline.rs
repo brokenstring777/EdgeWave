@@ -4,29 +4,26 @@
  * Copyright (c) 2026 Qyin24 | SPDX-License-Identifier: MIT
  */
 
-use super::capture::BackdropTextures;
+use super::capture::{release_prev_if_settled, BackdropTextures};
+use super::d3d_helpers::{blob_bytes, compile_hlsl, create_cbuffer};
 use super::shaders::{BLUR_PS_HLSL, FULLSCREEN_VS_HLSL, QYIN_GLASS_PS_HLSL};
 use crate::core::logger;
 use crate::core::model::RectF;
 use crate::core::qyin_glass::{GlassLensKind, GlassStyle};
+use crate::core::theme_transition::DEFAULT_THEME_TRANSITION_SEC;
 use crate::render::dcomp_device::DCompDevice;
 use std::mem::size_of;
-use std::slice;
-use windows::core::{s, PCSTR};
+use windows::core::s;
 use windows::Win32::Foundation::{BOOL, RECT};
-use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
-use windows::Win32::Graphics::Direct3D::{ID3DBlob, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST};
+use windows::Win32::Graphics::Direct3D::D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 use windows::Win32::Graphics::Direct3D11::{
-    ID3D11BlendState, ID3D11Buffer, ID3D11Device, ID3D11PixelShader,
-    ID3D11RasterizerState, ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView,
-    ID3D11Texture2D, ID3D11VertexShader, D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_RENDER_TARGET,
-    D3D11_BIND_SHADER_RESOURCE, D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE,
-    D3D11_BLEND_OP_ADD, D3D11_BUFFER_DESC, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_CULL_NONE,
+    ID3D11BlendState, ID3D11Buffer, ID3D11Device, ID3D11PixelShader, ID3D11RasterizerState,
+    ID3D11SamplerState, ID3D11VertexShader, D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA,
+    D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_CULL_NONE,
     D3D11_FILL_SOLID, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_RASTERIZER_DESC,
-    D3D11_RENDER_TARGET_BLEND_DESC, D3D11_SAMPLER_DESC, D3D11_SUBRESOURCE_DATA,
-    D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_USAGE_DEFAULT, D3D11_VIEWPORT,
+    D3D11_RENDER_TARGET_BLEND_DESC, D3D11_SAMPLER_DESC, D3D11_TEXTURE_ADDRESS_CLAMP,
+    D3D11_VIEWPORT,
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -35,9 +32,11 @@ pub(super) struct BlurCB {
     pub(super) inv_size: [f32; 2],
 }
 
+pub(super) const CROSSFADE_DONE_EPS: f32 = 0.999;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct GlassCB {
+pub(super) struct GlassCB {
     box_rect: [f32; 4],
     stretch_light: [f32; 4],
     atlas_panel: [f32; 4],
@@ -45,6 +44,76 @@ struct GlassCB {
     params1: [f32; 4],
     params2: [f32; 4],
     viewport_dpi: [f32; 4],
+    crossfade: [f32; 4],
+}
+
+const _: () = assert!(size_of::<GlassCB>().is_multiple_of(16));
+
+/// 折射背景双纹理 420 ms 缓动时钟（稳态 `active = false`、`blend = 1.0`）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct BackdropCrossfadeClock {
+    elapsed_sec: f32,
+    duration_sec: f32,
+    blend: f32,
+    active: bool,
+}
+
+impl Default for BackdropCrossfadeClock {
+    fn default() -> Self {
+        Self {
+            elapsed_sec: DEFAULT_THEME_TRANSITION_SEC,
+            duration_sec: DEFAULT_THEME_TRANSITION_SEC,
+            blend: 1.0,
+            active: false,
+        }
+    }
+}
+
+impl BackdropCrossfadeClock {
+    pub(super) fn start(&mut self, duration_sec: f32) {
+        self.duration_sec = if duration_sec.is_finite() {
+            duration_sec.max(0.05)
+        } else {
+            DEFAULT_THEME_TRANSITION_SEC
+        };
+        self.elapsed_sec = 0.0;
+        self.blend = 0.0;
+        self.active = true;
+    }
+
+    pub(super) fn snap(&mut self) {
+        self.elapsed_sec = self.duration_sec;
+        self.blend = 1.0;
+        self.active = false;
+    }
+
+    pub(super) fn tick(&mut self, dt_sec: f32) -> bool {
+        if !self.active {
+            return false;
+        }
+        let dt = if dt_sec.is_finite() {
+            dt_sec.max(0.0)
+        } else {
+            0.0
+        };
+        self.elapsed_sec = (self.elapsed_sec + dt).min(self.duration_sec);
+        let p = (self.elapsed_sec / self.duration_sec.max(0.05)).clamp(0.0, 1.0);
+        let inv = 1.0 - p;
+        self.blend = (1.0 - inv * inv * inv).clamp(0.0, 1.0);
+        if self.blend >= CROSSFADE_DONE_EPS || p >= 1.0 {
+            self.blend = 1.0;
+            self.active = false;
+        }
+        self.active
+    }
+
+    pub(super) fn is_active(&self) -> bool {
+        self.active
+    }
+
+    pub(super) fn blend(&self) -> f32 {
+        if self.active { self.blend } else { 1.0 }
+    }
 }
 
 /// 单枚需要由 D3D11 青音 2.0 着色器绘制的液态玻璃镜片描述。
@@ -119,6 +188,7 @@ pub struct QyinGlassRenderer {
     blend_premul: ID3D11BlendState,
     pub(super) rasterizer: ID3D11RasterizerState,
     pub(super) backdrop: Option<BackdropTextures>,
+    pub(super) backdrop_crossfade: BackdropCrossfadeClock,
 }
 
 impl QyinGlassRenderer {
@@ -200,6 +270,7 @@ impl QyinGlassRenderer {
                 blend_premul: blend_premul.ok_or("BlendState 为空")?,
                 rasterizer: rasterizer.ok_or("RasterizerState 为空")?,
                 backdrop: None,
+                backdrop_crossfade: BackdropCrossfadeClock::default(),
             })
         }
     }
@@ -209,7 +280,44 @@ impl QyinGlassRenderer {
     }
 
     pub fn clear_backdrop(&mut self) {
+        if let Some(b) = &mut self.backdrop {
+            b.clear_prev();
+        }
         self.backdrop = None;
+        self.backdrop_crossfade.snap();
+    }
+
+    pub fn is_backdrop_crossfading(&self) -> bool {
+        self.backdrop_crossfade.is_active()
+            && self
+                .backdrop
+                .as_ref()
+                .is_some_and(BackdropTextures::has_valid_prev)
+    }
+
+    pub fn snap_backdrop_crossfade(&mut self) {
+        self.backdrop_crossfade.snap();
+        if let Some(b) = &mut self.backdrop {
+            b.clear_prev();
+        }
+    }
+
+    pub fn tick_backdrop_crossfade(&mut self, dt_sec: f32) -> bool {
+        let still_active = self.backdrop_crossfade.tick(dt_sec);
+        let blend = self.backdrop_crossfade.blend();
+        if let Some(b) = &mut self.backdrop {
+            if release_prev_if_settled(blend, &mut b.prev_scene_srv, &mut b.prev_frosted_srv)
+                || !b.has_valid_prev()
+            {
+                b.clear_prev();
+                self.backdrop_crossfade.snap();
+                return false;
+            }
+        } else {
+            self.backdrop_crossfade.snap();
+            return false;
+        }
+        still_active
     }
 }
 
@@ -220,7 +328,7 @@ impl QyinGlassRenderer {
         dev: &DCompDevice,
         lenses: &[GlassLensDraw],
         style: GlassStyle,
-        dark_ink: bool,
+        dark_ink: f32,
         panel_alpha: f32,
     ) {
         if lenses.is_empty() || panel_alpha <= 0.002 {
@@ -259,10 +367,28 @@ impl QyinGlassRenderer {
             ctx.VSSetShader(&self.vs, None);
             ctx.PSSetShader(&self.glass_ps, None);
             ctx.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            ctx.PSSetShaderResources(
-                0,
-                Some(&[Some(b.scene_srv.clone()), Some(b.frosted_srv.clone())]),
-            );
+            let effective_blend = if b.has_valid_prev() {
+                self.backdrop_crossfade.blend().clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let bind_prev = effective_blend < CROSSFADE_DONE_EPS;
+            let srvs = if bind_prev {
+                [
+                    Some(b.scene_srv.clone()),
+                    Some(b.frosted_srv.clone()),
+                    b.prev_scene_srv.clone(),
+                    b.prev_frosted_srv.clone(),
+                ]
+            } else {
+                [
+                    Some(b.scene_srv.clone()),
+                    Some(b.frosted_srv.clone()),
+                    None,
+                    None,
+                ]
+            };
+            ctx.PSSetShaderResources(0, Some(&srvs));
             ctx.PSSetConstantBuffers(0, Some(&[Some(self.glass_cb.clone())]));
 
             for lens in lenses {
@@ -323,10 +449,11 @@ impl QyinGlassRenderer {
                     params2: [
                         style.frost.clamp(0.0, 2.0),
                         style.opacity.clamp(0.0, 2.0),
-                        if dark_ink { 1.0 } else { 0.0 },
+                        dark_ink.clamp(0.0, 1.0),
                         lens.corner_override,
                     ],
                     viewport_dpi: [pw_dip, ph_dip, scale, panel_alpha],
+                    crossfade: [if bind_prev { effective_blend } else { 1.0 }, 0.0, 0.0, 0.0],
                 };
                 ctx.UpdateSubresource(
                     &self.glass_cb,
@@ -340,116 +467,9 @@ impl QyinGlassRenderer {
                 ctx.Draw(3, 0);
             }
 
-            // 解绑资源与 RTV，确保紧随其后的 Direct2D BeginDraw 拥有干净状态
-            ctx.PSSetShaderResources(0, Some(&[None, None]));
+            // 解绑全部 4 个 SRV 槽位（t0..t3）与 RTV，确保紧随其后的 Direct2D BeginDraw 拥有干净状态
+            ctx.PSSetShaderResources(0, Some(&[None, None, None, None]));
             ctx.OMSetRenderTargets(None, None);
         }
     }
-}
-
-unsafe fn compile_hlsl(
-    source: &str,
-    name: &str,
-    entry: PCSTR,
-    target: PCSTR,
-) -> Result<ID3DBlob, String> {
-    let mut code: Option<ID3DBlob> = None;
-    let mut errors: Option<ID3DBlob> = None;
-    let name_c = std::ffi::CString::new(name).unwrap_or_default();
-    let res = D3DCompile(
-        source.as_ptr().cast(),
-        source.len(),
-        PCSTR(name_c.as_ptr().cast()),
-        None,
-        None,
-        entry,
-        target,
-        0,
-        0,
-        &mut code,
-        Some(&mut errors),
-    );
-    if let Err(err) = res {
-        let msg = errors
-            .as_ref()
-            .map(|b| String::from_utf8_lossy(blob_bytes(b)).into_owned())
-            .unwrap_or_default();
-        return Err(format!("D3DCompile({name}) 失败: {err} {msg}"));
-    }
-    code.ok_or_else(|| format!("D3DCompile({name}) 未返回字节码"))
-}
-
-unsafe fn blob_bytes(blob: &ID3DBlob) -> &[u8] {
-    slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
-}
-
-unsafe fn create_cbuffer(device: &ID3D11Device, byte_width: u32) -> Result<ID3D11Buffer, String> {
-    let aligned = (byte_width + 15) & !15;
-    let desc = D3D11_BUFFER_DESC {
-        ByteWidth: aligned,
-        Usage: D3D11_USAGE_DEFAULT,
-        BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
-        ..Default::default()
-    };
-    let mut buf: Option<ID3D11Buffer> = None;
-    device
-        .CreateBuffer(&desc, None, Some(&mut buf))
-        .map_err(|e| format!("CreateBuffer 失败: {e}"))?;
-    buf.ok_or_else(|| "CreateBuffer 未返回句柄".to_string())
-}
-
-pub(super) unsafe fn create_tex2d(
-    device: &ID3D11Device,
-    w: u32,
-    h: u32,
-    init_bgra: Option<&[u8]>,
-    as_rtv: bool,
-) -> Result<(ID3D11Texture2D, ID3D11ShaderResourceView, Option<ID3D11RenderTargetView>), String> {
-    let bind = if as_rtv {
-        (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32
-    } else {
-        D3D11_BIND_SHADER_RESOURCE.0 as u32
-    };
-    let desc = D3D11_TEXTURE2D_DESC {
-        Width: w,
-        Height: h,
-        MipLevels: 1,
-        ArraySize: 1,
-        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-        SampleDesc: DXGI_SAMPLE_DESC {
-            Count: 1,
-            Quality: 0,
-        },
-        Usage: D3D11_USAGE_DEFAULT,
-        BindFlags: bind,
-        ..Default::default()
-    };
-    let sub = init_bgra.map(|bytes| D3D11_SUBRESOURCE_DATA {
-        pSysMem: bytes.as_ptr().cast(),
-        SysMemPitch: w * 4,
-        SysMemSlicePitch: 0,
-    });
-    let mut tex: Option<ID3D11Texture2D> = None;
-    device
-        .CreateTexture2D(&desc, sub.as_ref().map(|s| s as *const _), Some(&mut tex))
-        .map_err(|e| format!("CreateTexture2D({w}x{h}) 失败: {e}"))?;
-    let tex = tex.ok_or("CreateTexture2D 返回空")?;
-
-    let mut srv: Option<ID3D11ShaderResourceView> = None;
-    device
-        .CreateShaderResourceView(&tex, None, Some(&mut srv))
-        .map_err(|e| format!("CreateShaderResourceView 失败: {e}"))?;
-    let srv = srv.ok_or("CreateShaderResourceView 返回空")?;
-
-    let rtv = if as_rtv {
-        let mut r: Option<ID3D11RenderTargetView> = None;
-        device
-            .CreateRenderTargetView(&tex, None, Some(&mut r))
-            .map_err(|e| format!("CreateRenderTargetView 失败: {e}"))?;
-        r
-    } else {
-        None
-    };
-
-    Ok((tex, srv, rtv))
 }
