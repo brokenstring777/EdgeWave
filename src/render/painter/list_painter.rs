@@ -3,7 +3,9 @@ use super::helpers::{
     inset_rect_f, list_row_pill_metrics, rect_center, row_spring_kinematics, scale_around,
     shift_rect, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
-use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
+use super::icons::{
+    draw_icon_or_badge, draw_liquid_glass_folder_icon, draw_uri_placeholder_icon,
+};
 use super::search_highlight_painter::{
     app_row_text_and_badge_rect, draw_search_slot_badge, draw_text_with_highlights,
     folder_row_text_and_badge_rect, HighlightBrush,
@@ -13,6 +15,7 @@ use crate::app::AppState;
 use crate::core::drag_reorder::DragZone;
 use crate::core::i18n;
 use crate::core::layout::{HitTarget, PanelSide};
+use crate::core::model::AppKind;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
@@ -327,7 +330,16 @@ pub(super) unsafe fn draw_list_area(
                 let xform = scale_around(icx, icy, icon_scale);
                 ctx.SetTransform(&xform);
             }
-            if draw_icon_or_badge(
+            if entry.kind == AppKind::Uri && entry.icon_path.is_none() {
+                draw_uri_placeholder_icon(
+                    ctx,
+                    sb,
+                    icon_rect,
+                    alpha,
+                    palette,
+                    entry.target.to_ascii_lowercase().starts_with("ms-settings:"),
+                );
+            } else if draw_icon_or_badge(
                 ctx,
                 sb,
                 bitmaps,

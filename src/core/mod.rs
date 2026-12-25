@@ -1,8 +1,10 @@
 pub mod app_dedup;
 pub mod ambient_clock;
 pub mod config;
+pub mod clipboard_hdrop;
 pub mod config_backup;
 pub mod context_menu;
+pub mod custom_target;
 pub mod drag_reorder;
 pub mod drop_import;
 pub mod edge_guard;

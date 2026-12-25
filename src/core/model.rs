@@ -25,6 +25,7 @@ pub enum AppKind {
     Exe,
     File,
     Uwp,
+    Uri,
 }
 
 #[allow(dead_code)]

@@ -1267,7 +1267,7 @@ fn custom_shortcuts_v2_and_portable_mode_display_and_draft_isolation() {
             .iter()
             .find(|s| s.title == t.p2_sec_custom)
             .expect("custom shortcuts section");
-        assert_eq!(sec.rows.len(), 4);
+        assert_eq!(sec.rows.len(), 5);
 
         // 第 0 条：带参数+目录、未提权 -> OK 角标 + 副标题含参数/目录 + 参数/目录/清目录/管理员/移除 5 键零重叠且留在卡片内
         match &sec.rows[0].kind {

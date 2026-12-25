@@ -326,6 +326,24 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
                 contains_app: true,
             }],
         },
+        ContextMenuTarget::App {
+            name: "Docs".to_string(),
+            target: "https://example.com/a?x=1".to_string(),
+            is_favorite: false,
+            can_move_fav_up: false,
+            can_move_fav_down: false,
+            is_custom: true,
+            is_uwp: false,
+            can_run_as_admin: false,
+            show_open_new_instance: false,
+            has_custom_icon: false,
+            has_working_dir: false,
+            app_groups: vec![AppGroupMenuEntry {
+                id: "g3".to_string(),
+                name: "Work".to_string(),
+                contains_app: false,
+            }],
+        },
         ContextMenuTarget::PopoverFile {
             name: "子目录".to_string(),
             path: r"C:\Users\Test\Downloads\子目录".to_string(),
@@ -774,5 +792,140 @@ fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_ha
             .items
             .iter()
             .any(|i| i.action == ContextMenuAction::ShowShortcutHelp && i.label == expected_help));
+    }
+}
+
+#[test]
+fn popover_file_menus_place_copy_file_directly_above_copy_path() {
+    let file = ContextMenuTarget::PopoverFile {
+        name: "readme.md".to_string(),
+        path: r"D:\Work\readme.md".to_string(),
+        is_dir: false,
+        is_favorite: false,
+        parent_app_group_id: None,
+    };
+    let dir = ContextMenuTarget::PopoverFile {
+        name: "Sub".to_string(),
+        path: r"D:\Work\Sub".to_string(),
+        is_dir: true,
+        is_favorite: false,
+        parent_app_group_id: None,
+    };
+    for (target, expected_zh, expected_en) in [
+        (file.clone(), "复制文件", "Copy file"),
+        (dir.clone(), "复制文件夹", "Copy folder"),
+    ] {
+        for (lang, expected) in [(UiLang::ZhCn, expected_zh), (UiLang::EnUs, expected_en)] {
+            let m = ContextMenuState::open(target.clone(), 80.0, 120.0, 360.0, 800.0, lang);
+            let copy_file = m
+                .items
+                .iter()
+                .position(|i| i.action == ContextMenuAction::CopyFile)
+                .expect("CopyFile menu item");
+            let copy_path = m
+                .items
+                .iter()
+                .position(|i| i.action == ContextMenuAction::CopyPath)
+                .expect("CopyPath menu item");
+            assert_eq!(copy_file + 1, copy_path);
+            assert_eq!(m.items[copy_file].label, expected);
+        }
+    }
+
+    let app = ContextMenuTarget::App {
+        name: "Notepad".to_string(),
+        target: r"C:\Windows\System32\notepad.exe".to_string(),
+        is_favorite: false,
+        can_move_fav_up: false,
+        can_move_fav_down: false,
+        is_custom: false,
+        is_uwp: false,
+        can_run_as_admin: true,
+        show_open_new_instance: false,
+        has_custom_icon: false,
+        has_working_dir: false,
+        app_groups: Vec::new(),
+    };
+    let group = ContextMenuTarget::Folder {
+        id: "g1".to_string(),
+        name: "Dev".to_string(),
+        path: None,
+        sort_by: FolderSort::Modified,
+        can_move_up: false,
+        can_move_down: false,
+    };
+    let group_popover_file = ContextMenuTarget::PopoverFile {
+        name: "Notepad".to_string(),
+        path: r"C:\Windows\System32\notepad.exe".to_string(),
+        is_dir: false,
+        is_favorite: false,
+        parent_app_group_id: Some("g1".to_string()),
+    };
+    for target in [app, group, group_popover_file] {
+        let m = ContextMenuState::open(target, 80.0, 120.0, 360.0, 800.0, UiLang::EnUs);
+        assert!(!m
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::CopyFile));
+    }
+}
+
+#[test]
+fn uri_menu_hides_filesystem_only_actions_and_keeps_link_actions() {
+    let target = ContextMenuTarget::App {
+        name: "Docs".to_string(),
+        target: "https://example.com/a?x=1".to_string(),
+        is_favorite: true,
+        can_move_fav_up: true,
+        can_move_fav_down: true,
+        is_custom: true,
+        is_uwp: false,
+        can_run_as_admin: true,
+        show_open_new_instance: true,
+        has_custom_icon: true,
+        has_working_dir: true,
+        app_groups: vec![AppGroupMenuEntry {
+            id: "g1".to_string(),
+            name: "Work".to_string(),
+            contains_app: false,
+        }],
+    };
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let menu = ContextMenuState::open(target.clone(), 40.0, 40.0, 360.0, 800.0, lang);
+        let actions: Vec<ContextMenuAction> =
+            menu.items.iter().map(|it| it.action).collect();
+        for expected in [
+            ContextMenuAction::Open,
+            ContextMenuAction::ToggleFavorite,
+            ContextMenuAction::MoveFavoriteUp,
+            ContextMenuAction::ToggleAppGroup(0),
+            ContextMenuAction::CreateAppGroup,
+            ContextMenuAction::EditAppAliases,
+            ContextMenuAction::EditCustomLink,
+            ContextMenuAction::RestoreDefaultIcon,
+            ContextMenuAction::CopyPath,
+            ContextMenuAction::RemoveCustom,
+        ] {
+            assert!(actions.contains(&expected), "缺少 {expected:?} ({lang:?})");
+        }
+        for forbidden in [
+            ContextMenuAction::RunAsAdmin,
+            ContextMenuAction::OpenNewInstance,
+            ContextMenuAction::RevealInExplorer,
+            ContextMenuAction::EditCustomArgs,
+            ContextMenuAction::SetCustomWorkingDir,
+            ContextMenuAction::ClearCustomWorkingDir,
+            ContextMenuAction::Properties,
+            ContextMenuAction::MoreSystemOptions,
+            ContextMenuAction::HideApp,
+        ] {
+            assert!(!actions.contains(&forbidden), "不应出现 {forbidden:?} ({lang:?})");
+        }
+        let copy_link = menu
+            .items
+            .iter()
+            .find(|it| it.action == ContextMenuAction::CopyPath)
+            .expect("copy link");
+        assert_eq!(copy_link.label, crate::core::i18n::texts(lang).menu_copy_link);
     }
 }

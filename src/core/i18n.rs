@@ -44,190 +44,7 @@ impl LanguagePref {
     }
 }
 
-impl UiLang {
-    pub fn from_win32_lang_id(lang_id: u16) -> Self {
-        if (lang_id & 0x03FF) == 0x04 {
-            Self::ZhCn
-        } else {
-            Self::EnUs
-        }
-    }
-
-    pub fn dwrite_locale(self) -> &'static str {
-        match self {
-            Self::ZhCn => "zh-cn",
-            Self::EnUs => "en-us",
-        }
-    }
-
-    pub fn search_count(self, count: usize) -> String {
-        match self {
-            Self::ZhCn => format!("{count} 项"),
-            Self::EnUs => format!("{count}"),
-        }
-    }
-
-    pub fn tray_toggle_hotkey(self, label: &str, conflict: bool) -> String {
-        match (self, conflict) {
-            (Self::ZhCn, true) => format!("启用快捷键 ({label} · 冲突)"),
-            (Self::ZhCn, false) => format!("启用快捷键 ({label})"),
-            (Self::EnUs, true) => format!("Enable Shortcut ({label} · conflict)"),
-            (Self::EnUs, false) => format!("Enable Shortcut ({label})"),
-        }
-    }
-
-    pub fn hotkey_active(self, label: &str) -> String {
-        match self {
-            Self::ZhCn => format!("已生效: {label}"),
-            Self::EnUs => format!("Active: {label}"),
-        }
-    }
-
-    pub fn hotkey_in_use(self, label: &str) -> String {
-        match self {
-            Self::ZhCn => format!("{label} 已被占用，请换组合键"),
-            Self::EnUs => format!("{label} is in use"),
-        }
-    }
-
-    pub fn hotkey_register_failed(self, label: &str) -> String {
-        match self {
-            Self::ZhCn => format!(
-                "全局搜索快捷键 {label} 注册失败（可能被其他程序占用）。\n\n请右键系统托盘图标，点击「搜索快捷键 > 更换快捷键...」更换其他组合键。"
-            ),
-            Self::EnUs => format!(
-                "Could not register global shortcut {label} (it may be in use).\n\nRight-click the tray icon and choose \"Search Shortcut > Change Shortcut...\" to pick another shortcut."
-            ),
-        }
-    }
-
-    pub fn autostart_failed(self, enable: bool, err: &str) -> String {
-        match (self, enable) {
-            (Self::ZhCn, true) => {
-                format!("无法开启「开机自动启动」：\n\n{err}")
-            }
-            (Self::ZhCn, false) => {
-                format!("无法关闭「开机自动启动」：\n\n{err}")
-            }
-            (Self::EnUs, true) => format!("Could not enable \"Start with Windows\":\n\n{err}"),
-            (Self::EnUs, false) => format!("Could not disable \"Start with Windows\":\n\n{err}"),
-        }
-    }
-
-    pub fn tray_remove_custom_root(self, count: usize) -> String {
-        match (self, count) {
-            (Self::ZhCn, n) => format!("移除自定义快捷方式 ({n})"),
-            (Self::EnUs, 1) => "Remove Custom Shortcut (1)".to_string(),
-            (Self::EnUs, n) => format!("Remove Custom Shortcuts ({n})"),
-        }
-    }
-
-    pub fn tray_remove_custom_item(self, name: &str, missing: bool) -> String {
-        match (self, missing) {
-            (Self::ZhCn, true) => format!("移除: {name}（找不到文件）"),
-            (Self::ZhCn, false) => format!("移除: {name}"),
-            (Self::EnUs, true) => format!("Remove: {name} (not found)"),
-            (Self::EnUs, false) => format!("Remove: {name}"),
-        }
-    }
-
-    pub fn tray_restore_hidden_root(self, count: usize) -> String {
-        match self {
-            Self::ZhCn => format!("恢复已隐藏项目 ({count})"),
-            Self::EnUs => format!("Restore Hidden Items ({count})"),
-        }
-    }
-
-    pub fn tray_restore_item(self, name: &str) -> String {
-        match self {
-            Self::ZhCn => format!("恢复: {name}"),
-            Self::EnUs => format!("Restore: {name}"),
-        }
-    }
-
-    pub fn tray_restore_all(self, count: usize) -> String {
-        match self {
-            Self::ZhCn => format!("全部恢复 ({count})"),
-            Self::EnUs => format!("Restore All ({count})"),
-        }
-    }
-
-    pub fn tray_quiet_list_root(self, count: usize) -> String {
-        match (self, count) {
-            (Self::ZhCn, 0) => "全屏与免打扰".to_string(),
-            (Self::ZhCn, n) => format!("全屏与免打扰 ({n})"),
-            (Self::EnUs, 0) => "Fullscreen & Quiet".to_string(),
-            (Self::EnUs, n) => format!("Fullscreen & Quiet ({n})"),
-        }
-    }
-
-    pub fn tray_quiet_add_fg(self, exe: &str) -> String {
-        match self {
-            Self::ZhCn => format!("暂不触发: {exe}"),
-            Self::EnUs => format!("Pause for: {exe}"),
-        }
-    }
-
-    pub fn tray_quiet_remove_fg(self, exe: &str) -> String {
-        match self {
-            Self::ZhCn => format!("已暂停触发: {exe}（点此恢复）"),
-            Self::EnUs => format!("Paused for: {exe} (Resume)"),
-        }
-    }
-
-    pub fn tray_quiet_remove_item(self, exe: &str) -> String {
-        match self {
-            Self::ZhCn => format!("恢复触发: {exe}"),
-            Self::EnUs => format!("Resume: {exe}"),
-        }
-    }
-
-    pub fn tray_quiet_clear_all(self, count: usize) -> String {
-        match self {
-            Self::ZhCn => format!("清空暂停名单 ({count})"),
-            Self::EnUs => format!("Clear List ({count})"),
-        }
-    }
-
-    pub fn menu_add_to_group(self, group_name: &str) -> String {
-        match self {
-            Self::ZhCn => format!("加入分组: {}", truncate_chars(group_name, 10)),
-            Self::EnUs => format!("Add to: {}", truncate_chars(group_name, 12)),
-        }
-    }
-
-    pub fn menu_remove_from_group(self, group_name: &str) -> String {
-        match self {
-            Self::ZhCn => format!("移出分组: {}", truncate_chars(group_name, 10)),
-            Self::EnUs => format!("Remove: {}", truncate_chars(group_name, 12)),
-        }
-    }
-
-    pub fn toast_group_updated(self, count: usize) -> String {
-        match (self, count) {
-            (Self::ZhCn, n) => format!("已更新分组（{n} 项）"),
-            (Self::EnUs, 1) => "Updated group (1 item)".to_string(),
-            (Self::EnUs, n) => format!("Updated group ({n} items)"),
-        }
-    }
-
-    pub fn group_picker_placeholder(self, group_name: &str, count: usize) -> String {
-        match self {
-            Self::ZhCn => format!("{} ({count}) · 筛选...", truncate_chars(group_name, 8)),
-            Self::EnUs => format!("{} ({count}) · Filter...", truncate_chars(group_name, 10)),
-        }
-    }
-
-    /// 托盘「暂停 30 分钟 / 取消 30 分钟暂停」动态文案；`remaining_minutes` 为 `None` 表示当前不在临时暂停。
-    pub fn tray_temp_pause(self, remaining_minutes: Option<u64>) -> String {
-        match (self, remaining_minutes) {
-            (Self::ZhCn, None) => texts(Self::ZhCn).tray_temp_pause.to_string(),
-            (Self::ZhCn, Some(m)) => format!("取消 30 分钟暂停（剩余 {m} 分钟）"),
-            (Self::EnUs, None) => texts(Self::EnUs).tray_temp_pause.to_string(),
-            (Self::EnUs, Some(m)) => format!("Resume from 30-min Pause ({m}m left)"),
-        }
-    }
-}
+mod lang_methods;
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
     let trimmed = s.trim();
@@ -365,8 +182,12 @@ define_ui_texts! {
     menu_reveal_in_explorer: ("打开文件所在位置", "Open file location"),
     menu_open_in_terminal: ("在终端打开", "Open in Terminal"),
     menu_copy_path: ("复制路径", "Copy path"),
+    menu_copy_file: ("复制文件", "Copy file"),
+    menu_copy_folder: ("复制文件夹", "Copy folder"),
     menu_edit_search_aliases: ("设置搜索别名...", "Edit Search Aliases..."),
     menu_edit_custom_args: ("编辑启动参数...", "Edit Launch Args..."),
+    menu_edit_custom_link: ("编辑链接...", "Edit Link..."),
+    menu_copy_link: ("复制链接", "Copy link"),
     menu_set_working_dir: ("设置工作目录...", "Set Working Dir..."),
     menu_clear_working_dir: ("清除工作目录", "Clear Working Dir"),
     menu_choose_custom_icon: ("自选图标...", "Choose Custom Icon..."),
@@ -451,9 +272,18 @@ define_ui_texts! {
     picker_folder_title: ("选择要添加到 ★ 常用的文件夹", "Choose a folder to add to ★ Favorites"),
 
     toast_path_copied: ("已复制路径", "Path copied"),
+    toast_file_copied: ("已复制文件，可直接粘贴", "File copied · ready to paste"),
+    toast_folder_copied: ("已复制文件夹，可直接粘贴", "Folder copied · ready to paste"),
+    toast_file_missing: ("目标文件不存在或已被删除", "File no longer exists"),
+    toast_copy_file_failed: ("复制文件失败", "Could not copy file"),
     toast_aliases_updated: ("已更新搜索别名", "Search aliases updated"),
     toast_aliases_cleared: ("已清除搜索别名", "Search aliases cleared"),
     toast_custom_args_updated: ("已更新启动参数", "Launch args updated"),
+    toast_custom_link_added: ("已添加链接", "Link added"),
+    toast_custom_link_updated: ("已更新链接", "Link updated"),
+    toast_invalid_link: ("链接无效，仅支持 https / http / ms-settings", "Invalid link · only https / http / ms-settings allowed"),
+    toast_link_exists: ("该链接已存在", "Link already exists"),
+    link_editor_placeholder: ("名称 | https://...", "Name | https://..."),
     toast_custom_args_cleared: ("已清除启动参数", "Launch args cleared"),
     toast_working_dir_updated: ("已更新工作目录", "Working directory updated"),
     toast_working_dir_cleared: ("已清除工作目录", "Working directory cleared"),

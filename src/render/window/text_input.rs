@@ -9,10 +9,8 @@ use crate::render::painter::{
     compute_editor_scroll_x, popover_filter_input_bounds, top_bar_input_bounds,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-use windows::Win32::UI::Input::Ime::{GCS_COMPSTR, GCS_RESULTSTR};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SetFocus, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN,
-    VK_RIGHT, VK_UP,
+    SetFocus, VK_BACK, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_RIGHT,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
@@ -29,6 +27,8 @@ fn is_pure_modifier_vk(vk: u32) -> bool {
         0x10 | 0x11 | 0x12 | 0x5B | 0x5C | 0xA0 | 0xA1 | 0xA2 | 0xA3 | 0xA4 | 0xA5
     )
 }
+
+mod popover_filter;
 
 impl WindowHost {
     pub(super) fn take_suppress_shortcut_help_char(&self) -> bool {
@@ -155,61 +155,6 @@ impl WindowHost {
     }
 
     /// 弹出层快筛态按键分发：返回 `true` 表示已处理（调用方返回 `LRESULT(0)`），`false` 交由 `DefWindowProcW` 派发 `WM_CHAR`/IME。
-    pub(super) fn handle_popover_filter_keydown(&mut self, vk: u32, ctrl: bool, shift: bool) -> bool {
-        if vk == u32::from(VK_ESCAPE.0) {
-            if self.app.close_context_menu() {
-                self.dirty = true;
-                self.request_frame();
-            } else {
-                self.clear_or_close_popover_filter();
-            }
-            return true;
-        }
-        if vk == u32::from(VK_UP.0) || vk == u32::from(VK_DOWN.0) {
-            let delta = if vk == u32::from(VK_UP.0) { -1 } else { 1 };
-            if self.app.on_popover_filter_move_selection(delta) {
-                self.dirty = true;
-                self.request_frame();
-            }
-            return true;
-        }
-        if vk == u32::from(VK_RETURN.0) {
-            self.activate_popover_filter_enter(shift);
-            return true;
-        }
-        self.handle_editor_keydown(vk, ctrl)
-    }
-
-    /// 检测弹出层快筛快捷键（`Ctrl+F` 或非搜索态 `/`）；命中并开启时返回 `Some(triggered_by_slash)`。
-    pub(super) fn try_trigger_popover_filter_shortcut(
-        &mut self,
-        vk: u32,
-        ctrl: bool,
-        alt: bool,
-        shift: bool,
-        win: bool,
-    ) -> Option<bool> {
-        if self.app.open_folder_id.is_none()
-            || self.app.popover_anim.is_closing()
-            || self.app.context_menu.is_some()
-            || self.app.onboarding_active
-        {
-            return None;
-        }
-        let trigger_ctrl_f = ctrl && !alt && !shift && !win && vk == 0x46;
-        let trigger_slash =
-            !self.app.is_search_active() && !ctrl && !alt && !shift && !win && vk == 0xBF;
-        if (trigger_ctrl_f || trigger_slash) && self.app.enter_popover_filter() {
-            self.enter_interactive_focus();
-            self.dirty = true;
-            self.request_frame();
-            Some(trigger_slash)
-        } else {
-            None
-        }
-    }
-
-    /// 根据当前活跃编辑器光标与滚动偏移同步 Win32 IME 组合窗与候选窗位置。
     pub(super) fn sync_ime_anchor(&self) {
         let (Some((bar, in_left, in_w)), Some(editor), Some(tc)) = (
             self.active_editor_bar_bounds(),
@@ -385,49 +330,4 @@ impl WindowHost {
         handled
     }
 
-    /// 处理 `WM_IME_COMPOSITION`：更新 preedit 或在结果提交时清空 preedit（仍由 `DefWindowProcW` 派发 `WM_CHAR`）。
-    pub(super) fn handle_ime_composition(&mut self, lparam_bits: u32) {
-        self.sync_ime_anchor();
-        let mut changed = false;
-        let mut content_cleared = false;
-        if (lparam_bits & GCS_COMPSTR.0) != 0 {
-            let preedit = ime::read_ime_composition_string(self.hwnd).unwrap_or_default();
-            if let Some(ed) = self.app.active_editor_mut() {
-                let before_len = ed.text().len();
-                changed |= ed.set_ime_preedit(preedit);
-                if before_len > 0 && ed.text().is_empty() {
-                    content_cleared = true;
-                }
-            }
-        }
-        if (lparam_bits & GCS_RESULTSTR.0) != 0 {
-            if let Some(ed) = self.app.active_editor_mut() {
-                changed |= ed.clear_ime_preedit();
-            }
-        }
-        if content_cleared {
-            if self.app.is_popover_filter_active() {
-                self.app.refresh_popover_filter();
-            } else if (self.app.is_search_active() || self.app.is_editing_app_group())
-                && self.app.sync_search_after_edit()
-            {
-                self.sync_panel_geometry(false, None);
-            }
-        }
-        if changed {
-            self.sync_ime_anchor();
-            self.dirty = true;
-            self.request_frame();
-        }
-    }
-
-    /// 处理 `WM_IME_ENDCOMPOSITION`：安全清空未提交预编辑文本。
-    pub(super) fn handle_ime_end_composition(&mut self) {
-        if let Some(ed) = self.app.active_editor_mut() {
-            if ed.clear_ime_preedit() {
-                self.dirty = true;
-                self.request_frame();
-            }
-        }
-    }
 }

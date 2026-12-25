@@ -1,4 +1,5 @@
 use super::*;
+use std::path::Path;
 use crate::core::config::{CustomAppConfig, FolderConfig, OverrideEntry};
 use crate::core::i18n::UiLang;
 use std::fs;
@@ -651,4 +652,26 @@ fn import_preview_lists_missing_path_details_and_truncates() {
     assert!(en.contains("... and 3 more"), "{en}");
     assert!(!en.contains("App4"), "{en}");
     assert!(!contains_cjk_or_fullwidth(&en), "{en}");
+}
+
+#[test]
+fn missing_path_check_skips_allowed_uri_custom_apps() {
+    let mut cfg = AppConfig::default();
+    for (name, path) in [
+        ("Docs", "https://example.com/secret?token=1"),
+        ("Sound", "ms-settings:sound"),
+        ("Danger", "javascript:alert(1)"),
+        ("Gone", r"Z:\Missing\app.exe"),
+    ] {
+        cfg.custom_apps.push(crate::core::config::CustomAppConfig {
+            name: name.to_string(),
+            path: path.to_string(),
+            args: None,
+            working_dir: None,
+            run_as_admin: false,
+        });
+    }
+    let missing = find_missing_paths_with(&cfg, |_| false, |_| false);
+    assert_eq!(missing.len(), 1);
+    assert_eq!(missing[0].raw_path, r"Z:\Missing\app.exe");
 }

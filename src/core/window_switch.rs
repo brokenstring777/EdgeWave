@@ -64,6 +64,12 @@ pub fn classify_switch_target(
     if cleaned.is_empty() {
         return SwitchTargetResolution::UnsupportedNonExe;
     }
+    if matches!(
+        crate::core::custom_target::classify_custom_target(cleaned),
+        Ok(crate::core::custom_target::CustomTargetKind::AllowedUri(_))
+    ) {
+        return SwitchTargetResolution::UnsupportedNonExe;
+    }
     let lower = cleaned.replace('/', "\\").to_lowercase();
     if lower.starts_with("shell:") {
         return SwitchTargetResolution::UnsupportedNonExe;
@@ -229,6 +235,21 @@ pub fn exe_paths_match(candidate_exe: &str, target_exe: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn allowed_uri_targets_never_enter_running_window_switch() {
+        for uri in [
+            "https://example.com/a",
+            "http://localhost:3000",
+            "ms-settings:sound",
+        ] {
+            assert_eq!(
+                classify_switch_target(true, false, false, false, false, uri, None),
+                SwitchTargetResolution::UnsupportedNonExe
+            );
+            assert!(!should_try_switch_to_running(true, false, false, false, false, uri, None));
+        }
+    }
 
     #[test]
     fn normalize_exe_path_key_strips_quotes_prefix_and_normalizes_slashes_case() {

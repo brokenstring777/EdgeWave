@@ -363,7 +363,10 @@ impl CustomAppConfig {
     /// 排除 UWP (`shell:...`) 与 `.url` 网络快捷方式，仅普通可执行程序与本地快捷方式支持默认提权。
     pub fn supports_run_as_admin(&self) -> bool {
         let lower = self.path.trim().to_ascii_lowercase();
-        !lower.is_empty() && !lower.starts_with("shell:") && !lower.ends_with(".url")
+        !lower.is_empty()
+            && !lower.starts_with("shell:")
+            && !lower.ends_with(".url")
+            && crate::core::custom_target::is_local_path_target(&self.path)
     }
 }
 

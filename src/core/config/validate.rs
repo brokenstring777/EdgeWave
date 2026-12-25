@@ -1,6 +1,7 @@
 //! 配置文件键名白名单校验与无效字段值告警（从 `schema.rs` 拆分以维持模块体量清晰）。
 
 use super::schema::{AppConfig, ListDensity};
+use crate::core::custom_target::{classify_custom_target, CustomTargetKind};
 use crate::core::i18n::LanguagePref;
 use crate::core::logger;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -191,5 +192,29 @@ pub fn invalid_list_density_config_warnings(cfg: &AppConfig) -> Vec<&'static str
 pub fn warn_invalid_list_density_config(cfg: &AppConfig) {
     for msg in invalid_list_density_config_warnings(cfg) {
         logger::warn(msg);
+    }
+}
+
+/// 校验 `custom_apps` 中的外部 `scheme:` 目标：仅告警并跳过非法协议，不改写用户配置文件。
+pub fn warn_invalid_custom_app_uris(cfg: &AppConfig) {
+    for entry in &cfg.custom_apps {
+        let raw = entry.path.trim();
+        if entry.is_uwp_path() || !raw.contains(':') {
+            continue;
+        }
+        let is_local = raw.starts_with("\\\\")
+            || (raw.len() >= 3
+                && raw.as_bytes()[0].is_ascii_alphabetic()
+                && raw.as_bytes()[1] == b':'
+                && (raw.as_bytes()[2] == b'\\' || raw.as_bytes()[2] == b'/'));
+        if is_local {
+            continue;
+        }
+        if !matches!(classify_custom_target(raw), Ok(CustomTargetKind::AllowedUri(_))) {
+            logger::warn(&format!(
+                "自定义快捷方式包含非白名单协议或非法链接，已跳过（配置未改写）: {}",
+                crate::core::custom_target::redact_target_for_log(raw)
+            ));
+        }
     }
 }

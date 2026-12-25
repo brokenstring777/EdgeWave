@@ -1,5 +1,7 @@
 //! 键盘快操纯逻辑：按键映射、目标能力门禁与效果规划（零 Win32 依赖）。
 
+use crate::core::clipboard_hdrop::validate_file_path;
+use crate::core::custom_target::{classify_custom_target, CustomTargetKind};
 use crate::core::model::{AppKind, FolderKind};
 
 const VK_RETURN: u32 = 0x0D;
@@ -15,9 +17,10 @@ pub enum QuickAction {
     RunAsAdmin,
     RevealInExplorer,
     CopyPath,
+    CopyFile,
 }
 
-/// 解析组合键：仅 `Ctrl+Enter` / `Ctrl+Shift+Enter` / `Ctrl+Shift+C`，不占用 `Ctrl+C`；
+/// 解析组合键：`Ctrl+Enter` / `Ctrl+Shift+Enter` / `Ctrl+C` / `Ctrl+Shift+C`；
 /// 存在 IME 组合文本或带 Alt/Win 时不生效。
 pub fn parse_quick_action(
     ctrl: bool,
@@ -34,6 +37,7 @@ pub fn parse_quick_action(
         (VK_RETURN, true) => Some(QuickAction::RunAsAdmin),
         (VK_RETURN, false) => Some(QuickAction::RevealInExplorer),
         (VK_C, true) => Some(QuickAction::CopyPath),
+        (VK_C, false) => Some(QuickAction::CopyFile),
         _ => None,
     }
 }
@@ -101,16 +105,31 @@ pub enum QuickEffect<'a> {
     RevealInExplorer(&'a str),
     OpenFolder(&'a str),
     CopyPath(&'a str),
+    CopyFile(&'a str),
 }
 
 /// 统一能力门禁：
 /// - 管理员运行仅限 `can_run_as_admin` 的应用，UWP / 文件夹 / 虚拟分组 / 弹出文件行一律跳过；
 /// - 在资源管理器显示：应用走 `RevealInExplorer`，真实目录走 `OpenFolder`，虚拟分组跳过；
-/// - 复制路径：有非空路径的应用、真实目录与弹出文件行可复制，虚拟分组跳过。
+/// - 复制路径：有非空路径的应用、真实目录与弹出文件行可复制，虚拟分组跳过；
+/// - 复制文件本体：仅真实目录弹出层的真实文件/子目录行生效，应用、分组、返回上级行一律跳过。
 pub fn plan_quick_action<'a>(
     action: QuickAction,
     target: QuickTarget<'a>,
 ) -> Option<QuickEffect<'a>> {
+    if let QuickTarget::App { target: raw, .. } = &target {
+        if matches!(
+            classify_custom_target(raw),
+            Ok(CustomTargetKind::AllowedUri(_))
+        ) {
+            return match action {
+                QuickAction::CopyPath => non_empty(raw).map(QuickEffect::CopyPath),
+                QuickAction::RunAsAdmin | QuickAction::RevealInExplorer | QuickAction::CopyFile => {
+                    None
+                }
+            };
+        }
+    }
     match (action, target) {
         (QuickAction::RunAsAdmin, QuickTarget::App { kind, target }) => {
             app_can_run_as_admin(kind, target).then_some(QuickEffect::LaunchAsAdmin(target))
@@ -140,6 +159,10 @@ pub fn plan_quick_action<'a>(
         (QuickAction::CopyPath, QuickTarget::PopoverFile { path, .. }) => {
             non_empty(path).map(QuickEffect::CopyPath)
         }
+        (QuickAction::CopyFile, QuickTarget::PopoverFile { path, .. }) => {
+            validate_file_path(path).ok().map(QuickEffect::CopyFile)
+        }
+        (QuickAction::CopyFile, _) => None,
     }
 }
 
@@ -161,9 +184,12 @@ mod tests {
             parse_quick_action(true, true, false, false, 0x43, false),
             Some(QuickAction::CopyPath)
         );
-        // Ctrl+C 绝不映射为 CopyPath，保留编辑器文本复制。
         assert_eq!(
             parse_quick_action(true, false, false, false, 0x43, false),
+            Some(QuickAction::CopyFile)
+        );
+        assert_eq!(
+            parse_quick_action(true, false, false, false, 0x43, true),
             None
         );
         // 无 Ctrl、带 Alt/Win、IME 组合态均不触发。
@@ -302,6 +328,46 @@ mod tests {
     }
 
     #[test]
+    fn copy_file_only_targets_real_popover_entries() {
+        let exe = AppKind::Exe;
+        let dir = FolderKind::Directory;
+        let group = FolderKind::AppGroup;
+        assert_eq!(
+            parse_quick_action(true, false, false, false, 0x43, false),
+            Some(QuickAction::CopyFile)
+        );
+        assert_eq!(
+            parse_quick_action(true, true, false, false, 0x43, false),
+            Some(QuickAction::CopyPath)
+        );
+        assert_eq!(
+            plan_quick_action(
+                QuickAction::CopyFile,
+                QuickTarget::PopoverFile { path: r"C:\Docs\a.txt", is_dir: false },
+            ),
+            Some(QuickEffect::CopyFile(r"C:\Docs\a.txt"))
+        );
+        assert_eq!(
+            plan_quick_action(
+                QuickAction::CopyFile,
+                QuickTarget::PopoverFile { path: r"C:\Docs\Sub", is_dir: true },
+            ),
+            Some(QuickEffect::CopyFile(r"C:\Docs\Sub"))
+        );
+        for target in [
+            QuickTarget::App { kind: &exe, target: r"C:\Apps\A.exe" },
+            QuickTarget::Folder { kind: &dir, path: Some(r"C:\Docs") },
+            QuickTarget::Folder { kind: &group, path: None },
+            QuickTarget::Folder { kind: &group, path: Some(r"C:\Docs") },
+            QuickTarget::PopoverFile { path: "", is_dir: false },
+            QuickTarget::PopoverFile { path: "   ", is_dir: false },
+            QuickTarget::PopoverFile { path: r"C:\Docs\..", is_dir: true },
+        ] {
+            assert_eq!(plan_quick_action(QuickAction::CopyFile, target), None);
+        }
+    }
+
+    #[test]
     fn search_quick_slot_maps_main_and_numpad_digits_and_guards_modifiers() {
         // 主键盘 '1'..='9' 与小键盘 NumPad1..=NumPad9 映射为 0..9（允许与 Shift 共存）
         for offset in 0..9usize {
@@ -325,5 +391,40 @@ mod tests {
         assert_eq!(parse_search_quick_slot(true, false, true, 0x31, false), None);
         assert_eq!(parse_search_quick_slot(true, false, false, 0x31, true), None);
         assert_eq!(parse_search_quick_slot(true, false, false, 0x61, true), None);
+    }
+
+    #[test]
+    fn uri_targets_block_admin_and_reveal_but_copy_uri() {
+        let uri_kind = AppKind::Uri;
+        for uri in ["https://example.com/a?x=1", "http://localhost:3000", "ms-settings:sound"] {
+            assert_eq!(
+                plan_quick_action(
+                    QuickAction::RunAsAdmin,
+                    QuickTarget::App { kind: &uri_kind, target: uri },
+                ),
+                None
+            );
+            assert_eq!(
+                plan_quick_action(
+                    QuickAction::RevealInExplorer,
+                    QuickTarget::App { kind: &uri_kind, target: uri },
+                ),
+                None
+            );
+            assert_eq!(
+                plan_quick_action(
+                    QuickAction::CopyPath,
+                    QuickTarget::App { kind: &uri_kind, target: uri },
+                ),
+                Some(QuickEffect::CopyPath(uri))
+            );
+            assert_eq!(
+                plan_quick_action(
+                    QuickAction::CopyFile,
+                    QuickTarget::App { kind: &uri_kind, target: uri },
+                ),
+                None
+            );
+        }
     }
 }

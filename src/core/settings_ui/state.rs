@@ -9,15 +9,11 @@
 use super::activate::activate_control;
 pub use super::compare::{config_eq, needs_app_rescan, visual_config_diff};
 pub(super) use super::compare::clamp_scroll_value;
-use crate::core::ambient_clock::{AmbientClockFormat, AmbientPosition};
-use crate::core::config::{
-    normalize_release_guard_ms, AppConfig, ListDensity, LiveBackdropIntervalPreset,
-    SensitivityPreset, SourcePreset, TriggerZonePreset,
-};
-use crate::core::i18n::{LanguagePref, UiLang};
-use crate::core::icon_normalize::IconStyle;
-use crate::core::qyin_glass::{GlassDensity, GlassReflection};
+use crate::core::config::{normalize_release_guard_ms, AppConfig};
+use crate::core::i18n::UiLang;
 use std::collections::BTreeSet;
+mod ids;
+pub use ids::{SettingsAction, SettingsEffect, SettingsHitId};
 
 /// 松手短缓冲预设步进档位 (ms)。
 pub const RELEASE_GUARD_STEPS: [u64; 5] = [0, 150, 350, 600, 1000];
@@ -164,106 +160,6 @@ impl SettingsExternalState {
     }
 }
 
-/// 设置面板所有可命中/可聚焦控件的强类型标识。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SettingsHitId {
-    NavPage(SettingsPage),
-    SideLeft,
-    SideRight,
-    MonitorAll,
-    MonitorPrimary,
-    Sensitivity(SensitivityPreset),
-    TriggerZone(TriggerZonePreset),
-    ReleaseGuardDec,
-    ReleaseGuardInc,
-    HotkeyToggle,
-    HotkeyRecord,
-    IgnoreFullscreenToggle,
-    BlacklistRemove(usize),
-    BlacklistClearAll,
-    SourcePreset(SourcePreset),
-    IncludeUwpToggle,
-    SwitchToRunningToggle,
-    AddCustomShortcut,
-    CustomShortcutEditArgs(usize),
-    CustomShortcutSetWorkingDir(usize),
-    CustomShortcutClearWorkingDir(usize),
-    CustomShortcutToggleAdmin(usize),
-    CustomShortcutRemove(usize),
-    AddFolder,
-    FolderRemove(usize),
-    HiddenAppRestore(usize),
-    HiddenAppRestoreAll,
-    AliasEdit(String),
-    AliasClear(String),
-    IconOverrideRestore(String),
-    CheckMissingPaths,
-    ClearRecentLaunches,
-    Theme(ThemeChoice),
-    GlassDensity(GlassDensity),
-    GlassReflection(GlassReflection),
-    IconStyle(IconStyle),
-    ListDensity(ListDensity),
-    RailScrubBubbleToggle,
-    WallpaperAccentToggle,
-    DesktopAmbientToggle,
-    AmbientPosition(AmbientPosition),
-    AmbientClockOnlyToggle,
-    AmbientClockFormat(AmbientClockFormat),
-    LiveBackdrop(Option<LiveBackdropIntervalPreset>),
-    AutoPowerSaverToggle,
-    AutostartToggle,
-    Language(LanguagePref),
-    BackupExport,
-    BackupImport,
-    BackupRestore,
-    OpenDataDir,
-    OpenLogsDir,
-    FooterPreview,
-    FooterCancel,
-    FooterApply,
-}
-
-/// 显式分发给设置状态机的用户动作。
-#[derive(Debug, Clone, PartialEq)]
-pub enum SettingsAction {
-    SelectPage(SettingsPage),
-    ClickControl(SettingsHitId),
-    SetHover(Option<SettingsHitId>),
-    SetFocus(Option<SettingsHitId>),
-    SetScrollY { scroll_y: f32, max_scroll: f32 },
-    ScrollBy { delta_y: f32, max_scroll: f32 },
-    #[cfg(test)]
-    ClickPreview,
-    #[cfg(test)]
-    ClickCancel,
-    #[cfg(test)]
-    ClickApply,
-    RequestClose,
-}
-
-/// 状态机输出的副作用指令，由 F2/F3 宿主层执行。
-#[derive(Debug, Clone)]
-pub enum SettingsEffect {
-    PreviewConfig(Box<AppConfig>),
-    RevertPreview(Box<AppConfig>),
-    CommitConfig(Box<AppConfig>),
-    CloseWindow,
-    RequestHotkeyRecorder,
-    RequestAddCustomShortcut,
-    RequestEditCustomArgs(usize),
-    RequestPickCustomWorkingDir(usize),
-    RequestAddFolder,
-    RequestEditAliases(String),
-    RequestCheckMissingPaths,
-    RequestClearRecentLaunches,
-    RequestExportBackup,
-    RequestImportBackup,
-    RequestRestorePreImportBackup,
-    RequestOpenDataDir,
-    RequestOpenLogsDir,
-    RequestToggleAutostart(bool),
-}
 
 /// 纯逻辑设置面板会话状态机。
 #[derive(Debug, Clone)]

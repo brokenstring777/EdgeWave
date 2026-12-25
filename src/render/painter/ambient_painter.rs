@@ -2,11 +2,12 @@ use super::helpers::{
     draw_focus_ring, draw_text_with_shadow, identity_matrix, inset_rect_f, list_row_pill_metrics,
     rect_center, row_spring_kinematics, scale_around, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
-use super::icons::draw_icon_or_badge;
+use super::icons::{draw_icon_or_badge, draw_uri_placeholder_icon};
 use super::surfaces::draw_row_glass_by_density;
 use crate::app::AppState;
 use crate::core::layout::{AmbientLayout, HitTarget};
 use crate::core::model::RectF;
+use crate::core::model::AppKind;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
@@ -149,7 +150,16 @@ pub(super) unsafe fn draw_ambient_view(
             let xform = scale_around(icx, icy, icon_scale);
             ctx.SetTransform(&xform);
         }
-        if draw_icon_or_badge(
+        if entry.kind == AppKind::Uri && entry.icon_path.is_none() {
+            draw_uri_placeholder_icon(
+                ctx,
+                sb,
+                icon_rect,
+                alpha,
+                palette,
+                entry.target.to_ascii_lowercase().starts_with("ms-settings:"),
+            );
+        } else if draw_icon_or_badge(
             ctx,
             sb,
             bitmaps,

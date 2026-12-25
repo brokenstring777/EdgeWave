@@ -39,6 +39,7 @@ pub const SEARCH_MAX_CHARS: usize = 48;
 pub const RENAME_MAX_CHARS: usize = 32;
 pub const ALIAS_EDITOR_MAX_CHARS: usize = crate::core::config::MAX_ALIAS_INPUT_CHARS;
 pub const CUSTOM_ARGS_MAX_CHARS: usize = 256;
+pub const CUSTOM_LINK_MAX_CHARS: usize = 2300;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TopBarMode {
@@ -63,6 +64,10 @@ pub enum TopBarMode {
     EditCustomArgs {
         custom_index: usize,
         app_name: String,
+        editor: SingleLineEditor,
+    },
+    EditCustomLink {
+        edit_index: Option<usize>,
         editor: SingleLineEditor,
     },
     EditAppGroup {

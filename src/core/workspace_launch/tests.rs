@@ -307,3 +307,65 @@ fn bilingual_toasts_cover_all_branches_and_keep_english_cjk_free() {
         );
     }
 }
+
+#[test]
+fn mixed_local_and_uri_items_respect_cap_and_record_launched_and_failed() {
+    let mut groups = BTreeMap::new();
+    let mut items = Vec::new();
+    let mut names = Vec::new();
+    for i in 0..9 {
+        let name = format!("Local{i}");
+        items.push(make_app(&format!("local-{i}"), &name, &format!(r"C:\Apps\App{i}.exe")));
+        names.push(name);
+    }
+    for (idx, (name, uri)) in [
+        ("Docs", "https://example.com/a"),
+        ("LocalServer", "http://localhost:3000"),
+        ("Sound", "ms-settings:sound"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut app = make_app(&format!("uri-{idx}"), name, uri);
+        app.kind = AppKind::Uri;
+        items.push(app);
+        names.push((*name).to_string());
+    }
+    groups.insert("A".to_string(), items);
+    let snap = LauncherSnapshot {
+        groups,
+        total_apps: 12,
+        ..Default::default()
+    };
+    let group = make_group(FolderKind::AppGroup, "Mixed", names.iter().map(String::as_str).collect());
+    let plan = build_workspace_launch_plan(&group, &snap);
+    assert_eq!(plan.items.len(), MAX_WORKSPACE_LAUNCH_ITEMS);
+    assert_eq!(plan.truncated_count, 0);
+    assert_eq!(plan.items.iter().filter(|i| i.target.starts_with("https://")).count(), 1);
+    assert_eq!(plan.items.iter().filter(|i| i.target.starts_with("http://localhost")).count(), 1);
+    assert_eq!(plan.items.iter().filter(|i| i.target.starts_with("ms-settings:")).count(), 1);
+
+    let mut queue = WorkspaceLaunchQueue::default();
+    assert!(queue.start(plan, false));
+    let mut launched = 0usize;
+    let mut failed = 0usize;
+    while let Some(item) = queue.pop_next() {
+        let outcome = if item.target.starts_with("http://localhost") {
+            // 模拟该项启动失败，其余本地应用与 URI 项成功。
+            WorkspaceStepOutcome::Failed
+        } else {
+            WorkspaceStepOutcome::Launched
+        };
+        queue.record_step(outcome);
+        match outcome {
+            WorkspaceStepOutcome::Launched => launched += 1,
+            WorkspaceStepOutcome::Failed => failed += 1,
+            WorkspaceStepOutcome::Switched => {}
+        }
+    }
+    let summary = queue.finish_summary();
+    assert_eq!(summary.launched_count, launched);
+    assert_eq!(summary.failed_count, failed);
+    assert_eq!(summary.switched_count, 0);
+    assert_eq!(summary.launched_count + summary.failed_count, MAX_WORKSPACE_LAUNCH_ITEMS);
+}

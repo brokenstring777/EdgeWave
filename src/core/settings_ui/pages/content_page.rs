@@ -30,17 +30,18 @@ pub(in crate::core::settings_ui) fn build_page_content(
         b2 = b2.empty(t.p2_custom_empty);
     } else {
         for (idx, entry) in s.draft.custom_apps.iter().enumerate() {
-            let missing = s.external.is_custom_path_missing(&entry.path);
-            let badge = Some(
-                if missing {
-                    t.p2_path_missing
-                } else if entry.run_as_admin {
-                    t.p2_badge_admin
-                } else {
-                    t.p2_path_ok
-                }
-                .to_string(),
-            );
+            let is_uri = entry.allowed_uri_scheme().is_some();
+            let missing = !is_uri && s.external.is_custom_path_missing(&entry.path);
+            let badge = Some(if is_uri {
+                t.p2_badge_link
+            } else if missing {
+                t.p2_path_missing
+            } else if entry.run_as_admin {
+                t.p2_badge_admin
+            } else {
+                t.p2_path_ok
+            }
+            .to_string());
             let subtitle = custom_shortcut_subtitle(
                 &entry.path,
                 entry.trimmed_args(),
@@ -48,7 +49,14 @@ pub(in crate::core::settings_ui) fn build_page_content(
                 lang,
             );
             let mut actions = Vec::with_capacity(5);
-            if !entry.is_uwp_path() {
+            if is_uri {
+                actions.push((
+                    SettingsHitId::CustomShortcutEditLink(idx),
+                    t.p2_custom_edit_link,
+                    ButtonTone::Secondary,
+                    true,
+                ));
+            } else if !entry.is_uwp_path() && !entry.is_external_uri() {
                 actions.push((
                     SettingsHitId::CustomShortcutEditArgs(idx),
                     t.p2_custom_args,
@@ -92,6 +100,7 @@ pub(in crate::core::settings_ui) fn build_page_content(
             b2 = b2.entry(custom_app_display_name(entry), subtitle, badge, missing, actions);
         }
     }
+    b2 = b2.action(t.p2_add_link, None, None, false, SettingsHitId::AddCustomLink, t.p2_add_link, ButtonTone::Secondary, true);
     let s2 = b2.finish(cy);
 
     let mut b_folders = SectionBuilder::new_with_action(

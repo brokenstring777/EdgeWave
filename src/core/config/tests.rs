@@ -1638,3 +1638,57 @@ fn ambient_position_config_defaults_roundtrip_whitelist_and_redacted_warning() {
     assert_eq!(loaded.resolved_ambient_position(), AmbientPosition::Edge);
     assert_eq!(fs::read_to_string(&path).unwrap(), bad_body);
 }
+
+#[test]
+fn uri_custom_app_roundtrip_clears_launch_fields_and_dedups_exact_uri() {
+    let raw = r#"
+[[custom_apps]]
+name = "Docs"
+path = "https://example.com/a?X=1"
+args = "--dirty"
+working_dir = "C:\\Temp"
+run_as_admin = true
+
+[[custom_apps]]
+name = "Sound"
+path = "ms-settings:sound"
+run_as_admin = true
+"#;
+    let mut cfg: AppConfig = toml::from_str(raw).expect("URI 项须向后兼容反序列化");
+    assert_eq!(cfg.custom_apps.len(), 2);
+    assert_eq!(
+        cfg.custom_apps[0].allowed_uri_scheme(),
+        Some(crate::core::custom_target::AllowedUriScheme::Https)
+    );
+    assert_eq!(
+        cfg.custom_apps[1].allowed_uri_scheme(),
+        Some(crate::core::custom_target::AllowedUriScheme::MsSettings)
+    );
+    assert!(!cfg.custom_apps[0].supports_run_as_admin());
+    assert!(!cfg.set_custom_app_args_at(0, "--new"));
+    assert_eq!(cfg.custom_apps[0].args, None);
+    assert!(!cfg.set_custom_app_working_dir_at(0, Some("C:\\Temp")));
+    assert_eq!(cfg.custom_apps[0].working_dir, None);
+    assert!(!cfg.toggle_custom_app_admin_at(1));
+    assert!(!cfg.custom_apps[1].run_as_admin);
+
+    cfg.add_custom_link("Docs B".to_string(), "https://example.com/b?X=1", false)
+        .expect("不同路径应可共存");
+    assert!(cfg
+        .add_custom_link("Dup".to_string(), "HTTPS://EXAMPLE.COM/a?X=1", false)
+        .is_err());
+    assert!(cfg
+        .add_custom_link("Dup".to_string(), "ms-settings:sound", false)
+        .is_err());
+    assert_eq!(cfg.custom_apps.len(), 3);
+    cfg.add_custom_app("ViaLegacy".to_string(), "javascript:alert(1)".to_string(), false);
+    assert_eq!(cfg.custom_apps[3].args, None);
+    assert_eq!(cfg.custom_apps[3].working_dir, None);
+    assert!(!cfg.custom_apps[3].run_as_admin);
+
+    let serialized = toml::to_string(&cfg).expect("回写 TOML");
+    let reparsed: AppConfig = toml::from_str(&serialized).expect("回写后可再次解析");
+    assert_eq!(reparsed.custom_apps.len(), 4);
+    assert_eq!(reparsed.custom_apps[0].path, "https://example.com/a?X=1");
+    assert_eq!(reparsed.custom_apps[1].path, "ms-settings:sound");
+}

@@ -84,6 +84,19 @@ pub(super) fn activate_control(
             Vec::new()
         }
         SettingsHitId::AddCustomShortcut => vec![SettingsEffect::RequestAddCustomShortcut],
+        SettingsHitId::AddCustomLink => vec![SettingsEffect::RequestAddCustomLink],
+        SettingsHitId::CustomShortcutEditLink(idx) => {
+            if session
+                .draft
+                .custom_apps
+                .get(*idx)
+                .is_some_and(|c| c.allowed_uri_scheme().is_some())
+            {
+                vec![SettingsEffect::RequestEditCustomLink(*idx)]
+            } else {
+                Vec::new()
+            }
+        }
         SettingsHitId::CustomShortcutEditArgs(idx) => {
             if session
                 .draft

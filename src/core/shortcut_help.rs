@@ -40,7 +40,7 @@ pub struct ShortcutHelpLayout {
     pub footer_rect: RectF,
 }
 
-const ZH_ITEMS: [ShortcutHelpItem; 10] = [
+const ZH_ITEMS: [ShortcutHelpItem; 11] = [
     ShortcutHelpItem { keys: "F1 / ?", desc: "打开或关闭此速查" },
     ShortcutHelpItem { keys: "Ctrl+1..9", desc: "搜索结果瞬开前 9 项" },
     ShortcutHelpItem { keys: "Shift+点击 · 中键", desc: "强制新开实例 / 外部开目录" },
@@ -49,11 +49,12 @@ const ZH_ITEMS: [ShortcutHelpItem; 10] = [
     ShortcutHelpItem { keys: "Alt+↑ / ↓ · 拖拽", desc: "调整常用与分组顺序" },
     ShortcutHelpItem { keys: "Ctrl+Shift+Enter", desc: "以管理员身份运行" },
     ShortcutHelpItem { keys: "Ctrl+Enter", desc: "打开文件所在位置" },
+    ShortcutHelpItem { keys: "Ctrl+C", desc: "弹出目录：复制文件" },
     ShortcutHelpItem { keys: "Ctrl+Shift+C", desc: "复制完整路径" },
     ShortcutHelpItem { keys: "Esc", desc: "逐层关闭或取消钉住" },
 ];
 
-const EN_ITEMS: [ShortcutHelpItem; 10] = [
+const EN_ITEMS: [ShortcutHelpItem; 11] = [
     ShortcutHelpItem { keys: "F1 / ?", desc: "Toggle this cheatsheet" },
     ShortcutHelpItem { keys: "Ctrl+1..9", desc: "Launch top 9 search results" },
     ShortcutHelpItem { keys: "Shift+Click · Middle", desc: "Force new instance / open dir" },
@@ -62,6 +63,7 @@ const EN_ITEMS: [ShortcutHelpItem; 10] = [
     ShortcutHelpItem { keys: "Alt+↑ / ↓ · Drag", desc: "Reorder favorites & groups" },
     ShortcutHelpItem { keys: "Ctrl+Shift+Enter", desc: "Run as administrator" },
     ShortcutHelpItem { keys: "Ctrl+Enter", desc: "Reveal in file explorer" },
+    ShortcutHelpItem { keys: "Ctrl+C", desc: "Popover: Copy file" },
     ShortcutHelpItem { keys: "Ctrl+Shift+C", desc: "Copy full path" },
     ShortcutHelpItem { keys: "Esc", desc: "Dismiss layer or unpin" },
 ];
@@ -202,14 +204,14 @@ mod tests {
     }
 
     #[test]
-    fn bilingual_items_have_ten_entries_and_english_has_no_cjk() {
+    fn bilingual_items_have_eleven_entries_and_english_has_no_cjk() {
         for lang in [UiLang::ZhCn, UiLang::EnUs] {
             let title = shortcut_help_title(lang);
             let footer = shortcut_help_footer(lang);
             let items = shortcut_help_items(lang);
             assert!(!title.trim().is_empty());
             assert!(!footer.trim().is_empty());
-            assert_eq!(items.len(), 10);
+            assert_eq!(items.len(), 11);
             for item in items {
                 assert!(!item.keys.trim().is_empty());
                 assert!(!item.desc.trim().is_empty());
@@ -226,10 +228,30 @@ mod tests {
     }
 
     #[test]
+    fn copy_file_shortcut_precedes_copy_path_in_both_languages() {
+        for (lang, expected_desc) in [
+            (UiLang::ZhCn, "弹出目录：复制文件"),
+            (UiLang::EnUs, "Popover: Copy file"),
+        ] {
+            let items = shortcut_help_items(lang);
+            let copy_file = items
+                .iter()
+                .position(|i| i.keys == "Ctrl+C" && i.desc == expected_desc)
+                .unwrap_or_else(|| panic!("missing Ctrl+C entry for {lang:?}"));
+            let copy_path = items
+                .iter()
+                .position(|i| i.keys == "Ctrl+Shift+C")
+                .expect("missing Ctrl+Shift+C entry");
+            assert_eq!(copy_file + 1, copy_path);
+        }
+    }
+
+    #[test]
     fn layout_avoids_rail_stays_in_bounds_and_has_no_overlaps() {
         for side in [PanelSide::Left, PanelSide::Right] {
             for (w, h, gap) in [(360.0, 900.0, 14.0), (360.0, 900.0, 34.0), (620.0, 720.0, 16.0)] {
-                let layout = compute_shortcut_help_layout(w, h, side, gap, 10);
+                let count = shortcut_help_items(UiLang::ZhCn).len();
+                let layout = compute_shortcut_help_layout(w, h, side, gap, count);
                 let c = layout.card_rect;
                 assert!(c.x >= 0.0 && c.x + c.w <= w + 0.01, "side={side:?} c={c:?}");
                 assert!(c.y >= 0.0 && c.y + c.h <= h + 0.01, "side={side:?} c={c:?}");
@@ -240,7 +262,7 @@ mod tests {
 
                 assert!(layout.title_rect.y >= c.y);
                 assert!(layout.title_rect.y + layout.title_rect.h < layout.divider_y);
-                assert_eq!(layout.rows.len(), 10);
+                assert_eq!(layout.rows.len(), count);
 
                 let mut prev_bottom = layout.divider_y;
                 for row in &layout.rows {

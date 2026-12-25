@@ -150,6 +150,40 @@ pub(super) fn collect_start_menu_dirs() -> Vec<PathBuf> {
 
 pub(super) fn collect_custom_items(config: &AppConfig, out: &mut Vec<RawItem>) {
     for custom in &config.custom_apps {
+        use crate::core::custom_target::{
+            classify_custom_target, parse_allowed_uri, redact_target_for_log, CustomTargetKind,
+        };
+        match classify_custom_target(&custom.path) {
+            Ok(CustomTargetKind::AllowedUri(_)) => {
+                let Ok((_, normalized)) = parse_allowed_uri(&custom.path) else {
+                    continue;
+                };
+                let name = if custom.name.trim().is_empty() {
+                    crate::core::config::custom_app_display_name(custom)
+                } else {
+                    custom.name.trim().to_string()
+                };
+                if !name.is_empty() {
+                    out.push(RawItem {
+                        source: AppSource::Custom,
+                        name,
+                        target: normalized,
+                        kind: AppKind::Uri,
+                        is_custom: true,
+                        custom_launch: None,
+                    });
+                }
+                continue;
+            }
+            Err(_) if custom.is_external_uri() => {
+                logger::warn(&format!(
+                    "跳过非白名单链接自定义项: {}",
+                    redact_target_for_log(&custom.path)
+                ));
+                continue;
+            }
+            _ => {}
+        }
         let expanded = expand_env_vars(&custom.path);
         let lower_expanded = expanded.to_ascii_lowercase();
         let is_shell_uri = lower_expanded.starts_with("shell:appsfolder\\");

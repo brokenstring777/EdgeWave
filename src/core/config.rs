@@ -35,7 +35,7 @@ pub use self::schema::{
 pub use self::validate::{
     find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
     invalid_list_density_config_warnings, warn_invalid_glass_config, warn_invalid_language_config,
-    warn_invalid_list_density_config, warn_unknown_config_keys,
+    warn_invalid_custom_app_uris, warn_invalid_list_density_config, warn_unknown_config_keys,
 };
 
 use crate::core::i18n::UiLang;
@@ -98,6 +98,7 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
     warn_invalid_glass_config(&cfg);
     warn_invalid_language_config(&cfg);
     warn_invalid_list_density_config(&cfg);
+    warn_invalid_custom_app_uris(&cfg);
     warn_invalid_ambient_clock_config(&cfg);
     Ok(cfg)
 }
@@ -157,6 +158,7 @@ pub fn load_or_create_at_with_stamp_for_lang(path: &Path, stamp: u64, lang: UiLa
                 warn_invalid_glass_config(&cfg);
                 warn_invalid_language_config(&cfg);
                 warn_invalid_list_density_config(&cfg);
+                warn_invalid_custom_app_uris(&cfg);
                 warn_invalid_ambient_clock_config(&cfg);
                 cfg
             }

@@ -1,11 +1,14 @@
 //! 键盘快操宿主执行：解析键盘层给出的纯逻辑意图，映射到现有启动/资源管理器/剪贴板能力。
 
 use super::WindowHost;
+use crate::core::clipboard_hdrop::can_copy_file_via_shortcut;
 use crate::core::i18n;
 use crate::core::layout::HitTarget;
 use crate::core::logger;
+use crate::core::model::FolderKind;
 use crate::core::quick_actions::{plan_quick_action, QuickAction, QuickEffect, QuickTarget};
 use crate::platform::launcher;
+use std::path::Path;
 
 enum OwnedQuickEffect {
     LaunchAsAdmin {
@@ -15,6 +18,10 @@ enum OwnedQuickEffect {
     RevealInExplorer(String),
     OpenFolder(String),
     CopyPath(String),
+    CopyFile {
+        path: String,
+        is_dir: bool,
+    },
 }
 
 impl WindowHost {
@@ -25,9 +32,25 @@ impl WindowHost {
     }
 
     pub(super) fn execute_quick_action(&mut self, action: QuickAction) {
+        if action == QuickAction::CopyFile {
+            let allowed = can_copy_file_via_shortcut(
+                self.app.is_search_active(),
+                self.app
+                    .open_folder_spec()
+                    .is_some_and(|f| f.kind == FolderKind::Directory),
+                self.app.is_popover_filter_active(),
+                self.app.active_editor().is_some_and(|ed| {
+                    ed.is_select_all() && ed.selected_or_all_text().is_some()
+                }),
+                self.ime_composing(),
+            );
+            if !allowed {
+                return;
+            }
+        }
         let app_id = self.quick_action_app_id();
         let effect = self
-            .quick_action_target()
+            .quick_action_target(action)
             .and_then(|target| plan_quick_action(action, target))
             .map(|effect| match effect {
                 QuickEffect::LaunchAsAdmin(path) => OwnedQuickEffect::LaunchAsAdmin {
@@ -39,6 +62,10 @@ impl WindowHost {
                 }
                 QuickEffect::OpenFolder(path) => OwnedQuickEffect::OpenFolder(path.to_string()),
                 QuickEffect::CopyPath(path) => OwnedQuickEffect::CopyPath(path.to_string()),
+                QuickEffect::CopyFile(path) => OwnedQuickEffect::CopyFile {
+                    is_dir: Path::new(path).is_dir(),
+                    path: path.to_string(),
+                },
             });
         let Some(effect) = effect else {
             return;
@@ -74,7 +101,39 @@ impl WindowHost {
                 self.dirty = true;
                 self.request_frame();
             }
+            OwnedQuickEffect::CopyFile { path, is_dir } => {
+                self.copy_file_with_feedback(&path, is_dir);
+            }
         }
+    }
+
+    /// 右键菜单与 `Ctrl+C` 共用的文件本体复制反馈：与 `CopyPath` 同样保持面板展开以看清 Toast。
+    pub(super) fn copy_file_with_feedback(&mut self, path: &str, is_dir: bool) {
+        if !Path::new(path).exists() {
+            logger::warn(&format!("复制文件目标不存在: {}", logger::redact_path(path)));
+            self.show_toast(i18n::texts(self.app.ui_lang).toast_file_missing);
+        } else {
+            match launcher::copy_file_to_clipboard(self.hwnd, path) {
+                Ok(()) => {
+                    logger::info(&format!(
+                        "已复制文件对象到剪贴板: {}",
+                        logger::redact_path(path)
+                    ));
+                    let t = i18n::texts(self.app.ui_lang);
+                    self.show_toast(if is_dir {
+                        t.toast_folder_copied
+                    } else {
+                        t.toast_file_copied
+                    });
+                }
+                Err(err) => {
+                    logger::warn(&err);
+                    self.show_toast(i18n::texts(self.app.ui_lang).toast_copy_file_failed);
+                }
+            }
+        }
+        self.dirty = true;
+        self.request_frame();
     }
 
     fn quick_action_app_id(&self) -> Option<String> {
@@ -105,7 +164,7 @@ impl WindowHost {
         }
     }
 
-    fn quick_action_target(&self) -> Option<QuickTarget<'_>> {
+    fn quick_action_target(&self, action: QuickAction) -> Option<QuickTarget<'_>> {
         if self.app.is_search_active() {
             if let Some(app) = self.app.selected_search_app() {
                 return Some(QuickTarget::App {
@@ -123,7 +182,8 @@ impl WindowHost {
         }
         if !self.app.is_expanded
             || !self.app.is_visible()
-            || self.app.needs_interactive_top_bar()
+            || (self.app.needs_interactive_top_bar()
+                && !(action == QuickAction::CopyFile && self.app.is_popover_filter_active()))
         {
             return None;
         }
@@ -144,6 +204,14 @@ impl WindowHost {
             }
             HitTarget::PopoverFileRow(idx) => {
                 let item = self.app.popover_items.get(*idx)?;
+                if action == QuickAction::CopyFile
+                    && !self
+                        .app
+                        .open_folder_spec()
+                        .is_some_and(|f| f.kind == FolderKind::Directory)
+                {
+                    return None;
+                }
                 Some(QuickTarget::PopoverFile {
                     path: &item.path,
                     is_dir: item.is_dir,

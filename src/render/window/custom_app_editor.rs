@@ -2,6 +2,7 @@
 
 use super::WindowHost;
 use crate::core::config;
+use crate::core::custom_target::{parse_allowed_uri, redact_target_for_log};
 use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::i18n;
 use crate::core::logger;
@@ -23,6 +24,14 @@ impl WindowHost {
             ContextMenuAction::EditAppAliases => self.open_alias_editor_for(name),
             ContextMenuAction::EditCustomArgs => {
                 self.open_custom_args_editor_for_target(app_id, name, target);
+            }
+            ContextMenuAction::EditCustomLink => {
+                let saved = self.saved_config_for_mutation();
+                if let Some(idx) =
+                    saved.find_custom_app_index_for_entry(app_id.unwrap_or(""), name, target)
+                {
+                    self.open_custom_link_editor(Some(idx));
+                }
             }
             ContextMenuAction::SetCustomWorkingDir => {
                 self.pick_custom_working_dir_for_target(app_id, name, target);
@@ -64,6 +73,99 @@ impl WindowHost {
         self.enter_interactive_focus();
         self.dirty = false;
         self.render();
+        self.request_frame();
+    }
+
+    /// 打开白名单链接编辑器（新增时 `edit_index = None`，编辑已有项时按索引预填名称与 URI）。
+    pub(super) fn open_custom_link_editor(&mut self, edit_index: Option<usize>) {
+        let saved = self.saved_config_for_mutation();
+        let (name, uri) = match edit_index.and_then(|idx| saved.custom_apps.get(idx)) {
+            Some(entry) if entry.allowed_uri_scheme().is_some() => {
+                (entry.name.trim().to_string(), entry.path.trim().to_string())
+            }
+            Some(_) => return,
+            None => (String::new(), String::new()),
+        };
+        if !self.app.is_visible() {
+            let mon_idx = self.monitor_under_cursor();
+            self.show_panel_interactive(mon_idx, true);
+        }
+        self.app.enter_custom_link_editor(edit_index, &name, &uri);
+        self.enter_interactive_focus();
+        self.dirty = false;
+        self.render();
+        self.request_frame();
+    }
+
+    /// 提交白名单链接编辑：非法协议只提示并记日志，绝不写入脏配置。
+    pub(super) fn commit_custom_link(&mut self) {
+        let Some((edit_index, name, uri)) = self.app.take_custom_link_submission() else {
+            return;
+        };
+        let t = i18n::texts(self.app.ui_lang);
+        let Ok((_, normalized)) = parse_allowed_uri(&uri) else {
+            logger::warn(&format!(
+                "拒绝非法自定义链接: {}",
+                redact_target_for_log(&uri)
+            ));
+            self.show_toast(t.toast_invalid_link);
+            self.exit_interactive_focus(true);
+            self.dirty = true;
+            self.request_frame();
+            return;
+        };
+        let mut cfg = self.saved_config_for_mutation();
+        let result = if let Some(idx) = edit_index {
+            let duplicate = cfg.custom_apps.iter().enumerate().any(|(i, c)| {
+                i != idx
+                    && parse_allowed_uri(&c.path)
+                        .ok()
+                        .map(|(_, n)| n)
+                        .as_deref()
+                        == Some(normalized.as_str())
+            });
+            if duplicate {
+                Err("该链接已存在".to_string())
+            } else if let Some(entry) = cfg.custom_apps.get_mut(idx) {
+                if entry.allowed_uri_scheme().is_none() {
+                    Err("仅可编辑白名单链接".to_string())
+                } else {
+                    if !name.is_empty() {
+                        entry.name = name.clone();
+                    }
+                    entry.path = normalized.clone();
+                    entry.args = None;
+                    entry.working_dir = None;
+                    entry.run_as_admin = false;
+                    Ok(())
+                }
+            } else {
+                Err("目标不存在".to_string())
+            }
+        } else {
+            cfg.add_custom_link(name, &normalized, false)
+        };
+        match result {
+            Ok(()) => {
+                logger::info(&format!(
+                    "{}白名单链接: {}",
+                    if edit_index.is_some() { "更新" } else { "添加" },
+                    redact_target_for_log(&normalized)
+                ));
+                self.persist_and_rescan(cfg);
+                self.show_toast(if edit_index.is_some() {
+                    t.toast_custom_link_updated
+                } else {
+                    t.toast_custom_link_added
+                });
+            }
+            Err(_) => {
+                logger::warn("白名单链接提交被拒绝（重复或目标无效）");
+                self.show_toast(t.toast_link_exists);
+            }
+        }
+        self.exit_interactive_focus(true);
+        self.dirty = true;
         self.request_frame();
     }
 

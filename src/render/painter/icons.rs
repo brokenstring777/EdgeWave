@@ -2,6 +2,9 @@ use super::helpers::{draw_pill, draw_text_with_shadow, SharedBrush};
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
+mod uri_placeholder;
+pub(super) use uri_placeholder::draw_uri_placeholder_icon;
+
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_GRADIENT_STOP, D2D_POINT_2F, D2D_RECT_F,
 };

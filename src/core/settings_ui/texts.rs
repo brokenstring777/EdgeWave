@@ -97,6 +97,9 @@ define_settings_texts! {
 
     p2_sec_custom: ("自定义快捷方式", "Custom Shortcuts"),
     p2_add_shortcut: ("添加快捷方式...", "Add Shortcut..."),
+    p2_add_link: ("添加链接...", "Add Link..."),
+    p2_custom_edit_link: ("编辑链接", "Edit link"),
+    p2_badge_link: ("链接", "Link"),
     p2_custom_empty: ("暂无自定义快捷方式", "No custom shortcuts yet"),
     p2_path_ok: ("正常", "OK"),
     p2_path_missing: ("路径失效", "Missing"),
