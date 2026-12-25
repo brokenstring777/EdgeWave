@@ -5,8 +5,8 @@ use crate::core::layout::{clamp_rail_wave_offset, PanelSide, ROW_TEXT_RIGHT_PAD_
 use crate::core::model::RectF;
 use crate::core::wave_physics::{RAIL_COUNT, RAIL_LABELS};
 
-pub const RAIL_BUBBLE_DIAMETER_DIP: f32 = 28.0;
-pub const RAIL_BUBBLE_RADIUS_DIP: f32 = 14.0;
+pub const RAIL_BUBBLE_DIAMETER_DIP: f32 = 32.0;
+pub const RAIL_BUBBLE_RADIUS_DIP: f32 = 16.0;
 const RAIL_BUBBLE_CORRIDOR_PAD_DIP: f32 = 3.0;
 pub const RAIL_BUBBLE_SCALE_MIN: f32 = 0.84;
 const RAIL_BUBBLE_Y_FOLLOW_RATE: f32 = 24.0;
@@ -163,7 +163,7 @@ impl RailBubbleState {
     }
 }
 
-/// 计算 28×28 DIP 轻量化气泡矩形（默认使用气泡开启态的统一间距）。
+/// 计算 32×32 DIP 轻量化气泡矩形（默认使用气泡开启态的统一间距）。
 #[cfg(test)]
 pub fn compute_rail_bubble_rect(
     rail_rect: RectF,
@@ -184,7 +184,7 @@ pub fn compute_rail_bubble_rect(
     )
 }
 
-/// 按统一 `rail_list_gap_dip` 计算 28×28 DIP 气泡矩形：
+/// 按统一 `rail_list_gap_dip` 计算 32×32 DIP 气泡矩形：
 /// 左侧居中在字母轨与列表之间的独立走廊 `[rail_right+3+r, list_x-3-r]`；
 /// 右侧居中落在行尾文字安全界 `text_rect.right` 与 `rail_left` 之间的空白带。
 pub fn compute_rail_bubble_rect_with_gap(

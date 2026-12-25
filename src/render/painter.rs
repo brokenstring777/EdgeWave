@@ -135,7 +135,7 @@ pub fn render_launcher_frame(
             if let Some(pop) = &app.layout.popover {
                 drawn_bitmaps += draw_popover(ctx, &sb, app, pop, palette, text, bitmaps, panel_alpha, true);
             }
-            draw_micro_ui_overlays(ctx, &sb, app, palette, text, panel_alpha);
+            draw_micro_ui_overlays(ctx, &sb, app, palette, text, panel_alpha, true);
             if let Some(ob) = &app.onboarding_layout {
                 draw_onboarding_card(ctx, &sb, app, ob, palette, text, panel_alpha);
             }
@@ -230,7 +230,7 @@ fn draw_launcher_single_pass(
             drawn_bitmaps += draw_popover(ctx, sb, app, pop, palette, text, bitmaps, eff_alpha, false);
         }
 
-        draw_micro_ui_overlays(ctx, sb, app, palette, text, eff_alpha);
+        draw_micro_ui_overlays(ctx, sb, app, palette, text, eff_alpha, false);
 
         if let Some(ob) = &app.onboarding_layout {
             draw_onboarding_card(ctx, sb, app, ob, palette, text, eff_alpha);

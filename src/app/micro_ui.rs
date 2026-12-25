@@ -248,7 +248,7 @@ mod tests {
         assert!((app.rail_bubble_alpha() - 1.0).abs() < 1e-4);
         let rect = app.rail_bubble_rect().expect("scrubbing bubble");
         assert_eq!(app.rail_bubble.label(), "W");
-        assert!((rect.w - 28.0).abs() < 1e-4);
+        assert!((rect.w - 32.0).abs() < 1e-4);
         assert!(!app.tick(0.016));
 
         app.wave.on_leave_rail();

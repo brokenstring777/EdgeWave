@@ -14,16 +14,16 @@ fn rail(side: PanelSide) -> RectF {
 fn rail_bubble_mirrors_geometry_and_syncs_wave_offset() {
     let left_mid = compute_rail_bubble_rect(rail(PanelSide::Left), 400.0, 0.0, PanelSide::Left, 360.0, 800.0);
     let right_mid = compute_rail_bubble_rect(rail(PanelSide::Right), 400.0, 0.0, PanelSide::Right, 360.0, 800.0);
-    assert!((left_mid.w - 28.0).abs() < 1e-4 && (left_mid.h - 28.0).abs() < 1e-4);
-    assert!((left_mid.x + left_mid.w * 0.5 - 61.0).abs() < 1e-4);
-    assert!((right_mid.x + right_mid.w * 0.5 - 299.0).abs() < 1e-4);
-    assert!((left_mid.y - 386.0).abs() < 1e-4);
-    assert!((right_mid.y - 386.0).abs() < 1e-4);
+    assert!((left_mid.w - 32.0).abs() < 1e-4 && (left_mid.h - 32.0).abs() < 1e-4);
+    assert!((left_mid.x + left_mid.w * 0.5 - 63.0).abs() < 1e-4);
+    assert!((right_mid.x + right_mid.w * 0.5 - 297.0).abs() < 1e-4);
+    assert!((left_mid.y - 384.0).abs() < 1e-4);
+    assert!((right_mid.y - 384.0).abs() < 1e-4);
 
     let left = compute_rail_bubble_rect(rail(PanelSide::Left), 400.0, 6.0, PanelSide::Left, 360.0, 800.0);
     let right = compute_rail_bubble_rect(rail(PanelSide::Right), 400.0, -6.0, PanelSide::Right, 360.0, 800.0);
-    assert!((left.x + left.w * 0.5 - 61.0).abs() < 1e-4);
-    assert!((right.x + right.w * 0.5 - 299.0).abs() < 1e-4);
+    assert!((left.x + left.w * 0.5 - 63.0).abs() < 1e-4);
+    assert!((right.x + right.w * 0.5 - 297.0).abs() < 1e-4);
 }
 
 fn rects_overlap(a: RectF, b: RectF) -> bool {

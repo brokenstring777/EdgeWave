@@ -98,3 +98,30 @@ fn visible_refresh_matrix_enforces_privacy_and_hides_before_capture() {
         RefreshBackdropAction::RedrawOnly
     );
 }
+
+#[test]
+fn force_recapture_refreshes_visible_backdrop_in_place_and_respects_allows_guard() {
+    // force_recapture = true 时即使已有底图，effective_has_backdrop 也归零，不再早退 RedrawOnly
+    let force_recapture = true;
+    let has_backdrop = true;
+    let effective_has_backdrop = !force_recapture && has_backdrop;
+    assert!(!effective_has_backdrop);
+    for density in [GlassDensity::Balanced, GlassDensity::Crystal] {
+        assert!(density.allows_backdrop_capture());
+        assert_eq!(
+            decide_visible_refresh(true, true, true, true, effective_has_backdrop),
+            RefreshBackdropAction::HideFlushCaptureRenderShow,
+            "density={density:?} 应原地重抓更新底图"
+        );
+    }
+    assert_eq!(
+        decide_visible_refresh(
+            true,
+            true,
+            GlassDensity::Minimal.allows_backdrop_capture(),
+            true,
+            effective_has_backdrop,
+        ),
+        RefreshBackdropAction::ClearAndRedraw
+    );
+}

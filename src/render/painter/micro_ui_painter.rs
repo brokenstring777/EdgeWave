@@ -19,9 +19,10 @@ pub(super) unsafe fn draw_micro_ui_overlays(
     palette: Palette,
     text: &TextCache,
     panel_alpha: f32,
+    use_d3d_glass: bool,
 ) {
     draw_list_scroll_cue(ctx, sb, app, palette, panel_alpha);
-    draw_rail_bubble(ctx, sb, app, palette, text, panel_alpha);
+    draw_rail_bubble(ctx, sb, app, palette, text, panel_alpha, use_d3d_glass);
 }
 
 unsafe fn draw_list_scroll_cue(
@@ -55,6 +56,7 @@ unsafe fn draw_rail_bubble(
     palette: Palette,
     text: &TextCache,
     panel_alpha: f32,
+    use_d3d_glass: bool,
 ) {
     let alpha = app.rail_bubble_alpha();
     if alpha <= RAIL_BUBBLE_MIN_ALPHA {
@@ -74,19 +76,29 @@ unsafe fn draw_rail_bubble(
         ctx.SetTransform(&xform);
     }
 
-    // 轻量化磨砂圆底 + 极细描边（不使用厚白边重玻璃圈，零抓屏零着色器编译）。
-    let (fill, border) = if density == GlassDensity::Minimal {
-        (
-            with_alpha(palette.pill_fill_hover, paint_alpha * 0.88),
-            with_alpha(palette.pill_border, paint_alpha * 0.42),
-        )
-    } else {
-        (
-            with_alpha(palette.glass_bottom, paint_alpha * 0.82),
-            with_alpha(palette.pill_border, paint_alpha * 0.36),
-        )
-    };
-    draw_pill(ctx, sb, d2d_rect, RAIL_BUBBLE_RADIUS_DIP, fill, Some(border));
+    // 有底图时圆底已由 Pass 1 投影 + Pass 2 D3D11 液态玻璃水珠绘制，这里只保留同变换的居中字母。
+    if !use_d3d_glass {
+        if density == GlassDensity::Minimal {
+            draw_pill(
+                ctx,
+                sb,
+                d2d_rect,
+                RAIL_BUBBLE_RADIUS_DIP,
+                with_alpha(palette.pill_fill_hover, paint_alpha * 0.85),
+                Some(with_alpha(palette.pill_border, paint_alpha * 0.42)),
+            );
+        } else {
+            super::surfaces::draw_liquid_glass_pill(
+                ctx,
+                sb,
+                d2d_rect,
+                RAIL_BUBBLE_RADIUS_DIP,
+                palette,
+                paint_alpha,
+                app.cursor_dip,
+            );
+        }
+    }
 
     draw_text_with_shadow(
         ctx,
@@ -95,7 +107,7 @@ unsafe fn draw_rail_bubble(
         &text.rail_bubble,
         d2d_rect,
         with_alpha(palette.text_primary, paint_alpha * 0.98),
-        with_alpha(palette.text_shadow, paint_alpha * 0.46),
+        with_alpha(palette.text_shadow, paint_alpha * 0.42),
     );
     if scaled {
         let id = identity_matrix();

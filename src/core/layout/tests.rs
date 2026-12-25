@@ -484,8 +484,8 @@ fn clamp_vertical_safe_insets_shrinks_popover_and_clamps_scroll_when_both_edges_
 fn effective_rail_list_gap_and_app_group_manage_button_work_cleanly() {
     assert!((effective_rail_list_gap_dip(PanelSide::Left, false) - 14.0).abs() < 1e-4);
     assert!((effective_rail_list_gap_dip(PanelSide::Right, false) - 14.0).abs() < 1e-4);
-    assert!((effective_rail_list_gap_dip(PanelSide::Right, true) - 16.0).abs() < 1e-4);
-    assert!((effective_rail_list_gap_dip(PanelSide::Left, true) - 34.0).abs() < 1e-4);
+    assert!((effective_rail_list_gap_dip(PanelSide::Right, true) - 20.0).abs() < 1e-4);
+    assert!((effective_rail_list_gap_dip(PanelSide::Left, true) - 38.0).abs() < 1e-4);
 
     let pop = PopoverInput {
         folder_id: "grp1",

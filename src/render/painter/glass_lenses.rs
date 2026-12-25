@@ -5,6 +5,7 @@ use super::helpers::{
 use crate::app::AppState;
 use crate::core::context_menu::ContextMenuState;
 use crate::core::layout::HitTarget;
+use crate::core::micro_ui::RAIL_BUBBLE_MIN_ALPHA;
 use crate::core::qyin_glass::GlassDensity;
 use crate::core::smooth_motion::transform_rect_around;
 use crate::render::glass_renderer::GlassLensDraw;
@@ -335,6 +336,29 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         }
     }
 
+    // 7. 字母轨滑选悬浮气泡：同源液态玻璃水珠（缩放矩形与 D2D 文字 scale_around 锁步）
+    let bubble_alpha = app.rail_bubble_alpha();
+    if bubble_alpha > RAIL_BUBBLE_MIN_ALPHA {
+        if let Some(rect) = app.rail_bubble_rect() {
+            let bubble_scale = app.rail_bubble.scale(reduced);
+            let cx = rect.x + rect.w * 0.5;
+            let cy = rect.y + rect.h * 0.5;
+            let scaled_rect = transform_rect_around(rect, cx, cy, bubble_scale, 0.0);
+            let mut bl = GlassLensDraw::button(scaled_rect, scaled_rect.h * 0.5);
+            bl.power = 0.22;
+            bl.opacity = bubble_alpha;
+            if let Some((mx, my)) = app.cursor_dip.filter(|_| !reduced) {
+                bl.light = (
+                    ((mx - (scaled_rect.x + scaled_rect.w * 0.5)) / (scaled_rect.w * 0.5).max(1.0))
+                        .clamp(-1.0, 1.0),
+                    ((my - (scaled_rect.y + scaled_rect.h * 0.5)) / (scaled_rect.h * 0.5).max(1.0))
+                        .clamp(-1.0, 1.0),
+                );
+            }
+            lenses.push(bl);
+        }
+    }
+
     lenses
 }
 
@@ -410,3 +434,7 @@ pub(super) unsafe fn draw_glass_shadow(
         ctx.PopAxisAlignedClip();
     }
 }
+
+#[cfg(test)]
+#[path = "glass_lenses_tests.rs"]
+mod tests;

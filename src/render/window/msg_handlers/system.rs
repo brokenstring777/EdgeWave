@@ -19,13 +19,13 @@ pub(super) unsafe fn handle_display_change(hwnd: HWND) -> LRESULT {
             host.last_region_rects.clear();
             host.last_interactive_rects.clear();
             host.last_region_origin = None;
-            if let Some(glass) = &mut host.glass {
-                glass.clear_backdrop();
-            }
             host.sync_panel_geometry(false, None);
             if host.app.effective_glass_density().allows_backdrop_capture() {
-                host.refresh_backdrop_if_visible();
+                let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
             } else {
+                if let Some(glass) = &mut host.glass {
+                    glass.clear_backdrop();
+                }
                 host.dirty = true;
                 host.request_frame();
             }
@@ -132,13 +132,13 @@ pub(super) unsafe fn handle_dpi_changed(hwnd: HWND) -> LRESULT {
             host.last_region_rects.clear();
             host.last_interactive_rects.clear();
             host.last_region_origin = None;
-            if let Some(glass) = &mut host.glass {
-                glass.clear_backdrop();
-            }
             host.sync_panel_geometry(false, None);
             if host.app.effective_glass_density().allows_backdrop_capture() {
-                host.refresh_backdrop_if_visible();
+                let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
             } else {
+                if let Some(glass) = &mut host.glass {
+                    glass.clear_backdrop();
+                }
                 host.dirty = true;
                 host.request_frame();
             }
