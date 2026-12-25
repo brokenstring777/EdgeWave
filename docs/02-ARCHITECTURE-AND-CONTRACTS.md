@@ -6,7 +6,7 @@
 
 ## 一、极简依赖锁定（`Cargo.toml`）
 
-整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **2.76 MiB**（`v1.4.0` 正式包 `2,896,384` 字节）；静默内存原定目标约 **10–20 MB 未达成**——`v1.4.0` 实测隐藏冷启动静置工作集约 **62.11 MiB**（私有约 **59.99 MiB**），12.001 s CPU 时间增量 `31.25 ms`（2 个 15.625 ms 记账 tick，单核 `0.2604%`、16 逻辑核整机 `0.01627%`，为记账粒度实测，不等同于绝对 0% CPU/GPU），以 README「实测性能」为准：
+整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.04 MiB**（`v1.5.0` 正式包 `3,187,712` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay，`v1.5.0` 实测隐藏冷启动静置工作集压降至约 **33.70 MiB**（私有约 **8.94 MiB**，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降 `45.74%` / `85.10%`），`11.986 s` CPU 时间增量 `0.000 ms`（低于 15.625 ms 记账粒度、0 tick，理论单核上限 `<0.130%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `362–393 ms`、展开后工作集约 `107.00 MiB`，以 README「实测性能」为准：
 
 ```toml
 [package]
@@ -277,7 +277,7 @@ edgewave/
 - **纯 Win32 外部拖放（M4）**：`core/drop_import.rs`（纯逻辑）与 `render/window/drop_files.rs`（`WM_DROPFILES` 接线）实现零 OLE COM 的文件/目录/程序导入，单批上限 64 项与去重；拖目录建弹出文件夹，拖程序加快捷方式或幂等加入虚拟分组，仅在本地读取拖入路径并幂等写回本地配置。
 - **隐藏冷启动延迟 GPU 初始化（M6）**：`render/window/graphics_init.rs` 将 `DCompDevice`、`DirectWrite TextCache` 与 `ScrimOverlay` 延后至首次展开或进入空桌面欣赏态一次性建到位，隐藏冷启动不预建 GPU 资源。
 - **便携模式路径单一真源（M12）**：`core/paths.rs` 统一判定 exe 同目录是否存在普通文件 `portable.flag`，存在时将配置 / 备份 / 图标缓存 / 日志 / 最近启动统一收口至 `./data`，其余路径解析均经该单一真源。
-- **目录原地钻取与异步防串台（M10 / M13）**：`core/popover_nav.rs` 维护子目录返回栈与单调递增 `request_id`，后台目录读取回调携带原始 `request_id`，过期响应直接丢弃；`app/popover_nav.rs` 与 `core/layout/insets.rs`、`render/painter/popover_header.rs` 承接左键/回车钻取、`Shift+点击`/`Shift+Enter` 在资源管理器打开、`Backspace`/`Alt+←` 逐级回退、底部悬停详情微条（`core/popover_meta.rs`）与顶栏原地排序。
+- **目录原地钻取与异步防串台（M10 / M13）**：`core/popover_nav.rs` 维护子目录返回栈，`app/popover_nav.rs` 维护单调递增 `request_id`，后台目录读取回调携带原始 `request_id`，过期响应直接丢弃；`app/popover_nav.rs` 与 `core/layout/insets.rs`、`render/painter/popover_header.rs` 承接左键/回车钻取、`Shift+点击`/`Shift+Enter` 在资源管理器打开、`Backspace`/`Alt+←` 逐级回退、底部悬停详情微条（`core/popover_meta.rs`）与顶栏原地排序。
 - **场景工作区错峰齐发（M8 / M7）**：`core/workspace_launch.rs` 与 `render/window/workspace_launch.rs` 以 120ms 错峰定时器齐发虚拟分组（上限 12 项，联动已运行切回与 Shift 全开）；`app/pointer/middle_click.rs` 与 `render/painter/top_bar_painter/pin_button.rs` 承载鼠标中键强制新开实例与纯运行态临时钉住面板（不写盘）。
 - **搜索分段高亮与瞬开（M11 / M16 / M18）**：`core/search_highlight.rs` 计算统一拼音 / UTF-16 分段区间，`render/painter/search_highlight_painter.rs` 配合 DirectWrite 分段着色，`Ctrl+1..9` 瞬开对应结果；`core/popover_filter.rs` / `app/popover_filter.rs` / `render/painter/popover_filter_painter.rs` 提供弹出层原地即时快筛（放大镜微钮 / `Ctrl+F` / `/`，兼容 IME）；`core/shortcut_help.rs` / `app/shortcut_help.rs` / `render/painter/shortcut_help_painter.rs` 提供原生 `F1` / `?` 速查浮层。
 - **动效、密度与构图（M1 / M9 / M14 / M15）**：`core/smooth_motion.rs` 与 `app/motion.rs` 实现惯性阻尼平滑滚动、120ms 收起退场与中断回弹、`0.05px` 停帧收敛（D3D11 折射与 D2D 像素级锁步）；`ListDensity` Cozy（42 DIP）/ Compact（36 DIP）与 `AmbientPosition` Edge / Center / Opposite 在设置面板实时预览、零重扫。
