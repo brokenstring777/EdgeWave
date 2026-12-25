@@ -72,6 +72,7 @@ impl WindowHost {
         self.cancel_record_done_timer();
         self.cancel_toast_dismiss_timer();
         self.cancel_list_scroll_cue_timer();
+        self.notify_visible_for_gpu_hibernation();
         self.set_window_activatable(false);
         self.active_monitor = monitor::primary_index(&self.monitors);
         self.snap_palette_for_active_monitor();
@@ -106,6 +107,13 @@ impl WindowHost {
     }
 
     pub(in crate::render::window) fn hide_ambient(&mut self) {
+        self.hide_ambient_internal(false);
+    }
+
+    pub(in crate::render::window) fn hide_ambient_internal(
+        &mut self,
+        suppress_gpu_hibernation: bool,
+    ) {
         if !self.app.is_ambient {
             return;
         }
@@ -134,8 +142,16 @@ impl WindowHost {
             glass.clear_backdrop();
         }
         self.snap_palette_transition_to_target();
-        if let Some(dev) = &mut self.device {
-            dev.shrink_for_hidden();
+        if !suppress_gpu_hibernation {
+            let lost = self
+                .device
+                .as_mut()
+                .is_some_and(crate::render::dcomp_device::DCompDevice::shrink_for_hidden);
+            if lost {
+                self.teardown_graphics_pipeline("欣赏态收起缩容设备丢失");
+            } else {
+                self.notify_hidden_for_gpu_hibernation();
+            }
         }
     }
 }

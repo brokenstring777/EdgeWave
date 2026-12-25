@@ -3,14 +3,19 @@ mod pointer;
 mod system;
 
 use super::host_lifecycle::{
-    host_slot_ptr, try_borrow_host, HostSlot, DEFERRED_DISPLAY_CHANGE, DEFERRED_REPAINT,
-    DEFERRED_SETTING_CHANGE, DEFERRED_WAKE,
+    host_slot_ptr, try_borrow_host, HostSlot, DEFERRED_DISPLAY_CHANGE, DEFERRED_POWER_RESUME,
+    DEFERRED_POWER_STATUS, DEFERRED_POWER_SUSPEND, DEFERRED_REPAINT, DEFERRED_SESSION_LOCK,
+    DEFERRED_SESSION_UNLOCK, DEFERRED_SETTING_CHANGE, DEFERRED_WAKE,
 };
 use super::{
     WindowHost, HOTKEY_ID_SEARCH, TIMER_LIVE_BACKDROP, TIMER_SMOKE_EXIT, TIMER_WALLPAPER_POLL,
     WM_APP_SHOW_EXISTING, WM_APP_TRAY, WM_APP_WAKE, WM_MOUSELEAVE,
 };
 use crate::platform::monitor;
+use crate::platform::session_watch::{
+    PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND, PBT_APMSUSPEND,
+    WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, UnregisterHotKey};
@@ -24,11 +29,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_NULL, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR,
     WM_SYSKEYDOWN, WM_TIMER,
 };
-
-/// Win32 电源广播消息（本地定义常量，避免为单一常量改动 `windows` crate 的 feature 集合）。
-const WM_POWERBROADCAST: u32 = 0x0218;
-/// `PBT_APMPOWERSTATUSCHANGE`：系统电源状态（插电 / 电池 / 节能模式）发生变化。
-const PBT_APMPOWERSTATUSCHANGE: usize = 0x000A;
 
 unsafe fn handle_reentrant_message(
     hwnd: HWND,
@@ -48,6 +48,29 @@ unsafe fn handle_reentrant_message(
         }
         WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
             (*slot).mark_deferred(DEFERRED_SETTING_CHANGE);
+            LRESULT(0)
+        }
+        WM_POWERBROADCAST => match wparam.0 {
+            PBT_APMPOWERSTATUSCHANGE => {
+                (*slot).mark_deferred(DEFERRED_POWER_STATUS);
+                LRESULT(1)
+            }
+            PBT_APMSUSPEND => {
+                (*slot).mark_deferred(DEFERRED_POWER_SUSPEND);
+                LRESULT(1)
+            }
+            PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => {
+                (*slot).mark_deferred(DEFERRED_POWER_RESUME);
+                LRESULT(1)
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        },
+        WM_WTSSESSION_CHANGE => {
+            match wparam.0 {
+                WTS_SESSION_LOCK => (*slot).mark_deferred(DEFERRED_SESSION_LOCK),
+                WTS_SESSION_UNLOCK => (*slot).mark_deferred(DEFERRED_SESSION_UNLOCK),
+                _ => {}
+            }
             LRESULT(0)
         }
         WM_DPICHANGED => {
@@ -127,6 +150,8 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 host.cancel_toast_dismiss_timer();
                 host.cancel_list_scroll_cue_timer();
                 host.cancel_workspace_launch_timer();
+                host.cancel_gpu_hibernate_timer();
+                host.session_watch = None;
                 host.unlock_drag_auto_hide();
                 if host.wallpaper_poll_running {
                     let _ = KillTimer(hwnd, TIMER_WALLPAPER_POLL);
@@ -219,17 +244,43 @@ pub(super) unsafe extern "system" fn wnd_proc(
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_DISPLAYCHANGE => system::handle_display_change(hwnd),
-        WM_POWERBROADCAST => {
-            if wparam.0 == PBT_APMPOWERSTATUSCHANGE {
+        WM_POWERBROADCAST => match wparam.0 {
+            PBT_APMPOWERSTATUSCHANGE => {
                 if let Some(mut host) = try_borrow_host(hwnd) {
                     host.refresh_power_status();
                 }
-                // Win32 规范：处理完 PBT_APMPOWERSTATUSCHANGE 必须返回 TRUE。
+                // Win32 规范：处理完电源广播子事件必须返回 TRUE。
                 LRESULT(1)
-            } else {
-                // 其余电源广播子事件交回默认窗口过程，避免误吞其它电源消息。
-                DefWindowProcW(hwnd, msg, wparam, lparam)
             }
+            PBT_APMSUSPEND => {
+                if let Some(mut host) = try_borrow_host(hwnd) {
+                    host.on_session_lock_or_suspend("系统挂起");
+                }
+                LRESULT(1)
+            }
+            PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => {
+                if let Some(mut host) = try_borrow_host(hwnd) {
+                    host.on_power_resume();
+                }
+                LRESULT(1)
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        },
+        WM_WTSSESSION_CHANGE => {
+            match wparam.0 {
+                WTS_SESSION_LOCK => {
+                    if let Some(mut host) = try_borrow_host(hwnd) {
+                        host.on_session_lock_or_suspend("系统锁屏");
+                    }
+                }
+                WTS_SESSION_UNLOCK => {
+                    if let Some(mut host) = try_borrow_host(hwnd) {
+                        host.on_session_unlock();
+                    }
+                }
+                _ => {}
+            }
+            LRESULT(0)
         }
         WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
             system::handle_setting_change(hwnd, msg, wparam)

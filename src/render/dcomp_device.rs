@@ -1,5 +1,6 @@
 use crate::core::logger;
-use windows::core::Interface;
+use std::fmt;
+use windows::core::{IUnknown, Interface, HRESULT};
 use windows::Win32::Foundation::{BOOL, D2DERR_RECREATE_TARGET, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
@@ -32,23 +33,53 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
 
+/// SwapChain / 后台缓冲 Resize 失败详情，精确区分普通失败与设备丢失。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResizeError {
+    pub message: String,
+    pub device_lost: bool,
+}
+
+impl ResizeError {
+    pub(crate) fn from_win_err(context: &str, err: &windows::core::Error) -> Self {
+        Self {
+            message: format!("{context}: {err}"),
+            device_lost: DCompDevice::is_device_lost(err),
+        }
+    }
+
+    pub(crate) fn other(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            device_lost: false,
+        }
+    }
+}
+
+impl fmt::Display for ResizeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
 pub struct DCompDevice {
-    d3d_device: ID3D11Device,
-    d3d_ctx: ID3D11DeviceContext,
-    _dxgi_device: IDXGIDevice,
-    _d2d_factory: ID2D1Factory1,
-    _d2d_device: ID2D1Device,
-    d2d_ctx: ID2D1DeviceContext,
-    swap_chain: IDXGISwapChain1,
-    _dcomp_device: IDCompositionDevice,
-    _dcomp_target: IDCompositionTarget,
-    _dcomp_visual: IDCompositionVisual,
+    // 按依赖逆序排列字段：Drop::drop 先有序解绑，再先释子视图/目标/SwapChain，最后释设备。
     target_bitmap: Option<ID2D1Bitmap1>,
     backbuffer_rtv: Option<ID3D11RenderTargetView>,
-    hwnd: HWND,
+    _dcomp_target: IDCompositionTarget,
+    _dcomp_visual: IDCompositionVisual,
+    _dcomp_device: IDCompositionDevice,
+    swap_chain: IDXGISwapChain1,
+    d2d_ctx: ID2D1DeviceContext,
+    _d2d_device: ID2D1Device,
+    _d2d_factory: ID2D1Factory1,
+    _dxgi_device: IDXGIDevice,
+    d3d_ctx: ID3D11DeviceContext,
+    d3d_device: ID3D11Device,
     width_px: u32,
     height_px: u32,
     dpi: f32,
+    composition_detached: bool,
 }
 
 impl DCompDevice {
@@ -124,24 +155,24 @@ impl DCompDevice {
                 .map_err(|e| format!("DComp.Commit 失败: {e}"))?;
 
             let mut dev = Self {
-                d3d_device,
-                d3d_ctx,
-                _dxgi_device: dxgi_device,
-                _d2d_factory: d2d_factory,
-                _d2d_device: d2d_device,
-                d2d_ctx,
-                swap_chain,
-                _dcomp_device: dcomp_device,
-                _dcomp_target: dcomp_target,
-                _dcomp_visual: dcomp_visual,
                 target_bitmap: None,
                 backbuffer_rtv: None,
-                hwnd,
+                _dcomp_target: dcomp_target,
+                _dcomp_visual: dcomp_visual,
+                _dcomp_device: dcomp_device,
+                swap_chain,
+                d2d_ctx,
+                _d2d_device: d2d_device,
+                _d2d_factory: d2d_factory,
+                _dxgi_device: dxgi_device,
+                d3d_ctx,
+                d3d_device,
                 width_px,
                 height_px,
                 dpi,
+                composition_detached: false,
             };
-            dev.bind_backbuffer_with_dpi(dpi)?;
+            dev.bind_backbuffer_with_dpi(dpi).map_err(|e| e.message)?;
             Ok(dev)
         }
     }
@@ -180,7 +211,7 @@ impl DCompDevice {
         self.dpi
     }
 
-    pub fn resize(&mut self, width_px: u32, height_px: u32, dpi: f32) -> Result<(), String> {
+    pub fn resize(&mut self, width_px: u32, height_px: u32, dpi: f32) -> Result<(), ResizeError> {
         let width_px = width_px.max(1);
         let height_px = height_px.max(1);
         let dpi = dpi.max(96.0);
@@ -216,14 +247,17 @@ impl DCompDevice {
                 DXGI_FORMAT_UNKNOWN,
                 DXGI_SWAP_CHAIN_FLAG(0),
             ) {
-                let msg = format!("SwapChain.ResizeBuffers({width_px}x{height_px}) 失败: {err}");
-                logger::warn(&msg);
-                return Err(msg);
+                let resize_err = ResizeError::from_win_err(
+                    &format!("SwapChain.ResizeBuffers({width_px}x{height_px}) 失败"),
+                    &err,
+                );
+                logger::warn(&resize_err.message);
+                return Err(resize_err);
             }
         }
 
         // 仅在 bind_backbuffer_with_dpi 全部成功后才提交新尺寸与 DPI；
-        // 失败时保留旧尺寸记录且目标未绑定，使下一次同尺寸调用能真正重试，并在下次 render 触发既有设备重建。
+        // 失败时保留旧尺寸记录且目标未绑定，使下一次同尺寸调用能真正重试，并在下次 render 触发自愈重建。
         self.bind_backbuffer_with_dpi(dpi)?;
         self.width_px = width_px;
         self.height_px = height_px;
@@ -234,6 +268,12 @@ impl DCompDevice {
     pub fn present(&self) -> windows::core::Result<()> {
         // SAFETY: Present(1, 0) 同步显示器 VSync 提交帧。
         unsafe { self.swap_chain.Present(1, DXGI_PRESENT(0)).ok() }
+    }
+
+    /// 只读 COM 健康探针：在展开/唤醒/渲染前提前识别隐藏期间潜伏的驱动重置或设备丢失。
+    pub fn is_healthy(&self) -> bool {
+        // SAFETY: GetDeviceRemovedReason 为无副作用只读 COM 查询，返回 S_OK 表示设备健康。
+        unsafe { self.d3d_device.GetDeviceRemovedReason().is_ok() }
     }
 
     /// 清理驱动管线临时状态并提示 DXGI 回收可驱逐的 GPU 暂存内存。
@@ -249,60 +289,82 @@ impl DCompDevice {
         }
     }
 
-    /// 隐藏收起态将 SwapChain 安全缩至 1×1 并调用 `Trim`，真实释放后台缓冲与 GPU 临时内存。
-    pub fn shrink_for_hidden(&mut self) {
-        if self.width_px > 4 || self.height_px > 4 {
-            if let Err(err) = self.resize(1, 1, self.dpi) {
-                logger::warn(&format!("隐藏态缩容 SwapChain(1x1) 失败: {err}"));
-            }
-        }
-        self.trim_gpu_memory();
-    }
-
-    pub fn recreate(&mut self) -> Result<(), String> {
-        logger::warn("检测到图形设备丢失，正在重建 DirectComposition / Direct2D 设备");
-        // SAFETY: 重建前释放旧目标，确保原有 SwapChain 可干净卸载。
+    /// 有序解绑 D2D/D3D11 渲染目标与 DirectComposition 视觉树，并刷空暂存显存（幂等）。
+    ///
+    /// 必须在销毁旧设备并再次对同一 HWND 调用 `CreateTargetForHwnd` 之前执行，
+    /// 彻底规避旧 `IDCompositionTarget` 未解绑导致的 `0x88980800` 失败。
+    pub fn detach_composition(&mut self) {
+        // SAFETY: 先解除 D2D/D3D11 对后台缓冲的绑定并释放位图/RTV。
         unsafe {
             self.d2d_ctx.SetTarget(None);
             self.d3d_ctx.OMSetRenderTargets(None, None);
             drop(self.target_bitmap.take());
             drop(self.backbuffer_rtv.take());
         }
-        let rebuilt = Self::new(self.hwnd, self.width_px, self.height_px, self.dpi)?;
-        *self = rebuilt;
-        Ok(())
+        if self.composition_detached {
+            return;
+        }
+        self.composition_detached = true;
+        // SAFETY: 摘除视觉内容与根视觉节点并提交，使目标窗口脱离旧 DirectComposition Target。
+        unsafe {
+            let _ = self._dcomp_visual.SetContent(None::<&IUnknown>);
+            let _ = self._dcomp_target.SetRoot(None::<&IDCompositionVisual>);
+            let _ = self._dcomp_device.Commit();
+        }
+        self.trim_gpu_memory();
     }
 
-    pub fn is_device_lost(err: &windows::core::Error) -> bool {
+    /// 隐藏收起态将 SwapChain 安全缩至 1×1 并调用 `Trim`，真实释放后台缓冲与 GPU 临时内存。
+    /// 返回 `true` 表示缩容期间捕获到设备丢失，调用方应直接整管线卸载。
+    pub fn shrink_for_hidden(&mut self) -> bool {
+        let mut device_lost = false;
+        if self.width_px > 4 || self.height_px > 4 {
+            if let Err(err) = self.resize(1, 1, self.dpi) {
+                logger::warn(&format!("隐藏态缩容 SwapChain(1x1) 失败: {err}"));
+                device_lost = err.device_lost;
+            }
+        }
+        self.trim_gpu_memory();
+        device_lost
+    }
+
+    pub fn is_device_lost_code(code: HRESULT) -> bool {
         matches!(
-            err.code(),
+            code,
             D2DERR_RECREATE_TARGET | DXGI_ERROR_DEVICE_REMOVED | DXGI_ERROR_DEVICE_RESET
         )
     }
 
-    fn bind_backbuffer_with_dpi(&mut self, dpi: f32) -> Result<(), String> {
+    pub fn is_device_lost(err: &windows::core::Error) -> bool {
+        Self::is_device_lost_code(err.code())
+    }
+
+    fn bind_backbuffer_with_dpi(&mut self, dpi: f32) -> Result<(), ResizeError> {
         // SAFETY: 从当前 SwapChain 获取 0 号表面并同时绑定到 D2D1 DeviceContext 与 D3D11 RTV。
         unsafe {
             let surface: IDXGISurface = self.swap_chain.GetBuffer(0).map_err(|e| {
-                let msg = format!("SwapChain.GetBuffer(0) 失败: {e}");
-                logger::warn(&msg);
-                msg
+                let resize_err = ResizeError::from_win_err("SwapChain.GetBuffer(0) 失败", &e);
+                logger::warn(&resize_err.message);
+                resize_err
             })?;
             let tex: ID3D11Texture2D = self.swap_chain.GetBuffer(0).map_err(|e| {
-                let msg = format!("SwapChain.GetBuffer(0) Texture2D 失败: {e}");
-                logger::warn(&msg);
-                msg
+                let resize_err =
+                    ResizeError::from_win_err("SwapChain.GetBuffer(0) Texture2D 失败", &e);
+                logger::warn(&resize_err.message);
+                resize_err
             })?;
 
             let mut rtv: Option<ID3D11RenderTargetView> = None;
             self.d3d_device
                 .CreateRenderTargetView(&tex, None, Some(&mut rtv))
                 .map_err(|e| {
-                    let msg = format!("CreateRenderTargetView 失败: {e}");
-                    logger::warn(&msg);
-                    msg
+                    let resize_err = ResizeError::from_win_err("CreateRenderTargetView 失败", &e);
+                    logger::warn(&resize_err.message);
+                    resize_err
                 })?;
-            let rtv = require_rtv(rtv).inspect_err(|msg| logger::warn(msg))?;
+            let rtv = require_rtv(rtv)
+                .map_err(ResizeError::other)
+                .inspect_err(|err| logger::warn(&err.message))?;
 
             let props = D2D1_BITMAP_PROPERTIES1 {
                 pixelFormat: D2D1_PIXEL_FORMAT {
@@ -319,9 +381,10 @@ impl DCompDevice {
                 .d2d_ctx
                 .CreateBitmapFromDxgiSurface(&surface, Some(&props))
                 .map_err(|e| {
-                    let msg = format!("CreateBitmapFromDxgiSurface 失败: {e}");
-                    logger::warn(&msg);
-                    msg
+                    let resize_err =
+                        ResizeError::from_win_err("CreateBitmapFromDxgiSurface 失败", &e);
+                    logger::warn(&resize_err.message);
+                    resize_err
                 })?;
 
             self.d2d_ctx.SetTarget(&bitmap);
@@ -330,6 +393,12 @@ impl DCompDevice {
             self.backbuffer_rtv = Some(rtv);
             Ok(())
         }
+    }
+}
+
+impl Drop for DCompDevice {
+    fn drop(&mut self) {
+        self.detach_composition();
     }
 }
 
@@ -399,21 +468,4 @@ unsafe fn create_d3d11_device() -> Result<(ID3D11Device, ID3D11DeviceContext), S
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resize_skip_requires_bound_targets_and_matching_dimensions() {
-        assert!(should_skip_resize(true, 320, 1080, 320, 1080));
-        assert!(!should_skip_resize(true, 320, 1080, 560, 1080));
-        // 上次 resize/bind 失败导致未绑定目标时，同尺寸重试绝不可早退
-        assert!(!should_skip_resize(false, 320, 1080, 320, 1080));
-        assert!(!should_skip_resize(false, 320, 1080, 560, 1080));
-    }
-
-    #[test]
-    fn require_rtv_rejects_none_and_accepts_some() {
-        assert!(require_rtv::<u32>(None).is_err());
-        assert_eq!(require_rtv(Some(42u32)).unwrap(), 42);
-    }
-}
+mod tests;

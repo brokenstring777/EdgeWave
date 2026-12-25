@@ -35,6 +35,7 @@ use self::scrim_layer::ScrimOverlay;
 use crate::app::AppState;
 use crate::core::ambient_clock::AmbientPosition;
 use crate::core::config::AppConfig;
+use crate::core::gpu_lifecycle::{DeviceRecoveryGuard, GpuHibernationState};
 use crate::core::i18n::UiLang;
 use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP, POPOVER_PANEL_WIDTH_DIP};
 use crate::core::model::{AppEvent, DecodedIcon, MonitorKey};
@@ -44,6 +45,7 @@ use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
+use crate::platform::session_watch::SessionWatchGuard;
 use crate::platform::tray::TrayIcon;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
@@ -74,6 +76,7 @@ const TIMER_TOAST_DISMISS: usize = 9;
 const TIMER_LIST_SCROLL_CUE: usize = 10;
 const TIMER_WALLPAPER_DEBOUNCE: usize = 11;
 const TIMER_WORKSPACE_LAUNCH: usize = 12;
+const TIMER_GPU_HIBERNATE: usize = 13;
 const WALLPAPER_CHANGE_DEBOUNCE_MS: u32 = 450;
 const PALETTE_TRANSITION_MANUAL_SEC: f32 = 0.22;
 const PALETTE_TRANSITION_AUTO_SEC: f32 = DEFAULT_THEME_TRANSITION_SEC;
@@ -98,6 +101,12 @@ struct WindowHost {
     glass_init_attempted: bool,
     scrim: Option<ScrimOverlay>,
     scrim_init_attempted: bool,
+    gpu_hibernation: GpuHibernationState,
+    gpu_hibernate_timer_running: bool,
+    device_recovery: DeviceRecoveryGuard,
+    pending_recovery_backdrop_refresh: bool,
+    in_recovery_backdrop_refresh: bool,
+    session_watch: Option<SessionWatchGuard>,
     last_known_dpi: f32,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
     last_interactive_rects: Vec<(i32, i32, i32, i32)>,

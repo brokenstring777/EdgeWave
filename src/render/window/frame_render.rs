@@ -169,6 +169,7 @@ impl WindowHost {
 
     pub(super) fn render(&mut self) {
         if !self.ensure_graphics_ready() {
+            self.stop_anim_timer();
             return;
         }
         let draw_scrim = self.scrim.is_none();
@@ -188,38 +189,47 @@ impl WindowHost {
             .and_then(|_| dev.present())
         };
 
-        if let Err(err) = res {
-            if DCompDevice::is_device_lost(&err) {
-                self.bitmaps.clear();
-                if let Some(g) = &mut self.glass {
-                    g.clear_backdrop();
-                }
-                let recreate_res = match self.device.as_mut() {
-                    Some(dev) => dev.recreate(),
-                    None => return,
-                };
-                if let Err(e) = recreate_res {
-                    logger::error(&format!("设备重建失败: {e}"));
+        match res {
+            Ok(()) => {
+                self.device_recovery.on_render_succeeded();
+                self.flush_recovery_backdrop_refresh();
+            }
+            Err(err) if DCompDevice::is_device_lost(&err) => {
+                if !self.recover_from_device_lost("渲染/Present 设备丢失") {
+                    self.stop_anim_timer();
                     return;
                 }
-                self.glass = None;
-                self.glass_init_attempted = false;
-                if self.app.is_visible() {
-                    let _ = self.ensure_glass_ready();
-                }
-                if let (Some(dev), Some(text)) = (self.device.as_ref(), self.text.as_ref()) {
-                    let _ = render_launcher_frame(
+                let retry_draw_scrim = self.scrim.is_none();
+                let retry_res = {
+                    let (Some(dev), Some(text)) = (self.device.as_ref(), self.text.as_ref()) else {
+                        return;
+                    };
+                    render_launcher_frame(
                         dev,
                         self.glass.as_ref(),
                         &self.app,
                         self.palette,
                         text,
                         &mut self.bitmaps,
-                        draw_scrim,
+                        retry_draw_scrim,
                     )
-                    .and_then(|_| dev.present());
+                    .and_then(|_| dev.present())
+                };
+                match retry_res {
+                    Ok(()) => {
+                        self.device_recovery.on_render_succeeded();
+                        self.flush_recovery_backdrop_refresh();
+                    }
+                    Err(retry_err) => {
+                        logger::error(&format!("设备自愈后重绘仍失败: {retry_err}"));
+                        if DCompDevice::is_device_lost(&retry_err) {
+                            self.stop_anim_timer();
+                        }
+                        return;
+                    }
                 }
-            } else {
+            }
+            Err(err) => {
                 logger::error(&format!("Direct2D/D3D11 渲染失败: {err}"));
                 return;
             }

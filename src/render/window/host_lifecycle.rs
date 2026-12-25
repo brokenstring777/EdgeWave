@@ -7,6 +7,10 @@ use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP};
 use crate::core::logger;
 use crate::platform::launcher;
 use crate::platform::monitor;
+use crate::platform::session_watch::{
+    SessionWatchGuard, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+    WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+};
 use std::cell::{Cell, UnsafeCell};
 use std::mem::size_of;
 use std::ops::{Deref, DerefMut};
@@ -110,6 +114,7 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
         )
         .map_err(|e| format!("CreateWindowExW 失败: {e}"))?;
         DragAcceptFiles(hwnd, true);
+        let session_watch = SessionWatchGuard::register(hwnd);
 
         let dpi = (GetDpiForWindow(hwnd) as f32).max(mon.dpi).max(96.0);
         // M6：WindowHost::new 不再提前创建 GPU 资源，直接传入合理初始宽高像素推算逻辑 DIP，
@@ -122,6 +127,7 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
             width_px,
             height_px,
             dpi,
+            session_watch,
         )?;
 
         if show_on_start {
@@ -178,10 +184,15 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
     }
 }
 
-pub(super) const DEFERRED_WAKE: u8 = 1 << 0;
-pub(super) const DEFERRED_DISPLAY_CHANGE: u8 = 1 << 1;
-pub(super) const DEFERRED_SETTING_CHANGE: u8 = 1 << 2;
-pub(super) const DEFERRED_REPAINT: u8 = 1 << 3;
+pub(super) const DEFERRED_WAKE: u16 = 1 << 0;
+pub(super) const DEFERRED_DISPLAY_CHANGE: u16 = 1 << 1;
+pub(super) const DEFERRED_SETTING_CHANGE: u16 = 1 << 2;
+pub(super) const DEFERRED_REPAINT: u16 = 1 << 3;
+pub(super) const DEFERRED_POWER_STATUS: u16 = 1 << 4;
+pub(super) const DEFERRED_POWER_SUSPEND: u16 = 1 << 5;
+pub(super) const DEFERRED_POWER_RESUME: u16 = 1 << 6;
+pub(super) const DEFERRED_SESSION_LOCK: u16 = 1 << 7;
+pub(super) const DEFERRED_SESSION_UNLOCK: u16 = 1 << 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GetMessageOutcome {
@@ -202,7 +213,7 @@ pub(super) fn classify_get_message_result(ret: i32) -> GetMessageOutcome {
 /// 借用/延后/退出标志放在 `UnsafeCell<T>` 之外，重入时经裸指针读取这些 `Cell` 与外层 `&mut T` 区域完全不相交。
 pub(super) struct HostSlot<T> {
     borrowed: Cell<bool>,
-    deferred: Cell<u8>,
+    deferred: Cell<u16>,
     exit_requested: Cell<bool>,
     host: UnsafeCell<T>,
 }
@@ -221,11 +232,11 @@ impl<T> HostSlot<T> {
         self.borrowed.get()
     }
 
-    pub(super) fn mark_deferred(&self, flag: u8) {
+    pub(super) fn mark_deferred(&self, flag: u16) {
         self.deferred.set(self.deferred.get() | flag);
     }
 
-    pub(super) fn take_deferred(&self) -> u8 {
+    pub(super) fn take_deferred(&self) -> u16 {
         self.deferred.replace(0)
     }
 
@@ -306,7 +317,7 @@ impl Drop for DeferredHostDrop {
     }
 }
 
-unsafe fn flush_deferred_messages(hwnd: HWND, pending: u8) {
+unsafe fn flush_deferred_messages(hwnd: HWND, pending: u16) {
     if (pending & DEFERRED_WAKE) != 0 {
         let _ = PostMessageW(hwnd, WM_APP_WAKE, WPARAM(0), LPARAM(0));
     }
@@ -315,6 +326,21 @@ unsafe fn flush_deferred_messages(hwnd: HWND, pending: u8) {
     }
     if (pending & DEFERRED_SETTING_CHANGE) != 0 {
         let _ = PostMessageW(hwnd, WM_SETTINGCHANGE, WPARAM(0), LPARAM(0));
+    }
+    if (pending & DEFERRED_POWER_STATUS) != 0 {
+        let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMPOWERSTATUSCHANGE), LPARAM(0));
+    }
+    if (pending & DEFERRED_POWER_SUSPEND) != 0 {
+        let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMSUSPEND), LPARAM(0));
+    }
+    if (pending & DEFERRED_POWER_RESUME) != 0 {
+        let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMRESUMEAUTOMATIC), LPARAM(0));
+    }
+    if (pending & DEFERRED_SESSION_LOCK) != 0 {
+        let _ = PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WPARAM(WTS_SESSION_LOCK), LPARAM(0));
+    }
+    if (pending & DEFERRED_SESSION_UNLOCK) != 0 {
+        let _ = PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WPARAM(WTS_SESSION_UNLOCK), LPARAM(0));
     }
     if (pending & DEFERRED_REPAINT) != 0 {
         let _ = InvalidateRect(hwnd, None, false);

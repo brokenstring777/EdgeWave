@@ -159,6 +159,29 @@ fn release_dib_resets_state_and_allows_clean_recreation() {
 }
 
 #[test]
+fn scrim_overlay_drop_destroys_hwnd_and_supports_repeated_recreation() {
+    let mut first = ScrimOverlay::new().expect("首次创建 ScrimOverlay 应成功");
+    let first_hwnd = first.hwnd();
+    assert!(!first_hwnd.0.is_null());
+    // SAFETY: IsWindow 只读检查自建窗口句柄是否仍存活。
+    assert!(unsafe { IsWindow(first_hwnd).as_bool() });
+    assert!(first.ensure_dib(16, 32).expect("首次创建 DIB 应成功"));
+    first.hide_and_release();
+    drop(first);
+
+    // SAFETY: Drop 后必须已销毁羽化幕窗口，杜绝深休眠反复重建泄漏 HWND。
+    assert!(!unsafe { IsWindow(first_hwnd).as_bool() });
+
+    let mut second = ScrimOverlay::new().expect("深休眠卸载后重建 ScrimOverlay 应成功");
+    let second_hwnd = second.hwnd();
+    assert!(unsafe { IsWindow(second_hwnd).as_bool() });
+    assert!(second.ensure_dib(16, 32).expect("重建后创建 DIB 应成功"));
+    second.hide_and_release();
+    drop(second);
+    assert!(!unsafe { IsWindow(second_hwnd).as_bool() });
+}
+
+#[test]
 fn toast_stays_out_of_interactive_rects_but_in_window_region_until_dismissed() {
     let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
     app.glass_style.reduce_motion = true;

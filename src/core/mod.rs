@@ -10,6 +10,7 @@ pub mod drop_import;
 pub mod edge_guard;
 pub mod folder_search;
 pub mod folder_reader;
+pub mod gpu_lifecycle;
 pub mod i18n;
 pub mod icon_normalize;
 pub mod layout;

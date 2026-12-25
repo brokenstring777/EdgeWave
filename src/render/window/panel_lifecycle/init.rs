@@ -1,5 +1,6 @@
 use crate::app::AppState;
 use crate::core::config::AppConfig;
+use crate::core::gpu_lifecycle::{DeviceRecoveryGuard, GpuHibernationState};
 use crate::core::model::WorkerTask;
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::theme_luminance::PerMonitorThemeCache;
@@ -9,6 +10,7 @@ use crate::platform::app_scanner;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
+use crate::platform::session_watch::SessionWatchGuard;
 use crate::platform::tray::TrayIcon;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
@@ -21,6 +23,7 @@ use std::time::Instant;
 use windows::Win32::Foundation::HWND;
 
 impl WindowHost {
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::render::window) fn new(
         hwnd: HWND,
         config: AppConfig,
@@ -29,6 +32,7 @@ impl WindowHost {
         width_px: u32,
         height_px: u32,
         dpi: f32,
+        session_watch: Option<SessionWatchGuard>,
     ) -> Result<Self, String> {
         // M6：隐藏冷启动不创建 DComp/D2D、DirectWrite 与 ScrimOverlay，首次展示时按需初始化。
         let system_lang = crate::platform::detect_system_ui_lang();
@@ -83,6 +87,12 @@ impl WindowHost {
             glass_init_attempted: false,
             scrim: None,
             scrim_init_attempted: false,
+            gpu_hibernation: GpuHibernationState::new(),
+            gpu_hibernate_timer_running: false,
+            device_recovery: DeviceRecoveryGuard::new(),
+            pending_recovery_backdrop_refresh: false,
+            in_recovery_backdrop_refresh: false,
+            session_watch,
             last_known_dpi,
             last_region_rects: Vec::new(),
             last_interactive_rects: Vec::new(),

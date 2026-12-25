@@ -16,8 +16,20 @@ fn host_slot_blocks_reentrant_borrow_and_preserves_deferred_flags() {
             "重入期间必须拒绝第二次可变借用"
         );
 
-        // 重入期间记录的延后唤醒与退出标志应被保留，且不与外层 &mut 别名冲突
-        slot.mark_deferred(DEFERRED_WAKE | DEFERRED_REPAINT);
+        // 重入期间记录的延后唤醒、电源挂起/唤醒、锁屏/解锁与退出标志应被保留，且不与外层 &mut 别名冲突
+        use super::host_lifecycle::{
+            DEFERRED_POWER_RESUME, DEFERRED_POWER_STATUS, DEFERRED_POWER_SUSPEND,
+            DEFERRED_SESSION_LOCK, DEFERRED_SESSION_UNLOCK,
+        };
+        slot.mark_deferred(
+            DEFERRED_WAKE
+                | DEFERRED_REPAINT
+                | DEFERRED_POWER_STATUS
+                | DEFERRED_POWER_SUSPEND
+                | DEFERRED_POWER_RESUME
+                | DEFERRED_SESSION_LOCK
+                | DEFERRED_SESSION_UNLOCK,
+        );
         slot.request_exit();
         *guard += 5;
         drop(guard);

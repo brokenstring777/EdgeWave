@@ -101,7 +101,12 @@ impl WindowHost {
         logger::info("用户已完成首次运行欢迎引导");
     }
 
-    fn reset_show_timers(&mut self) { self.stop_ambient_clock_timer(); self.cancel_record_done_timer(); self.cancel_list_scroll_cue_timer(); }
+    fn reset_show_timers(&mut self) {
+        self.stop_ambient_clock_timer();
+        self.cancel_record_done_timer();
+        self.cancel_list_scroll_cue_timer();
+        self.notify_visible_for_gpu_hibernation();
+    }
 
     pub(super) fn show_panel_on_monitor(&mut self, monitor_idx: usize, wait_for_entry: bool) {
         self.pending_hide = None;
@@ -296,6 +301,15 @@ impl WindowHost {
     }
 
     pub(super) fn finish_hide_panel_now(&mut self, cooldown_ms: u64, restore_focus: bool) {
+        self.finish_hide_panel_now_internal(cooldown_ms, restore_focus, false);
+    }
+
+    pub(super) fn finish_hide_panel_now_internal(
+        &mut self,
+        cooldown_ms: u64,
+        restore_focus: bool,
+        suppress_ambient_reopen: bool,
+    ) {
         self.pending_hide = None;
         if !self.app.is_visible() {
             return;
@@ -347,8 +361,9 @@ impl WindowHost {
             self.watcher
                 .update_expanded(false, (0, 0, 0, 0), cooldown_ms, Some(false));
         }
-        // 若用户开启了壁纸欣赏模式且当前仍停留在纯桌面（非启动应用跳转场景），安静切回壁纸欣赏态
-        let reopen_ambient = cooldown_ms == 0
+        // 若用户开启了壁纸欣赏模式且当前仍停留在纯桌面（非启动应用跳转与非锁屏挂起场景），安静切回壁纸欣赏态
+        let reopen_ambient = !suppress_ambient_reopen
+            && cooldown_ms == 0
             && self.app.config.appearance.desktop_ambient
             && self.desktop_exposed
             && !self.watcher.is_paused();
@@ -357,8 +372,16 @@ impl WindowHost {
                 dev.trim_gpu_memory();
             }
             self.show_ambient_on_primary();
-        } else if let Some(dev) = &mut self.device {
-            dev.shrink_for_hidden();
+        } else if !suppress_ambient_reopen {
+            let lost = self
+                .device
+                .as_mut()
+                .is_some_and(crate::render::dcomp_device::DCompDevice::shrink_for_hidden);
+            if lost {
+                self.teardown_graphics_pipeline("隐藏缩容设备丢失");
+            } else {
+                self.notify_hidden_for_gpu_hibernation();
+            }
         }
     }
 
