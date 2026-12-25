@@ -4,6 +4,33 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.6.0] - 2026-12-25
+
+### 新增 Added
+
+- **真实目录弹出层 CF_HDROP 文件本体复制（M19）**：弹出目录支持 `Ctrl+C` 与右键菜单「复制文件」触发文件本体复制，`Ctrl+C` 不与快筛全选及中文 IME 组合态冲突；纯逻辑编码 20 字节 `DROPFILES` 头与 UTF-16LE 路径（双 NUL 结尾），并拒绝空串、仅空白、内嵌 NUL 及 `..` 返回上级路径。
+- **自定义快捷方式白名单 URI 直达（M20）**：仅放行 `https://`、`http://`、`ms-settings:`；非白名单协议告警后跳过，不改写配置。日志对 `http(s)` 仅保留 `scheme://host`，剥离 path、query、fragment 完成脱敏；URI 项禁止默认提权、资源管理器定位与复制文件本体，并补齐占位图标。
+- **多屏异壁纸独立取色与缓存（M21）**：支持 `IDesktopWallpaper` 屏幕矩形精确匹配与最大面积匹配、`DWPOS_SPAN` 跨屏及虚拟桌面裁剪、纯色 `COLORREF` 直接采样，以及按屏独立迟滞状态机缓存。
+- **平滑 OKLab 主题过渡与 D3D11 双底图交叉淡入（M22）**：新增 420 ms 色彩过渡（表面走 Ease-Out Cubic，跨明暗前景走 `[0.30, 0.70]` S 曲线跨越以避免灰底灰字，强调色走 OKLab 插值）；D3D11 双纹理平滑切换，并在收敛后释放旧底图。
+- **隐藏态分层 GPU 显存休眠与设备丢失自愈（M23）**：Tier 1 收起时 SwapChain 缩容 1×1 并释放底图；Tier 2 隐藏 5 分钟清理图标 GPU 位图并 `Trim`；Tier 3 隐藏 20 分钟、锁屏（`WTS_SESSION_LOCK`）或系统挂起时即刻卸载整条 GPU / DComp / DirectWrite / Scrim 管线。通过 `LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_SYSTEM32)` 动态监听 `wtsapi32.dll`（零新依赖）；`DCompDevice::detach_composition` 有序解绑消除 `0x88980800`；设备丢失时按原子卸载重建，并配置 3 次 / 10 秒 → 30 秒冷却熔断。
+
+### 优化与重构 Changed
+
+- **同源液态玻璃水珠气泡**：有底图时采用 D3D11 真实折射透镜水珠（降级走 `draw_liquid_glass_pill`，`minimal` 保持轻透 `draw_pill`），同步调整气泡直径（32.0 / 半径 16.0）、间距与字号（17.0）。
+- **显示与 DPI 变化原地复用底图纹理**：移除 `handle_display_change` / `handle_dpi_changed` 前置 `clear_backdrop()`，改走 `refresh_backdrop_if_visible_ex(true, true, false)` 原地更新 GPU 纹理。
+- **持续拆瘦**：全仓非测试生产文件（除豁免的 `qyin_glass.rs` 外）均保持 `<= 500` 行、纯 LF。
+
+### 修复 Fixed
+
+- **目录打开防同级快捷方式劫持（0f829cf）**：新增 `format_dir_path_for_shell_open` 规范化尾反斜杠，`open_folder` 改走 `ShellExecuteExW` 显式 `folder` 壳类（失败回退 `explore`），避免同级同名 `.lnk` / `.exe` 抢先匹配。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.5.0` 升至 `1.6.0`，直接依赖维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动。
+- **权威 CI MSVC 产物校验和、包体积与 R3 隔离性能实测留待 `v1.6.0` Release Build CI 完成后于 R4 回填**；本阶段不写入本机 GNU 构建体积、哈希或内存数字。
+
+**English summary**: v1.6.0 adds local `CF_HDROP` file copying in directory popovers (M19) and allowlisted URI shortcuts with redacted logging (M20), per-monitor wallpaper theme sampling and caching (M21), a 420 ms OKLab theme transition with D3D11 dual-backdrop crossfade (M22), and tiered hidden GPU hibernation with device-lost self-recovery (M23). It also ships the liquid-glass scrub bubble, in-place backdrop texture reuse on display/DPI changes, and explicit `folder` shell-class opening to prevent sibling shortcut hijacking. Authoritative CI MSVC checksums, package sizes, and isolated R3 performance measurements remain deferred to R4 after the v1.6.0 Release Build CI completes.
+
 ## [v1.5.0] - 2026-12-25
 
 ### 新增 Added

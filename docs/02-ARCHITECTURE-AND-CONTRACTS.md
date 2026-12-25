@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.5.0"
+version = "1.6.0"
 edition = "2021"
 
 [dependencies]
@@ -91,6 +91,7 @@ edgewave/
     ├── app.rs                       # 主 UI 状态协调器（连接 core、platform、render）
     ├── app/                         # drag_reorder / folders / group_picker / keyboard / micro_ui / motion / pointer / popover_filter / popover_nav / power_mode / search_state / shortcut_help / state_lifecycle / view_layout
     ├── app/pointer/middle_click.rs  # M7：中键强制新开实例判定
+    ├── app/search_state/search_ops.rs # M19/M20：搜索态操作拆出子模块
     │
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
@@ -103,6 +104,7 @@ edgewave/
     │   ├── config/validate.rs       # G1：从 schema.rs 拆出的键名白名单校验与无效字段值告警
     │   ├── config/ops.rs            # 配置操作与 live_backdrop_interval_ms 夹紧/预设（C4）
     │   ├── config/ops/live_backdrop.rs # G2-A：从 ops.rs 拆出的动态壁纸跟随节拍夹紧/预设纯逻辑
+    │   ├── config/ops/{appearance_ops,favorites_ops}.rs # M19/M20：配置操作拆出的外观/收藏子模块
     │   ├── config/icon_overrides.rs # E3：overrides.<name>.custom_icon 校验与路径展开
     │   ├── config/reorder.rs        # E4：常用/文件夹/虚拟分组原位轻量排序写回
     │   ├── config/folders.rs        # 文件夹与 app_group 虚拟分组增删改（C3）
@@ -110,8 +112,14 @@ edgewave/
     │   ├── config/tests.rs          # 配置纯逻辑单测
     │   ├── config_backup.rs         # E6：ConfigBackupEnvelope、差异预览与失效路径检查
     │   ├── config_backup/{messages,txn}.rs  # 双语对话框文案与原子写/留底/回滚事务
+    │   ├── config_backup/paths.rs   # M20：备份路径展开与失效路径展示拆出子模块
+    │   ├── clipboard_hdrop.rs       # M19：CF_HDROP 20 字节 DROPFILES UTF-16LE 纯编码与路径校验
+    │   ├── custom_target.rs         # M20：自定义快捷方式白名单 URI 分类与日志脱敏
+    │   ├── gpu_lifecycle.rs         # M23：隐藏态分层 GPU 休眠与设备丢失自愈退避熔断纯逻辑
+    │   ├── theme_transition.rs      # M22：420 ms OKLab 主题过渡纯状态机
     │   ├── context_menu.rs          # C3：右键菜单模型门面（含 app_group 菜单项裁剪）
     │   ├── context_menu/builder.rs  # D3-A：右键菜单条目构建与动作裁剪实现
+    │   ├── context_menu/builder/{app_items,common,folder_items}.rs # M19/M20：右键菜单构建拆出子模块
     │   ├── context_menu/tests.rs    # 右键菜单纯逻辑单测
     │   ├── drag_reorder.rs          # E4：有限拖拽排序纯状态机（8 DIP 死区/插入指示线/取消）
     │   ├── drop_import.rs           # M4：纯 Win32 WM_DROPFILES 拖放导入纯逻辑（64 项上限/去重）
@@ -120,6 +128,7 @@ edgewave/
     │   ├── folder_search.rs         # E2：自定义文件夹与虚拟分组搜索命中纯逻辑
     │   ├── i18n.rs                  # 中英双语文案（含 Toast / 托盘 / 右键）
     │   ├── i18n/tests.rs            # D3-A：文案与单复数/一致性单测
+    │   ├── i18n/lang_methods.rs     # M19/M20：UiLang 动态文案方法拆出子模块
     │   ├── logger.rs                # 轻量线程安全文件日志（%LOCALAPPDATA%\EdgeWave\logs\）
     │   ├── paths.rs                 # M12：便携模式 portable.flag -> ./data 路径单一真源
     │   ├── micro_ui.rs              # D1：滑动字母气泡与主列表滚动指示条纯状态逻辑
@@ -135,6 +144,7 @@ edgewave/
     │   ├── icon_normalize/{glass_plate,pixel_ops,png_io,tests}.rs # G2-B：玻璃底座、像素操作、PNG 读写与单测
     │   ├── settings_ui.rs           # F1–F4：原生 3 页设置面板纯逻辑门面
     │   ├── settings_ui/state.rs     # F1：草稿 / 显式预览 / 取消还原 / 保存四态状态机
+    │   ├── settings_ui/state/ids.rs # M19/M20：设置面板控件 ID 拆出子模块
     │   ├── settings_ui/activate.rs  # F1：控件点击与键盘激活分派
     │   ├── settings_ui/compare.rs   # F1：配置全字段对比、可预览视觉差异与滚动夹紧
     │   ├── settings_ui/layout.rs    # F2：控件清单、DIP 排版几何、命中测试与键盘导航
@@ -155,6 +165,8 @@ edgewave/
     │   ├── text_edit.rs             # 顶部胶囊单行光标编辑纯逻辑
     │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤（v1.4.1 V1–V3 拆出子模块）
     │   ├── theme_luminance/{oklch,hysteresis,tests}.rs # v1.4.1（V1–V3）：纯 Rust OKLab/OKLCH 调色、色相迟滞/黑帧保底状态机与单测
+    │   ├── theme_luminance/per_monitor.rs # M21：多屏壁纸矩形匹配、跨屏/虚拟桌面裁剪、COLORREF 与按屏迟滞缓存
+    │   ├── theme_luminance/per_monitor_tests.rs # M21：多屏取色纯逻辑单测
     │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
     │   ├── workspace_launch.rs      # M8：120ms 错峰场景工作区齐发状态机（上限 12 项）
@@ -175,8 +187,10 @@ edgewave/
     │   ├── edge_watcher/watcher_loop.rs # G2-B：从 edge_watcher.rs 拆出的边缘监控循环
     │   ├── edge_watcher/tests.rs    # G2-B：边缘监控纯逻辑单测
     │   ├── desktop_watcher.rs       # 桌面目录变更通知监听，向重置扫描队列投递事件
+    │   ├── session_watch.rs         # M23：LoadLibraryExW(System32) 动态会话锁屏监听（零新依赖）
     │   ├── app_scanner.rs           # 开始菜单 .lnk 扫描 + shell:AppsFolder UWP 扫描（支持取消）
     │   ├── app_scanner/sources.rs   # G2-A：桌面 / 开始菜单 / 商店应用来源采集
+    │   ├── app_scanner/{desktop,scan}.rs # M19/M20/M21：桌面/开始菜单扫描拆出子模块
     │   ├── backup_dialogs.rs        # E6：配置导出/导入/失效路径重定位原生文件对话框
     │   ├── icon_cache.rs            # IShellItemImageFactory 图标提取、归一化与 PNG 缓存
     │   ├── power.rs                 # E5：本地只读 GetSystemPowerStatus 电池/节能状态探测
@@ -184,6 +198,7 @@ edgewave/
     │   ├── worker/tests.rs          # G2-A：STA 工作线程相关纯逻辑单测
     │   ├── window_switch.rs         # G1：按 Z 序查找匹配 exe 路径的正常窗口并安全切回前台
     │   ├── launcher.rs              # ShellExecuteW 启动 / 管理员运行 / 资源管理器定位 / UWP 激活
+    │   ├── launcher/{clipboard,shell,uri}.rs # M19/M20/0f829cf：CF_HDROP 剪贴板、显式 folder 壳类与白名单 URI 直达
     │   ├── shell_menu.rs            # IContextMenu 系统右键菜单桥接与命令分发
     │   ├── tray.rs                  # C1 拆瘦后的薄门面（托盘图标/菜单/动作接线）
     │   ├── tray/commands.rs         # 托盘命令 ID 与 TrayAction 映射
@@ -196,6 +211,7 @@ edgewave/
     │   ├── wallpaper.rs             # 壁纸明暗/主题色采样门面
     │   ├── wallpaper/bounded.rs     # D3-B：有界抓帧熔断门 run_bounded_with_cancel
     │   ├── wallpaper/dynamic.rs     # D3-B：动态壁纸宿主探测与抓帧
+    │   ├── wallpaper/desktop_com.rs # M21：IDesktopWallpaper 按屏静态/幻灯片/纯色/DWPOS_SPAN 采样
     │   ├── wallpaper/tests.rs       # 壁纸子模块单测
     │   └── autostart.rs             # HKCU\...\Run 开机自启读写
     │
@@ -204,6 +220,7 @@ edgewave/
         ├── dcomp_device.rs          # D3D11 + DXGI SwapChain + DirectComposition + D2D1 DeviceContext
         ├── glass_renderer.rs        # 青音玻璃 2.0 原生 D3D11/HLSL 真实折射、抓屏纹理生命周期
         ├── glass/                   # mod / capture / pipeline / shaders（按需延迟编译）
+        ├── glass/d3d_helpers.rs     # M22：D3D11 双底图交叉淡入与双纹理辅助
         ├── text_cache.rs            # DirectWrite Factory + 预创建 TextFormat（Grayscale）
         ├── bitmap_cache.rs          # PNG 解码 -> 预乘 BGRA -> ID2D1Bitmap GPU 缓存（自动重建）
         ├── palette.rs               # 深色/浅色无框羽化色板与阴影颜色定义（含 scroll_thumb）
@@ -216,12 +233,22 @@ edgewave/
         ├── painter/popover_filter_painter.rs # M16：弹出层原地快筛绘制
         ├── painter/search_highlight_painter.rs # M11：分段高亮着色绘制
         ├── painter/shortcut_help_painter.rs # M18：原生速查浮层绘制
+        ├── painter/icons/uri_placeholder.rs # M20：白名单 URI 占位图标
+        ├── painter/glass_lenses_tests.rs # d07e1c0：液态玻璃透镜水珠单测
         ├── painter/…                # ambient/context_menu/editor_field/glass_lenses/helpers/icons/list/onboarding/popover/rail/surfaces/top_bar
         ├── window.rs                # Win32 无焦点置顶窗口创建与消息分发薄门面
         ├── window/settings_actions.rs # F3/F4：设置面板生命周期、预览/取消/保存与 8 项宿主联动动作闭环
+        ├── window/settings_actions/{effects,lifecycle}.rs # M19/M20：设置面板副作用与生命周期拆出子模块
         ├── window/scrim_layer/*     # G2-B：scrim_layer 拆出的 {region,tests,micro_ui_tests}.rs（羽化幕区域计算与单测）
         ├── window/drop_files.rs     # M4：纯 Win32 WM_DROPFILES 消息接线（零 OLE COM）
         ├── window/graphics_init.rs  # M6：首次展开/欣赏态延迟初始化 DComp/DirectWrite/ScrimOverlay
+        ├── window/graphics_init/hibernation.rs # M23：三层显存休眠、锁屏/挂起卸载与设备丢失自愈
+        ├── window/ambient_theme/ambient_mode.rs # M22：主题过渡动画与双底图切换模式拆出
+        ├── window/backdrop_refresh/decision.rs # M21：底图刷新/交叉淡入决策拆出
+        ├── window/panel_lifecycle/init.rs # M21/M23：面板生命周期初始化与休眠恢复拆出
+        ├── window/host_actions/panel_ops.rs # M19/M20：面板宿主操作拆出
+        ├── window/msg_handlers/keyboard/{editor_modes,navigation}.rs # M19/M20：键盘编辑模式与导航拆出
+        ├── window/text_input/popover_filter.rs # M19：弹出层快筛输入与 Ctrl+C 冲突保护拆出
         ├── window/workspace_launch.rs # M8：120ms 错峰齐发定时器接线
         ├── window/custom_app_editor.rs # M12/M13：自定义快捷方式参数/工作目录/提权 GUI 编辑
         ├── settings_window.rs       # F2：按需创建的独立纯色 Direct2D 设置窗口（WS_OVERLAPPEDWINDOW）门面
@@ -229,6 +256,7 @@ edgewave/
         ├── window/alias_editor.rs   # E2：自定义搜索别名编辑器（复用顶部玻璃胶囊）
         ├── window/backup_actions.rs # E6：备份导出/导入预览/恢复与失效路径重定位动作分发
         ├── window/context_actions.rs# C3：自绘右键菜单动作分发与 app_group 原位轻量管理
+        ├── window/context_actions/{dispatch,group_ops}.rs # M19/M20：右键动作分发与分组操作拆出子模块
         ├── window/drag_reorder.rs   # E4：鼠标拖拽排序宿主动作与插入指示线接线
         ├── window/icon_actions.rs   # E3：单项自选图标/重新提取/恢复默认动作
         ├── window/group_picker.rs   # D2：分组快速勾选组建模式宿主动作
@@ -283,6 +311,17 @@ edgewave/
 - **动效、密度与构图（M1 / M9 / M14 / M15）**：`core/smooth_motion.rs` 与 `app/motion.rs` 实现惯性阻尼平滑滚动、120ms 收起退场与中断回弹、`0.05px` 停帧收敛（D3D11 折射与 D2D 像素级锁步）；`ListDensity` Cozy（42 DIP）/ Compact（36 DIP）与 `AmbientPosition` Edge / Center / Opposite 在设置面板实时预览、零重扫。
 - **自定义快捷方式 2.0 与设置面板闭环（M5 / M12 / M13 / M15 / M17 / M2 / M3）**：`core/config/custom_apps.rs` 与 `render/window/custom_app_editor.rs` 管理参数 / 工作目录 / 默认管理员 GUI 编辑闭环；`core/settings_ui/pages/content_page.rs` 补齐隐藏应用恢复、弹出文件夹与分组管理、一键清空本地最近启动哈希记录，设置第 3 页支持 OKLCH + WCAG 4.5:1 强调色同步纯色 Token、密度、欣赏态位置与数据/日志目录一键打开；目录右键「在终端打开」按 `wt` / `pwsh` / `powershell` / `cmd` 回退链执行；按显示器独立全屏判定，已运行切回 2.0 支持多窗轮换、展开一次性窗口快照与 3px 主题色运行微点。
 - 运行时 `src/` 非测试生产文件除明确豁免的 `qyin_glass.rs` 外仍全部 `<= 500` 行。
+
+### 2.6 `v1.6.0` 新增 / 拆出模块与契约（M19–M23 与体验/安全修复）
+
+- **M19 弹出目录 CF_HDROP 文件本体复制**：`core/clipboard_hdrop.rs` 负责纯逻辑编码与校验：20 字节小端 `DROPFILES` 头（`pFiles = 20`、`fWide = 1`）+ UTF-16LE 路径 + 双 NUL 终止，并拒绝空串、仅空白、内嵌 NUL 与 `..` 返回上级路径；`platform/launcher/clipboard.rs` 只将校验后的本地路径写入 `CF_HDROP` 剪贴板。弹出目录中 `Ctrl+C`（及右键「复制文件」）执行文件本体复制，且不与快筛全选或中文 IME 组合态冲突，区别于 `Ctrl+Shift+C` 复制路径。
+- **M20 自定义快捷方式白名单 URI 与脱敏**：`core/custom_target.rs` 只放行 `https://`、`http://`、`ms-settings:`；非白名单协议告警后跳过，不改写配置。`http(s)` 日志仅保留 `scheme://host`，剥离 path / query / fragment。URI 项禁止默认提权、资源管理器定位与复制文件本体，`render/painter/icons/uri_placeholder.rs` 提供占位图标。
+- **M21 按屏壁纸矩形匹配与迟滞缓存**：`platform/wallpaper/desktop_com.rs` 通过 STA COM `IDesktopWallpaper` 按屏采样静态 / 幻灯片 / 纯色 / `DWPOS_SPAN` 壁纸；`core/theme_luminance/per_monitor.rs` 负责屏幕矩形精确与最大面积匹配、`DWPOS_SPAN` 跨屏与虚拟桌面裁剪、纯色 `COLORREF` 直接采样及按屏独立迟滞缓存，全部仅在本机内存运行。
+- **M22 OKLab 420 ms 过渡与双底图交叉淡入**：`core/theme_transition.rs` 驱动 420 ms 色彩过渡，表面/玻璃/遮罩走 Ease-Out Cubic，跨明暗前景在 `[0.30, 0.70]` 中段走 S 曲线跨越以避免灰底灰字，强调色在 OKLab 空间插值；`render/glass/{capture,pipeline,d3d_helpers}.rs` 实现 D3D11 双纹理交叉淡入，几何不同禁止交叉，收敛后立即释放旧底图。
+- **M23 三层显存休眠、防劫持监听、原子卸载与熔断**：`core/gpu_lifecycle.rs` 固化 Tier 1 收起缩容 1×1 并释底图、Tier 2 隐藏 5 分钟清理图标 GPU 位图并 `Trim`、Tier 3 隐藏 20 分钟或锁屏 / 系统挂起即刻卸载整条 GPU / DComp / DirectWrite / Scrim 管线；`platform/session_watch.rs` 以 `LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_SYSTEM32)` 动态加载 `wtsapi32.dll` 并仅注册本会话锁屏通知，零新依赖；`DCompDevice::detach_composition` 有序解绑消除 `0x88980800`；设备丢失走单一真源原子卸载后重建，按 10 秒滑窗最多 3 次自愈、超限进入 30 秒冷却熔断。
+- **0f829cf 目录打开防同级劫持**：`core/paths.rs::format_dir_path_for_shell_open` 规范化目录路径并补尾反斜杠；`platform/launcher/shell.rs::open_folder` 改走 `ShellExecuteExW` 显式 `folder` 壳类，失败再回退 `explore`，避免同级同名 `.lnk` / `.exe` 抢先匹配。
+- **d07e1c0 液态玻璃水珠气泡与显示/DPI 原地纹理复用**：有底图时字母轨水珠走 D3D11 真实折射透镜（降级 `draw_liquid_glass_pill`，`minimal` 保持轻透 `draw_pill`），气泡直径 32.0 / 半径 16.0、间距与字号 17.0 同步调整；`handle_display_change` / `handle_dpi_changed` 不再前置 `clear_backdrop()`，改为 `refresh_backdrop_if_visible_ex(true, true, false)` 原地更新 GPU 底图纹理。
+- 持续拆瘦后，全仓非测试生产文件除明确豁免的 `src/core/qyin_glass.rs` 外均保持 `<= 500` 行、纯 LF。
 
 ---
 

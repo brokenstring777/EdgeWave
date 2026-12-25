@@ -8,7 +8,7 @@
 
 把桌面还给壁纸 · Windows 11 原生边缘启动器
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.04%20MiB-0F766E?style=flat-square" alt="Size: 3.04 MiB" /> <img src="https://img.shields.io/badge/Release-v1.5.0-1E40AF?style=flat-square" alt="Release: v1.5.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.04%20MiB-0F766E?style=flat-square" alt="Size: 3.04 MiB" /> <img src="https://img.shields.io/badge/Release-v1.6.0-1E40AF?style=flat-square" alt="Release: v1.6.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,23 +37,23 @@
 
 ## 快速开始
 
-**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.5.0-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
+**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.6.0-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
 
 > **可信要点**　`3.04 MiB` 单文件绿色解压即用 · 100% 本地离线零遥测 · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
 
-1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.5.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
-2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.5.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
+1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.6.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.6.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
 3. 压缩包内已含一层顶层目录，解压后的实际结构为：
 
    ```text
-   EdgeWave-v1.5.0-windows-x64/
+   EdgeWave-v1.6.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   双击运行 `D:\Apps\EdgeWave-v1.5.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
+   双击运行 `D:\Apps\EdgeWave-v1.6.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
 4. 如需开机自启，右键托盘图标勾选「开机自动启动」。
 
 > **包管理器清单模板**：仓库 `packaging/` 目录提供 Scoop 与 WinGet 1.9.0 清单模板，并配套 `scripts/validate-manifests.ps1` 校验脚本。EdgeWave 本体**不含任何内置联网更新器**，模板与对外清单强绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt` 校验和，不采信本地构建产物哈希。
@@ -81,6 +81,10 @@
 
 | 特性 | 体验亮点 |
 | :--- | :--- |
+| **弹出目录文件本体复制与白名单 URI 直达（v1.6.0）** | 真实目录弹出层支持 `Ctrl+C`（不冲突快筛全选与 IME 组合态）及右键菜单「复制文件」以 `CF_HDROP` 复制文件本体；纯逻辑编码 20 字节 `DROPFILES` UTF-16LE 头并拒绝空串 / 内嵌 NUL / `..`（M19）。自定义快捷方式仅放行 `https://`、`http://`、`ms-settings:`，非白名单协议告警跳过且不改写配置；`http(s)` 日志剥离 path / query / fragment；URI 项禁止默认提权、资源管理器定位与复制文件本体，补齐占位图标（M20）。 |
+| **多屏异壁纸取色与 OKLab 主题过渡（v1.6.0）** | 支持 `IDesktopWallpaper` 屏幕矩形精确 / 最大面积匹配、`DWPOS_SPAN` 跨屏与虚拟桌面裁剪、纯色 `COLORREF` 直接采样及按屏独立迟滞缓存（M21）；420 ms 平滑主题过渡（表面 Ease-Out Cubic，跨明暗前景走 `[0.30, 0.70]` S 曲线，强调色 OKLab 插值）配合 D3D11 双底图交叉淡入并在收敛后释放旧底图（M22）。 |
+| **隐藏态分层 GPU 休眠与设备丢失自愈（v1.6.0）** | 收起缩容 `1×1` 并释底图；隐藏 5 分钟清理图标 GPU 位图并 `Trim`；隐藏 20 分钟、锁屏或系统挂起时卸载整条 GPU / DComp / DirectWrite / Scrim 管线。`LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_SYSTEM32)` 动态监听 `wtsapi32.dll`（零新依赖）；`detach_composition` 有序解绑消除 `0x88980800`；设备丢失原子卸载重建并配置 3 次 / 10 秒 → 30 秒冷却熔断（M23）。 |
+| **目录打开防劫持与液态玻璃水珠（v1.6.0）** | 目录打开经 `format_dir_path_for_shell_open` 规范化尾反斜杠，并使用 `ShellExecuteExW` 显式 `folder` 壳类（失败回退 `explore`），避免同级同名 `.lnk` / `.exe` 抢先匹配（0f829cf）；有底图时字母轨水珠走 D3D11 真实折射透镜（降级 `draw_liquid_glass_pill`，`minimal` 保持 `draw_pill`），气泡直径 32.0 / 半径 16.0、字号 17.0；显示与 DPI 变化改走 `refresh_backdrop_if_visible_ex(true, true, false)` 原地复用底图纹理（d07e1c0）。 |
 | **外部拖放直达抽屉（v1.5.0）** | 纯 Win32 `WM_DROPFILES` 接收文件、目录与程序，零 OLE COM；单批上限 64 项并自动去重，拖目录直接建弹出文件夹、拖程序可加快捷方式或幂等加入虚拟分组（M4）。 |
 | **多屏独立全屏与已运行切回 2.0（v1.5.0）** | 全屏遮挡按显示器独立判定，副屏全屏不再误伤主屏唤出（M2）；已运行切回支持多窗轮换切回、展开一次性窗口快照与 3px 主题色运行微点（M3）。 |
 | **临时钉住、中键新开与场景工作区齐发（v1.5.0）** | 顶栏图钉 / 面板空白右键可临时钉住面板（纯运行态不写盘），打通跨窗连续拖放与连开多应用；鼠标中键强制新开实例（M7）；场景工作区一键 120ms 错峰齐发（上限 12 项，联动已运行切回与 Shift 全开）（M8）。 |
@@ -142,7 +146,9 @@
 | 分组快速勾选组建模式 | 新建分组后自动进入；弹出层右上角「管理」或分组右键「管理成员...」亦可进入；顶部胶囊支持拼音 / 多词空格分词实时筛选，已加入项恒置顶，连续勾选即原位轻量保存，退出时显示完成汇总 Toast |
 | 右键应用 / 文件夹 / 面板空白 | 固定或移出 `★ 常用`、置顶 / 置底、排序、重命名、隐藏、新建应用分组、更多系统选项（搜索结果右键不提前收起） |
 | 右键应用「设置搜索别名...」/「自选图标...」/「重新提取图标 / 恢复默认图标」 | 在顶部原生单行输入框编辑 `overrides.<name>.aliases`（中英文/全拼/首字母命中）；自选 `.png`/`.ico`/`.exe` 图标按当前风格归一化，异常回退原图标或字母兜底；单项缓存延后失效无闪烁 |
-| `Ctrl+Shift+Enter` / `Ctrl+Enter` / `Ctrl+Shift+C` / `Alt+↑` `Alt+↓` | 管理员运行 / 打开所在位置 / 复制路径（保留 `Ctrl+C` 文本复制）/ 键盘排序后备；拖拽排序仅限 `★ 常用` 已固定项、自定义文件夹/分组顺序与虚拟分组内部成员，绝不拖拽真实磁盘目录文件顺序 |
+| `Ctrl+Shift+Enter` / `Ctrl+Enter` / `Ctrl+Shift+C` / `Alt+↑` `Alt+↓` | 管理员运行 / 打开所在位置 / 复制路径（弹出目录中 `Ctrl+C` 复制文件本体，仍保留文本输入态 `Ctrl+C` 文本复制）/ 键盘排序后备；拖拽排序仅限 `★ 常用` 已固定项、自定义文件夹/分组顺序与虚拟分组内部成员，绝不拖拽真实磁盘目录文件顺序 |
+| 弹出目录中 `Ctrl+C` 或右键「复制文件」 | 以 `CF_HDROP` 复制选中文件本体到剪贴板，可直接粘贴；不冲突快筛全选与中文 IME 组合态；与 `Ctrl+Shift+C` 复制路径不同（M19） |
+| 自定义快捷方式 URI（`https://` / `http://` / `ms-settings:`） | 通过白名单协议直达；非白名单协议告警跳过且不改写配置，`http(s)` 日志仅保留 `scheme://host`；URI 项不提供提权、资源管理器定位与复制文件本体（M20） |
 | 触发高频操作反馈 | 复制路径、隐藏、排序、固定/移除常用、文件夹重命名、切换应用模式、刷新、分组增删与置顶/置底等操作会在列表底部显示玻璃轻量 Toast；保持期停帧，不进入交互命中区，不阻挡点击与自动收起 |
 | 点击面板右上角放大镜 / 启用并按下搜索热键（默认 `Alt+Z`） | 进入拼音/多词空格分词实时搜索（结合本地隐私哈希最近启动加权） |
 | `Ctrl+1..9` | 搜索结果中瞬开对应序号项，配合同源拼音 / UTF-16 分段高亮快速定位 |
@@ -196,6 +202,10 @@
 - **电池与节能模式检测（v1.3.0）**：运行态自动省电仅调用本地只读 Win32 `GetSystemPowerStatus` 判断电池 / 节能状态，不采集位置、不联网、不改写用户保存的外观配置。
 - **文件夹打开联动（Rust Explorer）**：若检测到本机安装了 Rust Explorer，打开文件夹与定位文件动作会转交 `rust-explorer.exe`（定位文件时附带 `--select`），仅在转交启动失败时回退系统打开方式。仅探测以下路径：`%ProgramFiles%\rust-explorer\rust-explorer.exe`、`C:\Program Files\rust-explorer\rust-explorer.exe`、`%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`。
 - **外部拖放**：仅使用纯 Win32 `WM_DROPFILES`（零 OLE COM），仅在本地读取拖入路径并幂等写入本地配置，不联网、不上传。
+- **弹出目录文件复制（M19，v1.6.0）**：仅将经校验的文件路径编码为 `CF_HDROP` 写入本机剪贴板，不联网、不上传；空串、仅空白、内嵌 NUL 与 `..` 返回上级路径会被拒绝。
+- **自定义快捷方式 URI 白名单与日志脱敏（M20，v1.6.0）**：仅放行 `https://`、`http://`、`ms-settings:`；非白名单协议告警后跳过且不改写配置；`http(s)` 日志仅保留 `scheme://host`，剥离 path / query / fragment；URI 项不提供默认提权、资源管理器定位与复制文件本体。
+- **多屏壁纸采样与缓存（M21，v1.6.0）**：通过 `IDesktopWallpaper` 在本机按屏采样壁纸与纯色背景，并在内存中维护按屏独立迟滞缓存；仅用于本地主题取色，不写盘、不上传。
+- **会话锁屏监听（M23，v1.6.0）**：通过 `LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_SYSTEM32)` 仅从 System32 安全加载 `wtsapi32.dll`，只订阅本会话锁屏通知以触发 GPU 深休眠，零新增依赖，不采集或上传任何数据。
 - **无全局键盘/鼠标钩子**：边缘唤醒采用 30Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子，不替换 `explorer.exe`。
 
 ---
@@ -250,7 +260,7 @@
 
 ## 未签名说明
 
-`v1.5.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
+`v1.6.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
 1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希（解压后 `EdgeWave.exe` 的哈希也在同一文件中）；完整核验步骤、PE 版本属性核对与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)。
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
@@ -260,7 +270,7 @@
 
 ## 安全与校验
 
-- [SECURITY.md](./SECURITY.md)：受支持的版本（`1.5.x`）、漏洞报告流程（GitHub Security Advisories / Private vulnerability reporting）、安全与隐私架构、二进制真实性与代码签名现状。
+- [SECURITY.md](./SECURITY.md)：受支持的版本（`1.6.x`）、漏洞报告流程（GitHub Security Advisories / Private vulnerability reporting）、安全与隐私架构、二进制真实性与代码签名现状。
 - [docs/RELEASE-VERIFICATION.md](./docs/RELEASE-VERIFICATION.md)：权威构建链路（GitHub Actions `windows-latest` · `Release Build`）、`SHA256SUMS.txt` 与 PE 版本属性的分步核验、路径脱敏打包 ≠ 逐字节可复现构建的边界，以及申请 SignPath Foundation 免费开源代码签名的路线。
 - 当前签名状态如实标注为**未签名**：不要求、也不建议关闭任何 Windows 安全功能；若未来获批接入 SignPath，签名证书发布者将显示为 SignPath Foundation，签名在 CI 边界执行，且不会改变 EdgeWave 运行时零联网、零遥测的承诺。
 
@@ -293,13 +303,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.5.0`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
+> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.6.0`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
 >
 > **路径脱敏的本地打包，不承诺逐字节可复现**：脚本仅通过 `--locked` 固定依赖，并用 `--remap-path-prefix` 脱敏已知构建路径；压缩前对 staged exe 做 VersionInfo、图标与**已知构建根路径扫描**（只筛查已知构建根路径，并非对所有可能路径的穷尽保证）。当前未锁定 Rust 工具链版本，PE 时间戳与 zip 条目 mtime 不受控，`build.rs` 也存在资源编译器与纯 Rust COFF 双产物路径，因此第三方重新构建不保证得到相同 SHA-256。`SHA256SUMS.txt` 用于核对下载/传输完整性，不承诺可复现构建。
 
 产物输出至 `dist/`：
-- `dist/EdgeWave-v1.5.0-windows-x64.zip`
-- `dist/EdgeWave-v1.5.0-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.6.0-windows-x64.zip`
+- `dist/EdgeWave-v1.6.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>
