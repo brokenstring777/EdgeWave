@@ -4,6 +4,27 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.5.0] - 2026-12-25
+
+### 新增 Added
+
+- **效率、拖放与键盘流（M3 / M4 / M7 / M8 / M10 / M11 / M16 / M17 / M18）**：已运行切回 2.0 支持多窗轮换切回、展开一次性窗口快照与 3px 主题色运行微点（M3）；纯 Win32 `WM_DROPFILES` 外部拖放直达抽屉，零 OLE COM，64 项批上限与去重，拖目录建弹出文件夹、拖程序加快捷方式或幂等入虚拟分组（M4）；临时钉住面板（纯运行态不写盘，打通跨窗连续拖放与连开多应用）+ 鼠标中键强制新开实例（M7）；场景工作区 120ms 错峰一键齐发（上限 12 项、联动已运行切回与 Shift 全开）（M8）；搜索同源拼音 UTF-16 分段高亮 + `Ctrl+1..9` 瞬开（M11）；弹出层原地即时快筛（放大镜微钮 / `Ctrl+F` / `/`，复用分段高亮与 IME）（M16）；原生 `F1` / `?` 快捷键速查浮层（M18）。
+- **真实目录弹出层 2.0/2.5（M10 / M13 / M17）**：原地子目录钻取与返回栈、异步 `request_id` 防串台、底部悬停详情微条、顶栏原地切换时间/名称排序；目录右键「在终端打开」按 `wt` / `pwsh` / `powershell` / `cmd` 回退链执行。
+- **自定义、便携模式与设置面板闭环（M5 / M12 / M13 / M15 / M17）**：新增自定义快捷方式参数 / 工作目录 / 默认管理员选项与绿色便携模式（exe 同目录存在 `portable.flag` 普通文件时，将配置 / 备份 / 图标缓存 / 日志 / 最近启动统一收口至 `./data` 目录）（M12）；设置面板第 2 页补齐已隐藏应用恢复 / 全部恢复、弹出文件夹与分组管理、自定义快捷方式参数 / 工作目录 / 默认管理员 GUI 编辑闭环及一键清空本地最近启动哈希记录；第 3 页支持 OKLCH + WCAG 4.5:1 壁纸强调色同步设置窗纯色 Token、列表密度、欣赏态位置、便携模式只读提示与一键打开数据 / 日志目录（M5 / M13 / M15 / M17）。
+- **视觉密度与空桌面构图选项（M14 / M15）**：列表舒适 Cozy（42 DIP）/ 紧凑 Compact（36 DIP）视觉密度与实时预览（零重扫）；空桌面欣赏态同侧 / 居中 / 对侧构图自适应（含居中 D3D11 折射对齐）。
+
+### 优化与重构 Changed
+
+- **动效与视觉（M1 / M9 / M14 / M15）**：120ms 丝滑收起退场动画与中断回弹（M1）；惯性阻尼平滑滚动与弹出层进出动画（D3D11 折射与 D2D 像素级锁步、0.05px 停帧休眠）（M9）；Cozy / Compact 密度切换在设置面板内即时预览、零重扫，欣赏态位置切换即时生效并同步折射对齐（M14 / M15）。
+- **多屏与性能（M2 / M6）**：按显示器独立全屏判定，副屏全屏不再误伤主屏唤出（M2）；隐藏冷启动延迟初始化 `DCompDevice` / `DirectWrite TextCache` / `ScrimOverlay`，首次展开或进入欣赏态按需一次性建到位（M6）。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.4.1` 升至 `1.5.0`，直接依赖维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动。
+- 权威 CI MSVC 产物校验和、隐藏冷启动延迟 GPU 初始化内存压降与首次展开耗时实测留待 v1.5.0 Release Build CI 完成后于 R4 回填（本阶段不写入任何本机 GNU 构建体积、哈希或内存数字；v1.4.0 权威 CI MSVC 实测性能基线保持原样不动）。
+
+**English summary**: v1.5.0 completes the M1–M18 feature pack. Motion and visuals gain a 120 ms smooth exit animation with interrupt rebound (M1), damped inertial smooth scrolling and popover enter/exit animations with pixel-locked D3D11 refraction and D2D painting plus `0.05px` frame-stop sleep (M9), Cozy (`42 DIP`) / Compact (`36 DIP`) list density with live zero-rescan settings preview (M14), and Edge / Center / Opposite ambient positioning on an empty desktop with aligned centered D3D11 refraction (M15). Multi-monitor and performance improve with per-monitor independent fullscreen detection so a secondary-monitor fullscreen app no longer blocks the primary monitor (M2), and lazy cold-start initialization of `DCompDevice`, `DirectWrite TextCache` and `ScrimOverlay` on first show or ambient entry (M6). Efficiency, drag-and-drop and keyboard flow add running-window switch-back 2.0 with multi-window cycling, an open-time window snapshot and a 3px accent running indicator dot (M3); pure Win32 `WM_DROPFILES` external drag-and-drop into the drawer with zero OLE COM, a 64-item batch cap and deduplication, directory drops creating popover folders and program drops adding shortcuts or idempotently joining virtual groups (M4); a runtime-only pin-panel toggle that writes nothing to disk and enables cross-window continuous drops and multi-app launches plus middle-click force-new launch (M7); 120 ms staggered one-click workspace launch-all capped at 12 items with running switch-back and Shift-launch-all integration (M8); unified pinyin/UTF-16 segmented search highlighting with `Ctrl+1..9` instant launch (M11); in-place popover quick filter via magnifier button / `Ctrl+F` / `/` reusing segmented highlighting and IME support (M16); and a native `F1` / `?` keyboard shortcuts cheatsheet overlay (M18). Real-directory popovers 2.0/2.5 add in-place subdirectory drill-down with a navigation stack and async `request_id` guard, a bottom hover detail strip, in-place top-bar time/name sort toggle and a directory context-menu "Open in Terminal" fallback chain `wt` / `pwsh` / `powershell` / `cmd` (M10 / M13 / M17). Customization and settings close the loop with custom shortcut args / working directory / default administrator options and portable mode that consolidates config, backups, icon cache, logs and recent launches into `./data` when a plain `portable.flag` file sits beside the exe (M12); settings page 2 gains hidden-app restore / restore all, popover folder and group management, GUI editors for custom shortcut args / working directory / default administrator and a one-click clear of local recent-launch hash records; settings page 3 gains OKLCH + WCAG 4.5:1 wallpaper accent sync to the settings window solid-color tokens, list density, ambient position, a portable-mode read-only hint and one-click data / log folder shortcuts (M5 / M13 / M15 / M17). Version bumped from `1.4.1` to `1.5.0` with the five direct dependencies (`serde`, `toml`, `pinyin`, `png`, `windows`) and their features unchanged; authoritative CI MSVC checksums, hidden cold-start lazy GPU memory reduction and first-show latency measurements will be backfilled in R4 after the v1.5.0 Release Build CI completes, with no local GNU build sizes, hashes or memory numbers written at this stage and the authoritative v1.4.0 CI MSVC performance baseline preserved verbatim.
+
 ## [v1.4.1] - 2026-12-24
 
 ### 优化与重构 Changed

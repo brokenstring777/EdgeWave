@@ -8,7 +8,7 @@
 
 Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.76%20MiB-0F766E?style=flat-square" alt="Size: 2.76 MiB" /> <img src="https://img.shields.io/badge/Release-v1.4.1-1E40AF?style=flat-square" alt="Release: v1.4.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-2.76%20MiB-0F766E?style=flat-square" alt="Size: 2.76 MiB" /> <img src="https://img.shields.io/badge/Release-v1.5.0-1E40AF?style=flat-square" alt="Release: v1.5.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,23 +37,23 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 ## Quick Start
 
-**Three steps**: get `EdgeWave-v1.4.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
+**Three steps**: get `EdgeWave-v1.5.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
 
 > **Trust at a glance**　`2.76 MiB` single-file, portable, extract-and-run · 100% local and offline, zero telemetry · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
 
-1. Download `EdgeWave-v1.4.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.4.1-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
+1. Download `EdgeWave-v1.5.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.5.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.4.1-windows-x64/
+   EdgeWave-v1.5.0-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.4.1-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search shortcut are both off by default.
+   Launch `D:\Apps\EdgeWave-v1.5.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search shortcut are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"开机自动启动" (Start with Windows)**.
 
 > **Package-manager manifest templates**: The `packaging/` directory ships Scoop and WinGet 1.9.0 manifest templates validated by `scripts/validate-manifests.ps1`. EdgeWave itself has **no built-in network updater**; the templates and published manifests are strictly bound to the `SHA256SUMS.txt` checksums produced by the Release Build CI (MSVC), never local build hashes.
@@ -81,6 +81,14 @@ If you are here to check whether EdgeWave is genuinely native, how the glass is 
 
 | Feature | Highlight |
 | :--- | :--- |
+| **External Drag-and-Drop into the Drawer (v1.5.0)** | Pure Win32 `WM_DROPFILES` intake for files, folders, and programs with zero OLE COM; 64-item per-batch cap and deduplication, with folder drops creating pop-out folders and program drops adding shortcuts or idempotently joining virtual groups (M4). |
+| **Per-Monitor Fullscreen & Switch to Running 2.0 (v1.5.0)** | Fullscreen blocking is evaluated independently per display, so a fullscreen app on a secondary monitor no longer blocks primary-monitor activation (M2); switch-to-running gains multi-window cycling, an open-time window snapshot, and a 3px theme-accent running indicator dot (M3). |
+| **Runtime Pin-Panel, Middle-Click & Workspace Launch-All (v1.5.0)** | The top-bar pin button or a right-click on empty panel space temporarily pins the panel (runtime-only, no disk writes), enabling continuous cross-window drops and multi-app launches; middle-click forces a new instance (M7); virtual app groups support one-click 120 ms staggered launch-all capped at 12 items, integrated with switch-to-running and Shift launch-all (M8). |
+| **In-Place Directory Drill-Down, Quick Filter & Terminal (v1.5.0)** | Real-directory popovers 2.0/2.5 add in-place subdirectory drill-down with a navigation stack, async `request_id` guard against stale responses, a bottom hover detail strip, an in-place top-bar modified-time/name sort toggle, and an in-place quick filter (magnifier micro-button / `Ctrl+F` / `/` reusing unified segmented highlighting and IME); directory right-click "Open in Terminal" follows the `wt` / `pwsh` / `powershell` / `cmd` fallback chain (M10 / M13 / M16 / M17). |
+| **Segmented Highlight Instant Launch & Cheatsheet (v1.5.0)** | Unified pinyin / UTF-16 segmented highlighting across search results with `Ctrl+1..9` instant launch (M11); native `F1` / `?` keyboard shortcuts cheatsheet overlay (M18). |
+| **Smooth Motion, Scrolling & Visual Density (v1.5.0)** | 120 ms smooth exit animation with interrupt rebound (M1); damped inertial smooth scrolling and popover enter/exit animations with pixel-locked D3D11 refraction and D2D painting plus `0.05px` frame-stop sleep (M9); Cozy (`42 DIP`) / Compact (`36 DIP`) list density with live zero-rescan settings preview (M14); Edge / Center / Opposite ambient composition with aligned centered refraction on an empty desktop (M15). |
+| **Custom Shortcuts, Portable Mode & Settings Loop (v1.5.0)** | Custom shortcuts support arguments, working directory, and default administrator; placing a plain `portable.flag` file beside the exe enables green portable mode, consolidating config, backups, icon cache, logs, and recent launches into `./data` (M12); settings page 2 adds hidden-app restore, pop-out folder and group management, GUI editors for arguments / working directory / administrator, and one-click clearing of local recent-launch hash records; page 3 adds OKLCH + WCAG 4.5:1 wallpaper accent sync to the settings window solid-color tokens, list density, ambient position, portable-mode read-only hint, and one-click data / log folder shortcuts (M5 / M13 / M15 / M17). |
+| **Lazy Cold-Start GPU Initialization (v1.5.0)** | `DCompDevice`, `DirectWrite TextCache`, and `ScrimOverlay` are initialized lazily on first show or ambient entry instead of at hidden cold start (M6). |
 | **Edge Wave Scrubbing** | Hover the left or right screen edge to glide open a dual-layer frameless feathered click-through panel that leaves top-right window buttons, blank desktop areas, and the system tray unobstructed; clicking an empty click-through area collapses the panel immediately; scrub `★` / `A–Z` / `#` with a Gaussian wave supporting English and Chinese pinyin initials; scrolling the main list shows an ultra-thin scroll indicator on the inner edge opposite the letter rail (right edge when docked left, left edge when docked right) that fades out after 2 seconds (reusing the stop-frame one-shot timer, decoupled from click-through hit testing). |
 | **Pop-Out Folders** | Downloads, Documents, and Pictures (resolved via Windows Known Folders for OneDrive compatibility) preview on hover with diagonal exit-locking to prevent accidental dismissal; the pop-out folder is scrollable: legacy defaults `max_items = 15` (and `0`) are lifted to 80 items with a hard cap of 200, the first 20 icons are predecoded, with independent wheel routing (never leaking to the main list), keyboard-follow scrolling, soft top/bottom fades, and a thin scroll indicator; supports in-panel top glass-capsule native renaming (with cursor editing and Chinese IME candidate-window following) and sort switching (by modified time / by name); left-clicking an expanded folder row again collapses it (the top-right "Open Folder" action and right-click still open the directory). |
 | **Capsule Text Editing & Chinese IME** | The top glass capsule supports native single-line cursor editing for renaming, input, and creating a virtual app group: `←` / `→`, `Home` / `End`, click-to-place-caret, `Delete`, `Ctrl+Backspace`, and `Ctrl+A/C/X/V`, with horizontal scrolling and clipping for long text; the Chinese IME composition and candidate windows follow the caret, and typing after Select All overwrites the selection. |
@@ -137,6 +145,15 @@ Out-of-the-box defaults are `glass_density = "crystal"`, `glass_reflection = "so
 | `Ctrl+Shift+Enter` / `Ctrl+Enter` / `Ctrl+Shift+C` / `Alt+↑` `Alt+↓` | Run as administrator / open containing folder / copy path (preserving `Ctrl+C` text copy) / keyboard reordering fallback; drag reordering is limited to pinned `★ Favorites`, custom folder/group order, and virtual-group membership — real directory file order is never draggable |
 | Trigger high-frequency feedback | Path copied, hide, sort, pin/unpin, folder rename, switch to Apps mode, refresh, group add/remove, and move to top/bottom show a lightweight glass toast at the bottom of the list; it pauses animation while holding, stays outside interactive hit regions, and never blocks clicks or auto-hide |
 | Click top-right magnifying glass / press enabled search hotkey (`Alt+Z`) | Enter live pinyin / multi-token space-separated search (weighted by hashed recent launches) |
+| `Ctrl+1..9` | Instantly launch the matching search result, paired with unified pinyin / UTF-16 segmented highlighting |
+| Middle-click an app | Force a new instance (bypassing switch-to-running) |
+| Top-bar pin button / right-click empty panel space → pin panel temporarily | Runtime-only pin that writes nothing to disk, enabling continuous cross-window drops and multi-app launches |
+| Magnifier micro-button / `Ctrl+F` / `/` inside a popover | In-place quick filter reusing unified segmented highlighting and Chinese IME |
+| Click or press `Enter` on a subdirectory inside a popover / `Shift+Click` / `Backspace` / `Alt+←` | Drill down in place (`Shift+Click` or `Shift+Enter` opens in File Explorer); `Backspace` / `Alt+←` steps back along the navigation stack with an async `request_id` guard against stale responses |
+| Right-click a pop-out folder / directory row → "Open in Terminal" | Opens that directory through the `wt` / `pwsh` / `powershell` / `cmd` fallback chain |
+| Drop external files / folders / programs onto the panel | Pure Win32 `WM_DROPFILES` into the drawer (64-item per-batch cap and deduplication; folder drops create pop-out folders, program drops add shortcuts or idempotently join virtual groups) |
+| Pop-over top bar "Launch" or right-click a virtual app group → "Launch All Apps" | 120 ms staggered launch of the whole group (capped at 12 items, integrated with switch-to-running and Shift launch-all) |
+| `F1` / `?` | Open the native keyboard shortcuts cheatsheet overlay |
 | `↑` / `↓`, `Enter`, `Esc` | Move selection, launch selected item, clear search or dismiss |
 | Move cursor away from panel | Auto-hide after ≈250 ms |
 
@@ -174,9 +191,11 @@ Right-click the EdgeWave blue wave badge in the notification area. Since `v1.2.1
   - **Wallpaper Theme Sampling (controlled by theme settings, independent of glass density)**: Following the wallpaper (`theme = "auto"`) is **on by default**, and `follow_wallpaper_accent = true` also enables sampling. When enabled, static/slideshow wallpaper colors are sampled by reading the wallpaper file, while dynamic wallpapers are sampled by capturing frames of the wallpaper host window. When `live_backdrop_refresh` is enabled and the panel exposes pure wallpaper, EdgeWave reuses a low-resolution sample of that frame to update theme tone and accent color (still independently gated by the theme and accent toggles). `minimal` does not disable this path. Setting the theme to fixed `light` or `dark` and turning off "Tint Accents to Wallpaper" stops wallpaper sampling. Main-list and pop-out scrollbar colors read from the same palette value and transition smoothly with the light/dark theme and wallpaper accent — a purely local color computation that adds no extra sampling and retains no data.
 - **Log Redaction & Rotation**: Logs default to `%LOCALAPPDATA%\EdgeWave\logs\edgewave.log` with user paths redacted and automatic `1 MiB` rotation. Detailed diagnostic logging is opt-in via `diagnostic_logging = true` (or `EDGEWAVE_DIAGNOSTIC=1`).
 - **Local Recent-Launch Ranking**: Stored in `%LOCALAPPDATA%\EdgeWave\recent_launches.toml` (capped at 64 entries with oldest-entry eviction). It stores **only FNV-1a 64-bit hashes of normalized target paths, launch counts, and timestamps — never raw paths or app names** — and is never uploaded or sent over the network.
+  - On settings page 2 you can **clear all local recent-launch hash records with one click and delete `recent_launches.toml` from disk**. In green portable mode (a plain `portable.flag` file beside the exe), config, backups, icon cache, logs, and recent launches are consolidated into `./data` next to the executable.
 - **Local Config Backup & Pre-Import Snapshot (v1.3.0)**: Versioned `.toml` backup export **excludes personal recent-launch records (`recent_launches`) by default**; pre-import snapshots are kept only on this machine under `%APPDATA%\EdgeWave\backups\`, with atomic write, read-back verification, and rollback on failure. Backup, diff preview, and missing-path relocation are entirely offline with zero network access.
 - **Battery & Power-Saver Detection (v1.3.0)**: Runtime automatic power saving calls only the local read-only Win32 `GetSystemPowerStatus`; it collects no location data, makes no network requests, and never rewrites saved appearance settings.
 - **Folder Opening Handoff (Rust Explorer)**: If Rust Explorer is detected on this machine, opening a folder or revealing a file is handed off to `rust-explorer.exe` (with `--select` when revealing a file) instead of the system Explorer; it falls back to the system method only if launching the handoff fails. Detection checks only `%ProgramFiles%\rust-explorer\rust-explorer.exe`, `C:\Program Files\rust-explorer\rust-explorer.exe`, and `%LOCALAPPDATA%\Programs\rust-explorer\rust-explorer.exe`.
+- **External Drag-and-Drop**: Uses pure Win32 `WM_DROPFILES` only (zero OLE COM), reads dropped paths locally, and writes to local configuration idempotently — no network access or uploads.
 - **No Global Input Hooks**: Edge activation uses 30 Hz `GetCursorPos` polling — never `WH_MOUSE_LL` or keyboard hooks, and never replaces `explorer.exe`.
 
 ---
@@ -230,7 +249,7 @@ Reclaimed at +10.0 s after collapse vs. the expanded baseline: working set 13,00
 
 ## Unsigned Binary Notice
 
-The `v1.4.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.5.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets (the hash of the extracted `EdgeWave.exe` is listed in the same file); for full verification steps, PE version-property checks, and scope notes, see the [Release Verification guide](./docs/RELEASE-VERIFICATION.md).
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -240,7 +259,7 @@ The `v1.4.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**.
 
 ## Security & Verify
 
-- [SECURITY.md](./SECURITY.md): supported versions (`1.4.x`), vulnerability reporting via GitHub Security Advisories / Private vulnerability reporting, security and privacy architecture, binary authenticity, and code signing status.
+- [SECURITY.md](./SECURITY.md): supported versions (`1.5.x`), vulnerability reporting via GitHub Security Advisories / Private vulnerability reporting, security and privacy architecture, binary authenticity, and code signing status.
 - [docs/RELEASE-VERIFICATION.md](./docs/RELEASE-VERIFICATION.md): the authoritative build chain (GitHub Actions `windows-latest` · `Release Build`), step-by-step checks of `SHA256SUMS.txt` and PE version properties, the boundary that path-scrubbed packaging is not a byte-for-byte reproducible build, and the roadmap for applying for free open-source code signing from the SignPath Foundation.
 - The current signing status is stated plainly as **unsigned**: EdgeWave does not ask users to disable any Windows security feature. If SignPath is approved and integrated in the future, the signing certificate publisher will be shown as the SignPath Foundation, signing will happen at the CI boundary, and it will not change EdgeWave's runtime commitments of zero network access and zero telemetry.
 
@@ -273,13 +292,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.4.1`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.5.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.4.1-windows-x64.zip`
-- `dist/EdgeWave-v1.4.1-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.5.0-windows-x64.zip`
+- `dist/EdgeWave-v1.5.0-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>

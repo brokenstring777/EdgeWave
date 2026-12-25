@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2021"
 
 [dependencies]
@@ -89,7 +89,8 @@ edgewave/
 └── src/
     ├── main.rs                      # #![windows_subsystem = "windows"]、DPI 初始化、装配启动
     ├── app.rs                       # 主 UI 状态协调器（连接 core、platform、render）
-    ├── app/                         # drag_reorder / folders / group_picker / keyboard / micro_ui / pointer / power_mode / search_state / state_lifecycle / view_layout
+    ├── app/                         # drag_reorder / folders / group_picker / keyboard / micro_ui / motion / pointer / popover_filter / popover_nav / power_mode / search_state / shortcut_help / state_lifecycle / view_layout
+    ├── app/pointer/middle_click.rs  # M7：中键强制新开实例判定
     │
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
@@ -105,6 +106,7 @@ edgewave/
     │   ├── config/icon_overrides.rs # E3：overrides.<name>.custom_icon 校验与路径展开
     │   ├── config/reorder.rs        # E4：常用/文件夹/虚拟分组原位轻量排序写回
     │   ├── config/folders.rs        # 文件夹与 app_group 虚拟分组增删改（C3）
+    │   ├── config/custom_apps.rs    # M13：自定义快捷方式精确索引定位与参数 / 工作目录编辑（M12 扩展位于 schema.rs）
     │   ├── config/tests.rs          # 配置纯逻辑单测
     │   ├── config_backup.rs         # E6：ConfigBackupEnvelope、差异预览与失效路径检查
     │   ├── config_backup/{messages,txn}.rs  # 双语对话框文案与原子写/留底/回滚事务
@@ -112,18 +114,23 @@ edgewave/
     │   ├── context_menu/builder.rs  # D3-A：右键菜单条目构建与动作裁剪实现
     │   ├── context_menu/tests.rs    # 右键菜单纯逻辑单测
     │   ├── drag_reorder.rs          # E4：有限拖拽排序纯状态机（8 DIP 死区/插入指示线/取消）
+    │   ├── drop_import.rs           # M4：纯 Win32 WM_DROPFILES 拖放导入纯逻辑（64 项上限/去重）
     │   ├── edge_guard.rs            # E1：触发区范围预设与松手短缓冲纯逻辑
     │   ├── folder_reader.rs         # 目录读取与 app_group 解析；effective_popover_max_items（C2）
     │   ├── folder_search.rs         # E2：自定义文件夹与虚拟分组搜索命中纯逻辑
     │   ├── i18n.rs                  # 中英双语文案（含 Toast / 托盘 / 右键）
     │   ├── i18n/tests.rs            # D3-A：文案与单复数/一致性单测
     │   ├── logger.rs                # 轻量线程安全文件日志（%LOCALAPPDATA%\EdgeWave\logs\）
+    │   ├── paths.rs                 # M12：便携模式 portable.flag -> ./data 路径单一真源
     │   ├── micro_ui.rs              # D1：滑动字母气泡与主列表滚动指示条纯状态逻辑
     │   ├── micro_ui/tests.rs        # micro_ui 纯逻辑单测
     │   ├── ambient_clock.rs         # E3：空桌面 12/24 小时制与纯时钟档纯逻辑
     │   ├── power_mode.rs            # E5：电池/节能运行态降级判定与恢复纯逻辑
     │   ├── quick_actions.rs         # E2：键盘快操动作映射纯逻辑
     │   ├── pinyin_index.rs          # 中英文首字母归类、多音字表、A–Z 分组、拼音过滤
+    │   ├── popover_filter.rs        # M16：弹出层原地即时快筛纯逻辑（IME 兼容）
+    │   ├── popover_meta.rs          # M13：弹出层底部悬停文件详情微条数据
+    │   ├── popover_nav.rs           # M10：真实目录子目录钻取返回栈（异步 request_id 防串台位于 app/popover_nav.rs）
     │   ├── icon_normalize.rs        # 图标光学归一化（幽灵Alpha修复、裁边、方底圆角、居中缩放、软影）
     │   ├── icon_normalize/{glass_plate,pixel_ops,png_io,tests}.rs # G2-B：玻璃底座、像素操作、PNG 读写与单测
     │   ├── settings_ui.rs           # F1–F4：原生 3 页设置面板纯逻辑门面
@@ -132,6 +139,7 @@ edgewave/
     │   ├── settings_ui/compare.rs   # F1：配置全字段对比、可预览视觉差异与滚动夹紧
     │   ├── settings_ui/layout.rs    # F2：控件清单、DIP 排版几何、命中测试与键盘导航
     │   ├── settings_ui/pages.rs     # F2：导航、底栏与 3 页卡片构建器
+    │   ├── settings_ui/pages/content_page.rs # M5/M12/M13/M15：第 2 页闭环控件与动作（第 3 页位于 pages.rs）
     │   ├── settings_ui/geometry.rs  # F2：矩形交集、滚动条、命中与焦点顺序辅助
     │   ├── settings_ui/theme.rs     # F2：浅 / 深两套高对比纯色 Token 与排版尺寸
     │   ├── settings_ui/texts.rs     # F2：设置面板中英双语独立文案表
@@ -141,12 +149,17 @@ edgewave/
     │   ├── recent_launches.rs       # 最近启动哈希加权
     │   ├── search.rs                # 全局热键解析与拼音/关键词实时搜索
     │   ├── search_match.rs          # E2：搜索匹配与合并选区贯通纯逻辑
+    │   ├── search_highlight.rs      # M11：统一拼音 / UTF-16 分段高亮纯逻辑
+    │   ├── shortcut_help.rs         # M18：F1/? 快捷键速查浮层数据模型
+    │   ├── smooth_motion.rs         # M9：惯性阻尼平滑滚动与 0.05px 停帧收敛
     │   ├── text_edit.rs             # 顶部胶囊单行光标编辑纯逻辑
     │   ├── theme_luminance.rs       # 壁纸亮度与主题色采样、迟滞阈值、UWP 过滤（v1.4.1 V1–V3 拆出子模块）
     │   ├── theme_luminance/{oklch,hysteresis,tests}.rs # v1.4.1（V1–V3）：纯 Rust OKLab/OKLCH 调色、色相迟滞/黑帧保底状态机与单测
     │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
+    │   ├── workspace_launch.rs      # M8：120ms 错峰场景工作区齐发状态机（上限 12 项）
     │   ├── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试、弹出层滚动视口）
+    │   ├── layout/insets.rs         # M7/M14：安全区工作区避让与空态布局（已适配 Cozy/Compact 动态行高）
     │   ├── layout/ambient.rs        # D3-A：引导卡与壁纸欣赏态布局子模块（OnboardingLayout / AmbientLayout）
     │   ├── layout/hit.rs            # D3-A：命中测试子模块
     │   ├── layout/popover.rs        # D3-A + D5：弹出层视口裁切与滚动到底部夹紧
@@ -198,10 +211,19 @@ edgewave/
         ├── painter/micro_ui_painter.rs # D1：滑动字母气泡与滚动指示条绘制
         ├── painter/toast_painter.rs # C2：列表底部玻璃轻量 Toast 绘制
         ├── painter/top_bar_painter/search_button.rs # G2-A：从 top_bar_painter.rs 拆出的搜索按钮绘制
+        ├── painter/top_bar_painter/pin_button.rs # M7：临时钉住面板按钮绘制
+        ├── painter/popover_header.rs # M8/M10/M13/M16：弹出层顶栏返回、快筛、排序、打开、齐发与管理按钮绘制
+        ├── painter/popover_filter_painter.rs # M16：弹出层原地快筛绘制
+        ├── painter/search_highlight_painter.rs # M11：分段高亮着色绘制
+        ├── painter/shortcut_help_painter.rs # M18：原生速查浮层绘制
         ├── painter/…                # ambient/context_menu/editor_field/glass_lenses/helpers/icons/list/onboarding/popover/rail/surfaces/top_bar
         ├── window.rs                # Win32 无焦点置顶窗口创建与消息分发薄门面
         ├── window/settings_actions.rs # F3/F4：设置面板生命周期、预览/取消/保存与 8 项宿主联动动作闭环
         ├── window/scrim_layer/*     # G2-B：scrim_layer 拆出的 {region,tests,micro_ui_tests}.rs（羽化幕区域计算与单测）
+        ├── window/drop_files.rs     # M4：纯 Win32 WM_DROPFILES 消息接线（零 OLE COM）
+        ├── window/graphics_init.rs  # M6：首次展开/欣赏态延迟初始化 DComp/DirectWrite/ScrimOverlay
+        ├── window/workspace_launch.rs # M8：120ms 错峰齐发定时器接线
+        ├── window/custom_app_editor.rs # M12/M13：自定义快捷方式参数/工作目录/提权 GUI 编辑
         ├── settings_window.rs       # F2：按需创建的独立纯色 Direct2D 设置窗口（WS_OVERLAPPEDWINDOW）门面
         ├── settings_window/{surface,text,painter,wnd_proc,metrics,tests}.rs # F2：纯色 HwndRenderTarget、DirectWrite 缓存、绘制器、独立消息过程、窗口换算与单测
         ├── window/alias_editor.rs   # E2：自定义搜索别名编辑器（复用顶部玻璃胶囊）
@@ -249,6 +271,18 @@ edgewave/
 - **F1–F4（原生 3 页极简纯色设置面板）**：`core/settings_ui/{state,activate,compare,layout,pages,geometry,theme,texts,tests}.rs` 承载纯逻辑门面（零 `unsafe`、零 Windows 依赖）。托盘倒数第二项「设置... / Settings...」按需创建标准桌面窗口（`WS_OVERLAPPEDWINDOW`，默认 `760×580 DIP`、最小 `640×460 DIP`），固定 3 页覆盖呼出与屏蔽 / 内容与习惯 / 外观与备份。草稿 / 显式预览 / 取消还原 / 保存应用四态严格隔离：编辑只改 `draft`；`previewed` 仅在显式点击「预览效果」时生成且零落盘；取消、关窗或退出全路径无损还原 `baseline`，并封堵托盘 / 主面板右键 / 拖拽旁路写盘。`render/settings_window/{surface,text,painter,wnd_proc,metrics,tests}.rs` 使用独立纯色 Direct2D `HwndRenderTarget`、Win11 原生深浅标题栏与浅 / 深两套高对比纯色 Token，零 WebView2 / Electron、零玻璃折射与背景抓屏；关闭窗口立即销毁 HWND 并释放全部 Direct2D / DirectWrite 资源，不留常驻窗口。`render/window/settings_actions.rs` 接通全部 8 项宿主联动动作（快捷键录入、添加快捷方式、编辑别名、检查失效路径、导出备份、导入备份、恢复导入前备份、开机自启切换）与双向同步。
 - **G1（普通桌面应用「已运行则切回窗口」）**：`core/window_switch.rs` 负责路径规范化与资格判定（`normalize_exe_path_key` / `classify_switch_target` / `should_try_switch_to_running`），`platform/window_switch.rs` 负责按 Z 序 `EnumWindows` 查找匹配完整 exe 路径的正常窗口并还原 / 切回前台。仅对无参 `.exe` 与无参 `.lnk` 生效，跳过隐藏窗、工具窗、DWM cloaked（非当前虚拟桌面）窗、UWP、目录、`.url`、文档及带启动参数的 `.lnk`；命中失败或受 UIPI 前台限制时返回 `false` 并回退正常启动，不新增常驻线程或定时器。`Shift + 左键`、`Shift + Enter` 与右键「打开新实例 / Open New Instance」三种方式强制新开。
 - **G2-A / G2-B（全仓运行时超大生产文件零行为变化拆瘦）**：`core/config/schema.rs` 拆出 `config/validate.rs`（键名白名单与无效字段值告警）；`config/ops.rs` 拆出 `ops/live_backdrop.rs`；`render/painter/top_bar_painter.rs` 拆出 `top_bar_painter/search_button.rs`；`platform/worker.rs` 拆出 `worker/tests.rs`；`platform/fullscreen.rs` 拆出 `fullscreen/{backdrop_scene,tests}.rs`；`platform/app_scanner.rs` 拆出 `app_scanner/sources.rs`；`platform/edge_watcher.rs` 拆出 `edge_watcher/{watcher_loop,tests}.rs`；`render/window/scrim_layer.rs` 拆出 `scrim_layer/{region,tests,micro_ui_tests}.rs`；`core/icon_normalize.rs` 拆出 `icon_normalize/{glass_plate,pixel_ops,png_io,tests}.rs`。全部零行为变化并落回 500 行软上限以内；运行时 `src/` 非测试生产文件除明确豁免的 `src/core/qyin_glass.rs`（588 行）外已全部 `<= 500` 行，根目录构建脚本 `build.rs`（502 行）另行保留。
+
+### 2.5 `v1.5.0` 新增 / 拆出模块与契约（M1–M18）
+
+- **纯 Win32 外部拖放（M4）**：`core/drop_import.rs`（纯逻辑）与 `render/window/drop_files.rs`（`WM_DROPFILES` 接线）实现零 OLE COM 的文件/目录/程序导入，单批上限 64 项与去重；拖目录建弹出文件夹，拖程序加快捷方式或幂等加入虚拟分组，仅在本地读取拖入路径并幂等写回本地配置。
+- **隐藏冷启动延迟 GPU 初始化（M6）**：`render/window/graphics_init.rs` 将 `DCompDevice`、`DirectWrite TextCache` 与 `ScrimOverlay` 延后至首次展开或进入空桌面欣赏态一次性建到位，隐藏冷启动不预建 GPU 资源。
+- **便携模式路径单一真源（M12）**：`core/paths.rs` 统一判定 exe 同目录是否存在普通文件 `portable.flag`，存在时将配置 / 备份 / 图标缓存 / 日志 / 最近启动统一收口至 `./data`，其余路径解析均经该单一真源。
+- **目录原地钻取与异步防串台（M10 / M13）**：`core/popover_nav.rs` 维护子目录返回栈与单调递增 `request_id`，后台目录读取回调携带原始 `request_id`，过期响应直接丢弃；`app/popover_nav.rs` 与 `core/layout/insets.rs`、`render/painter/popover_header.rs` 承接左键/回车钻取、`Shift+点击`/`Shift+Enter` 在资源管理器打开、`Backspace`/`Alt+←` 逐级回退、底部悬停详情微条（`core/popover_meta.rs`）与顶栏原地排序。
+- **场景工作区错峰齐发（M8 / M7）**：`core/workspace_launch.rs` 与 `render/window/workspace_launch.rs` 以 120ms 错峰定时器齐发虚拟分组（上限 12 项，联动已运行切回与 Shift 全开）；`app/pointer/middle_click.rs` 与 `render/painter/top_bar_painter/pin_button.rs` 承载鼠标中键强制新开实例与纯运行态临时钉住面板（不写盘）。
+- **搜索分段高亮与瞬开（M11 / M16 / M18）**：`core/search_highlight.rs` 计算统一拼音 / UTF-16 分段区间，`render/painter/search_highlight_painter.rs` 配合 DirectWrite 分段着色，`Ctrl+1..9` 瞬开对应结果；`core/popover_filter.rs` / `app/popover_filter.rs` / `render/painter/popover_filter_painter.rs` 提供弹出层原地即时快筛（放大镜微钮 / `Ctrl+F` / `/`，兼容 IME）；`core/shortcut_help.rs` / `app/shortcut_help.rs` / `render/painter/shortcut_help_painter.rs` 提供原生 `F1` / `?` 速查浮层。
+- **动效、密度与构图（M1 / M9 / M14 / M15）**：`core/smooth_motion.rs` 与 `app/motion.rs` 实现惯性阻尼平滑滚动、120ms 收起退场与中断回弹、`0.05px` 停帧收敛（D3D11 折射与 D2D 像素级锁步）；`ListDensity` Cozy（42 DIP）/ Compact（36 DIP）与 `AmbientPosition` Edge / Center / Opposite 在设置面板实时预览、零重扫。
+- **自定义快捷方式 2.0 与设置面板闭环（M5 / M12 / M13 / M15 / M17 / M2 / M3）**：`core/config/custom_apps.rs` 与 `render/window/custom_app_editor.rs` 管理参数 / 工作目录 / 默认管理员 GUI 编辑闭环；`core/settings_ui/pages/content_page.rs` 补齐隐藏应用恢复、弹出文件夹与分组管理、一键清空本地最近启动哈希记录，设置第 3 页支持 OKLCH + WCAG 4.5:1 强调色同步纯色 Token、密度、欣赏态位置与数据/日志目录一键打开；目录右键「在终端打开」按 `wt` / `pwsh` / `powershell` / `cmd` 回退链执行；按显示器独立全屏判定，已运行切回 2.0 支持多窗轮换、展开一次性窗口快照与 3px 主题色运行微点。
+- 运行时 `src/` 非测试生产文件除明确豁免的 `qyin_glass.rs` 外仍全部 `<= 500` 行。
 
 ---
 
