@@ -146,6 +146,7 @@ impl WindowHost {
                     if let Some(glass) = &mut self.glass {
                         glass.clear_backdrop();
                     }
+                    self.reset_wallpaper_theme_transient();
                     self.request_wallpaper_sample();
                     if self.app.is_visible() {
                         self.sync_panel_geometry(false, None);

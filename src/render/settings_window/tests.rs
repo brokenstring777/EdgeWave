@@ -32,6 +32,7 @@ fn centered_window_rect_handles_negative_coords_and_small_work_area() {
         work_bottom: 1132,
         dpi: 96.0,
         is_primary: false,
+        device_hash: 0,
     };
     let (x, y, w, h) = centered_window_rect_on_work_area(
         DEFAULT_WINDOW_W_DIP,
@@ -56,6 +57,7 @@ fn centered_window_rect_handles_negative_coords_and_small_work_area() {
         work_bottom: 720,
         dpi: 192.0,
         is_primary: true,
+        device_hash: 0,
     };
     let (tx, ty, tw, th) = centered_window_rect_on_work_area(
         DEFAULT_WINDOW_W_DIP,

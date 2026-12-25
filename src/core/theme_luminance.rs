@@ -1,11 +1,15 @@
 pub mod hysteresis;
 pub mod oklch;
+pub mod per_monitor;
 
 pub use hysteresis::{
-    adjusted_dynamic_poll_interval_ms, is_live_thumb_fresh, DynamicPollHealth,
-    ThemeStabilizeInput, WallpaperThemeStabilizer,
+    adjusted_dynamic_poll_interval_ms, is_live_thumb_fresh, DynamicPollHealth, ThemeStabilizeInput,
 };
 pub use oklch::lerp_srgb_oklab;
+pub use per_monitor::{
+    colorref_to_rgb, crop_bgra_normalized, match_wallpaper_entries, normalized_crop_in_bounds,
+    solid_color_theme_metrics, virtual_desktop_bounds, MonitorThemeOutput, PerMonitorThemeCache,
+};
 
 /// 浅色主题进入阈值（高于此感知明度切换为浅色主题）
 const LIGHT_ENTER_THRESHOLD: f32 = 0.70;
@@ -401,5 +405,7 @@ pub fn is_uwp_aumid(parsing_name: &str) -> bool {
     !pkg.is_empty() && !app_id.is_empty()
 }
 
+#[cfg(test)]
+mod per_monitor_tests;
 #[cfg(test)]
 mod tests;

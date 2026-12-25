@@ -6,7 +6,6 @@ use crate::core::i18n::UiLang;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::core::settings_ui::{config_eq, needs_app_rescan, SettingsExternalState};
-use crate::core::theme_luminance::DynamicPollHealth;
 use crate::platform::{autostart, monitor};
 use crate::render::settings_window::SettingsWindow;
 use crate::render::window::{WindowHost, WM_APP_WAKE};
@@ -66,13 +65,13 @@ impl WindowHost {
         } else if theme.eq_ignore_ascii_case("dark") {
             false
         } else {
-            self.auto_is_light == Some(true)
+            self.effective_is_light() == Some(true)
         }
     }
 
     fn settings_accent_rgb(&self) -> Option<[u8; 3]> {
         if self.app.config.appearance.follow_wallpaper_accent {
-            self.wallpaper_accent
+            self.effective_accent()
         } else {
             None
         }
@@ -175,9 +174,7 @@ impl WindowHost {
         let ambient_pos_changed =
             prev_cfg.resolved_ambient_position() != cfg.resolved_ambient_position();
         if side_changed {
-            self.theme_stabilizer.reset_transient();
-            self.dynamic_poll_health = DynamicPollHealth::Normal;
-            self.last_live_theme_sample = None;
+            self.reset_wallpaper_theme_transient();
         }
         if !self.app.config.appearance.rail_scrub_bubble {
             self.app.rail_bubble.reset();

@@ -1,8 +1,10 @@
 use super::bounded::{run_bounded_with_cancel, BoundedOutcome};
+use super::compute_wallpaper_fingerprint_from_paths;
+use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[test]
 fn bounded_capture_completes_fast_and_resets_gate() {
@@ -140,4 +142,85 @@ fn bounded_capture_times_out_and_circuit_breaks_while_in_flight() {
         || Some(99usize),
     );
     assert_eq!(third, BoundedOutcome::Completed(Some(99)));
+}
+
+#[test]
+fn wallpaper_fingerprint_folds_cached_files_and_detects_secondary_monitor_swap() {
+    let uniq = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let base = std::env::temp_dir().join(format!("ew_wp_fp_test_{uniq}"));
+    let cached = base.join("CachedFiles");
+    fs::create_dir_all(&cached).expect("应能创建临时测试目录");
+
+    let transcoded = base.join("TranscodedWallpaper");
+    let primary_cache = cached.join("CachedImage_2560_1440_POS4.jpg");
+    let secondary_cache = cached.join("CachedImage_1920_1080_POS4.jpg");
+    let spi_only = base.join("spi_fallback.jpg");
+    fs::write(&transcoded, b"primary-transcoded-v1").unwrap();
+    fs::write(&primary_cache, b"primary-cached-v1").unwrap();
+    fs::write(&secondary_cache, b"secondary-cached-v1").unwrap();
+    fs::write(&spi_only, b"spi-v1").unwrap();
+
+    let fp1 = compute_wallpaper_fingerprint_from_paths(Some(&transcoded), Some(&cached), None);
+    let fp1_again =
+        compute_wallpaper_fingerprint_from_paths(Some(&transcoded), Some(&cached), None);
+    assert!(fp1.is_some());
+    assert_eq!(fp1, fp1_again, "未变更时多屏指纹应完全确定一致");
+
+    // 仅副屏幻灯片换图（TranscodedWallpaper 与主屏缓存不变，仅副屏缓存大小变化）
+    fs::write(&secondary_cache, b"secondary-cached-v2-different-len").unwrap();
+    let fp2 = compute_wallpaper_fingerprint_from_paths(Some(&transcoded), Some(&cached), None);
+    assert_ne!(fp1, fp2, "仅副屏 CachedFiles 变化时指纹必须变化");
+
+    // 无 TranscodedWallpaper 与 CachedFiles 时正确回退 SPI 路径
+    let empty_dir = base.join("empty_cached");
+    let missing_transcoded = base.join("missing_transcoded");
+    let fp_spi = compute_wallpaper_fingerprint_from_paths(
+        Some(&missing_transcoded),
+        Some(&empty_dir),
+        Some(&spi_only),
+    );
+    assert!(fp_spi.is_some());
+    assert_eq!(
+        compute_wallpaper_fingerprint_from_paths(Some(&missing_transcoded), Some(&empty_dir), None),
+        None
+    );
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn wallpaper_fingerprint_detects_themes_transcoded_indexed_file_update() {
+    let uniq = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let base = std::env::temp_dir().join(format!("ew_wp_transcoded_multi_{uniq}"));
+    let cached = base.join("CachedFiles");
+    fs::create_dir_all(&cached).expect("应能创建临时测试目录");
+
+    let transcoded = base.join("TranscodedWallpaper");
+    let transcoded_000 = base.join("Transcoded_000");
+    let transcoded_001 = base.join("Transcoded_001");
+    let cached_file = cached.join("CachedImage_2560_1440_POS4.jpg");
+    fs::write(&transcoded, b"main-transcoded-fixed").unwrap();
+    fs::write(&transcoded_000, b"mon0-transcoded-fixed").unwrap();
+    fs::write(&transcoded_001, b"mon1-transcoded-v1").unwrap();
+    fs::write(&cached_file, b"cached-fixed").unwrap();
+
+    let fp_before =
+        compute_wallpaper_fingerprint_from_paths(Some(&transcoded), Some(&cached), None);
+    assert!(fp_before.is_some());
+
+    // 仅更新 Themes/Transcoded_001，保持 TranscodedWallpaper 与 CachedFiles 完全不变
+    fs::write(&transcoded_001, b"mon1-transcoded-v2-updated-length").unwrap();
+    let fp_after = compute_wallpaper_fingerprint_from_paths(Some(&transcoded), Some(&cached), None);
+    assert_ne!(
+        fp_before, fp_after,
+        "仅更新 Themes/Transcoded_001 时多屏壁纸指纹必须变化"
+    );
+
+    let _ = fs::remove_dir_all(&base);
 }

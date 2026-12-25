@@ -101,6 +101,9 @@ impl WindowHost {
 
         let target_pal = self.resolve_palette();
         self.transition_palette_to(target_pal, true);
+        if self.app.side != prev_side {
+            self.reset_wallpaper_theme_transient();
+        }
         self.request_wallpaper_sample();
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();

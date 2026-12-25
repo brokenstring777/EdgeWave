@@ -197,6 +197,59 @@ impl LauncherSnapshot {
     }
 }
 
+/// 稳定显示器键：优先由规范化 GDI 设备名的非零 FNV-1a 64 位哈希构成（分辨率微变时不漂移），
+/// 无设备名时（例如纯逻辑单测）回退物理像素矩形。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MonitorKey {
+    DeviceHash(u64),
+    Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    },
+}
+
+impl MonitorKey {
+    pub const fn from_device_hash_or_rect(
+        device_hash: u64,
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    ) -> Self {
+        if device_hash != 0 {
+            Self::DeviceHash(device_hash)
+        } else {
+            Self::Rect {
+                left,
+                top,
+                right,
+                bottom,
+            }
+        }
+    }
+}
+
+/// 后台按屏壁纸采样的纯逻辑屏幕目标描述（脱离 Win32 结构，便于跨线程传输与全量单测）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MonitorSampleTarget {
+    pub key: MonitorKey,
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    pub is_primary: bool,
+}
+
+/// 单块显示器的壁纸采样结果。
+#[derive(Debug, Clone)]
+pub struct MonitorWallpaperSample {
+    pub key: MonitorKey,
+    pub metrics: Option<crate::core::theme_luminance::EdgeThemeMetrics>,
+    pub source: String,
+}
+
 #[allow(dead_code)]
 #[derive(Debug)]
 pub enum AppEvent {
@@ -217,11 +270,10 @@ pub enum AppEvent {
         predecoded_icons: HashMap<String, DecodedIcon>,
     },
     WallpaperThemeReady {
-        metrics: Option<crate::core::theme_luminance::EdgeThemeMetrics>,
+        samples: Vec<MonitorWallpaperSample>,
         fallback_is_light: bool,
         fallback_accent: Option<[u8; 3]>,
         is_dynamic: bool,
-        source: String,
     },
     /// 系统电源状态变化（插电 / 电池 / 节能模式），仅运行态生效，绝不写回配置。
     PowerStatusChanged(SystemPowerSnapshot),
@@ -242,6 +294,7 @@ pub enum WorkerTask {
     },
     SampleWallpaper {
         is_right: bool,
+        monitors: Vec<MonitorSampleTarget>,
     },
     Shutdown,
 }
@@ -251,13 +304,35 @@ pub const ALL_LETTERS: &[&str] = &[
     "T", "U", "V", "W", "X", "Y", "Z", "#",
 ];
 
-pub fn fnv1a64_hex(input: &str) -> String {
+pub fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in input.as_bytes() {
-        hash ^= u64::from(*byte);
+    for &byte in bytes {
+        hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    format!("{hash:016x}")
+    hash
+}
+
+pub fn fnv1a64_hex(input: &str) -> String {
+    format!("{:016x}", fnv1a64(input.as_bytes()))
+}
+
+/// 对 GDI 显示器设备名截断首个 NUL 并去除首尾空白、转 ASCII 大写后计算非零 FNV-1a 64 位哈希；空串返回 `0`。
+pub fn hash_monitor_device_name(raw: &str) -> u64 {
+    let trimmed = raw.split('\0').next().unwrap_or("").trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in trimmed.bytes() {
+        hash ^= u64::from(byte.to_ascii_uppercase());
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    if hash == 0 {
+        1
+    } else {
+        hash
+    }
 }
 
 /// 生成应用条目的确定性 ID：无自定义启动参数时严格保持 `fnv1a64_hex(target)` 兼容；

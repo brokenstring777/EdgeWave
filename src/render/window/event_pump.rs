@@ -3,7 +3,6 @@ use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::model::{AppEvent, FolderKind, WorkerTask};
-use crate::core::theme_luminance::DynamicPollHealth;
 use std::collections::HashSet;
 
 impl WindowHost {
@@ -76,9 +75,7 @@ impl WindowHost {
                     let should_clear_backdrop =
                         !new_allows_capture || side_changed || ambient_moved;
                     if side_changed {
-                        self.theme_stabilizer.reset_transient();
-                        self.dynamic_poll_health = DynamicPollHealth::Normal;
-                        self.last_live_theme_sample = None;
+                        self.reset_wallpaper_theme_transient();
                     }
                     let need_refresh_backdrop = new_allows_capture
                         && (side_changed || ambient_moved || !prev_allows_capture || !has_backdrop);
@@ -221,19 +218,16 @@ impl WindowHost {
                     }
                 }
                 AppEvent::WallpaperThemeReady {
-                    metrics,
+                    samples,
                     fallback_is_light,
                     fallback_accent,
                     is_dynamic,
-                    source,
                 } => {
-                    self.apply_wallpaper_observation(
-                        metrics,
+                    self.apply_wallpaper_batch(
+                        samples,
                         fallback_is_light,
                         fallback_accent,
                         is_dynamic,
-                        &source,
-                        true,
                     );
                 }
             }

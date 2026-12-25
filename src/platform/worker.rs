@@ -2,7 +2,7 @@ use crate::core::config::AppConfig;
 use crate::core::folder_reader;
 use crate::core::icon_normalize::{decode_png_to_premul_bgra, IconStyle};
 use crate::core::logger;
-use crate::core::model::{AppEvent, DecodedIcon, FolderSort, WorkerTask};
+use crate::core::model::{AppEvent, DecodedIcon, FolderSort, MonitorSampleTarget, WorkerTask};
 use crate::platform::app_scanner;
 use crate::platform::icon_cache::{extract_or_load_icon, IconCacheStats};
 use crate::platform::wallpaper;
@@ -48,6 +48,7 @@ struct ReadFolderPayload {
 #[derive(Debug)]
 struct SampleWallpaperPayload {
     is_right: bool,
+    monitors: Vec<MonitorSampleTarget>,
 }
 
 /// 有界合并任务队列（每类任务最多保留最新 1 份，总容量恒 ≤ 3）。
@@ -101,11 +102,11 @@ impl CoalescingQueue {
                     icon_style,
                 });
             }
-            WorkerTask::SampleWallpaper { is_right } => {
+            WorkerTask::SampleWallpaper { is_right, monitors } => {
                 if self.sample_wallpaper.is_none() {
                     self.order.push_back(TaskKind::SampleWallpaper);
                 }
-                self.sample_wallpaper = Some(SampleWallpaperPayload { is_right });
+                self.sample_wallpaper = Some(SampleWallpaperPayload { is_right, monitors });
             }
             WorkerTask::Shutdown => {
                 self.closed = true;
@@ -141,6 +142,7 @@ impl CoalescingQueue {
                     if let Some(p) = self.sample_wallpaper.take() {
                         return Some(WorkerTask::SampleWallpaper {
                             is_right: p.is_right,
+                            monitors: p.monitors,
                         });
                     }
                 }
@@ -337,19 +339,22 @@ impl StaWorker {
                         });
                         wake_ui(hwnd_raw, wake_msg);
                     }
-                    WorkerTask::SampleWallpaper { is_right } => {
-                        let Some(sample) = wallpaper::sample_auto_theme_in_sta_cancellable(
+                    WorkerTask::SampleWallpaper { is_right, monitors } => {
+                        let Some(batch) = wallpaper::sample_wallpapers_for_monitors(
+                            &monitors,
                             is_right,
                             &worker_sync.shutdown,
                         ) else {
-                            break;
+                            if worker_sync.is_shutting_down() {
+                                break;
+                            }
+                            continue;
                         };
                         let _ = event_tx.send(AppEvent::WallpaperThemeReady {
-                            metrics: sample.metrics,
-                            fallback_is_light: sample.fallback_is_light,
-                            fallback_accent: sample.fallback_accent,
-                            is_dynamic: sample.is_dynamic,
-                            source: sample.source,
+                            samples: batch.samples,
+                            fallback_is_light: batch.fallback_is_light,
+                            fallback_accent: batch.fallback_accent,
+                            is_dynamic: batch.is_dynamic,
                         });
                         wake_ui(hwnd_raw, wake_msg);
                     }

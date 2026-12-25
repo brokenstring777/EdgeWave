@@ -50,55 +50,11 @@ impl Drop for ExcludeCaptureGuard {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum HiddenCaptureAction {
-    ClearBackdrop,
-    SkipVisible,
-    CaptureNow,
-}
+mod decision;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RefreshBackdropAction {
-    SkipHidden,
-    ClearAndRedraw,
-    RedrawOnly,
-    HideFlushCaptureRenderShow,
-    CaptureDirectly,
-}
-
-pub(super) fn decide_hidden_capture(
-    allows_capture: bool,
-    window_visible: bool,
-    _has_backdrop: bool,
-) -> HiddenCaptureAction {
-    if !allows_capture {
-        HiddenCaptureAction::ClearBackdrop
-    } else if window_visible {
-        HiddenCaptureAction::SkipVisible
-    } else {
-        HiddenCaptureAction::CaptureNow
-    }
-}
-
-pub(super) fn decide_visible_refresh(
-    app_visible: bool,
-    has_glass: bool,
-    allows_capture: bool,
-    window_visible: bool,
-    has_backdrop: bool,
-) -> RefreshBackdropAction {
-    if !app_visible {
-        RefreshBackdropAction::SkipHidden
-    } else if !allows_capture {
-        RefreshBackdropAction::ClearAndRedraw
-    } else if !has_glass || has_backdrop {
-        RefreshBackdropAction::RedrawOnly
-    } else if window_visible {
-        RefreshBackdropAction::HideFlushCaptureRenderShow
-    } else {
-        RefreshBackdropAction::CaptureDirectly
-    }
-}
+use self::decision::{
+    decide_hidden_capture, decide_visible_refresh, HiddenCaptureAction, RefreshBackdropAction,
+};
 
 impl WindowHost {
     /// 按需延迟初始化青音 D3D11 折射着色器；`minimal` 档位下永不触发 `D3DCompile`。
@@ -177,10 +133,11 @@ impl WindowHost {
         } else {
             false
         };
+        let mon_key = self.active_monitor_key();
         let Some(thumb) = self.refresh_backdrop_if_visible_ex(false, true, want_thumb) else {
             return;
         };
-        self.apply_live_backdrop_thumb(&thumb);
+        self.apply_live_backdrop_thumb(mon_key, &thumb);
     }
 
     pub(super) fn schedule_wallpaper_backdrop_refresh(&mut self) {
@@ -381,105 +338,4 @@ impl WindowHost {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::core::qyin_glass::GlassDensity;
-
-    #[test]
-    fn hidden_capture_matrix_never_captures_when_visible_or_minimal() {
-        for density in [
-            GlassDensity::Minimal,
-            GlassDensity::Balanced,
-            GlassDensity::Crystal,
-        ] {
-            let allows = density.allows_backdrop_capture();
-            for window_visible in [false, true] {
-                for has_backdrop in [false, true] {
-                    let expected = if !allows {
-                        HiddenCaptureAction::ClearBackdrop
-                    } else if window_visible {
-                        HiddenCaptureAction::SkipVisible
-                    } else {
-                        HiddenCaptureAction::CaptureNow
-                    };
-                    assert_eq!(
-                        decide_hidden_capture(allows, window_visible, has_backdrop),
-                        expected,
-                        "density={density:?}, window_visible={window_visible}, has_backdrop={has_backdrop}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn visible_refresh_matrix_enforces_privacy_and_hides_before_capture() {
-        for density in [
-            GlassDensity::Minimal,
-            GlassDensity::Balanced,
-            GlassDensity::Crystal,
-        ] {
-            let allows = density.allows_backdrop_capture();
-            for app_visible in [false, true] {
-                for has_glass in [false, true] {
-                    for window_visible in [false, true] {
-                        for has_backdrop in [false, true] {
-                            let expected = if !app_visible {
-                                RefreshBackdropAction::SkipHidden
-                            } else if !allows {
-                                RefreshBackdropAction::ClearAndRedraw
-                            } else if !has_glass || has_backdrop {
-                                RefreshBackdropAction::RedrawOnly
-                            } else if window_visible {
-                                RefreshBackdropAction::HideFlushCaptureRenderShow
-                            } else {
-                                RefreshBackdropAction::CaptureDirectly
-                            };
-                            assert_eq!(
-                                decide_visible_refresh(
-                                    app_visible,
-                                    has_glass,
-                                    allows,
-                                    window_visible,
-                                    has_backdrop,
-                                ),
-                                expected,
-                                "density={density:?}, app_visible={app_visible}, has_glass={has_glass}, window_visible={window_visible}, has_backdrop={has_backdrop}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        assert_eq!(
-            decide_visible_refresh(
-                true,
-                true,
-                GlassDensity::Balanced.allows_backdrop_capture(),
-                true,
-                true,
-            ),
-            RefreshBackdropAction::RedrawOnly
-        );
-        assert_eq!(
-            decide_visible_refresh(
-                true,
-                true,
-                GlassDensity::Crystal.allows_backdrop_capture(),
-                true,
-                true,
-            ),
-            RefreshBackdropAction::RedrawOnly
-        );
-        assert_eq!(
-            decide_visible_refresh(
-                true,
-                false,
-                GlassDensity::Crystal.allows_backdrop_capture(),
-                true,
-                false,
-            ),
-            RefreshBackdropAction::RedrawOnly
-        );
-    }
-}
+mod tests;

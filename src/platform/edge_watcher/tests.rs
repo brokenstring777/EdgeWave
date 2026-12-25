@@ -84,6 +84,7 @@ fn find_triggered_monitor_respects_primary_only_and_internal_seam() {
             work_bottom: 1032,
             dpi: 96.0,
             is_primary: false,
+            device_hash: 0,
         },
         MonitorInfo {
             left: 0,
@@ -96,6 +97,7 @@ fn find_triggered_monitor_respects_primary_only_and_internal_seam() {
             work_bottom: 1032,
             dpi: 96.0,
             is_primary: true,
+            device_hash: 0,
         },
     ];
     let vrange = [0.16, 0.84];
@@ -219,6 +221,7 @@ fn effective_trigger_width_scales_with_dpi_and_mixed_dpi_trigger() {
             work_bottom: 1032,
             dpi: 96.0,
             is_primary: false,
+            device_hash: 0,
         },
         MonitorInfo {
             left: 0,
@@ -231,6 +234,7 @@ fn effective_trigger_width_scales_with_dpi_and_mixed_dpi_trigger() {
             work_bottom: 1552,
             dpi: 192.0,
             is_primary: true,
+            device_hash: 0,
         },
     ];
     let vrange = [0.16, 0.84];

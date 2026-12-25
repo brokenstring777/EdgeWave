@@ -1,4 +1,4 @@
-use super::{PW_RENDERFULLCONTENT_RAW, SAMPLE_H, SAMPLE_W};
+use super::PW_RENDERFULLCONTENT_RAW;
 use std::mem::size_of;
 use windows::core::w;
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT, WPARAM};
@@ -178,16 +178,32 @@ unsafe fn find_render_child_under(parent: HWND) -> Option<HWND> {
     None
 }
 
-/// 将指定动态壁纸窗口抓图并缩放为 `64×36 BGRA` 缩略像素缓冲。
-pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
-    // SAFETY: 所有 GDI DC / Bitmap 与选入状态均由 RAII Guard 托管，确保逆序恢复并立即释放 4K 临时位图。
+/// 一次有界 `PrintWindow` 捕获到的动态壁纸宿主流缩略帧及其物理桌面边界矩形。
+pub(super) struct CapturedDynamicFrame {
+    pub(super) rect: (i32, i32, i32, i32),
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) bgra: Vec<u8>,
+}
+
+/// 将指定动态壁纸宿主窗口单次抓图并缩放为指定尺寸的 `BGRA` 缩略帧，供单屏或按屏裁剪复用。
+pub(super) fn capture_window_frame_bgra(
+    target: HWND,
+    thumb_w: u32,
+    thumb_h: u32,
+) -> Option<CapturedDynamicFrame> {
+    if thumb_w == 0 || thumb_h == 0 {
+        return None;
+    }
+    // SAFETY: 所有 GDI DC / Bitmap 与选入状态均由 RAII Guard 托管，确保逆序恢复并立即释放临时位图。
     unsafe {
         let mut rc = RECT::default();
         GetWindowRect(target, &mut rc).ok()?;
         if rc.right <= rc.left || rc.bottom <= rc.top {
             return None;
         }
-        let src_w = (rc.right - rc.left).clamp(1, 3840);
+        // 支持双 4K / 异形拼接宽虚拟桌面，同时保持临时抓帧内存有界并在作用域结束立刻释放。
+        let src_w = (rc.right - rc.left).clamp(1, 7680);
         let src_h = (rc.bottom - rc.top).clamp(1, 2160);
 
         let screen_dc = ScreenDcGuard(GetDC(None));
@@ -201,8 +217,8 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
         }
         let thumb_bmp = BitmapGuard(CreateCompatibleBitmap(
             screen_dc.0,
-            SAMPLE_W as i32,
-            SAMPLE_H as i32,
+            thumb_w as i32,
+            thumb_h as i32,
         ));
         if thumb_bmp.0.is_invalid() {
             return None;
@@ -238,8 +254,8 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
                 thumb_dc.0,
                 0,
                 0,
-                SAMPLE_W as i32,
-                SAMPLE_H as i32,
+                thumb_w as i32,
+                thumb_h as i32,
                 full_dc.0,
                 0,
                 0,
@@ -260,8 +276,8 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
         let mut bmi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: SAMPLE_W as i32,
-                biHeight: -(SAMPLE_H as i32),
+                biWidth: thumb_w as i32,
+                biHeight: -(thumb_h as i32),
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -269,12 +285,12 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
             },
             ..Default::default()
         };
-        let mut bgra = vec![0u8; (SAMPLE_W * SAMPLE_H * 4) as usize];
+        let mut bgra = vec![0u8; (thumb_w * thumb_h * 4) as usize];
         let lines = GetDIBits(
             screen_dc.0,
             thumb_bmp.0,
             0,
-            SAMPLE_H,
+            thumb_h,
             Some(bgra.as_mut_ptr().cast()),
             &mut bmi,
             DIB_RGB_COLORS,
@@ -282,6 +298,11 @@ pub(super) fn capture_window_thumbnail_bgra(target: HWND) -> Option<Vec<u8>> {
         if lines == 0 {
             return None;
         }
-        Some(bgra)
+        Some(CapturedDynamicFrame {
+            rect: (rc.left, rc.top, rc.left + src_w, rc.top + src_h),
+            width: thumb_w,
+            height: thumb_h,
+            bgra,
+        })
     }
 }

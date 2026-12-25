@@ -4,6 +4,7 @@ use super::scrim_layer::{
 use super::{anchor_x, WindowHost, TIMER_ANIM};
 use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::logger;
+use crate::core::model::MonitorKey;
 use crate::platform::monitor;
 use crate::render::dcomp_device::DCompDevice;
 use crate::render::painter::render_launcher_frame;
@@ -16,13 +17,45 @@ use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, KillTimer, SetTim
 
 impl WindowHost {
     pub(super) fn refresh_monitors(&mut self) {
-        let prev = self.monitors.get(self.active_monitor).copied();
+        let prev_monitors = self.monitors.clone();
+        let prev = prev_monitors.get(self.active_monitor).copied();
+        let prev_effective = self.effective_theme_state();
         self.monitors = monitor::enumerate_monitors();
         self.active_monitor = monitor::match_monitor_index(&self.monitors, prev);
+        let active_keys: Vec<MonitorKey> = self.monitors.iter().map(|m| m.key()).collect();
+        let pruned = self.theme_cache.prune_disconnected(&active_keys);
+        self.last_live_theme_samples
+            .retain(|k, _| active_keys.contains(k));
         self.watcher
             .update_config_and_monitors(self.app.config.clone(), self.monitors.clone());
+
+        let topology_needs_sample = self.monitors.iter().any(|m| {
+            let key = m.key();
+            if !self.theme_cache.has_cached(key) {
+                return true;
+            }
+            prev_monitors
+                .iter()
+                .find(|pm| pm.key() == key)
+                .is_none_or(|pm| {
+                    pm.left != m.left
+                        || pm.top != m.top
+                        || pm.right != m.right
+                        || pm.bottom != m.bottom
+                })
+        });
+        if topology_needs_sample {
+            self.request_wallpaper_sample();
+        }
+        let next_effective = self.effective_theme_state();
+        if prev_effective.0 != next_effective.0 || prev_effective.1 != next_effective.1 {
+            let target_pal = self.resolve_palette();
+            self.transition_palette_to(target_pal, false);
+            self.sync_settings_theme_from_host();
+        }
+        self.update_wallpaper_poll_timer();
         logger::info(&format!(
-            "显示器列表已刷新: {} 块屏 (active={})",
+            "显示器列表已刷新: {} 块屏 (active={}, 清理离线主题缓存={pruned})",
             self.monitors.len(),
             self.active_monitor
         ));
