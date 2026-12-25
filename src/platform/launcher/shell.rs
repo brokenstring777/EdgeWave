@@ -6,7 +6,7 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{
     SHFileOperationW, ShellExecuteExW, ShellExecuteW, FOF_ALLOWUNDO, FO_DELETE,
-    SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW, SHFILEOPSTRUCTW,
+    SEE_MASK_CLASSNAME, SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW, SHFILEOPSTRUCTW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -39,7 +39,75 @@ pub fn open_folder(dir: &str) -> Result<(), String> {
             }
         }
     }
-    shell_execute_open(dir, false)
+    shell_execute_open_folder(dir)
+}
+
+/// 以显式 `folder` 壳类打开目录，失败时回退 `explore` 动词。
+/// 规范化尾反斜杠可避免 `ShellExecuteW("open", "<dir>")` 在同级存在同名 `.lnk` / `.exe` 时
+/// 被 Windows 优先匹配为应用目标（例如 `Desktop\demo` 误开 `Desktop\Demo.lnk`）。
+fn shell_execute_open_folder(dir: &str) -> Result<(), String> {
+    let Some(dir_target) = crate::core::paths::format_dir_path_for_shell_open(dir) else {
+        let msg = format!(
+            "打开目录失败：路径为空或包含非法空字符: {}",
+            logger::redact_path(dir)
+        );
+        logger::warn(&msg);
+        return Err(msg);
+    };
+    let wide_dir: Vec<u16> = dir_target
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_CLASSNAME,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(wide_dir.as_ptr()),
+        lpClass: w!("folder"),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // SAFETY: wide_dir 为带空终止的 UTF-16 缓冲区，在 ShellExecuteExW 调用期间保持存活且不被修改；
+    // info 已设置 cbSize、lpFile、lpClass 与 lpVerb；未请求 SEE_MASK_NOCLOSEPROCESS，无需释放句柄。
+    let opened = unsafe { ShellExecuteExW(&mut info) }.is_ok();
+    if opened {
+        logger::info(&format!(
+            "已通过 ShellExecuteExW(folder) 打开目录: {}",
+            logger::redact_path(dir)
+        ));
+        return Ok(());
+    }
+
+    logger::warn(&format!(
+        "ShellExecuteExW(folder) 打开目录失败，回退 ShellExecuteW(explore): {}",
+        logger::redact_path(dir)
+    ));
+    // SAFETY: wide_dir 带空终止且在 ShellExecuteW 调用期间保持存活；lpVerb 为静态宽字符 "explore"，
+    // 其余参数为空，返回值 > 32 表示成功。
+    let ret = unsafe {
+        ShellExecuteW(
+            None,
+            w!("explore"),
+            PCWSTR(wide_dir.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = ret.0 as isize;
+    if code <= 32 {
+        let msg = format!(
+            "ShellExecuteW(explore) 打开目录失败 (code={code}): {}",
+            logger::redact_path(dir)
+        );
+        logger::error(&msg);
+        return Err(msg);
+    }
+    logger::info(&format!(
+        "已通过 ShellExecuteW(explore) 打开目录: {}",
+        logger::redact_path(dir)
+    ));
+    Ok(())
 }
 
 fn detect_windows_terminal() -> Option<PathBuf> {
@@ -221,10 +289,6 @@ pub fn launch_path_with_options(
         });
 
     shell_execute_open_with_options(target, trimmed_args, valid_working_dir.as_deref(), as_admin)
-}
-
-fn shell_execute_open(target: &str, as_admin: bool) -> Result<(), String> {
-    shell_execute_open_with_options(target, None, None, as_admin)
 }
 
 fn shell_execute_open_with_options(

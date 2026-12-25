@@ -154,6 +154,23 @@ pub fn format_wt_dir_args(dir: &str) -> Option<String> {
     Some(out)
 }
 
+/// 规范化交给 Windows Shell 打开的目录路径：
+/// - 去除首尾空白并拒绝空串或内嵌 `\0`；
+/// - 正斜杠统一为反斜杠，缺少尾反斜杠时追加 1 个（已带尾 `\` 的盘符根、UNC 共享根不重复追加）。
+///
+/// 尾随反斜杠可让 Shell 明确将其识别为目录，避免同级同名 `.lnk` / `.exe` 抢先匹配。
+pub fn format_dir_path_for_shell_open(dir: &str) -> Option<String> {
+    let trimmed = dir.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return None;
+    }
+    let mut out = trimmed.replace('/', "\\");
+    if !out.ends_with('\\') {
+        out.push('\\');
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,6 +323,49 @@ mod tests {
         );
         for bad in ["", "   ", "C:\\foo\nbar", "C:\\foo\rbar", "C:\\foo\0bar"] {
             assert_eq!(format_wt_dir_args(bad), None, "should reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn format_dir_path_for_shell_open_normalizes_slashes_and_appends_trailing_separator() {
+        assert_eq!(
+            format_dir_path_for_shell_open(r"C:\Users\Alice\Desktop\demo").as_deref(),
+            Some(r"C:\Users\Alice\Desktop\demo\")
+        );
+        assert_eq!(
+            format_dir_path_for_shell_open("C:/Users/Alice/Desktop/demo").as_deref(),
+            Some(r"C:\Users\Alice\Desktop\demo\")
+        );
+        assert_eq!(
+            format_dir_path_for_shell_open(r"C:\Users\Alice\Desktop\demo\").as_deref(),
+            Some(r"C:\Users\Alice\Desktop\demo\")
+        );
+        assert_eq!(
+            format_dir_path_for_shell_open(r"C:\").as_deref(),
+            Some(r"C:\")
+        );
+        assert_eq!(
+            format_dir_path_for_shell_open(r"\\srv\share\dir").as_deref(),
+            Some(r"\\srv\share\dir\")
+        );
+        assert_eq!(
+            format_dir_path_for_shell_open(r"\\srv\share\").as_deref(),
+            Some(r"\\srv\share\")
+        );
+    }
+
+    #[test]
+    fn format_dir_path_for_shell_open_trims_and_rejects_empty_or_nul() {
+        assert_eq!(
+            format_dir_path_for_shell_open("  C:/Users/Alice/Desktop/demo  ").as_deref(),
+            Some(r"C:\Users\Alice\Desktop\demo\")
+        );
+        for bad in ["", "   ", "C:\\foo\0bar", "\0"] {
+            assert_eq!(
+                format_dir_path_for_shell_open(bad),
+                None,
+                "should reject {bad:?}"
+            );
         }
     }
 }
