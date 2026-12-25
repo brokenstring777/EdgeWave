@@ -20,6 +20,10 @@ pub(super) unsafe fn handle_mouse_move(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 return LRESULT(0);
             }
             host.ensure_mouse_track();
+            if host.app.is_shortcut_help_open() {
+                host.cancel_folder_hover_timer();
+                return LRESULT(0);
+            }
             let prev_width = host.app.desired_panel_width_dip();
             let (x, y) = host.cursor_dip(lparam);
             let now_ms = host.now_ms();
@@ -59,7 +63,7 @@ pub(super) unsafe fn handle_mouse_wheel(hwnd: HWND, wparam: WPARAM) -> LRESULT {
         if guard_pending_hide(&mut host) {
             return LRESULT(0);
         }
-        if host.app.is_expanded {
+        if host.app.is_expanded && !host.app.is_shortcut_help_open() {
             let delta = ((wparam.0 >> 16) as i16) as f32 / 120.0;
             if host.app.on_wheel(delta) {
                 host.sync_drag_auto_hide_lock();
@@ -78,6 +82,9 @@ pub(super) unsafe fn handle_lbutton_down(hwnd: HWND, lparam: LPARAM) -> LRESULT 
         }
         host.suppress_next_rbutton_up = false;
         if host.app.is_visible() {
+            if host.app.is_shortcut_help_open() {
+                return LRESULT(0);
+            }
             let (x, y) = host.cursor_dip(lparam);
             if host.app.on_pointer_down(x, y) {
                 let _ = SetCapture(hwnd);
@@ -124,6 +131,10 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                     let mon_idx = host.active_monitor;
                     host.show_panel_interactive(mon_idx, false);
                 }
+                ClickOutcome::TogglePinPanel => {
+                    let next = !host.app.panel_pinned;
+                    host.set_panel_pinned(next, true);
+                }
                 ClickOutcome::FocusTopBar(click_x_dip) => {
                     host.handle_top_bar_click(click_x_dip);
                 }
@@ -155,6 +166,8 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                         host.commit_create_app_group();
                     } else if host.app.is_editing_app_aliases() {
                         host.commit_app_aliases();
+                    } else if host.app.is_editing_custom_args() {
+                        host.commit_custom_args();
                     } else if host.app.is_editing_app_group() {
                         host.exit_group_picker(true);
                     } else if host.app.is_recording_hotkey() {
@@ -164,20 +177,50 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 ClickOutcome::SwitchToAppsMode => {
                     host.switch_to_apps_mode();
                 }
-                ClickOutcome::LaunchAndHide(target) => {
-                    if host.app.onboarding_active {
-                        host.complete_onboarding();
+                outcome @ (ClickOutcome::LaunchAndHide(_)
+                | ClickOutcome::LaunchApp { .. }) => {
+                    if let Some((target, app_id)) = outcome.into_launch_parts() {
+                        if host.app.onboarding_active {
+                            host.complete_onboarding();
+                        }
+                        let force_new = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+                        host.launch_app_and_hide(&target, app_id.as_deref(), force_new, false);
                     }
-                    let force_new = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
-                    host.launch_and_record_ex(&target, false, force_new);
-                    let cooldown = host.app.config.edge.cooldown_after_launch_ms;
-                    host.hide_panel(cooldown);
                 }
                 ClickOutcome::OpenFolder(fid) => {
                     if host.app.onboarding_active {
                         host.complete_onboarding();
                     }
                     host.open_folder_popover(&fid);
+                }
+                ClickOutcome::DrillIntoPopoverDir { name, path } => {
+                    if host.app.onboarding_active {
+                        host.complete_onboarding();
+                    }
+                    let open_external = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+                    host.activate_popover_dir_entry(name, path, open_external);
+                }
+                ClickOutcome::PopoverNavigateBack => {
+                    host.navigate_popover_back();
+                }
+                ClickOutcome::TogglePopoverSort => {
+                    host.toggle_active_popover_sort();
+                }
+                ClickOutcome::TogglePopoverFilter => {
+                    host.toggle_popover_filter();
+                }
+                ClickOutcome::FocusPopoverFilter(click_x_dip) => {
+                    host.handle_top_bar_click(click_x_dip);
+                }
+                ClickOutcome::ClearOrClosePopoverFilter => {
+                    host.clear_or_close_popover_filter();
+                }
+                ClickOutcome::LaunchAppGroup(gid) => {
+                    if host.app.onboarding_active {
+                        host.complete_onboarding();
+                    }
+                    let force_new = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
+                    host.start_workspace_launch(&gid, force_new);
                 }
                 ClickOutcome::ManageAppGroup(gid) => {
                     if host.app.onboarding_active {
@@ -188,8 +231,12 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 ClickOutcome::ToggleGroupMember(app_name) => {
                     host.toggle_group_picker_app(&app_name);
                 }
-                ClickOutcome::ContextMenuExecuted { target, action } => {
-                    host.execute_context_menu_action(target, action);
+                ClickOutcome::ContextMenuExecuted {
+                    target,
+                    action,
+                    app_id,
+                } => {
+                    host.execute_context_menu_action(target, action, app_id);
                 }
                 ClickOutcome::ContextMenuDismissed => {
                     host.watcher
@@ -219,6 +266,33 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
     LRESULT(0)
 }
 
+/// 处理主窗口收到的 `WM_MBUTTONUP`：鼠标中键命中应用或目录时直接强制新开实例。
+///
+/// # Safety
+/// 必须在主 UI 线程调用，`hwnd` 需为主窗口句柄，`lparam` 为当前鼠标客户区坐标。
+pub(super) unsafe fn handle_mbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
+    if let Some(mut host) = try_borrow_host(hwnd) {
+        if guard_pending_hide(&mut host) {
+            return LRESULT(0);
+        }
+        if host.app.is_visible() {
+            if host.app.dismiss_shortcut_help() {
+                host.dirty = true;
+                host.request_frame();
+                return LRESULT(0);
+            }
+            let (x, y) = host.cursor_dip(lparam);
+            if let Some((target, app_id)) = host.app.resolve_middle_click_launch(x, y) {
+                if host.app.onboarding_active {
+                    host.complete_onboarding();
+                }
+                host.launch_app_and_hide(&target, app_id.as_deref(), true, false);
+            }
+        }
+    }
+    LRESULT(0)
+}
+
 pub(super) unsafe fn handle_rbutton_down(hwnd: HWND) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
         if guard_pending_hide(&mut host) {
@@ -237,6 +311,11 @@ pub(super) unsafe fn handle_rbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
         if std::mem::take(&mut host.suppress_next_rbutton_up)
             || host.cancel_active_drag_and_unlock()
         {
+            return LRESULT(0);
+        }
+        if host.app.dismiss_shortcut_help() {
+            host.dirty = true;
+            host.request_frame();
             return LRESULT(0);
         }
         let (x, y) = host.cursor_dip(lparam);

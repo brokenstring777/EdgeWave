@@ -110,7 +110,7 @@ pub(super) unsafe fn handle_drop_files(hwnd: HWND, wparam: WPARAM) -> LRESULT {
     let mut pt = POINT::default();
     // SAFETY: hdrop 在 guard 存活期间有效，pt 指向本栈帧可写 POINT。
     let _ = unsafe { DragQueryPoint(hdrop, &mut pt) };
-    let scale = host.device.dpi().max(96.0) / 96.0;
+    let scale = host.current_dpi() / 96.0;
     let zone = resolve_drop_zone(&host, pt.x as f32 / scale, pt.y as f32 / scale);
 
     // SAFETY: hdrop 经上方非空校验且 guard 尚未析构。

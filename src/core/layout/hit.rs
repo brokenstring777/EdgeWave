@@ -34,14 +34,44 @@ impl LayoutFrame {
         }
 
         if let Some(pop) = &self.popover {
+            if let Some(btn) = pop.back_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::PopoverBackButton;
+                }
+            }
+            if let Some(btn) = pop.filter_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::PopoverFilterButton;
+                }
+            }
+            if let Some(btn) = pop.sort_toggle_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::PopoverSortToggleButton;
+                }
+            }
             if let Some(btn) = pop.open_dir_btn {
                 if btn.contains(x, y) {
                     return HitTarget::PopoverOpenDirButton;
                 }
             }
+            if let Some(btn) = pop.launch_group_btn {
+                if btn.contains(x, y) {
+                    return HitTarget::PopoverLaunchGroupButton;
+                }
+            }
             if let Some(btn) = pop.manage_group_btn {
                 if btn.contains(x, y) {
                     return HitTarget::PopoverManageGroupButton;
+                }
+            }
+            if let Some(clear) = pop.filter_clear_rect {
+                if clear.contains(x, y) {
+                    return HitTarget::PopoverFilterClear;
+                }
+            }
+            if let Some(bar) = pop.filter_bar_rect {
+                if bar.contains(x, y) {
+                    return HitTarget::PopoverFilterField;
                 }
             }
             if pop.list_clip_rect.contains(x, y) {
@@ -74,6 +104,12 @@ impl LayoutFrame {
         if let Some(btn) = self.search_icon_rect {
             if btn.contains(x, y) {
                 return HitTarget::SearchButton;
+            }
+        }
+
+        if let Some(pin) = self.pin_icon_rect {
+            if pin.contains(x, y) {
+                return HitTarget::PinButton;
             }
         }
 

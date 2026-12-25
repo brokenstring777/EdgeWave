@@ -391,11 +391,14 @@ impl AppConfig {
         if !self
             .custom_apps
             .iter()
-            .any(|c| c.path.eq_ignore_ascii_case(&path))
+            .any(|c| c.path.eq_ignore_ascii_case(&path) && c.trimmed_args().is_none())
         {
             self.custom_apps.push(CustomAppConfig {
                 name: name.clone(),
                 path,
+                args: None,
+                working_dir: None,
+                run_as_admin: false,
             });
         }
         if pin_to_favorites
@@ -407,6 +410,17 @@ impl AppConfig {
         {
             self.favorites.apps.push(name);
         }
+    }
+
+    pub fn toggle_custom_app_admin_at(&mut self, idx: usize) -> bool {
+        let Some(entry) = self.custom_apps.get_mut(idx) else {
+            return false;
+        };
+        if !entry.supports_run_as_admin() {
+            return false;
+        }
+        entry.run_as_admin = !entry.run_as_admin;
+        true
     }
 
     pub fn remove_custom_app(&mut self, target_path: &str, name: &str) -> bool {

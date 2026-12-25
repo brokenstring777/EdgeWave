@@ -15,7 +15,9 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1DeviceContext, D2D1_ELLIPSE, D2D1_ROUNDED_RECT,
 };
 
+mod pin_button;
 mod search_button;
+pub(super) use pin_button::draw_pin_icon_button;
 pub(super) use search_button::draw_search_icon_button;
 
 /// 绘制与整体液态玻璃风格高度统一的顶部胶囊（支持拼音实时搜索态与快捷键录制态）。
@@ -258,7 +260,8 @@ pub(super) unsafe fn draw_top_bar(
         }
         TopBarMode::RenameFolder { editor, .. }
         | TopBarMode::CreateAppGroup { editor, .. }
-        | TopBarMode::EditAppAliases { editor, .. } => {
+        | TopBarMode::EditAppAliases { editor, .. }
+        | TopBarMode::EditCustomArgs { editor, .. } => {
             let is_create = matches!(app.top_bar, TopBarMode::CreateAppGroup { .. });
             sb.set(with_alpha(palette.accent, panel_alpha));
             if is_create {
@@ -342,6 +345,7 @@ pub(super) unsafe fn draw_top_bar(
             let placeholder = match &app.top_bar {
                 TopBarMode::CreateAppGroup { .. } => t.create_group_placeholder,
                 TopBarMode::EditAppAliases { .. } => t.alias_editor_placeholder,
+                TopBarMode::EditCustomArgs { .. } => t.custom_args_placeholder,
                 TopBarMode::RenameFolder { folder_id, .. }
                     if app.snapshot.folders.iter().any(|f| f.id == *folder_id && f.kind == FolderKind::AppGroup) =>
                 {

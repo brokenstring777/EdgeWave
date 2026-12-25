@@ -31,12 +31,14 @@ pub fn visual_config_diff(a: &AppConfig, b: &AppConfig) -> bool {
         && f32_eq(xa.scrim_max_opacity, xb.scrim_max_opacity)
         && xa.normalize_icons == xb.normalize_icons
         && xa.icon_style == xb.icon_style
+        && xa.list_density == xb.list_density
         && xa.glass_density == xb.glass_density
         && xa.glass_reflection == xb.glass_reflection
         && xa.reduce_motion == xb.reduce_motion
         && xa.desktop_ambient == xb.desktop_ambient
         && xa.ambient_clock_format == xb.ambient_clock_format
         && xa.ambient_clock_only == xb.ambient_clock_only
+        && xa.ambient_position == xb.ambient_position
         && xa.follow_wallpaper_accent == xb.follow_wallpaper_accent
         && xa.live_backdrop_refresh == xb.live_backdrop_refresh
         && xa.live_backdrop_interval_ms == xb.live_backdrop_interval_ms
@@ -132,27 +134,27 @@ fn edge_eq(a: &EdgeConfig, b: &EdgeConfig) -> bool {
 fn appearance_eq(a: &AppearanceConfig, b: &AppearanceConfig) -> bool {
     let AppearanceConfig {
         theme: t_a, language: l_a, scrim_max_opacity: so_a, normalize_icons: ni_a,
-        icon_style: is_a, glass_density: gd_a, glass_reflection: gr_a, reduce_motion: rm_a,
-        desktop_ambient: da_a, ambient_clock_format: cf_a, ambient_clock_only: co_a,
-        follow_wallpaper_accent: wa_a, live_backdrop_refresh: lr_a,
-        live_backdrop_interval_ms: li_a, auto_power_saver: ps_a, rail_scrub_bubble: rb_a,
-        wave_max_offset_px: wm_a, wave_sigma_px: ws_a, folder_hover_delay_ms: fh_a,
-        exit_lock_ms: el_a,
+        icon_style: is_a, list_density: ld_a, glass_density: gd_a, glass_reflection: gr_a,
+        reduce_motion: rm_a, desktop_ambient: da_a, ambient_clock_format: cf_a,
+        ambient_clock_only: co_a, ambient_position: ap_a, follow_wallpaper_accent: wa_a,
+        live_backdrop_refresh: lr_a, live_backdrop_interval_ms: li_a, auto_power_saver: ps_a,
+        rail_scrub_bubble: rb_a, wave_max_offset_px: wm_a, wave_sigma_px: ws_a,
+        folder_hover_delay_ms: fh_a, exit_lock_ms: el_a,
     } = a;
     let AppearanceConfig {
         theme: t_b, language: l_b, scrim_max_opacity: so_b, normalize_icons: ni_b,
-        icon_style: is_b, glass_density: gd_b, glass_reflection: gr_b, reduce_motion: rm_b,
-        desktop_ambient: da_b, ambient_clock_format: cf_b, ambient_clock_only: co_b,
-        follow_wallpaper_accent: wa_b, live_backdrop_refresh: lr_b,
-        live_backdrop_interval_ms: li_b, auto_power_saver: ps_b, rail_scrub_bubble: rb_b,
-        wave_max_offset_px: wm_b, wave_sigma_px: ws_b, folder_hover_delay_ms: fh_b,
-        exit_lock_ms: el_b,
+        icon_style: is_b, list_density: ld_b, glass_density: gd_b, glass_reflection: gr_b,
+        reduce_motion: rm_b, desktop_ambient: da_b, ambient_clock_format: cf_b,
+        ambient_clock_only: co_b, ambient_position: ap_b, follow_wallpaper_accent: wa_b,
+        live_backdrop_refresh: lr_b, live_backdrop_interval_ms: li_b, auto_power_saver: ps_b,
+        rail_scrub_bubble: rb_b, wave_max_offset_px: wm_b, wave_sigma_px: ws_b,
+        folder_hover_delay_ms: fh_b, exit_lock_ms: el_b,
     } = b;
     t_a == t_b && l_a == l_b && f32_eq(*so_a, *so_b) && ni_a == ni_b && is_a == is_b
-        && gd_a == gd_b && gr_a == gr_b && rm_a == rm_b && da_a == da_b && cf_a == cf_b
-        && co_a == co_b && wa_a == wa_b && lr_a == lr_b && li_a == li_b && ps_a == ps_b
-        && rb_a == rb_b && f32_eq(*wm_a, *wm_b) && f32_eq(*ws_a, *ws_b) && fh_a == fh_b
-        && el_a == el_b
+        && ld_a == ld_b && gd_a == gd_b && gr_a == gr_b && rm_a == rm_b && da_a == da_b
+        && cf_a == cf_b && co_a == co_b && ap_a == ap_b && wa_a == wa_b && lr_a == lr_b
+        && li_a == li_b && ps_a == ps_b && rb_a == rb_b && f32_eq(*wm_a, *wm_b)
+        && f32_eq(*ws_a, *ws_b) && fh_a == fh_b && el_a == el_b
 }
 
 fn favorites_eq(a: &FavoritesConfig, b: &FavoritesConfig) -> bool {
@@ -162,9 +164,21 @@ fn favorites_eq(a: &FavoritesConfig, b: &FavoritesConfig) -> bool {
 }
 
 fn custom_app_eq(a: &CustomAppConfig, b: &CustomAppConfig) -> bool {
-    let CustomAppConfig { name: na, path: pa } = a;
-    let CustomAppConfig { name: nb, path: pb } = b;
-    na == nb && pa == pb
+    let CustomAppConfig {
+        name: na,
+        path: pa,
+        args: aa,
+        working_dir: wa,
+        run_as_admin: ra,
+    } = a;
+    let CustomAppConfig {
+        name: nb,
+        path: pb,
+        args: ab,
+        working_dir: wb,
+        run_as_admin: rb,
+    } = b;
+    na == nb && pa == pb && aa == ab && wa == wb && ra == rb
 }
 
 fn folder_eq(a: &FolderConfig, b: &FolderConfig) -> bool {

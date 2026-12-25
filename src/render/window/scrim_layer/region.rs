@@ -73,8 +73,13 @@ pub(in crate::render::window) fn compute_interactive_rects_px(
     push(&mut out, app.layout.rail_rect, 12.0, 10.0, global_clip);
     if let Some(bar) = app.layout.top_bar_rect {
         push(&mut out, bar, 10.0, 10.0, global_clip);
-    } else if let Some(icon) = app.layout.search_icon_rect {
-        push(&mut out, icon, 10.0, 10.0, global_clip);
+    } else {
+        if let Some(icon) = app.layout.search_icon_rect {
+            push(&mut out, icon, 10.0, 10.0, global_clip);
+        }
+        if let Some(pin) = app.layout.pin_icon_rect {
+            push(&mut out, pin, 10.0, 10.0, global_clip);
+        }
     }
 
     if let Some(list_clip) = expand_and_clip(app.layout.list_clip_rect, 10.0, 10.0, scale, global_clip)
@@ -95,6 +100,9 @@ pub(in crate::render::window) fn compute_interactive_rects_px(
     }
     if let Some(ob) = &app.onboarding_layout {
         push(&mut out, ob.card_rect, 14.0, 14.0, global_clip);
+    }
+    if let Some(help) = &app.shortcut_help_layout {
+        push(&mut out, help.card_rect, 14.0, 14.0, global_clip);
     }
     if let Some(menu) = &app.context_menu {
         push(&mut out, menu.panel_rect, 14.0, 14.0, global_clip);

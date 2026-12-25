@@ -38,6 +38,7 @@ enum TaskKind {
 #[derive(Debug)]
 struct ReadFolderPayload {
     folder_id: String,
+    request_id: u64,
     path: String,
     max_items: usize,
     sort_by: FolderSort,
@@ -82,6 +83,7 @@ impl CoalescingQueue {
             }
             WorkerTask::ReadFolder {
                 folder_id,
+                request_id,
                 path,
                 max_items,
                 sort_by,
@@ -92,6 +94,7 @@ impl CoalescingQueue {
                 }
                 self.read_folder = Some(ReadFolderPayload {
                     folder_id,
+                    request_id,
                     path,
                     max_items,
                     sort_by,
@@ -126,6 +129,7 @@ impl CoalescingQueue {
                     if let Some(p) = self.read_folder.take() {
                         return Some(WorkerTask::ReadFolder {
                             folder_id: p.folder_id,
+                            request_id: p.request_id,
                             path: p.path,
                             max_items: p.max_items,
                             sort_by: p.sort_by,
@@ -275,6 +279,7 @@ impl StaWorker {
                     }
                     WorkerTask::ReadFolder {
                         folder_id,
+                        request_id,
                         path,
                         max_items,
                         sort_by,
@@ -326,6 +331,7 @@ impl StaWorker {
                         }
                         let _ = event_tx.send(AppEvent::FolderItemsReady {
                             folder_id,
+                            request_id,
                             items,
                             predecoded_icons,
                         });

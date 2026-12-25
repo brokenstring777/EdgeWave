@@ -3,6 +3,7 @@ use super::{
     PALETTE_TRANSITION_MANUAL_SEC, TIMER_AMBIENT_CLOCK, TIMER_WALLPAPER_DEBOUNCE,
     TIMER_WALLPAPER_POLL, WALLPAPER_CHANGE_DEBOUNCE_MS,
 };
+use crate::core::ambient_clock::AmbientPosition;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
@@ -13,6 +14,7 @@ use crate::core::theme_luminance::{
 use crate::platform::monitor;
 use crate::render::palette::Palette;
 use std::time::Instant;
+use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{SetWindowRgn, HRGN};
 use windows::Win32::UI::WindowsAndMessaging::{
     KillTimer, SetTimer, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
@@ -274,6 +276,25 @@ impl WindowHost {
         }
     }
 
+    /// 从居中或对侧欣赏态切往展开抽屉前先隐藏窗口并清除旧抓屏，确保随后重抓触发侧背景零错位。
+    pub(super) fn prepare_transition_from_ambient(&mut self) {
+        if self.app.is_ambient
+            && !self.app.is_expanded
+            && self.app.config.resolved_ambient_position() != AmbientPosition::Edge
+        {
+            self.app.is_ambient = false;
+            if let Some(glass) = &mut self.glass {
+                glass.clear_backdrop();
+            }
+            // SAFETY: 先隐藏欣赏态窗口并等待 DWM 提交，避免后续触发侧抓屏自捕获或串用居中/对侧纹理。
+            unsafe {
+                let _ = ShowWindow(self.hwnd, SW_HIDE);
+                let _ = DwmFlush();
+                let _ = DwmFlush();
+            }
+        }
+    }
+
     pub(super) fn show_ambient_on_primary(&mut self) {
         if self.app.is_expanded || !self.app.config.appearance.desktop_ambient {
             return;
@@ -283,6 +304,9 @@ impl WindowHost {
         self.cancel_list_scroll_cue_timer();
         self.set_window_activatable(false);
         self.active_monitor = monitor::primary_index(&self.monitors);
+        if !self.ensure_graphics_ready() {
+            return;
+        }
         if let Some(scrim) = &mut self.scrim {
             scrim.hide();
         }
@@ -293,9 +317,9 @@ impl WindowHost {
         unsafe {
             let _ = SetWindowRgn(self.hwnd, HRGN::default(), false);
         }
-        self.capture_backdrop_if_hidden();
         let (t_str, d_str) = self.current_ambient_clock_text();
         self.app.enter_ambient(t_str, d_str);
+        self.capture_backdrop_if_hidden();
         self.sync_panel_geometry(false, None);
         self.render();
         // SAFETY: 壁纸欣赏模式以非置顶无焦点方式安静贴附在桌面壁纸之上。
@@ -338,6 +362,8 @@ impl WindowHost {
         if let Some(glass) = &mut self.glass {
             glass.clear_backdrop();
         }
-        self.device.shrink_for_hidden();
+        if let Some(dev) = &mut self.device {
+            dev.shrink_for_hidden();
+        }
     }
 }

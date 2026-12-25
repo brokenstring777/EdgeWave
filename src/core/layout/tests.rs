@@ -29,8 +29,15 @@ fn hit_test_distinguishes_rail_apps_folders_and_popover() {
     let pop = PopoverInput {
         folder_id: "dir1",
         item_count: 3,
+        has_back_btn: false,
         has_open_dir: true,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: 0.0,
     };
     let left = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &folders, 0.0, Some(pop), false, false);
@@ -52,8 +59,15 @@ fn popover_open_folder_button_fits_english_label_without_title_overlap() {
     let pop = PopoverInput {
         folder_id: "dir1",
         item_count: 1,
+        has_back_btn: false,
         has_open_dir: true,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: 0.0,
     };
     let frame = LayoutFrame::compute(620.0, 800.0, PanelSide::Left, 0, false, 0.0, &[], &["dir1".to_string()], 0.0, Some(pop), false, false);
@@ -68,8 +82,15 @@ fn popover_scroll_keeps_all_items_and_clips_hit_test_to_viewport() {
     let pop_top = PopoverInput {
         folder_id: "dir1",
         item_count: 30,
+        has_back_btn: false,
         has_open_dir: true,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: 0.0,
     };
     let f_top = LayoutFrame::compute(
@@ -98,8 +119,15 @@ fn popover_scroll_keeps_all_items_and_clips_hit_test_to_viewport() {
     let pop_bot = PopoverInput {
         folder_id: "dir1",
         item_count: 30,
+        has_back_btn: false,
         has_open_dir: true,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: p_top.max_scroll + 200.0,
     };
     let f_bot = LayoutFrame::compute(
@@ -320,8 +348,15 @@ fn clamp_vertical_safe_insets_clamps_popover_and_scroll_for_mixed_dpi_taskbars()
             let pop_top = PopoverInput {
                 folder_id: "dir1",
                 item_count: 30,
+                has_back_btn: false,
                 has_open_dir: true,
+                has_sort_toggle: false,
+                has_footer: false,
                 has_manage_group: false,
+                has_launch_group: false,
+                has_filter_btn: false,
+                has_filter_bar: false,
+                row_indices: None,
                 scroll_offset: 0.0,
             };
             let mut f_top = LayoutFrame::compute(
@@ -355,8 +390,15 @@ fn clamp_vertical_safe_insets_clamps_popover_and_scroll_for_mixed_dpi_taskbars()
             let pop_bot = PopoverInput {
                 folder_id: "dir1",
                 item_count: 30,
+                has_back_btn: false,
                 has_open_dir: true,
+                has_sort_toggle: false,
+                has_footer: false,
                 has_manage_group: false,
+                has_launch_group: false,
+                has_filter_btn: false,
+                has_filter_bar: false,
+                row_indices: None,
                 scroll_offset: 9999.0,
             };
             let mut f_bot = LayoutFrame::compute(
@@ -395,8 +437,15 @@ fn clamp_vertical_safe_insets_shrinks_popover_and_clamps_scroll_when_both_edges_
     let pop = PopoverInput {
         folder_id: "dir1",
         item_count: 30,
+        has_back_btn: false,
         has_open_dir: true,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: 9999.0,
     };
     let base = LayoutFrame::compute(
@@ -441,8 +490,15 @@ fn effective_rail_list_gap_and_app_group_manage_button_work_cleanly() {
     let pop = PopoverInput {
         folder_id: "grp1",
         item_count: 1,
+        has_back_btn: false,
         has_open_dir: false,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: true,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: 0.0,
     };
     for side in [PanelSide::Left, PanelSide::Right] {
@@ -495,4 +551,744 @@ fn ambient_clock_only_layout_hides_favorite_rows_and_centers_clock_date_in_safe_
     assert!(amb.clock_rect.x >= 32.0);
     assert!(amb.date_rect.x + amb.date_rect.w <= width - 32.0);
     assert!(frame.hit_test(amb.clock_rect.x + 10.0, amb.clock_rect.y + 10.0) == HitTarget::None);
+}
+
+#[test]
+fn popover_back_button_layout_clamps_vertically_and_avoids_title_overlap() {
+    let folders = vec!["dir1".to_string()];
+    let without_back = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        800.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 4,
+            has_back_btn: false,
+            has_open_dir: true,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: false,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let p_no_back = without_back.popover.as_ref().expect("popover without back");
+    assert!(p_no_back.back_btn.is_none());
+    assert!((p_no_back.title_rect.x - (p_no_back.panel_rect.x + 14.0)).abs() < 0.01);
+
+    let mut with_back = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        620.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 24,
+            has_back_btn: true,
+            has_open_dir: true,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: false,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let p = with_back.popover.as_ref().expect("popover with back");
+    let back = p.back_btn.expect("back button rect");
+    let open = p.open_dir_btn.expect("open dir button rect");
+    assert!((back.x - (p.panel_rect.x + 10.0)).abs() < 0.01);
+    assert!((back.y - (p.panel_rect.y + 8.0)).abs() < 0.01);
+    assert!((back.w - 24.0).abs() < 0.01 && (back.h - 24.0).abs() < 0.01);
+    assert!((p.title_rect.x - (p.panel_rect.x + 38.0)).abs() < 0.01);
+    assert!(back.x + back.w < p.title_rect.x);
+    assert!(p.title_rect.x + p.title_rect.w <= open.x - 8.0);
+    assert!(p.title_rect.w >= 44.0);
+    assert_eq!(
+        with_back.hit_test(back.x + 12.0, back.y + 12.0),
+        HitTarget::PopoverBackButton
+    );
+
+    // 顶部任务栏压缩视口后，back_btn 与 panel_rect 同步纵向夹紧并仍可命中
+    with_back.clamp_vertical_safe_insets(96.0, 48.0);
+    let p_clamped = with_back.popover.as_ref().expect("clamped popover");
+    let back_clamped = p_clamped.back_btn.expect("clamped back button");
+    assert!((back_clamped.y - (p_clamped.panel_rect.y + 8.0)).abs() < 0.01);
+    assert!(back_clamped.y >= 104.0 - 0.01);
+    assert_eq!(
+        with_back.hit_test(back_clamped.x + 12.0, back_clamped.y + 12.0),
+        HitTarget::PopoverBackButton
+    );
+}
+
+#[test]
+fn pin_icon_button_mirrors_without_overlap_hides_in_search_and_clamps_vertically() {
+    let apps = vec!["a1".to_string()];
+    let left = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+    let left_search = left.search_icon_rect.expect("left search icon");
+    let left_pin = left.pin_icon_rect.expect("left pin icon");
+    assert!((left_pin.y - left_search.y).abs() < 1e-4);
+    assert!((left_pin.w - SEARCH_ICON_SIZE_DIP).abs() < 1e-4);
+    assert!((left_pin.h - SEARCH_ICON_SIZE_DIP).abs() < 1e-4);
+    assert!((left_pin.x + left_pin.w + 6.0 - left_search.x).abs() < 1e-4);
+    assert_eq!(
+        left.hit_test(left_pin.x + left_pin.w * 0.5, left_pin.y + left_pin.h * 0.5),
+        HitTarget::PinButton
+    );
+
+    let right = LayoutFrame::compute(360.0, 800.0, PanelSide::Right, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+    let right_search = right.search_icon_rect.expect("right search icon");
+    let right_pin = right.pin_icon_rect.expect("right pin icon");
+    assert!((right_pin.y - right_search.y).abs() < 1e-4);
+    assert!((right_search.x + right_search.w + 6.0 - right_pin.x).abs() < 1e-4);
+    assert_eq!(
+        right.hit_test(right_pin.x + right_pin.w * 0.5, right_pin.y + right_pin.h * 0.5),
+        HitTarget::PinButton
+    );
+
+    let search_mode = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, true, true);
+    assert!(search_mode.pin_icon_rect.is_none());
+
+    let mut top_taskbar = LayoutFrame::compute(360.0, 500.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+    let orig_pin_y = top_taskbar.pin_icon_rect.expect("orig pin").y;
+    top_taskbar.clamp_vertical_safe_insets(48.0, 0.0);
+    let clamped_search = top_taskbar.search_icon_rect.expect("clamped search");
+    let clamped_pin = top_taskbar.pin_icon_rect.expect("clamped pin");
+    assert!(clamped_pin.y > orig_pin_y);
+    assert!(clamped_pin.y >= 56.0 - 1e-4);
+    assert!((clamped_pin.y - clamped_search.y).abs() < 1e-4);
+    assert_eq!(
+        top_taskbar.hit_test(clamped_pin.x + 12.0, clamped_pin.y + 12.0),
+        HitTarget::PinButton
+    );
+}
+
+#[test]
+fn popover_dual_group_buttons_avoid_title_overlap_hit_test_and_clamp_vertically() {
+    let folders = vec!["grp1".to_string()];
+
+    // 非空虚拟分组：生成「齐发」+「管理」双按钮，彼此间隔 6 DIP，与标题零重叠
+    let mut dual = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        620.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "grp1",
+            item_count: 20,
+            has_back_btn: false,
+            has_open_dir: false,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: true,
+            has_launch_group: true,
+            has_filter_btn: false,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let p = dual.popover.as_ref().expect("dual popover");
+    assert!(p.open_dir_btn.is_none());
+    let launch = p.launch_group_btn.expect("launch_group_btn");
+    let manage = p.manage_group_btn.expect("manage_group_btn");
+    assert!((launch.w - 56.0).abs() < 0.01 && (launch.h - 24.0).abs() < 0.01);
+    assert!((manage.w - 52.0).abs() < 0.01 && (manage.h - 24.0).abs() < 0.01);
+    assert!((manage.x - (launch.x + launch.w) - 6.0).abs() < 0.01);
+    assert!(p.title_rect.x + p.title_rect.w <= launch.x - 8.0);
+    assert!(p.title_rect.w >= 44.0);
+    assert_eq!(
+        dual.hit_test(launch.x + 12.0, launch.y + 12.0),
+        HitTarget::PopoverLaunchGroupButton
+    );
+    assert_eq!(
+        dual.hit_test(manage.x + 12.0, manage.y + 12.0),
+        HitTarget::PopoverManageGroupButton
+    );
+
+    // 顶部任务栏夹紧时 launch_group_btn 与 panel_rect 同步偏移且仍可命中
+    dual.clamp_vertical_safe_insets(96.0, 48.0);
+    let p_clamped = dual.popover.as_ref().expect("clamped dual popover");
+    let launch_clamped = p_clamped.launch_group_btn.expect("clamped launch btn");
+    let manage_clamped = p_clamped.manage_group_btn.expect("clamped manage btn");
+    assert!((launch_clamped.y - (p_clamped.panel_rect.y + 8.0)).abs() < 0.01);
+    assert!((manage_clamped.y - (p_clamped.panel_rect.y + 8.0)).abs() < 0.01);
+    assert!(launch_clamped.y >= 104.0 - 0.01);
+    assert_eq!(
+        dual.hit_test(launch_clamped.x + 12.0, launch_clamped.y + 12.0),
+        HitTarget::PopoverLaunchGroupButton
+    );
+
+    // 空分组（has_launch_group = false）：不生成 launch_group_btn，保持单按钮 88.0 宽度
+    let empty_group = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        800.0,
+        PanelSide::Right,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "grp1",
+            item_count: 0,
+            has_back_btn: false,
+            has_open_dir: false,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: true,
+            has_launch_group: false,
+            has_filter_btn: false,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let p_empty = empty_group.popover.as_ref().expect("empty group popover");
+    assert!(p_empty.launch_group_btn.is_none());
+    let single_manage = p_empty.manage_group_btn.expect("single manage btn");
+    assert!((single_manage.w - 88.0).abs() < 0.01);
+}
+
+#[test]
+fn popover_real_dir_sort_toggle_back_button_and_footer_avoid_overlap_and_clamp() {
+    let folders = vec!["dir1".to_string()];
+    let mut frame = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        620.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 25,
+            has_back_btn: true,
+            has_open_dir: true,
+            has_sort_toggle: true,
+            has_footer: true,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: false,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 9999.0,
+        }),
+        false,
+        false,
+    );
+    let p = frame.popover.as_ref().expect("real dir popover");
+    let back = p.back_btn.expect("back button");
+    let sort = p.sort_toggle_btn.expect("sort toggle button");
+    let open = p.open_dir_btn.expect("open dir button");
+    let footer = p.footer_rect.expect("footer rect");
+
+    // 顶栏三键 + 标题零重叠：back < title < sort < open
+    assert!((sort.w - 56.0).abs() < 0.01 && (sort.h - 24.0).abs() < 0.01);
+    assert!((open.w - 52.0).abs() < 0.01 && (open.h - 24.0).abs() < 0.01);
+    assert!((open.x - (sort.x + sort.w) - 6.0).abs() < 0.01);
+    assert!(back.x + back.w < p.title_rect.x);
+    assert!(p.title_rect.x + p.title_rect.w <= sort.x - 8.0);
+    assert!(p.title_rect.w >= 44.0);
+
+    // 命中测试覆盖排序键、打开键、返回键
+    assert_eq!(
+        frame.hit_test(sort.x + 12.0, sort.y + 12.0),
+        HitTarget::PopoverSortToggleButton
+    );
+    assert_eq!(
+        frame.hit_test(open.x + 12.0, open.y + 12.0),
+        HitTarget::PopoverOpenDirButton
+    );
+    assert_eq!(
+        frame.hit_test(back.x + 12.0, back.y + 12.0),
+        HitTarget::PopoverBackButton
+    );
+
+    // 底部微条与裁剪区及滚至底部的最后一行零重叠
+    assert!(p.list_clip_rect.y + p.list_clip_rect.h < footer.y);
+    let last_row = p.rows[24].rect;
+    assert!(last_row.y + last_row.h <= p.list_clip_rect.y + p.list_clip_rect.h + 0.01);
+    assert!(last_row.y + last_row.h < footer.y);
+    assert!(footer.y + footer.h <= p.panel_rect.y + p.panel_rect.h);
+    assert_eq!(
+        frame.hit_test(last_row.x + 12.0, last_row.y + 12.0),
+        HitTarget::PopoverFileRow(24)
+    );
+
+    // 纵向安全缩进夹紧后，sort_toggle_btn、footer_rect 与裁剪区同步下移/收紧且无重叠
+    frame.clamp_vertical_safe_insets(96.0, 56.0);
+    let pc = frame.popover.as_ref().expect("clamped popover");
+    let sort_c = pc.sort_toggle_btn.expect("clamped sort button");
+    let footer_c = pc.footer_rect.expect("clamped footer rect");
+    assert!((sort_c.y - (pc.panel_rect.y + 8.0)).abs() < 0.01);
+    assert!((footer_c.y - (pc.panel_rect.y + pc.panel_rect.h - 24.0)).abs() < 0.01);
+    assert!(pc.list_clip_rect.y + pc.list_clip_rect.h < footer_c.y);
+    let last_c = pc.rows[24].rect;
+    assert!(last_c.y + last_c.h < footer_c.y);
+    assert_eq!(
+        frame.hit_test(sort_c.x + 12.0, sort_c.y + 12.0),
+        HitTarget::PopoverSortToggleButton
+    );
+    assert_eq!(
+        frame.hit_test(last_c.x + 12.0, last_c.y + 12.0),
+        HitTarget::PopoverFileRow(24)
+    );
+}
+
+#[test]
+fn list_density_cozy_vs_compact_scales_main_popover_insets_and_ambient() {
+    use crate::core::config::ListDensity;
+
+    let apps: Vec<String> = (0..18).map(|i| format!("app-{i}")).collect();
+    let folders = vec!["dir1".to_string()];
+    let pop_in = PopoverInput {
+        folder_id: "dir1",
+        item_count: 24,
+        has_back_btn: false,
+        has_open_dir: true,
+        has_sort_toggle: true,
+        has_footer: true,
+        has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
+        scroll_offset: 0.0,
+    };
+
+    // 1. 主列表与弹出层：Cozy（42/26, 36/22）与 Compact（36/22, 30/18）同视口对比
+    let cozy = LayoutFrame::compute_with_density(
+        POPOVER_PANEL_WIDTH_DIP,
+        640.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &folders,
+        0.0,
+        Some(pop_in),
+        false,
+        false,
+        RAIL_LIST_GAP_DIP,
+        ListDensity::Cozy,
+    );
+    let compact = LayoutFrame::compute_with_density(
+        POPOVER_PANEL_WIDTH_DIP,
+        640.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &folders,
+        0.0,
+        Some(pop_in),
+        false,
+        false,
+        RAIL_LIST_GAP_DIP,
+        ListDensity::Compact,
+    );
+
+    assert_eq!(cozy.row_height_dip, 42.0);
+    assert_eq!(cozy.icon_size_dip, 26.0);
+    assert_eq!(compact.row_height_dip, 36.0);
+    assert_eq!(compact.icon_size_dip, 22.0);
+    assert_eq!(cozy.rows[0].rect.h, 42.0);
+    assert_eq!(cozy.rows[0].icon_rect.w, 26.0);
+    assert_eq!(cozy.rows[0].icon_rect.h, 26.0);
+    assert_eq!(compact.rows[0].rect.h, 36.0);
+    assert_eq!(compact.rows[0].icon_rect.w, 22.0);
+    assert_eq!(compact.rows[0].icon_rect.h, 22.0);
+    assert!((compact.rows[0].icon_rect.y - (compact.rows[0].rect.y + 7.0)).abs() < 1e-4);
+    assert!((compact.rows[1].rect.y - (compact.rows[0].rect.y + 36.0)).abs() < 1e-4);
+
+    // 同屏可见主列表行数提升，且 max_scroll 显著降低
+    let count_visible_main = |f: &LayoutFrame| {
+        let clip_top = f.list_clip_rect.y + 4.0;
+        let clip_bot = f.list_clip_rect.y + f.list_clip_rect.h - 4.0;
+        f.rows
+            .iter()
+            .filter(|r| r.rect.y >= clip_top - 0.5 && r.rect.y + r.rect.h <= clip_bot + 0.5)
+            .count()
+    };
+    assert!(count_visible_main(&compact) > count_visible_main(&cozy));
+    assert!(compact.max_scroll < cozy.max_scroll);
+
+    // 弹出层行高（36 vs 30）、图标（22 vs 18）与同屏可见行数提升
+    let p_cozy = cozy.popover.as_ref().expect("cozy popover");
+    let p_compact = compact.popover.as_ref().expect("compact popover");
+    assert_eq!(p_cozy.row_height_dip, 36.0);
+    assert_eq!(p_cozy.icon_size_dip, 22.0);
+    assert_eq!(p_compact.row_height_dip, 30.0);
+    assert_eq!(p_compact.icon_size_dip, 18.0);
+    assert_eq!(p_cozy.rows[0].rect.h, 36.0);
+    assert_eq!(p_compact.rows[0].rect.h, 30.0);
+    assert_eq!(p_compact.rows[0].icon_rect.w, 18.0);
+    assert!((p_compact.rows[0].icon_rect.y - (p_compact.rows[0].rect.y + 6.0)).abs() < 1e-4);
+    let count_visible_pop = |p: &PopoverLayout| {
+        let top = p.list_clip_rect.y;
+        let bot = p.list_clip_rect.y + p.list_clip_rect.h;
+        p.rows
+            .iter()
+            .filter(|r| r.rect.y >= top - 0.5 && r.rect.y + r.rect.h <= bot + 0.5)
+            .count()
+    };
+    assert!(count_visible_pop(p_compact) > count_visible_pop(p_cozy));
+    assert!(p_compact.max_scroll < p_cozy.max_scroll);
+
+    // 2. clamp_vertical_safe_insets 在极矮安全区与弹出层下按 Compact 动态行高（36 / 30 DIP）夹紧
+    let mut clamped_tight = LayoutFrame::compute_with_density(
+        POPOVER_PANEL_WIDTH_DIP,
+        360.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            scroll_offset: 9999.0,
+            ..pop_in
+        }),
+        false,
+        false,
+        RAIL_LIST_GAP_DIP,
+        ListDensity::Compact,
+    );
+    clamped_tight.clamp_vertical_safe_insets(140.0, 140.0);
+    // 极紧空间下最小裁剪高遵循 2 * 36.0 = 72.0，而非 Cozy 的 84.0
+    assert!((clamped_tight.list_clip_rect.h - 72.0).abs() < 0.01);
+    let pc = clamped_tight.popover.as_ref().expect("clamped compact popover");
+    assert_eq!(pc.row_height_dip, 30.0);
+    assert!((pc.rows[1].rect.y - (pc.rows[0].rect.y + 30.0)).abs() < 1e-4);
+    assert!((pc.rows[0].icon_rect.y - (pc.rows[0].rect.y + 6.0)).abs() < 1e-4);
+    assert!((pc.scroll_offset - pc.max_scroll).abs() < 0.01);
+
+    // 3. compute_ambient_with_density 动态行高与默认 Cozy 零回归
+    let amb_apps: Vec<String> = (0..4).map(|i| format!("fav-{i}")).collect();
+    let amb_cozy = LayoutFrame::compute_ambient(360.0, 800.0, PanelSide::Left, &amb_apps);
+    let amb_compact = LayoutFrame::compute_ambient_with_density(
+        360.0,
+        800.0,
+        PanelSide::Left,
+        &amb_apps,
+        ListDensity::Compact,
+    );
+    assert_eq!(amb_cozy.row_height_dip, 42.0);
+    assert_eq!(amb_compact.row_height_dip, 36.0);
+    let ac = amb_cozy.ambient.as_ref().expect("amb cozy");
+    let am = amb_compact.ambient.as_ref().expect("amb compact");
+    assert_eq!(ac.rows[0].rect.h, 42.0);
+    assert_eq!(ac.rows[0].icon_rect.w, 26.0);
+    assert_eq!(am.rows[0].rect.h, 36.0);
+    assert_eq!(am.rows[0].icon_rect.w, 22.0);
+    assert!((am.rows[1].rect.y - (am.rows[0].rect.y + 36.0)).abs() < 1e-4);
+}
+
+#[test]
+fn ambient_position_options_align_edge_center_and_opposite_cleanly() {
+    use crate::core::ambient_clock::AmbientPosition;
+
+    assert_eq!(PanelSide::Left.opposite(), PanelSide::Right);
+    assert_eq!(PanelSide::Right.opposite(), PanelSide::Left);
+
+    let apps = vec!["a1".to_string(), "a2".to_string()];
+    let edge_l = LayoutFrame::compute_ambient_with_options(
+        360.0, 800.0, PanelSide::Left, &apps, ListDensity::Cozy, AmbientPosition::Edge,
+    );
+    let center_l = LayoutFrame::compute_ambient_with_options(
+        360.0, 800.0, PanelSide::Left, &apps, ListDensity::Cozy, AmbientPosition::Center,
+    );
+    let opp_l = LayoutFrame::compute_ambient_with_options(
+        360.0, 800.0, PanelSide::Left, &apps, ListDensity::Cozy, AmbientPosition::Opposite,
+    );
+    let edge_r = LayoutFrame::compute_ambient_with_options(
+        360.0, 800.0, PanelSide::Right, &apps, ListDensity::Cozy, AmbientPosition::Edge,
+    );
+    let opp_r = LayoutFrame::compute_ambient_with_options(
+        360.0, 800.0, PanelSide::Right, &apps, ListDensity::Cozy, AmbientPosition::Opposite,
+    );
+
+    let a_edge_l = edge_l.ambient.as_ref().expect("edge left");
+    let a_center_l = center_l.ambient.as_ref().expect("center left");
+    let a_opp_l = opp_l.ambient.as_ref().expect("opposite left");
+    let a_edge_r = edge_r.ambient.as_ref().expect("edge right");
+    let a_opp_r = opp_r.ambient.as_ref().expect("opposite right");
+
+    assert!(!a_edge_l.centered);
+    assert!(a_center_l.centered);
+    assert!(!a_opp_l.centered);
+    assert!(!a_edge_r.centered);
+    assert!(!a_opp_r.centered);
+
+    // content_x：Edge(Left)=32, Edge(Right)=360-256-32=72, Center=(360-256)*0.5=52
+    assert!((a_edge_l.rows[0].rect.x - 32.0).abs() < 1e-4);
+    assert!((a_edge_r.rows[0].rect.x - 72.0).abs() < 1e-4);
+    assert!((a_opp_l.rows[0].rect.x - 72.0).abs() < 1e-4);
+    assert!((a_opp_r.rows[0].rect.x - 32.0).abs() < 1e-4);
+    assert!((a_center_l.rows[0].rect.x - 52.0).abs() < 1e-4);
+
+    // 居中模式时钟与日期水平中心与窗口中心严格对齐
+    let clock_cx = a_center_l.clock_rect.x + a_center_l.clock_rect.w * 0.5;
+    let date_cx = a_center_l.date_rect.x + a_center_l.date_rect.w * 0.5;
+    assert!((clock_cx - 180.0).abs() < 1e-4);
+    assert!((date_cx - 180.0).abs() < 1e-4);
+    assert_eq!(
+        center_l.hit_test(a_center_l.rows[0].rect.x + 12.0, a_center_l.rows[0].rect.y + 12.0),
+        HitTarget::AppRow("a1".to_string())
+    );
+}
+
+#[test]
+fn popover_filter_header_buttons_do_not_overlap_with_back_and_dual_single_or_no_buttons() {
+    let folders = vec!["dir1".to_string()];
+
+    // 1. 返回 + 标题 + 筛选 + 排序 + 打开（双按钮满配）
+    let dual = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        800.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 6,
+            has_back_btn: true,
+            has_open_dir: true,
+            has_sort_toggle: true,
+            has_footer: false,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: true,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let p = dual.popover.as_ref().expect("dual popover");
+    let back = p.back_btn.expect("back");
+    let filter = p.filter_btn.expect("filter");
+    let sort = p.sort_toggle_btn.expect("sort");
+    let open = p.open_dir_btn.expect("open");
+    assert!((filter.w - 24.0).abs() < 0.01 && (filter.h - 24.0).abs() < 0.01);
+    assert!((sort.w - 50.0).abs() < 0.01 && (open.w - 48.0).abs() < 0.01);
+    assert!(back.x + back.w < p.title_rect.x);
+    assert!(p.title_rect.w >= 44.0);
+    assert!(p.title_rect.x + p.title_rect.w <= filter.x - 5.9);
+    assert!(filter.x + filter.w < sort.x);
+    assert!(sort.x + sort.w < open.x);
+    assert!(open.x + open.w <= p.panel_rect.x + p.panel_rect.w);
+    assert_eq!(
+        dual.hit_test(filter.x + 12.0, filter.y + 12.0),
+        HitTarget::PopoverFilterButton
+    );
+
+    // 2. 单按钮（仅 open 或仅 manage）：单按钮保持 88 DIP，filter_btn 位于其左侧
+    let single = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        800.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 4,
+            has_back_btn: false,
+            has_open_dir: false,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: true,
+            has_launch_group: false,
+            has_filter_btn: true,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let ps = single.popover.as_ref().expect("single popover");
+    let fs = ps.filter_btn.expect("single filter");
+    let ms = ps.manage_group_btn.expect("single manage");
+    assert!((ms.w - 88.0).abs() < 0.01);
+    assert!((fs.x - (ms.x - 28.0)).abs() < 0.01);
+    assert!(ps.title_rect.x + ps.title_rect.w <= fs.x - 5.9);
+
+    // 3. 无右侧按钮：filter_btn 靠右
+    let none = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        800.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 4,
+            has_back_btn: false,
+            has_open_dir: false,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: true,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let pn = none.popover.as_ref().expect("no-right-btn popover");
+    let fn_btn = pn.filter_btn.expect("rightmost filter");
+    assert!((fn_btn.x - (pn.panel_rect.x + POPOVER_WIDTH_DIP - 34.0)).abs() < 0.01);
+}
+
+#[test]
+fn popover_filter_bar_row_indices_hit_test_and_vertical_clamp_stay_aligned() {
+    let folders = vec!["dir1".to_string()];
+    // 从 25 项中筛选出后段乱序原始下标 [18, 5, 22]
+    let matched = [18usize, 5, 22];
+    let mut frame = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        520.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 25,
+            has_back_btn: true,
+            has_open_dir: true,
+            has_sort_toggle: true,
+            has_footer: true,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: true,
+            has_filter_bar: true,
+            row_indices: Some(&matched),
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+
+    let p = frame.popover.as_ref().expect("filtered popover");
+    let fbtn = p.filter_btn.expect("filter_btn");
+    let bar = p.filter_bar_rect.expect("filter_bar_rect");
+    let clear = p.filter_clear_rect.expect("filter_clear_rect");
+    let footer = p.footer_rect.expect("footer_rect");
+
+    // 快筛条位于分割线下方、裁剪区位于快筛条下方、footer 位于裁剪区下方，三者零重叠
+    assert!(bar.y > p.divider_y);
+    assert!(p.list_clip_rect.y > bar.y + bar.h);
+    assert!(p.list_clip_rect.y + p.list_clip_rect.h < footer.y);
+
+    // 视觉行下标与原始 item 下标解耦
+    assert_eq!(p.rows.len(), 3);
+    assert_eq!(
+        p.rows.iter().map(|r| r.index).collect::<Vec<_>>(),
+        vec![18, 5, 22]
+    );
+    assert!((p.rows[1].rect.y - (p.rows[0].rect.y + p.row_height_dip)).abs() < 0.01);
+    assert!((p.rows[2].rect.y - (p.rows[1].rect.y + p.row_height_dip)).abs() < 0.01);
+
+    // 命中测试覆盖 3 个新目标与映射后的原始行索引
+    assert_eq!(
+        frame.hit_test(fbtn.x + 12.0, fbtn.y + 12.0),
+        HitTarget::PopoverFilterButton
+    );
+    assert_eq!(
+        frame.hit_test(bar.x + 16.0, bar.y + 12.0),
+        HitTarget::PopoverFilterField
+    );
+    assert_eq!(
+        frame.hit_test(clear.x + 12.0, clear.y + 12.0),
+        HitTarget::PopoverFilterClear
+    );
+    assert_eq!(
+        frame.hit_test(p.rows[0].rect.x + 12.0, p.rows[0].rect.y + 12.0),
+        HitTarget::PopoverFileRow(18)
+    );
+    assert_eq!(
+        frame.hit_test(p.rows[1].rect.x + 12.0, p.rows[1].rect.y + 12.0),
+        HitTarget::PopoverFileRow(5)
+    );
+
+    // 强制触发 clamp_popover_vertical：必须按视觉下标 0,1,2 重排（绝非按 row.index=18 错位）
+    frame.clamp_vertical_safe_insets(180.0, 120.0);
+    let pc = frame.popover.as_ref().expect("clamped filtered popover");
+    let fbtn_c = pc.filter_btn.expect("clamped filter_btn");
+    let bar_c = pc.filter_bar_rect.expect("clamped filter_bar_rect");
+    let clear_c = pc.filter_clear_rect.expect("clamped filter_clear_rect");
+    let footer_c = pc.footer_rect.expect("clamped footer_rect");
+    assert!((fbtn_c.y - (pc.panel_rect.y + 8.0)).abs() < 0.01);
+    assert!((bar_c.y - (pc.divider_y + 5.0)).abs() < 0.01);
+    assert!((clear_c.y - bar_c.y).abs() < 0.01);
+    assert!(pc.list_clip_rect.y > bar_c.y + bar_c.h);
+    assert!(pc.list_clip_rect.y + pc.list_clip_rect.h < footer_c.y);
+    assert!(pc.rows[0].rect.y >= pc.list_clip_rect.y - 0.01);
+    assert!((pc.rows[1].rect.y - (pc.rows[0].rect.y + pc.row_height_dip)).abs() < 0.01);
+    assert!((pc.rows[2].rect.y - (pc.rows[1].rect.y + pc.row_height_dip)).abs() < 0.01);
+    assert_eq!(
+        frame.hit_test(pc.rows[0].rect.x + 12.0, pc.rows[0].rect.y + 12.0),
+        HitTarget::PopoverFileRow(18)
+    );
+    assert_eq!(
+        frame.hit_test(clear_c.x + 12.0, clear_c.y + 12.0),
+        HitTarget::PopoverFilterClear
+    );
 }

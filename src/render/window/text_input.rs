@@ -1,12 +1,18 @@
 //! 顶部胶囊输入框（搜索 + 文件夹重命名）的键盘编辑分发、点击光标命中与 Win32 IME 锚点同步。
 
 use super::WindowHost;
+use crate::app::ClickOutcome;
 use crate::core::logger;
+use crate::core::model::RectF;
 use crate::platform::{ime, launcher};
-use crate::render::painter::{compute_editor_scroll_x, top_bar_input_bounds};
+use crate::render::painter::{
+    compute_editor_scroll_x, popover_filter_input_bounds, top_bar_input_bounds,
+};
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::Ime::{GCS_COMPSTR, GCS_RESULTSTR};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SetFocus, VK_BACK, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_RIGHT,
+    SetFocus, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN,
+    VK_RIGHT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
@@ -15,27 +21,211 @@ const VK_C: u32 = 0x43;
 const VK_V: u32 = 0x56;
 const VK_X: u32 = 0x58;
 const IME_LINE_HEIGHT_DIP: f32 = 20.0;
+static SUPPRESS_NEXT_HELP_CHAR: AtomicBool = AtomicBool::new(false);
+
+fn is_pure_modifier_vk(vk: u32) -> bool {
+    matches!(
+        vk,
+        0x10 | 0x11 | 0x12 | 0x5B | 0x5C | 0xA0 | 0xA1 | 0xA2 | 0xA3 | 0xA4 | 0xA5
+    )
+}
 
 impl WindowHost {
+    pub(super) fn take_suppress_shortcut_help_char(&self) -> bool {
+        SUPPRESS_NEXT_HELP_CHAR.swap(false, Ordering::Relaxed)
+    }
+
+    pub(super) fn open_shortcut_help_overlay(&mut self) {
+        self.cancel_folder_hover_timer();
+        if self.app.open_shortcut_help() {
+            self.dirty = true;
+            self.request_frame();
+        }
+    }
+
+    pub(super) fn handle_shortcut_help_keydown(
+        &mut self,
+        vk: u32,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        win: bool,
+    ) -> bool {
+        SUPPRESS_NEXT_HELP_CHAR.store(false, Ordering::Relaxed);
+        if self.app.is_shortcut_help_open() {
+            if is_pure_modifier_vk(vk) {
+                return false;
+            }
+            if self.app.dismiss_shortcut_help() {
+                SUPPRESS_NEXT_HELP_CHAR.store(true, Ordering::Relaxed);
+                self.dirty = true;
+                self.request_frame();
+            }
+            return true;
+        }
+        let blocked = !self.app.is_expanded
+            || self.app.is_ambient
+            || self.app.onboarding_active
+            || self.app.context_menu.is_some()
+            || self.app.is_recording_hotkey()
+            || self.app.is_renaming_folder()
+            || self.app.is_creating_app_group()
+            || self.app.is_editing_app_aliases()
+            || self.app.is_editing_custom_args()
+            || self.app.is_editing_app_group()
+            || self.app.is_popover_filter_active()
+            || self.ime_composing();
+        if blocked {
+            return false;
+        }
+        let is_f1 = !ctrl && !alt && !shift && !win && vk == 0x70;
+        let is_question = shift
+            && !ctrl
+            && !alt
+            && !win
+            && vk == 0xBF
+            && (!self.app.is_search_active() || self.app.search_editor.is_empty_visual());
+        if is_f1 || is_question {
+            if is_question {
+                SUPPRESS_NEXT_HELP_CHAR.store(true, Ordering::Relaxed);
+            }
+            self.open_shortcut_help_overlay();
+            return true;
+        }
+        false
+    }
+    fn active_editor_bar_bounds(&self) -> Option<(RectF, f32, f32)> {
+        if self.app.is_popover_filter_active() {
+            let bar = self.app.layout.popover.as_ref()?.filter_bar_rect?;
+            let (in_left, in_w) = popover_filter_input_bounds(bar.x, bar.w);
+            Some((bar, in_left, in_w))
+        } else {
+            let bar = self.app.layout.top_bar_rect?;
+            let (in_left, in_w) = top_bar_input_bounds(bar.x, bar.w);
+            Some((bar, in_left, in_w))
+        }
+    }
+
+    /// 切换弹出层原地快筛（含交互焦点进出与重绘调度），供鼠标点击与键盘激活共用。
+    pub(super) fn toggle_popover_filter(&mut self) {
+        if self.app.is_popover_filter_active() {
+            if self.app.exit_popover_filter() {
+                self.exit_interactive_focus(true);
+                self.dirty = true;
+                self.request_frame();
+            }
+        } else if self.app.enter_popover_filter() {
+            self.enter_interactive_focus();
+            self.dirty = true;
+            self.request_frame();
+        }
+    }
+
+    /// 清除弹出层快筛词或退出快筛态（并按需归还交互焦点）。
+    pub(super) fn clear_or_close_popover_filter(&mut self) {
+        if self.app.clear_popover_filter_or_exit() {
+            self.sync_ime_anchor();
+        } else {
+            self.exit_interactive_focus(true);
+        }
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    /// 执行弹出层快筛态回车选中的条目（支持 Shift 强制新开 / 外部打开目录，启动后遵循 panel_pinned）。
+    pub(super) fn activate_popover_filter_enter(&mut self, force_new: bool) {
+        match self.app.activate_popover_filter_selection() {
+            outcome @ (ClickOutcome::LaunchAndHide(_) | ClickOutcome::LaunchApp { .. }) => {
+                if let Some((target, app_id)) = outcome.into_launch_parts() {
+                    self.launch_app_and_hide(&target, app_id.as_deref(), force_new, false);
+                }
+            }
+            ClickOutcome::DrillIntoPopoverDir { name, path } => {
+                self.activate_popover_dir_entry(name, path, force_new);
+            }
+            _ => {}
+        }
+    }
+
+    /// 当弹出层导航/切换已退出快筛且不再需要顶栏交互焦点时，归还焦点并恢复离开计时器。
+    pub(super) fn release_interactive_focus_if_idle(&mut self) {
+        if self.activatable_mode && !self.app.needs_interactive_top_bar() {
+            self.exit_interactive_focus(true);
+        }
+    }
+
+    /// 弹出层快筛态按键分发：返回 `true` 表示已处理（调用方返回 `LRESULT(0)`），`false` 交由 `DefWindowProcW` 派发 `WM_CHAR`/IME。
+    pub(super) fn handle_popover_filter_keydown(&mut self, vk: u32, ctrl: bool, shift: bool) -> bool {
+        if vk == u32::from(VK_ESCAPE.0) {
+            if self.app.close_context_menu() {
+                self.dirty = true;
+                self.request_frame();
+            } else {
+                self.clear_or_close_popover_filter();
+            }
+            return true;
+        }
+        if vk == u32::from(VK_UP.0) || vk == u32::from(VK_DOWN.0) {
+            let delta = if vk == u32::from(VK_UP.0) { -1 } else { 1 };
+            if self.app.on_popover_filter_move_selection(delta) {
+                self.dirty = true;
+                self.request_frame();
+            }
+            return true;
+        }
+        if vk == u32::from(VK_RETURN.0) {
+            self.activate_popover_filter_enter(shift);
+            return true;
+        }
+        self.handle_editor_keydown(vk, ctrl)
+    }
+
+    /// 检测弹出层快筛快捷键（`Ctrl+F` 或非搜索态 `/`）；命中并开启时返回 `Some(triggered_by_slash)`。
+    pub(super) fn try_trigger_popover_filter_shortcut(
+        &mut self,
+        vk: u32,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        win: bool,
+    ) -> Option<bool> {
+        if self.app.open_folder_id.is_none()
+            || self.app.popover_anim.is_closing()
+            || self.app.context_menu.is_some()
+            || self.app.onboarding_active
+        {
+            return None;
+        }
+        let trigger_ctrl_f = ctrl && !alt && !shift && !win && vk == 0x46;
+        let trigger_slash =
+            !self.app.is_search_active() && !ctrl && !alt && !shift && !win && vk == 0xBF;
+        if (trigger_ctrl_f || trigger_slash) && self.app.enter_popover_filter() {
+            self.enter_interactive_focus();
+            self.dirty = true;
+            self.request_frame();
+            Some(trigger_slash)
+        } else {
+            None
+        }
+    }
+
     /// 根据当前活跃编辑器光标与滚动偏移同步 Win32 IME 组合窗与候选窗位置。
     pub(super) fn sync_ime_anchor(&self) {
-        let (Some(bar), Some(editor)) = (self.app.layout.top_bar_rect, self.app.active_editor())
-        else {
+        let (Some((bar, in_left, in_w)), Some(editor), Some(tc)) = (
+            self.active_editor_bar_bounds(),
+            self.app.active_editor(),
+            self.text.as_ref(),
+        ) else {
             return;
         };
-        let (in_left, in_w) = top_bar_input_bounds(bar.x, bar.w);
         let (before, preedit, _) = editor.display_parts();
-        let before_w = self
-            .text
-            .measure_text_width(before, &self.text.row_name, bar.h);
-        let preedit_w = self
-            .text
-            .measure_text_width(preedit, &self.text.row_name, bar.h);
+        let before_w = tc.measure_text_width(before, &tc.row_name, bar.h);
+        let preedit_w = tc.measure_text_width(preedit, &tc.row_name, bar.h);
         let caret_x_rel = before_w + preedit_w;
         let scroll_x = compute_editor_scroll_x(caret_x_rel, in_w);
         let x_dip = (in_left + caret_x_rel - scroll_x).clamp(in_left, in_left + in_w);
         let y_dip = bar.y + (bar.h - IME_LINE_HEIGHT_DIP) * 0.5;
-        let scale = (self.device.dpi() / 96.0).max(1.0);
+        let scale = (self.current_dpi() / 96.0).max(1.0);
         ime::set_ime_anchor(
             self.hwnd,
             (x_dip * scale).round() as i32,
@@ -44,34 +234,30 @@ impl WindowHost {
         );
     }
 
-    /// 点击顶部胶囊输入区：恢复键盘焦点并按 DirectWrite 命中结果精准落光标。
+    /// 点击顶部胶囊输入区或弹出层快筛条：恢复键盘焦点并按 DirectWrite 命中结果精准落光标。
     pub(super) fn handle_top_bar_click(&mut self, click_x_dip: f32) {
         if self.activatable_mode {
-            // SAFETY: 仅恢复键盘与 IME 焦点到当前顶栏输入框，不清空草稿。
+            // SAFETY: 仅恢复键盘与 IME 焦点到当前输入框，不清空草稿。
             unsafe {
                 let _ = SetForegroundWindow(self.hwnd);
                 let _ = SetFocus(self.hwnd);
             }
+        } else if self.app.is_popover_filter_active() {
+            self.enter_interactive_focus();
         }
-        let Some(bar) = self.app.layout.top_bar_rect else {
+        let Some((bar, in_left, in_w)) = self.active_editor_bar_bounds() else {
             return;
         };
-        let (in_left, in_w) = top_bar_input_bounds(bar.x, bar.w);
         let byte_idx = {
-            let Some(ed) = self.app.active_editor() else {
+            let (Some(ed), Some(tc)) = (self.app.active_editor(), self.text.as_ref()) else {
                 return;
             };
             let (before, preedit, _) = ed.display_parts();
-            let caret_x_rel = self
-                .text
-                .measure_text_width(before, &self.text.row_name, bar.h)
-                + self
-                    .text
-                    .measure_text_width(preedit, &self.text.row_name, bar.h);
+            let caret_x_rel = tc.measure_text_width(before, &tc.row_name, bar.h)
+                + tc.measure_text_width(preedit, &tc.row_name, bar.h);
             let scroll_x = compute_editor_scroll_x(caret_x_rel, in_w);
             let rel_x = (click_x_dip - in_left) + scroll_x;
-            self.text
-                .hit_test_byte_index(ed.text(), &self.text.row_name, bar.h, rel_x)
+            tc.hit_test_byte_index(ed.text(), &tc.row_name, bar.h, rel_x)
         };
         if let Some(ed) = self.app.active_editor_mut() {
             if ed.set_caret_byte(byte_idx) {
@@ -182,11 +368,14 @@ impl WindowHost {
             }
         }
 
-        if content_changed
-            && (self.app.is_search_active() || self.app.is_editing_app_group())
-            && self.app.sync_search_after_edit()
-        {
-            self.sync_panel_geometry(false, None);
+        if content_changed {
+            if self.app.is_popover_filter_active() {
+                self.app.refresh_popover_filter();
+            } else if (self.app.is_search_active() || self.app.is_editing_app_group())
+                && self.app.sync_search_after_edit()
+            {
+                self.sync_panel_geometry(false, None);
+            }
         }
         if visual_changed {
             self.sync_ime_anchor();
@@ -216,11 +405,14 @@ impl WindowHost {
                 changed |= ed.clear_ime_preedit();
             }
         }
-        if content_cleared
-            && (self.app.is_search_active() || self.app.is_editing_app_group())
-            && self.app.sync_search_after_edit()
-        {
-            self.sync_panel_geometry(false, None);
+        if content_cleared {
+            if self.app.is_popover_filter_active() {
+                self.app.refresh_popover_filter();
+            } else if (self.app.is_search_active() || self.app.is_editing_app_group())
+                && self.app.sync_search_after_edit()
+            {
+                self.sync_panel_geometry(false, None);
+            }
         }
         if changed {
             self.sync_ime_anchor();

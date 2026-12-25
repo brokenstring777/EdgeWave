@@ -2,13 +2,13 @@ use crate::core::i18n::UiLang;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::BOOL;
 use windows::Win32::Graphics::DirectWrite::{
-    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, DWRITE_FACTORY_TYPE_SHARED,
-    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-    DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL,
-    DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_HIT_TEST_METRICS, DWRITE_PARAGRAPH_ALIGNMENT,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
-    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_METRICS, DWRITE_TRIMMING,
-    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, IDWriteTextLayout,
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_WEIGHT_MEDIUM,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_HIT_TEST_METRICS,
+    DWRITE_PARAGRAPH_ALIGNMENT, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT,
+    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_METRICS,
+    DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
 };
 
 pub struct TextCache {
@@ -128,6 +128,23 @@ impl TextCache {
                 ambient_clock,
                 ambient_date,
             })
+        }
+    }
+
+    /// 为单行文本创建可设置局部字重/绘制效果的 `IDWriteTextLayout`；失败时返回 `None`。
+    pub fn create_single_line_layout(
+        &self,
+        text: &str,
+        format: &IDWriteTextFormat,
+        max_w: f32,
+        max_h: f32,
+    ) -> Option<IDWriteTextLayout> {
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        // SAFETY: `wide` 与 `format` 在调用期间有效；返回的 COM 布局对象在调用方 Drop 时释放。
+        unsafe {
+            self.factory
+                .CreateTextLayout(&wide, format, max_w.max(1.0), max_h.max(1.0))
+                .ok()
         }
     }
 

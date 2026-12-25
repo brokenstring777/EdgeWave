@@ -61,10 +61,12 @@ pub fn read_directory_items_sorted(
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
 
+        let is_dir = meta.is_dir();
         items.push(FolderItem {
             name,
             path: entry.path().to_string_lossy().into_owned(),
-            is_dir: meta.is_dir(),
+            is_dir,
+            file_size: if is_dir { 0 } else { meta.len() },
             modified_ts,
             icon_path: None,
         });
@@ -108,11 +110,15 @@ pub fn resolve_app_group_items(spec: &FolderSpec, snapshot: &LauncherSnapshot) -
             .flat_map(|v| v.iter())
             .find(|app| app.name.eq_ignore_ascii_case(needle));
         if let Some(app) = found {
-            if !out.iter().any(|item: &FolderItem| item.path == app.target) {
+            if !out
+                .iter()
+                .any(|item: &FolderItem| item.path == app.target && item.name.eq_ignore_ascii_case(&app.name))
+            {
                 out.push(FolderItem {
                     name: app.name.clone(),
                     path: app.target.clone(),
                     is_dir: false,
+                    file_size: 0,
                     modified_ts: 0,
                     icon_path: app.icon_path.clone(),
                 });
@@ -230,6 +236,10 @@ mod tests {
 
         let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, vec!["Alpha_dir", "zeta_dir", "A.txt", "b.txt", "c.txt"]);
+        assert_eq!(items[0].file_size, 0);
+        assert_eq!(items[1].file_size, 0);
+        assert_eq!(items[2].file_size, 1);
+        assert_eq!(items[3].file_size, 1);
     }
 
     #[test]

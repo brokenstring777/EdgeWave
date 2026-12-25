@@ -28,35 +28,61 @@ fn single_char_override(ch: char) -> Option<&'static str> {
     }
 }
 
-/// 返回 `(letter, pinyin_full_lowercase, pinyin_initials_lowercase)`。
-/// `letter` 严格落入 `"A".."Z"` 或 `"#"`。
-pub fn build_index(name: &str) -> (String, String, String) {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return ("#".to_string(), String::new(), String::new());
-    }
+/// 单个索引单元：将原始显示名中的 UTF-16 码元区间与规范化小写拼音/首字母同源绑定。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PinyinUnit {
+    pub(crate) u16_start: u32,
+    pub(crate) u16_len: u32,
+    pub(crate) full: String,
+    pub(crate) initial: Option<char>,
+}
 
-    let mut full = String::with_capacity(trimmed.len() * 2);
-    let mut initials = String::with_capacity(trimmed.len());
-    let mut first_letter: Option<char> = None;
+/// 扫描原始输入字符串，生成带真实 UTF-16 码元偏移的拼音/字母数字单元序列。
+/// 保留前导空白与符号的 UTF-16 推进量，避免高亮反查发生偏移错位。
+pub(crate) fn scan_pinyin_units(name: &str) -> Vec<PinyinUnit> {
+    let mut units = Vec::with_capacity(name.chars().count());
+    let mut rest = name;
+    let mut u16_pos: u32 = 0;
 
-    let mut rest = trimmed;
     while !rest.is_empty() {
         if let Some((phrase, reading)) = PHRASE_OVERRIDES
             .iter()
             .find(|(p, _)| rest.starts_with(p))
         {
-            for syll in reading.split_whitespace() {
-                if !syll.is_empty() {
-                    if let Some(fc) = syll.chars().next() {
-                        let up = fc.to_ascii_uppercase();
-                        if first_letter.is_none() && up.is_ascii_uppercase() {
-                            first_letter = Some(up);
-                        }
-                        initials.push(fc.to_ascii_lowercase());
-                    }
-                    full.push_str(syll);
+            let sylls: Vec<&str> = reading
+                .split_whitespace()
+                .filter(|s| !s.is_empty())
+                .collect();
+            let phrase_chars: Vec<char> = phrase.chars().collect();
+            if phrase_chars.len() == sylls.len() {
+                for (ch, syll) in phrase_chars.into_iter().zip(sylls) {
+                    let len16 = ch.len_utf16() as u32;
+                    let full = syll.to_ascii_lowercase();
+                    let initial = full.chars().next();
+                    units.push(PinyinUnit {
+                        u16_start: u16_pos,
+                        u16_len: len16,
+                        full,
+                        initial,
+                    });
+                    u16_pos = u16_pos.saturating_add(len16);
                 }
+            } else {
+                let phrase_u16: u32 = phrase_chars.iter().map(|c| c.len_utf16() as u32).sum();
+                let full: String = sylls.iter().map(|s| s.to_ascii_lowercase()).collect();
+                let initial = sylls
+                    .first()
+                    .and_then(|s| s.chars().next())
+                    .map(|c| c.to_ascii_lowercase());
+                if !full.is_empty() {
+                    units.push(PinyinUnit {
+                        u16_start: u16_pos,
+                        u16_len: phrase_u16,
+                        full,
+                        initial,
+                    });
+                }
+                u16_pos = u16_pos.saturating_add(phrase_u16);
             }
             rest = &rest[phrase.len()..];
             continue;
@@ -67,44 +93,75 @@ pub fn build_index(name: &str) -> (String, String, String) {
             break;
         };
         rest = chars.as_str();
+        let len16 = ch.len_utf16() as u32;
 
         if ch.is_ascii_alphabetic() {
             let low = ch.to_ascii_lowercase();
-            if first_letter.is_none() {
-                first_letter = Some(ch.to_ascii_uppercase());
-            }
-            full.push(low);
-            initials.push(low);
+            units.push(PinyinUnit {
+                u16_start: u16_pos,
+                u16_len: len16,
+                full: low.to_string(),
+                initial: Some(low),
+            });
         } else if ch.is_ascii_digit() {
-            if first_letter.is_none() {
-                first_letter = Some('#');
-            }
-            full.push(ch);
-            initials.push(ch);
+            units.push(PinyinUnit {
+                u16_start: u16_pos,
+                u16_len: len16,
+                full: ch.to_string(),
+                initial: Some(ch),
+            });
         } else if let Some(syll) = single_char_override(ch) {
-            if let Some(fc) = syll.chars().next() {
-                if first_letter.is_none() {
-                    first_letter = Some(fc.to_ascii_uppercase());
-                }
-                initials.push(fc.to_ascii_lowercase());
-            }
-            full.push_str(syll);
+            let full = syll.to_ascii_lowercase();
+            let initial = full.chars().next();
+            units.push(PinyinUnit {
+                u16_start: u16_pos,
+                u16_len: len16,
+                full,
+                initial,
+            });
         } else if let Some(py) = ch.to_pinyin() {
-            let plain = py.plain();
-            if let Some(fc) = plain.chars().next() {
-                if first_letter.is_none() {
-                    first_letter = Some(fc.to_ascii_uppercase());
-                }
-                initials.push(fc.to_ascii_lowercase());
-            }
-            full.push_str(plain);
-        } else if !ch.is_whitespace() && first_letter.is_none() {
-            first_letter = Some('#');
+            let full = py.plain().to_ascii_lowercase();
+            let initial = full.chars().next();
+            units.push(PinyinUnit {
+                u16_start: u16_pos,
+                u16_len: len16,
+                full,
+                initial,
+            });
+        }
+
+        u16_pos = u16_pos.saturating_add(len16);
+    }
+
+    units
+}
+
+/// 返回 `(letter, pinyin_full_lowercase, pinyin_initials_lowercase)`。
+/// `letter` 严格落入 `"A".."Z"` 或 `"#"`。
+pub fn build_index(name: &str) -> (String, String, String) {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return ("#".to_string(), String::new(), String::new());
+    }
+
+    let leading_len = name.len() - name.trim_start().len();
+    let leading_u16 = name[..leading_len].encode_utf16().count() as u32;
+    let units = scan_pinyin_units(name);
+
+    let mut full = String::with_capacity(trimmed.len() * 2);
+    let mut initials = String::with_capacity(units.len());
+    for unit in &units {
+        full.push_str(&unit.full);
+        if let Some(ch) = unit.initial {
+            initials.push(ch);
         }
     }
 
-    let letter = match first_letter {
-        Some(c) if c.is_ascii_uppercase() => c.to_string(),
+    let letter = match units.first() {
+        Some(first) if first.u16_start == leading_u16 => match first.initial {
+            Some(c) if c.is_ascii_alphabetic() => c.to_ascii_uppercase().to_string(),
+            _ => "#".to_string(),
+        },
         _ => "#".to_string(),
     };
 
@@ -222,5 +279,28 @@ mod tests {
         let w = grouped.get("W").unwrap();
         let names: Vec<&str> = w.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, vec!["网易云音乐", "微信", "WPS"]);
+    }
+
+    #[test]
+    fn scan_pinyin_units_preserves_leading_whitespace_surrogates_and_phrase_splits() {
+        let units = scan_pinyin_units("  网易云音乐");
+        assert_eq!(units.len(), 5);
+        assert_eq!(units[0].u16_start, 2);
+        assert_eq!(units[0].full, "wang");
+        assert_eq!(units[3].u16_start, 5);
+        assert_eq!(units[3].full, "yin");
+        assert_eq!(units[4].u16_start, 6);
+        assert_eq!(units[4].full, "yue");
+        assert_eq!(units[4].initial, Some('y'));
+
+        let emoji_units = scan_pinyin_units("🚀微信");
+        assert_eq!(emoji_units.len(), 2);
+        assert_eq!(emoji_units[0].u16_start, 2);
+        assert_eq!(emoji_units[0].u16_len, 1);
+        assert_eq!(emoji_units[1].u16_start, 3);
+        assert_eq!(emoji_units[1].u16_len, 1);
+
+        assert_eq!(build_index("  .NET 工具").0, "#");
+        assert_eq!(build_index("  微信").0, "W");
     }
 }

@@ -14,10 +14,7 @@ static DIAG_ENV_ENABLED: AtomicBool = AtomicBool::new(false);
 static DIAG_CONFIG_ENABLED: AtomicBool = AtomicBool::new(false);
 
 pub fn default_log_path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("EdgeWave").join("logs").join("edgewave.log")
+    crate::core::paths::log_path()
 }
 
 pub fn parse_diagnostic_env(val: Option<&str>) -> bool {

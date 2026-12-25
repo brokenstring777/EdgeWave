@@ -77,6 +77,11 @@ fn main() {
 
     logger::init();
     logger::info("EdgeWave V1.0 启动");
+    if crate::core::paths::is_portable_mode() {
+        logger::info(
+            "已启用绿色便携模式 (portable.flag)，配置、图标缓存与日志统一存放在便携数据目录",
+        );
+    }
 
     let cli = parse_cli();
     let system_lang = platform::detect_system_ui_lang();

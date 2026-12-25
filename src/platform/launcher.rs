@@ -51,6 +51,123 @@ pub fn open_folder(dir: &str) -> Result<(), String> {
     shell_execute_open(dir, false)
 }
 
+fn detect_windows_terminal() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .filter(|v| !v.is_empty())
+        .map(|local| PathBuf::from(local).join(r"Microsoft\WindowsApps\wt.exe"))
+        .filter(|p| p.is_file())
+}
+
+fn detect_pwsh() -> Option<PathBuf> {
+    if let Some(pf) = std::env::var_os("ProgramFiles").filter(|v| !v.is_empty()) {
+        let p = PathBuf::from(pf).join(r"PowerShell\7\pwsh.exe");
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let path_env = std::env::var_os("PATH")?;
+    std::env::split_paths(&path_env)
+        .map(|dir| dir.join("pwsh.exe"))
+        .find(|p| p.is_file())
+}
+
+fn try_shell_execute_terminal(exe: &str, args: Option<&str>, dir: &str) -> Result<(), isize> {
+    let wide_exe = HSTRING::from(exe);
+    let wide_args = args.map(HSTRING::from);
+    let wide_dir = HSTRING::from(dir);
+    let lp_params = wide_args
+        .as_ref()
+        .map_or_else(PCWSTR::null, |s| PCWSTR(s.as_ptr()));
+    let lp_dir = PCWSTR(wide_dir.as_ptr());
+
+    // SAFETY: wide_exe、wide_args、wide_dir 在整个 ShellExecuteW 调用期间保持存活，
+    // 其空终止 UTF-16 缓冲区指针均有效；返回值 > 32 表示启动成功。
+    let ret = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &wide_exe,
+            lp_params,
+            lp_dir,
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = ret.0 as isize;
+    if code > 32 {
+        Ok(())
+    } else {
+        Err(code)
+    }
+}
+
+/// 在独立可见终端中打开指定目录：按 Windows Terminal -> PowerShell -> cmd.exe 逐级回退，
+/// 统一经 `ShellExecuteW` 拉起并全程对路径脱敏记录日志。
+pub fn open_in_terminal(dir: &str) -> Result<(), String> {
+    let trimmed = dir.trim();
+    let shown = logger::redact_path(trimmed);
+    if trimmed.is_empty() || !Path::new(trimmed).is_dir() {
+        let msg = format!("目标目录不存在或非目录，无法在终端打开: {shown}");
+        logger::warn(&msg);
+        return Err(msg);
+    }
+
+    if let Some(wt_args) = crate::core::paths::format_wt_dir_args(trimmed) {
+        let wt_exe = detect_windows_terminal()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "wt.exe".to_string());
+        match try_shell_execute_terminal(&wt_exe, Some(&wt_args), trimmed) {
+            Ok(()) => {
+                logger::info(&format!("已通过 Windows Terminal 打开目录: {shown}"));
+                return Ok(());
+            }
+            Err(code) => {
+                logger::warn(&format!(
+                    "Windows Terminal 打开目录失败 (code={code})，回退 PowerShell: {shown}"
+                ));
+            }
+        }
+    }
+
+    if let Some(pwsh) = detect_pwsh() {
+        let pwsh_str = pwsh.to_string_lossy();
+        match try_shell_execute_terminal(&pwsh_str, Some("-NoExit"), trimmed) {
+            Ok(()) => {
+                logger::info(&format!("已通过 pwsh 打开目录: {shown}"));
+                return Ok(());
+            }
+            Err(code) => {
+                logger::warn(&format!(
+                    "pwsh 打开目录失败 (code={code})，回退 powershell.exe: {shown}"
+                ));
+            }
+        }
+    }
+
+    match try_shell_execute_terminal("powershell.exe", Some("-NoExit"), trimmed) {
+        Ok(()) => {
+            logger::info(&format!("已通过 PowerShell 打开目录: {shown}"));
+            return Ok(());
+        }
+        Err(code) => {
+            logger::warn(&format!(
+                "PowerShell 打开目录失败 (code={code})，回退 cmd.exe: {shown}"
+            ));
+        }
+    }
+
+    match try_shell_execute_terminal("cmd.exe", None, trimmed) {
+        Ok(()) => {
+            logger::info(&format!("已通过 cmd.exe 打开目录: {shown}"));
+            Ok(())
+        }
+        Err(code) => {
+            let msg = format!("终端启动全部失败 (cmd code={code}): {shown}");
+            logger::error(&msg);
+            Err(msg)
+        }
+    }
+}
+
 /// 在文件管理器中定位并选中指定文件：优先联动 `rust-explorer.exe --select`，否则回退 `explorer.exe /select,`。
 pub fn reveal_in_explorer(target: &str) -> Result<(), String> {
     if let Some(rx) = detect_rust_explorer() {
@@ -81,22 +198,79 @@ pub fn reveal_in_explorer(target: &str) -> Result<(), String> {
 
 /// 使用 Windows `ShellExecuteW` 启动 `.lnk` 快捷方式、`.exe`、`.url` 或普通文件/目录。
 pub fn launch_path(target: &str, as_admin: bool) -> Result<(), String> {
-    if !as_admin && Path::new(target).is_dir() {
+    launch_path_with_options(target, None, None, as_admin)
+}
+
+/// 使用 Windows `ShellExecuteW` 启动目标，并支持附加启动参数、工作目录与管理员提权。
+pub fn launch_path_with_options(
+    target: &str,
+    args: Option<&str>,
+    working_dir: Option<&str>,
+    as_admin: bool,
+) -> Result<(), String> {
+    let trimmed_args = args.map(str::trim).filter(|s| !s.is_empty());
+    if !as_admin && trimmed_args.is_none() && Path::new(target).is_dir() {
         return open_folder(target);
     }
-    shell_execute_open(target, as_admin)
+
+    let valid_working_dir = working_dir
+        .map(crate::core::config::expand_env_vars)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .and_then(|dir| {
+            if Path::new(&dir).is_dir() {
+                Some(dir)
+            } else {
+                logger::warn(&format!(
+                    "自定义工作目录不存在或非目录，已回退默认目录 (target={})",
+                    logger::redact_path(target)
+                ));
+                None
+            }
+        });
+
+    shell_execute_open_with_options(target, trimmed_args, valid_working_dir.as_deref(), as_admin)
 }
 
 fn shell_execute_open(target: &str, as_admin: bool) -> Result<(), String> {
+    shell_execute_open_with_options(target, None, None, as_admin)
+}
+
+fn shell_execute_open_with_options(
+    target: &str,
+    args: Option<&str>,
+    working_dir: Option<&str>,
+    as_admin: bool,
+) -> Result<(), String> {
     let verb = if as_admin { w!("runas") } else { w!("open") };
     let wide_target = HSTRING::from(target);
+    let wide_args = args.map(HSTRING::from);
+    let wide_dir = working_dir.map(HSTRING::from);
+    let lp_params = wide_args
+        .as_ref()
+        .map_or_else(PCWSTR::null, |s| PCWSTR(s.as_ptr()));
+    let lp_dir = wide_dir
+        .as_ref()
+        .map_or_else(PCWSTR::null, |s| PCWSTR(s.as_ptr()));
 
-    // SAFETY: ShellExecuteW 接受有效空终止 UTF-16 路径字符串，返回值 > 32 表示成功。
-    let ret = unsafe { ShellExecuteW(None, verb, &wide_target, None, None, SW_SHOWNORMAL) };
+    // SAFETY: wide_target、wide_args、wide_dir 在整个 ShellExecuteW 调用期间保持存活，
+    // 其空终止 UTF-16 缓冲区指针均有效；返回值 > 32 表示启动成功。
+    let ret = unsafe {
+        ShellExecuteW(
+            None,
+            verb,
+            &wide_target,
+            lp_params,
+            lp_dir,
+            SW_SHOWNORMAL,
+        )
+    };
     let code = ret.0 as isize;
+    let has_args = wide_args.is_some();
+    let has_working_dir = wide_dir.is_some();
     if code <= 32 {
         let msg = format!(
-            "ShellExecuteW 启动失败 (code={code}): {}",
+            "ShellExecuteW 启动失败 (code={code}, admin={as_admin}, has_args={has_args}, has_working_dir={has_working_dir}): {}",
             logger::redact_path(target)
         );
         logger::error(&msg);
@@ -104,7 +278,7 @@ fn shell_execute_open(target: &str, as_admin: bool) -> Result<(), String> {
     }
 
     logger::info(&format!(
-        "已启动目标: {} (admin={as_admin})",
+        "已启动目标: {} (admin={as_admin}, has_args={has_args}, has_working_dir={has_working_dir})",
         logger::redact_path(target)
     ));
     Ok(())

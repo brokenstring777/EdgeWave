@@ -45,6 +45,7 @@ impl AppState {
             HitTarget::PopoverFileRow(idx) => {
                 let spec = self.open_folder_spec()?;
                 if spec.kind != FolderKind::AppGroup
+                    || self.has_active_popover_filter_query()
                     || self.popover_items.len() < 2
                     || *idx >= self.popover_items.len()
                 {

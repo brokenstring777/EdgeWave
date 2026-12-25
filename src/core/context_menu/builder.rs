@@ -128,6 +128,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
             can_run_as_admin,
             show_open_new_instance,
             has_custom_icon,
+            has_working_dir,
             app_groups,
             ..
         } => {
@@ -192,6 +193,13 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                 false,
                 false,
             ));
+            if *is_custom {
+                out.push(item(t.menu_edit_custom_args, ContextMenuAction::EditCustomArgs, false, false, false));
+                out.push(item(t.menu_set_working_dir, ContextMenuAction::SetCustomWorkingDir, false, false, false));
+                if *has_working_dir {
+                    out.push(item(t.menu_clear_working_dir, ContextMenuAction::ClearCustomWorkingDir, false, false, false));
+                }
+            }
             push_icon_items(&mut out, *has_custom_icon, lang);
             out.push(item(
                 t.menu_reveal_in_explorer,
@@ -264,6 +272,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     false,
                     false,
                 ));
+                out.push(item(t.menu_open_in_terminal, ContextMenuAction::OpenInTerminal, false, false, false));
             } else {
                 out.push(item(
                     if *is_favorite {
@@ -329,6 +338,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     false,
                     false,
                 ));
+                out.push(item(t.menu_open_in_terminal, ContextMenuAction::OpenInTerminal, false, false, false));
                 let sort_label = match sort_by {
                     FolderSort::Modified => t.menu_sort_by_name,
                     FolderSort::Name => t.menu_sort_by_modified,
@@ -341,6 +351,13 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                     false,
                 ));
             } else {
+                out.push(item(
+                    t.menu_launch_app_group,
+                    ContextMenuAction::LaunchAppGroup,
+                    false,
+                    false,
+                    false,
+                ));
                 out.push(item(
                     t.menu_manage_group_members,
                     ContextMenuAction::ManageGroupMembers,
@@ -430,8 +447,22 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
             }
             out
         }
-        ContextMenuTarget::Blank { is_desktop_only } => vec![
-            item(t.menu_add_shortcut_favorites, ContextMenuAction::AddShortcutToFavorites, false, false, false),
+        ContextMenuTarget::Blank {
+            is_desktop_only,
+            panel_pinned,
+        } => vec![
+            item(
+                if *panel_pinned {
+                    t.menu_unpin_panel
+                } else {
+                    t.menu_pin_panel
+                },
+                ContextMenuAction::TogglePinPanel,
+                false,
+                false,
+                false,
+            ),
+            item(t.menu_add_shortcut_favorites, ContextMenuAction::AddShortcutToFavorites, true, false, false),
             item(t.menu_add_shortcut_panel, ContextMenuAction::AddShortcutToPanel, false, false, false),
             item(t.menu_add_folder, ContextMenuAction::AddFolder, false, false, false),
             item(t.menu_create_app_group, ContextMenuAction::CreateAppGroup, false, false, false),
@@ -443,6 +474,7 @@ pub(super) fn build_items(target: &ContextMenuTarget, lang: UiLang) -> Vec<Conte
                 false,
             ),
             item(t.menu_open_desktop, ContextMenuAction::OpenDesktopDir, false, false, false),
+            item(t.menu_shortcut_help, ContextMenuAction::ShowShortcutHelp, false, false, false),
             item(t.menu_collapse_panel, ContextMenuAction::HidePanel, true, false, false),
         ],
     }

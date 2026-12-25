@@ -1,7 +1,9 @@
 use super::{
-    build_row, LayoutFrame, PanelSide, RectF, RowLayout, LIST_WIDTH_DIP, RAIL_WIDTH_DIP,
-    ROW_HEIGHT_DIP,
+    build_row, LayoutFrame, PanelSide, RectF, RowLayout, LIST_WIDTH_DIP, RAIL_LIST_GAP_DIP,
+    RAIL_WIDTH_DIP,
 };
+use crate::core::ambient_clock::AmbientPosition;
+use crate::core::config::ListDensity;
 
 #[derive(Debug, Clone)]
 pub struct OnboardingLayout {
@@ -106,18 +108,51 @@ pub struct AmbientLayout {
     pub clock_rect: RectF,
     pub date_rect: RectF,
     pub divider_y: f32,
+    pub centered: bool,
     pub rows: Vec<RowLayout>,
 }
 
 impl LayoutFrame {
     /// 壁纸欣赏模式专用极简布局：无字母轨、无暗幕，仅在触发侧安全居中排布细体时钟、日期与置顶常用应用。
+    #[allow(dead_code)]
     pub fn compute_ambient(
         width_dip: f32,
         height_dip: f32,
         side: PanelSide,
         app_ids: &[String],
     ) -> Self {
-        let mut frame = Self::compute(
+        Self::compute_ambient_with_density(width_dip, height_dip, side, app_ids, ListDensity::Cozy)
+    }
+
+    /// 按列表视觉密度计算壁纸欣赏模式布局（默认同侧 `AmbientPosition::Edge`）。
+    #[allow(dead_code)]
+    pub fn compute_ambient_with_density(
+        width_dip: f32,
+        height_dip: f32,
+        side: PanelSide,
+        app_ids: &[String],
+        density: ListDensity,
+    ) -> Self {
+        Self::compute_ambient_with_options(
+            width_dip,
+            height_dip,
+            side,
+            app_ids,
+            density,
+            AmbientPosition::Edge,
+        )
+    }
+
+    /// 按列表视觉密度与欣赏态水平锚点计算壁纸欣赏模式布局。
+    pub fn compute_ambient_with_options(
+        width_dip: f32,
+        height_dip: f32,
+        side: PanelSide,
+        app_ids: &[String],
+        density: ListDensity,
+        position: AmbientPosition,
+    ) -> Self {
+        let mut frame = Self::compute_with_density(
             width_dip,
             height_dip,
             side,
@@ -130,17 +165,29 @@ impl LayoutFrame {
             None,
             false,
             false,
+            RAIL_LIST_GAP_DIP,
+            density,
         );
 
-        let content_x = match side {
-            PanelSide::Left => 32.0,
-            PanelSide::Right => (width_dip - LIST_WIDTH_DIP - 32.0).max(16.0),
+        let row_h = density.row_height_dip();
+        let icon_size = density.icon_size_dip();
+        let content_x = match position {
+            AmbientPosition::Edge => match side {
+                PanelSide::Left => 32.0,
+                PanelSide::Right => (width_dip - LIST_WIDTH_DIP - 32.0).max(16.0),
+            },
+            AmbientPosition::Opposite => match side.opposite() {
+                PanelSide::Left => 32.0,
+                PanelSide::Right => (width_dip - LIST_WIDTH_DIP - 32.0).max(16.0),
+            },
+            AmbientPosition::Center => ((width_dip - LIST_WIDTH_DIP) * 0.5).max(16.0),
         };
+        let centered = matches!(position, AmbientPosition::Center);
         let visible_count = app_ids.len().min(6);
         let clock_h = 58.0;
         let date_h = 24.0;
         let gap_after_date = 18.0;
-        let rows_h = visible_count as f32 * ROW_HEIGHT_DIP;
+        let rows_h = visible_count as f32 * row_h;
         let total_h = clock_h + date_h + if visible_count > 0 { gap_after_date + rows_h } else { 0.0 };
 
         let top_safe = height_dip * 0.14;
@@ -164,14 +211,15 @@ impl LayoutFrame {
         let mut rows = Vec::with_capacity(visible_count);
         let mut ry = start_y + clock_h + date_h + gap_after_date;
         for id in app_ids.iter().take(visible_count) {
-            rows.push(build_row(id.clone(), content_x, ry, false));
-            ry += ROW_HEIGHT_DIP;
+            rows.push(build_row(id.clone(), content_x, ry, row_h, icon_size, false));
+            ry += row_h;
         }
 
         frame.ambient = Some(AmbientLayout {
             clock_rect,
             date_rect,
             divider_y,
+            centered,
             rows,
         });
         frame

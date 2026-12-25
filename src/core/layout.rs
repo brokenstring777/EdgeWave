@@ -1,8 +1,10 @@
+use crate::core::config::ListDensity;
 use crate::core::model::RectF;
 use crate::core::wave_physics::RAIL_COUNT;
 
 mod ambient;
 mod hit;
+mod insets;
 mod popover;
 
 pub use self::ambient::{AmbientLayout, OnboardingLayout};
@@ -16,7 +18,9 @@ pub const RAIL_WIDTH_DIP: f32 = 44.0;
 pub const RAIL_LIST_GAP_DIP: f32 = 14.0;
 pub const LIST_WIDTH_DIP: f32 = 256.0;
 pub const ROW_TEXT_RIGHT_PAD_DIP: f32 = 18.0;
+#[allow(dead_code)]
 pub const ROW_HEIGHT_DIP: f32 = 42.0;
+#[allow(dead_code)]
 pub const ICON_SIZE_DIP: f32 = 26.0;
 pub const RAIL_MAX_WAVE_OFFSET_DIP: f32 = 6.0;
 pub const RAIL_TAB_WIDTH_DIP: f32 = 34.0;
@@ -27,7 +31,9 @@ pub const GROUP_HEADER_HEIGHT_DIP: f32 = 26.0;
 pub const POPOVER_WIDTH_DIP: f32 = 252.0;
 pub const POPOVER_GAP_DIP: f32 = 16.0;
 pub const POPOVER_HEADER_H_DIP: f32 = 40.0;
+#[allow(dead_code)]
 pub const POPOVER_ROW_H_DIP: f32 = 36.0;
+#[allow(dead_code)]
 pub const POPOVER_ICON_SIZE_DIP: f32 = 22.0;
 pub const TOP_BAR_HEIGHT_DIP: f32 = 40.0;
 pub const TOP_BAR_GAP_DIP: f32 = 10.0;
@@ -73,6 +79,13 @@ impl PanelSide {
             Self::Right => -1.0,
         }
     }
+
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -82,11 +95,18 @@ pub enum HitTarget {
     RailSlot(usize),
     AppRow(String),
     FolderRow(String),
+    PopoverBackButton,
+    PopoverFilterButton,
+    PopoverFilterField,
+    PopoverFilterClear,
+    PopoverSortToggleButton,
     PopoverOpenDirButton,
+    PopoverLaunchGroupButton,
     PopoverManageGroupButton,
     PopoverFileRow(usize),
     ContextMenuItem(usize),
     SearchButton,
+    PinButton,
     TopBarField,
     TopBarAction,
     EmptySwitchAppsMode,
@@ -130,6 +150,8 @@ pub struct LayoutFrame {
     pub side: PanelSide,
     pub width_dip: f32,
     pub height_dip: f32,
+    pub row_height_dip: f32,
+    pub icon_size_dip: f32,
     pub rail_rect: RectF,
     pub rail_slot_centers: [f32; RAIL_COUNT],
     pub rail_slot_height: f32,
@@ -137,6 +159,7 @@ pub struct LayoutFrame {
     pub top_bar_rect: Option<RectF>,
     pub top_bar_action_rect: Option<RectF>,
     pub search_icon_rect: Option<RectF>,
+    pub pin_icon_rect: Option<RectF>,
     pub empty_state_rect: Option<RectF>,
     pub empty_switch_apps_btn: Option<RectF>,
     pub header_rect: Option<RectF>,
@@ -165,10 +188,26 @@ impl LayoutFrame {
     #[allow(clippy::too_many_arguments)]
     pub fn compute_with_gap(
         width_dip: f32, height_dip: f32, side: PanelSide, active_slot: usize,
-        _is_scrubbing: bool, _wave_offset_active: f32, app_ids: &[String], folder_ids: &[String],
+        is_scrubbing: bool, wave_offset_active: f32, app_ids: &[String], folder_ids: &[String],
         scroll_offset: f32, popover_input: Option<PopoverInput<'_>>, top_bar_active: bool,
         pin_list_to_top: bool, rail_list_gap_dip: f32,
     ) -> Self {
+        Self::compute_with_density(
+            width_dip, height_dip, side, active_slot, is_scrubbing, wave_offset_active,
+            app_ids, folder_ids, scroll_offset, popover_input, top_bar_active, pin_list_to_top,
+            rail_list_gap_dip, ListDensity::Cozy,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_with_density(
+        width_dip: f32, height_dip: f32, side: PanelSide, active_slot: usize,
+        _is_scrubbing: bool, _wave_offset_active: f32, app_ids: &[String], folder_ids: &[String],
+        scroll_offset: f32, popover_input: Option<PopoverInput<'_>>, top_bar_active: bool,
+        pin_list_to_top: bool, rail_list_gap_dip: f32, density: ListDensity,
+    ) -> Self {
+        let row_h = density.row_height_dip();
+        let icon_size = density.icon_size_dip();
         let rail_x = match side {
             PanelSide::Left => 0.0,
             PanelSide::Right => (width_dip - RAIL_WIDTH_DIP).max(0.0),
@@ -219,12 +258,24 @@ impl LayoutFrame {
                 h: SEARCH_ICON_SIZE_DIP,
             }
         });
+        let pin_icon_rect = search_icon_rect.map(|search| {
+            let px = match side {
+                PanelSide::Left => search.x - SEARCH_ICON_SIZE_DIP - 6.0,
+                PanelSide::Right => search.x + SEARCH_ICON_SIZE_DIP + 6.0,
+            };
+            RectF {
+                x: px,
+                y: search.y,
+                w: SEARCH_ICON_SIZE_DIP,
+                h: SEARCH_ICON_SIZE_DIP,
+            }
+        });
         let list_top_safe = if top_bar_active {
             top_safe + TOP_BAR_HEIGHT_DIP + TOP_BAR_GAP_DIP
         } else {
             top_safe
         };
-        let safe_h = (bottom_safe - list_top_safe).max(ROW_HEIGHT_DIP * 2.0);
+        let safe_h = (bottom_safe - list_top_safe).max(row_h * 2.0);
         let list_clip_rect = RectF {
             x: list_x - 16.0,
             y: list_top_safe - 4.0,
@@ -239,14 +290,14 @@ impl LayoutFrame {
         } else {
             0.0
         };
-        let apps_h = app_ids.len() as f32 * ROW_HEIGHT_DIP;
+        let apps_h = app_ids.len() as f32 * row_h;
         let gap_h = if show_folders && !app_ids.is_empty() {
             FOLDER_SECTION_GAP_DIP
         } else {
             0.0
         };
         let folders_h = if show_folders {
-            folder_ids.len() as f32 * ROW_HEIGHT_DIP
+            folder_ids.len() as f32 * row_h
         } else {
             0.0
         };
@@ -282,8 +333,8 @@ impl LayoutFrame {
 
         let mut rows = Vec::with_capacity(app_ids.len() + if show_folders { folder_ids.len() } else { 0 });
         for id in app_ids {
-            rows.push(build_row(id.clone(), list_x, cursor_y, false));
-            cursor_y += ROW_HEIGHT_DIP;
+            rows.push(build_row(id.clone(), list_x, cursor_y, row_h, icon_size, false));
+            cursor_y += row_h;
         }
 
         let divider_y = if show_folders && !app_ids.is_empty() {
@@ -296,8 +347,8 @@ impl LayoutFrame {
 
         if show_folders {
             for id in folder_ids {
-                rows.push(build_row(id.clone(), list_x, cursor_y, true));
-                cursor_y += ROW_HEIGHT_DIP;
+                rows.push(build_row(id.clone(), list_x, cursor_y, row_h, icon_size, true));
+                cursor_y += row_h;
             }
         }
 
@@ -307,13 +358,15 @@ impl LayoutFrame {
                 .find(|r| r.is_folder && r.id == pi.folder_id)
                 .map(|r| r.rect.y + r.rect.h * 0.5)
                 .unwrap_or(height_dip * 0.5);
-            build_popover(width_dip, height_dip, side, list_x, folder_anchor_y, pi)
+            build_popover(width_dip, height_dip, side, list_x, folder_anchor_y, pi, density)
         });
 
         Self {
             side,
             width_dip,
             height_dip,
+            row_height_dip: row_h,
+            icon_size_dip: icon_size,
             rail_rect,
             rail_slot_centers,
             rail_slot_height: slot_h,
@@ -321,6 +374,7 @@ impl LayoutFrame {
             top_bar_rect,
             top_bar_action_rect,
             search_icon_rect,
+            pin_icon_rect,
             empty_state_rect: None,
             empty_switch_apps_btn: None,
             header_rect,
@@ -332,158 +386,34 @@ impl LayoutFrame {
             ambient: None,
         }
     }
-
-    /// 按显示器上下工作区缩进（如顶部或厚底部任务栏）安全避让放大镜、顶栏胶囊与列表裁剪区。
-    /// 常规底部任务栏下 `top_inset_dip == 0.0` 且 `bottom_safe` 已高于任务栏时保持零改动。
-    pub fn clamp_vertical_safe_insets(&mut self, top_inset_dip: f32, bottom_inset_dip: f32) {
-        let top = top_inset_dip.max(0.0);
-        let bot = bottom_inset_dip.max(0.0);
-        if top <= 0.0 && bot <= 0.0 {
-            return;
-        }
-        let orig_clip_h = self.list_clip_rect.h;
-        if top > 0.0 {
-            let min_top_y = top + 8.0;
-            if let Some(ref mut icon) = self.search_icon_rect {
-                if min_top_y > icon.y {
-                    icon.y = min_top_y;
-                }
-            }
-            let mut top_bar_dy = 0.0f32;
-            if let Some(ref mut bar) = self.top_bar_rect {
-                if min_top_y > bar.y {
-                    top_bar_dy = min_top_y - bar.y;
-                    bar.y = min_top_y;
-                }
-            }
-            if top_bar_dy > 0.0 {
-                if let Some(ref mut action) = self.top_bar_action_rect {
-                    action.y += top_bar_dy;
-                }
-            }
-            let min_list_top = if let Some(bar) = self.top_bar_rect {
-                if top_bar_dy > 0.0 {
-                    bar.y + bar.h + TOP_BAR_GAP_DIP
-                } else {
-                    min_top_y
-                }
-            } else if let Some(icon) = self.search_icon_rect {
-                (icon.y + icon.h + 8.0).max(min_top_y)
-            } else {
-                min_top_y
-            };
-            let cur_top = self.list_clip_rect.y + 4.0;
-            let clip_shift = (min_list_top - cur_top).max(0.0);
-            if clip_shift > 0.0 {
-                self.list_clip_rect.y += clip_shift;
-                self.list_clip_rect.h =
-                    (self.list_clip_rect.h - clip_shift).max(ROW_HEIGHT_DIP * 2.0);
-            }
-            let row_top = self
-                .header_rect
-                .map(|hr| hr.y)
-                .or_else(|| self.rows.first().map(|r| r.rect.y));
-            if let Some(rt) = row_top {
-                let row_shift = if rt >= cur_top {
-                    (min_list_top - rt).max(0.0)
-                } else {
-                    clip_shift
-                };
-                if row_shift > 0.0 {
-                    if let Some(ref mut hr) = self.header_rect {
-                        hr.y += row_shift;
-                    }
-                    for row in &mut self.rows {
-                        row.rect.y += row_shift;
-                        row.icon_rect.y += row_shift;
-                        row.text_rect.y += row_shift;
-                    }
-                    if let Some(ref mut dy) = self.divider_y {
-                        *dy += row_shift;
-                    }
-                }
-            }
-        }
-        if bot > 0.0 {
-            let max_bot_y = (self.height_dip - bot - 8.0).max(0.0);
-            let cur_bot = self.list_clip_rect.y + self.list_clip_rect.h - 4.0;
-            if cur_bot > max_bot_y {
-                self.list_clip_rect.h =
-                    (max_bot_y - self.list_clip_rect.y + 4.0).max(ROW_HEIGHT_DIP * 2.0);
-            }
-        }
-        if self.list_clip_rect.h < orig_clip_h - f32::EPSILON && !self.rows.is_empty() {
-            let first_top = self.header_rect.map(|h| h.y).unwrap_or(self.rows[0].rect.y);
-            let last_bot = self
-                .rows
-                .last()
-                .map(|r| r.rect.y + r.rect.h)
-                .unwrap_or(first_top);
-            let content_h = (last_bot - first_top).max(0.0);
-            let new_safe_h = (self.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP * 2.0);
-            self.max_scroll = (content_h - new_safe_h).max(0.0);
-        }
-        if let Some(ref mut pop) = self.popover {
-            popover::clamp_popover_vertical(pop, self.height_dip, top, bot);
-        }
-    }
-
-    /// 计算空列表提示块与可选「切换为应用模式」胶囊按钮矩形，供绘制、命中与 SetWindowRgn 共用。
-    pub fn apply_empty_state(&mut self, can_switch_apps: bool) {
-        let block_x = self.list_clip_rect.x + 24.0;
-        let max_w = (self.list_clip_rect.x + self.list_clip_rect.w - block_x - 8.0).max(0.0);
-        let block_w = 240.0_f32.min(max_w);
-        let text_h = 66.0;
-        let btn_gap = 12.0;
-        let btn_h = 30.0;
-        let btn_w = 156.0_f32.min(block_w);
-        let total_h = if can_switch_apps {
-            text_h + btn_gap + btn_h
-        } else {
-            text_h
-        };
-        let min_y = self.list_clip_rect.y + 10.0;
-        let max_y = (self.list_clip_rect.y + self.list_clip_rect.h - total_h).max(min_y);
-        let base_y = if let Some(first_row) = self.rows.first() {
-            (first_row.rect.y - total_h - 12.0).clamp(min_y, max_y)
-        } else {
-            (self.height_dip * 0.42).clamp(min_y, max_y)
-        };
-        self.empty_state_rect = Some(RectF {
-            x: block_x,
-            y: base_y,
-            w: block_w,
-            h: total_h,
-        });
-        self.empty_switch_apps_btn = can_switch_apps.then_some(RectF {
-            x: block_x,
-            y: base_y + text_h + btn_gap,
-            w: btn_w,
-            h: btn_h,
-        });
-    }
-
 }
 
-pub(super) fn build_row(id: String, list_x: f32, y: f32, is_folder: bool) -> RowLayout {
+pub(super) fn build_row(
+    id: String,
+    list_x: f32,
+    y: f32,
+    row_h: f32,
+    icon_size: f32,
+    is_folder: bool,
+) -> RowLayout {
     let rect = RectF {
         x: list_x,
         y,
         w: LIST_WIDTH_DIP,
-        h: ROW_HEIGHT_DIP,
+        h: row_h,
     };
-    let icon_y = y + (ROW_HEIGHT_DIP - ICON_SIZE_DIP) * 0.5;
+    let icon_y = y + (row_h - icon_size) * 0.5;
     let icon_rect = RectF {
         x: list_x + 8.0,
         y: icon_y,
-        w: ICON_SIZE_DIP,
-        h: ICON_SIZE_DIP,
+        w: icon_size,
+        h: icon_size,
     };
     let text_rect = RectF {
         x: icon_rect.x + icon_rect.w + 12.0,
         y,
-        w: LIST_WIDTH_DIP - (8.0 + ICON_SIZE_DIP + 12.0 + ROW_TEXT_RIGHT_PAD_DIP),
-        h: ROW_HEIGHT_DIP,
+        w: LIST_WIDTH_DIP - (8.0 + icon_size + 12.0 + ROW_TEXT_RIGHT_PAD_DIP),
+        h: row_h,
     };
     RowLayout {
         id,

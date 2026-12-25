@@ -1,7 +1,8 @@
-use crate::app::{AppState, ClickOutcome, TopBarMode};
+use crate::app::{AppState, ClickOutcome, SearchSlotTarget, TopBarMode};
 use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
 use crate::core::model::{AppKind, FolderKind, FolderSort, FolderSpec, LauncherSnapshot};
+use crate::core::search_highlight::Utf16HighlightRange;
 
 fn app_entry(id: &str, name: &str, initials: &str, full: &str) -> crate::core::model::AppEntry {
     crate::core::model::AppEntry {
@@ -97,7 +98,7 @@ fn search_selection_flows_continuously_between_apps_and_folders_with_wrap() {
     // Home/End 覆盖合并结果边界。
     assert!(app.on_keyboard_home_end(false));
     assert_eq!(app.search_selected, 0);
-    assert!(matches!(app.on_keyboard_activate(), ClickOutcome::LaunchAndHide(_)));
+    assert!(matches!(app.on_keyboard_activate(), ClickOutcome::LaunchApp { .. }));
     assert!(app.on_keyboard_home_end(true));
     assert_eq!(app.search_selected, 1);
     assert_eq!(app.selected_search_folder_id().as_deref(), Some("dir-alpha"));
@@ -133,11 +134,22 @@ fn home_end_and_scroll_tracking_include_folder_rows() {
 
     assert!(app.on_keyboard_home_end(true));
     assert_eq!(app.search_selected, 14);
+    assert!(
+        app.list_scroll.target() > 0.0,
+        "folder row at merged tail must set scroll target into view"
+    );
+    for _ in 0..20 {
+        app.tick(0.05);
+    }
     assert!(app.scroll_offset > 0.0, "folder row at merged tail must scroll into view");
     assert!(app.on_search_move_selection(-1));
     assert_eq!(app.search_selected, 13);
     assert!(app.on_keyboard_home_end(false));
     assert_eq!(app.search_selected, 0);
+    assert_eq!(app.list_scroll.target(), 0.0);
+    for _ in 0..20 {
+        app.tick(0.05);
+    }
     assert_eq!(app.scroll_offset, 0.0);
 }
 
@@ -239,6 +251,7 @@ fn sample_folder_item() -> crate::core::model::FolderItem {
         name: "report.txt".to_string(),
         path: r"C:\dir-alpha\report.txt".to_string(),
         is_dir: false,
+        file_size: 0,
         modified_ts: 1000,
         icon_path: None,
     }
@@ -246,7 +259,8 @@ fn sample_folder_item() -> crate::core::model::FolderItem {
 
 fn open_dir_popover(app: &mut AppState) {
     let _task = app.open_folder("dir-alpha");
-    assert!(app.on_folder_items_ready("dir-alpha", vec![sample_folder_item()]));
+    let req_id = app.popover_request_id();
+    assert!(app.on_folder_items_ready("dir-alpha", req_id, vec![sample_folder_item()]));
     assert_eq!(app.open_folder_id.as_deref(), Some("dir-alpha"));
     assert_eq!(app.popover_items.len(), 1);
     assert_eq!(
@@ -336,4 +350,237 @@ fn ambient_clock_only_config_hides_favorite_rows_but_keeps_clock_and_date() {
     cfg.appearance.ambient_clock_only = false;
     app.apply_config(cfg);
     assert_eq!(app.layout.ambient.as_ref().expect("ambient").rows.len(), 2);
+}
+
+#[test]
+fn search_highlights_cache_updates_and_clears_across_search_and_group_picker() {
+    let mut cfg = AppConfig::default();
+    let gid = cfg
+        .add_app_group("工作".to_string(), Some("Alpha"))
+        .expect("create group");
+    let mut app = AppState::new(cfg, 360.0, 800.0, UiLang::ZhCn);
+    let snap = LauncherSnapshot {
+        favorites: vec![
+            app_entry("alpha", "Alpha", "a", "alpha"),
+            app_entry("wx", "微信", "wx", "weixin"),
+        ],
+        folders: vec![
+            dir_folder("dir-alpha", "Alpha Folder"),
+            FolderSpec {
+                id: gid.clone(),
+                name: "工作".to_string(),
+                kind: FolderKind::AppGroup,
+                path: None,
+                app_names: vec!["Alpha".to_string()],
+                max_items: 15,
+                sort_by: FolderSort::Modified,
+            },
+        ],
+        total_apps: 2,
+        ..LauncherSnapshot::default()
+    };
+    app.on_snapshot(snap);
+    app.on_show();
+
+    // 进入搜索态但查询为空：高亮缓存必须为空
+    app.enter_search_mode();
+    assert!(app.search_highlights.is_empty());
+    assert!(app.highlight_ranges_for("alpha").is_empty());
+
+    // 非空查询：应用与文件夹均预计算高亮区间
+    for ch in "alpha".chars() {
+        assert!(app.on_search_char(ch));
+    }
+    assert_eq!(
+        app.highlight_ranges_for("alpha"),
+        &[Utf16HighlightRange { start: 0, len: 5 }]
+    );
+    assert_eq!(
+        app.highlight_ranges_for("dir-alpha"),
+        &[Utf16HighlightRange { start: 0, len: 5 }]
+    );
+
+    // 清空查询：高亮缓存清空
+    assert!(app.clear_search_query());
+    assert!(app.search_highlights.is_empty());
+
+    // 拼音命中再退出顶栏：退出搜索后高亮缓存清空
+    for ch in "wx".chars() {
+        assert!(app.on_search_char(ch));
+    }
+    assert_eq!(
+        app.highlight_ranges_for("wx"),
+        &[Utf16HighlightRange { start: 0, len: 2 }]
+    );
+    let _ = app.exit_top_bar_mode();
+    assert!(app.search_highlights.is_empty());
+
+    // 分组快速勾选筛选模式同样缓存高亮，退出时清空
+    app.enter_group_picker(gid, "工作".to_string());
+    assert!(app.search_highlights.is_empty());
+    for ch in "wx".chars() {
+        assert!(app.on_search_char(ch));
+    }
+    assert_eq!(
+        app.highlight_ranges_for("wx"),
+        &[Utf16HighlightRange { start: 0, len: 2 }]
+    );
+    let _ = app.exit_group_picker();
+    assert!(app.search_highlights.is_empty());
+}
+
+#[test]
+fn search_slot_target_maps_merged_apps_then_folders_and_guards_bounds() {
+    let mut app = make_search_state();
+    // 非搜索态始终返回 None
+    assert_eq!(app.search_slot_target(0), None);
+
+    app.enter_search_mode();
+    for ch in "alpha".chars() {
+        assert!(app.on_search_char(ch));
+    }
+    assert_eq!(app.search_results.len(), 1);
+    assert_eq!(app.search_folder_results.len(), 1);
+
+    // 0 -> 应用目标路径与精确 app_id，1 -> 文件夹 id，>= 2 -> None
+    assert_eq!(
+        app.search_slot_target(0),
+        Some(SearchSlotTarget::App {
+            app_id: "alpha".to_string(),
+            target: r"C:\Apps\alpha.exe".to_string(),
+        })
+    );
+    assert_eq!(
+        app.search_slot_target(1),
+        Some(SearchSlotTarget::Folder("dir-alpha".to_string()))
+    );
+    assert_eq!(app.search_slot_target(2), None);
+    assert_eq!(app.search_slot_target(8), None);
+}
+
+#[test]
+fn multi_profile_same_exe_preserves_distinct_app_id_across_launch_paths() {
+    use crate::core::model::{app_entry_id, AppEntry, CustomLaunchOptions};
+    use std::collections::{BTreeMap, HashMap};
+
+    let exe = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+    let id_work = app_entry_id(exe, Some("--profile-directory=Work"));
+    let id_personal = app_entry_id(exe, Some("--profile-directory=Personal"));
+    assert_ne!(id_work, id_personal);
+
+    let work = AppEntry {
+        id: id_work.clone(),
+        name: "Chrome Work".to_string(),
+        kind: AppKind::Exe,
+        target: exe.to_string(),
+        letter: "C".to_string(),
+        pinyin_full: "chromework".to_string(),
+        pinyin_initials: "cw".to_string(),
+        aliases: Vec::new(),
+        icon_path: None,
+        is_favorite: true,
+        is_custom: true,
+    };
+    let personal = AppEntry {
+        id: id_personal.clone(),
+        name: "Chrome Personal".to_string(),
+        kind: AppKind::Exe,
+        target: exe.to_string(),
+        letter: "C".to_string(),
+        pinyin_full: "chromepersonal".to_string(),
+        pinyin_initials: "cp".to_string(),
+        aliases: Vec::new(),
+        icon_path: None,
+        is_favorite: true,
+        is_custom: true,
+    };
+
+    let mut groups = BTreeMap::new();
+    groups.insert("C".to_string(), vec![work.clone(), personal.clone()]);
+    let mut custom_launch_options = HashMap::new();
+    custom_launch_options.insert(
+        id_work.clone(),
+        CustomLaunchOptions {
+            args: Some("--profile-directory=Work".to_string()),
+            working_dir: Some(r"D:\Work".to_string()),
+            run_as_admin: false,
+        },
+    );
+    custom_launch_options.insert(
+        id_personal.clone(),
+        CustomLaunchOptions {
+            args: Some("--profile-directory=Personal".to_string()),
+            working_dir: None,
+            run_as_admin: true,
+        },
+    );
+
+    let mut cfg = AppConfig::default();
+    cfg.edge.switch_to_running = true;
+    let mut app = AppState::new(cfg, 620.0, 640.0, UiLang::ZhCn);
+    app.glass_style.reduce_motion = true;
+    let snap = LauncherSnapshot {
+        favorites: vec![work, personal],
+        folders: vec![FolderSpec {
+            id: "grp-browsers".to_string(),
+            name: "Browsers".to_string(),
+            kind: FolderKind::AppGroup,
+            path: None,
+            app_names: vec!["Chrome Work".to_string(), "Chrome Personal".to_string()],
+            max_items: 15,
+            sort_by: FolderSort::Modified,
+        }],
+        groups,
+        custom_launch_options,
+        total_apps: 2,
+        ..LauncherSnapshot::default()
+    };
+    app.on_snapshot(snap);
+    app.on_show();
+
+    // 带参数/默认提权自定义项未进入 switch_exe_keys：即使 chrome.exe 正在运行，虚拟分组也不误亮运行微点
+    let mut running = std::collections::HashSet::new();
+    running.insert(exe.to_ascii_lowercase());
+    app.set_running_exe_keys(running);
+    assert!(!app.is_app_running(&id_work));
+    assert!(!app.is_popover_app_running("Chrome Work", exe));
+
+    // 1. 主列表左键点击第 2 行（Chrome Personal）携带精确 id_personal
+    let r1 = app.layout.rows[1].rect;
+    assert!(matches!(
+        app.on_left_click(r1.x + 20.0, r1.y + r1.h * 0.5),
+        ClickOutcome::LaunchApp { ref app_id, ref target } if app_id == &id_personal && target == exe
+    ));
+
+    // 2. 虚拟分组弹出层保留同 EXE 双 Profile 并分别携带各自精确 app_id
+    let _ = app.open_folder("grp-browsers");
+    assert_eq!(app.popover_items.len(), 2);
+    let pop = app.layout.popover.as_ref().expect("popover open");
+    let pop_r0 = pop.rows[0].rect;
+    let pop_r1 = pop.rows[1].rect;
+    assert!(matches!(
+        app.on_left_click(pop_r0.x + 12.0, pop_r0.y + pop_r0.h * 0.5),
+        ClickOutcome::LaunchApp { ref app_id, ref target } if app_id == &id_work && target == exe
+    ));
+    assert!(matches!(
+        app.on_left_click(pop_r1.x + 12.0, pop_r1.y + pop_r1.h * 0.5),
+        ClickOutcome::LaunchApp { ref app_id, ref target } if app_id == &id_personal && target == exe
+    ));
+
+    // 3. 搜索态回车与 Ctrl+1..9 按精确 app_id 区分两个 Profile
+    app.enter_search_mode();
+    for ch in "personal".chars() {
+        assert!(app.on_search_char(ch));
+    }
+    assert_eq!(
+        app.selected_search_app_launch(),
+        Some((id_personal.clone(), exe.to_string()))
+    );
+    assert_eq!(
+        app.search_slot_target(0),
+        Some(SearchSlotTarget::App {
+            app_id: id_personal,
+            target: exe.to_string(),
+        })
+    );
 }

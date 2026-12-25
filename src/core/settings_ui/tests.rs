@@ -16,10 +16,12 @@ fn sample_config() -> AppConfig {
         CustomAppConfig {
             name: "Demo Tool".to_string(),
             path: "C:\\Tools\\demo.exe".to_string(),
+            ..Default::default()
         },
         CustomAppConfig {
             name: "Broken App".to_string(),
             path: "D:\\Missing\\app.exe".to_string(),
+            ..Default::default()
         },
     ];
     cfg.favorites.apps = vec!["Demo Tool".to_string()];
@@ -582,6 +584,10 @@ fn bilingual_texts_are_non_empty_and_english_is_cjk_clean() {
         missing_paths_badge(0, UiLang::EnUs),
         missing_paths_badge(1, UiLang::EnUs),
         missing_paths_badge(3, UiLang::EnUs),
+        texts::recent_launches_badge(0, UiLang::EnUs),
+        texts::recent_launches_badge(1, UiLang::EnUs),
+        texts::recent_launches_badge(5, UiLang::EnUs),
+        texts::custom_shortcut_subtitle(r"C:\Apps\chrome.exe", Some("--profile=Work"), Some(r"D:\Work"), UiLang::EnUs),
         format_ms_value(0, UiLang::EnUs),
         format_ms_value(350, UiLang::EnUs),
     ];
@@ -753,6 +759,7 @@ fn needs_app_rescan_only_for_icon_source_and_override_changes() {
     c.custom_apps.push(CustomAppConfig {
         name: "Added".to_string(),
         path: "C:\\Tools\\added.exe".to_string(),
+        ..Default::default()
     });
     cases.push(("custom_apps", c));
 
@@ -1203,4 +1210,520 @@ fn oklch_accent_sync_keeps_neutrals_and_enforces_wcag_aa_across_extreme_hues() {
             );
         }
     }
+}
+
+#[test]
+fn custom_shortcuts_v2_and_portable_mode_display_and_draft_isolation() {
+    let cfg = AppConfig {
+        custom_apps: vec![
+            CustomAppConfig {
+                name: "Chrome Work".to_string(),
+                path: r"C:\Apps\chrome.exe".to_string(),
+                args: Some("--profile-directory=Work".to_string()),
+                working_dir: Some(r"D:\Work".to_string()),
+                run_as_admin: false,
+            },
+            CustomAppConfig {
+                name: "Admin Tool".to_string(),
+                path: r"C:\Tools\admin.exe".to_string(),
+                args: None,
+                working_dir: None,
+                run_as_admin: true,
+            },
+            CustomAppConfig {
+                name: "Missing Admin".to_string(),
+                path: r"D:\Gone\tool.exe".to_string(),
+                args: Some("--flag".to_string()),
+                working_dir: None,
+                run_as_admin: true,
+            },
+            CustomAppConfig {
+                name: "Store Calc".to_string(),
+                path: r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".to_string(),
+                args: None,
+                working_dir: None,
+                run_as_admin: false,
+            },
+        ],
+        ..Default::default()
+    };
+    let mut ext = SettingsExternalState::default();
+    ext.missing_custom_paths
+        .insert(r"d:\gone\tool.exe".to_string());
+    let mut session = SettingsSession::new(cfg, ext);
+
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        let frame = build_layout(
+            760.0,
+            600.0,
+            SettingsPage::ContentShortcuts,
+            0.0,
+            &session,
+            lang,
+        );
+        let sec = frame
+            .sections
+            .iter()
+            .find(|s| s.title == t.p2_sec_custom)
+            .expect("custom shortcuts section");
+        assert_eq!(sec.rows.len(), 4);
+
+        // 第 0 条：带参数+目录、未提权 -> OK 角标 + 副标题含参数/目录 + 参数/目录/清目录/管理员/移除 5 键零重叠且留在卡片内
+        match &sec.rows[0].kind {
+            SettingsControlKind::ListEntryRow {
+                subtitle,
+                badge,
+                badge_warning,
+                actions,
+                ..
+            } => {
+                assert!(subtitle.contains(r"C:\Apps\chrome.exe"));
+                assert!(subtitle.contains("--profile-directory=Work"));
+                assert!(subtitle.contains(r"D:\Work"));
+                assert_eq!(badge.as_deref(), Some(t.p2_path_ok));
+                assert!(!badge_warning);
+                assert_eq!(actions.len(), 5);
+                assert_eq!(actions[0].id, SettingsHitId::CustomShortcutEditArgs(0));
+                assert_eq!(actions[0].label, t.p2_custom_args);
+                assert_eq!(actions[1].id, SettingsHitId::CustomShortcutSetWorkingDir(0));
+                assert_eq!(actions[1].label, t.p2_custom_dir);
+                assert_eq!(actions[2].id, SettingsHitId::CustomShortcutClearWorkingDir(0));
+                assert_eq!(actions[2].label, t.p2_custom_clear_dir);
+                assert_eq!(actions[3].id, SettingsHitId::CustomShortcutToggleAdmin(0));
+                assert_eq!(actions[3].label, t.p2_run_as_admin_off);
+                assert_eq!(actions[3].tone, ButtonTone::Secondary);
+                assert_eq!(actions[4].id, SettingsHitId::CustomShortcutRemove(0));
+                for pair in actions.windows(2) {
+                    assert!(
+                        pair[0].rect.x + pair[0].rect.w < pair[1].rect.x,
+                        "custom shortcut buttons overlapped in {lang:?}"
+                    );
+                }
+                for act in actions {
+                    assert!(act.rect.x >= sec.card_rect.x + 14.0 - 0.01);
+                    assert!(
+                        act.rect.x + act.rect.w
+                            <= sec.card_rect.x + sec.card_rect.w - 14.0 + 0.01
+                    );
+                }
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+
+        // 第 1 条：有效且默认提权、无工作目录 -> 管理员角标 + 参数/目录/取消提权/移除 4 键（不显示清目录）
+        match &sec.rows[1].kind {
+            SettingsControlKind::ListEntryRow {
+                badge,
+                badge_warning,
+                actions,
+                ..
+            } => {
+                assert_eq!(badge.as_deref(), Some(t.p2_badge_admin));
+                assert!(!badge_warning);
+                assert_eq!(actions.len(), 4);
+                assert_eq!(actions[2].id, SettingsHitId::CustomShortcutToggleAdmin(1));
+                assert_eq!(actions[2].label, t.p2_run_as_admin_on);
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+
+        // 最小窗口宽度 640 DIP 下，5 键依然零重叠且完全留在卡片内
+        let compact = build_layout(
+            640.0,
+            600.0,
+            SettingsPage::ContentShortcuts,
+            0.0,
+            &session,
+            lang,
+        );
+        let compact_sec = compact
+            .sections
+            .iter()
+            .find(|s| s.title == t.p2_sec_custom)
+            .expect("compact custom section");
+        if let SettingsControlKind::ListEntryRow { actions, .. } = &compact_sec.rows[0].kind {
+            assert_eq!(actions.len(), 5);
+            for pair in actions.windows(2) {
+                assert!(pair[0].rect.x + pair[0].rect.w < pair[1].rect.x);
+            }
+            for act in actions {
+                assert!(act.rect.x >= compact_sec.card_rect.x + 14.0 - 0.01);
+                assert!(
+                    act.rect.x + act.rect.w
+                        <= compact_sec.card_rect.x + compact_sec.card_rect.w - 14.0 + 0.01
+                );
+            }
+        }
+
+        // 第 2 条：路径失效且开启提权 -> 路径失效警告角标优先于管理员角标
+        match &sec.rows[2].kind {
+            SettingsControlKind::ListEntryRow {
+                badge,
+                badge_warning,
+                ..
+            } => {
+                assert_eq!(badge.as_deref(), Some(t.p2_path_missing));
+                assert!(*badge_warning);
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+
+        // 第 3 条：UWP 不支持提权 -> 仅保留移除按钮
+        match &sec.rows[3].kind {
+            SettingsControlKind::ListEntryRow { actions, .. } => {
+                assert_eq!(actions.len(), 1);
+                assert_eq!(actions[0].id, SettingsHitId::CustomShortcutRemove(3));
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+    }
+
+    // 编辑参数与选择工作目录发出宿主副作用；UWP 与越界安全忽略
+    let eff_args = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::CustomShortcutEditArgs(0),
+    ));
+    assert!(matches!(
+        eff_args.as_slice(),
+        [SettingsEffect::RequestEditCustomArgs(0)]
+    ));
+    let eff_dir = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::CustomShortcutSetWorkingDir(0),
+    ));
+    assert!(matches!(
+        eff_dir.as_slice(),
+        [SettingsEffect::RequestPickCustomWorkingDir(0)]
+    ));
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(
+            SettingsHitId::CustomShortcutEditArgs(3)
+        ))
+        .is_empty());
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(
+            SettingsHitId::CustomShortcutSetWorkingDir(99)
+        ))
+        .is_empty());
+
+    // 清除工作目录仅修改 draft（保护 baseline），标记脏但不触发预览
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(
+            SettingsHitId::CustomShortcutClearWorkingDir(0)
+        ))
+        .is_empty());
+    assert_eq!(session.draft.custom_apps[0].working_dir, None);
+    assert_eq!(
+        session.baseline.custom_apps[0].working_dir.as_deref(),
+        Some(r"D:\Work")
+    );
+    assert!(session.is_dirty());
+    assert!(!session.can_preview());
+    assert!(needs_app_rescan(&session.baseline, &session.draft));
+
+    // 点击切换管理员仅改 draft（不改 baseline）、不触发视觉预览、但触发 needs_app_rescan
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(
+            SettingsHitId::CustomShortcutToggleAdmin(0)
+        ))
+        .is_empty());
+    assert!(session.draft.custom_apps[0].run_as_admin);
+    assert!(!session.baseline.custom_apps[0].run_as_admin);
+    assert!(session.is_dirty());
+    assert!(!session.can_preview());
+    assert!(needs_app_rescan(&session.baseline, &session.draft));
+
+    // UWP 与越界索引点击安全忽略
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(
+            SettingsHitId::CustomShortcutToggleAdmin(3)
+        ))
+        .is_empty());
+    assert!(!session.draft.custom_apps[3].run_as_admin);
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(
+            SettingsHitId::CustomShortcutToggleAdmin(99)
+        ))
+        .is_empty());
+
+    // 第 3 页备份卡片：portable_mode=false 无提示；portable_mode=true 显示便携模式只读提示且布局零重叠
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        session.external.portable_mode = false;
+        let frame_std = build_layout(
+            760.0,
+            600.0,
+            SettingsPage::AppearanceBackup,
+            0.0,
+            &session,
+            lang,
+        );
+        let backup_std = frame_std
+            .sections
+            .iter()
+            .find(|s| s.title == t.p3_sec_backup)
+            .expect("backup section std");
+        assert!(backup_std.rows[0].note.is_none());
+
+        session.external.portable_mode = true;
+        let frame_port = build_layout(
+            620.0,
+            600.0,
+            SettingsPage::AppearanceBackup,
+            0.0,
+            &session,
+            lang,
+        );
+        let backup_port = frame_port
+            .sections
+            .iter()
+            .find(|s| s.title == t.p3_sec_backup)
+            .expect("backup section portable");
+        assert_eq!(
+            backup_port.rows[0].note.as_deref(),
+            Some(t.p3_backup_portable_note)
+        );
+        assert!(backup_port.rows[0].rect.h > backup_std.rows[0].rect.h);
+        for (label, rect) in collect_all_rects(&frame_port) {
+            assert_rect_valid(rect, &label);
+        }
+    }
+}
+
+#[test]
+fn page3_list_density_control_previews_without_rescan_and_reverts_on_cancel() {
+    use super::state::visual_config_diff;
+    use crate::core::config::ListDensity;
+
+    let mut session = SettingsSession::new(AppConfig::default(), SettingsExternalState::default());
+
+    // 1. 第 3 页「视觉与玻璃」卡片紧随图标风格后展示 2 选 1 列表密度分段控件，双语文案零 CJK 污染 EnUs
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        if lang == UiLang::EnUs {
+            for copy in [
+                t.p3_list_density_title,
+                t.p3_list_density_desc,
+                t.p3_list_density_cozy,
+                t.p3_list_density_compact,
+            ] {
+                assert!(!contains_cjk_or_fullwidth(copy), "EnUs CJK leak: {copy}");
+            }
+        }
+        for width in [760.0, 620.0] {
+            let frame = build_layout(
+                width,
+                600.0,
+                SettingsPage::AppearanceBackup,
+                0.0,
+                &session,
+                lang,
+            );
+            let visual = frame
+                .sections
+                .iter()
+                .find(|s| s.title == t.p3_sec_visual)
+                .expect("visual section");
+            let icon_idx = visual
+                .rows
+                .iter()
+                .position(|r| r.label == t.p3_icon_style_title)
+                .expect("icon style row");
+            let density_row = &visual.rows[icon_idx + 1];
+            assert_eq!(density_row.label, t.p3_list_density_title);
+            assert_eq!(density_row.description, Some(t.p3_list_density_desc));
+            match &density_row.kind {
+                SettingsControlKind::SegmentedChoice {
+                    options,
+                    selected_index,
+                } => {
+                    assert_eq!(options.len(), 2);
+                    assert_eq!(options[0].id, SettingsHitId::ListDensity(ListDensity::Cozy));
+                    assert_eq!(options[0].label, t.p3_list_density_cozy);
+                    assert_eq!(
+                        options[1].id,
+                        SettingsHitId::ListDensity(ListDensity::Compact)
+                    );
+                    assert_eq!(options[1].label, t.p3_list_density_compact);
+                    assert_eq!(*selected_index, Some(0));
+                }
+                other => panic!("expected SegmentedChoice, got {other:?}"),
+            }
+            for (label, rect) in collect_all_rects(&frame) {
+                assert_rect_valid(rect, &label);
+            }
+        }
+    }
+
+    // 2. 点击切换 Compact：仅修改 draft、触发可预览视觉差异、零重扫
+    let effects = session.dispatch(SettingsAction::ClickControl(SettingsHitId::ListDensity(
+        ListDensity::Compact,
+    )));
+    assert!(effects.is_empty());
+    assert_eq!(session.draft.resolved_list_density(), ListDensity::Compact);
+    assert_eq!(session.baseline.resolved_list_density(), ListDensity::Cozy);
+    assert!(session.is_dirty());
+    assert!(visual_config_diff(&session.baseline, &session.draft));
+    assert!(session.can_preview());
+    assert!(!needs_app_rescan(&session.baseline, &session.draft));
+
+    // 3. 预览与取消闭环：预览发出 Compact 快照，取消发出 RevertPreview 并无损还原 Cozy 基线
+    let preview_effects = session.dispatch(SettingsAction::ClickPreview);
+    assert!(matches!(
+        preview_effects.as_slice(),
+        [SettingsEffect::PreviewConfig(cfg)] if cfg.resolved_list_density() == ListDensity::Compact
+    ));
+    assert!(session.is_previewing());
+
+    let cancel_effects = session.dispatch(SettingsAction::ClickCancel);
+    assert_eq!(cancel_effects.len(), 2);
+    assert!(matches!(
+        &cancel_effects[0],
+        SettingsEffect::RevertPreview(cfg) if cfg.resolved_list_density() == ListDensity::Cozy
+    ));
+    assert!(matches!(&cancel_effects[1], SettingsEffect::CloseWindow));
+    assert_eq!(session.draft.resolved_list_density(), ListDensity::Cozy);
+    assert!(!session.is_dirty());
+    assert!(!session.is_previewing());
+}
+
+#[test]
+fn page2_recent_launches_clear_and_page3_ambient_position_preview_lifecycle() {
+    use super::state::visual_config_diff;
+    use crate::core::ambient_clock::AmbientPosition;
+
+    let mut ext = SettingsExternalState::default();
+    let mut session = SettingsSession::new(AppConfig::default(), ext.clone());
+
+    // 1. 第 2 页底部卡片在 0 条记录时禁用「清空记录」，点击不触发副作用
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        let frame = build_layout(760.0, 600.0, SettingsPage::ContentShortcuts, 0.0, &session, lang);
+        let health = frame.sections.iter().find(|s| s.title == t.p2_sec_health).expect("health section");
+        let recent_row = health.rows.iter().find(|r| r.label == t.p2_recent_title).expect("recent row");
+        assert_eq!(recent_row.note.as_deref(), Some(texts::recent_launches_badge(0, lang).as_str()));
+        match &recent_row.kind {
+            SettingsControlKind::ActionButton { id, tone, enabled, .. } => {
+                assert_eq!(*id, SettingsHitId::ClearRecentLaunches);
+                assert_eq!(*tone, ButtonTone::Danger);
+                assert!(!*enabled);
+            }
+            other => panic!("expected ActionButton, got {other:?}"),
+        }
+    }
+    assert!(session.dispatch(SettingsAction::ClickControl(SettingsHitId::ClearRecentLaunches)).is_empty());
+
+    // 2. 有记录时启用按钮，点击发 RequestClearRecentLaunches 且不污染 draft；外部清零保留未保存草稿
+    ext.recent_launch_count = 3;
+    session.update_external(ext.clone());
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::AmbientPosition(AmbientPosition::Center)));
+    assert_eq!(session.draft.resolved_ambient_position(), AmbientPosition::Center);
+    assert_eq!(session.baseline.resolved_ambient_position(), AmbientPosition::Edge);
+    let clear_eff = session.dispatch(SettingsAction::ClickControl(SettingsHitId::ClearRecentLaunches));
+    assert!(matches!(clear_eff.as_slice(), [SettingsEffect::RequestClearRecentLaunches]));
+    ext.recent_launch_count = 0;
+    session.update_external(ext);
+    assert_eq!(session.draft.resolved_ambient_position(), AmbientPosition::Center);
+    assert_eq!(texts::recent_launches_badge(1, UiLang::EnUs), "1 item (hashed)");
+    assert_eq!(texts::recent_launches_badge(3, UiLang::ZhCn), "已记录 3 项（仅哈希）");
+
+    // 3. 第 3 页空桌面卡片含 3 选 1 欣赏态位置控件，支持实时预览、零重扫与取消无损还原
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        for width in [760.0, 620.0] {
+            let frame = build_layout(width, 600.0, SettingsPage::AppearanceBackup, 0.0, &session, lang);
+            let amb = frame.sections.iter().find(|s| s.title == t.p3_sec_ambient).expect("ambient section");
+            let pos_row = amb.rows.iter().find(|r| r.label == t.p3_ambient_pos_title).expect("ambient pos row");
+            match &pos_row.kind {
+                SettingsControlKind::SegmentedChoice { options, selected_index } => {
+                    assert_eq!(options.len(), 3);
+                    assert_eq!(options[0].id, SettingsHitId::AmbientPosition(AmbientPosition::Edge));
+                    assert_eq!(options[1].id, SettingsHitId::AmbientPosition(AmbientPosition::Center));
+                    assert_eq!(options[2].id, SettingsHitId::AmbientPosition(AmbientPosition::Opposite));
+                    assert_eq!(*selected_index, Some(1));
+                }
+                other => panic!("expected SegmentedChoice, got {other:?}"),
+            }
+            for (label, rect) in collect_all_rects(&frame) {
+                assert_rect_valid(rect, &label);
+            }
+        }
+    }
+    assert!(visual_config_diff(&session.baseline, &session.draft));
+    assert!(session.can_preview());
+    assert!(!needs_app_rescan(&session.baseline, &session.draft));
+    let preview = session.dispatch(SettingsAction::ClickPreview);
+    assert!(matches!(
+        preview.as_slice(),
+        [SettingsEffect::PreviewConfig(cfg)] if cfg.resolved_ambient_position() == AmbientPosition::Center
+    ));
+    let cancel = session.dispatch(SettingsAction::ClickCancel);
+    assert!(matches!(
+        cancel.as_slice(),
+        [SettingsEffect::RevertPreview(cfg), SettingsEffect::CloseWindow]
+            if cfg.resolved_ambient_position() == AmbientPosition::Edge
+    ));
+    assert_eq!(session.draft.resolved_ambient_position(), AmbientPosition::Edge);
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::AmbientPosition(AmbientPosition::Opposite)));
+    assert_eq!(session.draft.appearance.ambient_position, "opposite");
+}
+
+#[test]
+fn page3_data_and_logs_dir_buttons_emit_host_effects_without_dirtying_draft() {
+    let mut session = SettingsSession::new(AppConfig::default(), SettingsExternalState::default());
+
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        if lang == UiLang::EnUs {
+            for copy in [
+                t.p3_dirs_title,
+                t.p3_dirs_desc,
+                t.p3_open_data_dir,
+                t.p3_open_logs_dir,
+            ] {
+                assert!(!contains_cjk_or_fullwidth(copy), "EnUs CJK leak: {copy}");
+            }
+        }
+        for width in [760.0, 620.0] {
+            let frame = build_layout(
+                width,
+                600.0,
+                SettingsPage::AppearanceBackup,
+                0.0,
+                &session,
+                lang,
+            );
+            let backup = frame
+                .sections
+                .iter()
+                .find(|s| s.title == t.p3_sec_backup)
+                .expect("backup section");
+            let dirs_row = backup
+                .rows
+                .iter()
+                .find(|r| r.label == t.p3_dirs_title)
+                .expect("data & logs dir row");
+            assert_eq!(dirs_row.description, Some(t.p3_dirs_desc));
+            match &dirs_row.kind {
+                SettingsControlKind::ActionGroup { buttons } => {
+                    assert_eq!(buttons.len(), 2);
+                    assert_eq!(buttons[0].id, SettingsHitId::OpenDataDir);
+                    assert_eq!(buttons[0].label, t.p3_open_data_dir);
+                    assert!(buttons[0].enabled);
+                    assert_eq!(buttons[1].id, SettingsHitId::OpenLogsDir);
+                    assert_eq!(buttons[1].label, t.p3_open_logs_dir);
+                    assert!(buttons[1].enabled);
+                }
+                other => panic!("expected ActionGroup, got {other:?}"),
+            }
+            for (label, rect) in collect_all_rects(&frame) {
+                assert_rect_valid(rect, &label);
+            }
+        }
+    }
+
+    let eff_data = session.dispatch(SettingsAction::ClickControl(SettingsHitId::OpenDataDir));
+    assert!(matches!(eff_data.as_slice(), [SettingsEffect::RequestOpenDataDir]));
+    let eff_logs = session.dispatch(SettingsAction::ClickControl(SettingsHitId::OpenLogsDir));
+    assert!(matches!(eff_logs.as_slice(), [SettingsEffect::RequestOpenLogsDir]));
+    assert!(!session.is_dirty());
 }

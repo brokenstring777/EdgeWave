@@ -16,12 +16,13 @@ impl AppState {
                 return false;
             }
         }
-        let hit = self.layout.hit_test(x, y);
+        let hit = self.hit_test_ignoring_closing_popover(x, y);
         if matches!(
             hit,
             HitTarget::None
                 | HitTarget::SearchButton
-                | HitTarget::TopBarField
+                | HitTarget::PinButton
+                | HitTarget::TopBarField | HitTarget::PopoverFilterField
                 | HitTarget::TopBarAction
                 | HitTarget::EmptySwitchAppsMode
         ) {
@@ -100,7 +101,7 @@ impl AppState {
                     .set_position_target(continuous, 1.0, style.reduce_motion);
                 if self.wave.slot_has_items(slot) && slot != self.active_slot {
                     self.active_slot = slot;
-                    self.scroll_offset = 0.0;
+                    self.snap_main_scroll(0.0);
                     self.cancel_list_scroll_cue();
                     if slot != 0 {
                         self.close_folder();
@@ -180,7 +181,7 @@ impl AppState {
                     1.0,
                     self.glass_style.reduce_motion,
                 );
-                self.scroll_offset = 0.0;
+                self.snap_main_scroll(0.0);
                 self.cancel_list_scroll_cue();
                 if slot != 0 {
                     self.close_folder();
@@ -205,12 +206,13 @@ impl AppState {
                 changed = true;
                 need_layout = true;
             }
-            let new_hover = self.layout.hit_test(x, y);
+            let new_hover = self.hit_test_ignoring_closing_popover(x, y);
             match &new_hover {
                 HitTarget::FolderRow(fid) => {
                     if self.suppressed_hover_folder.as_deref() == Some(fid.as_str()) {
                         self.pending_hover_folder = None;
-                    } else if self.open_folder_id.as_deref() != Some(fid.as_str())
+                    } else if (self.open_folder_id.as_deref() != Some(fid.as_str())
+                        || self.popover_anim.is_closing())
                         && self.pending_hover_folder.as_deref() != Some(fid.as_str())
                     {
                         self.pending_hover_folder = Some(fid.clone());
@@ -291,40 +293,7 @@ impl AppState {
     }
 
     pub fn on_wheel(&mut self, delta_lines: f32) -> bool {
-        if self.context_menu.is_some() {
-            return false;
-        }
-        if let (Some((cx, cy)), Some(pop)) = (self.cursor_dip, self.layout.popover.as_ref()) {
-            if pop.panel_rect.contains(cx, cy) {
-                if pop.max_scroll <= 0.0 {
-                    return false;
-                }
-                let next =
-                    (self.popover_scroll_offset - delta_lines * 42.0).clamp(0.0, pop.max_scroll);
-                if (next - self.popover_scroll_offset).abs() > 0.5 {
-                    self.popover_scroll_offset = next;
-                    self.rebuild_layout();
-                    self.sync_drag_indicator();
-                    if !self.drag.is_active() {
-                        self.hover = self.layout.hit_test(cx, cy);
-                    }
-                    return true;
-                }
-                return false;
-            }
-        }
-        if self.layout.max_scroll <= 0.0 {
-            return false;
-        }
-        let next = (self.scroll_offset - delta_lines * 42.0).clamp(0.0, self.layout.max_scroll);
-        if (next - self.scroll_offset).abs() > 0.5 {
-            self.scroll_offset = next;
-            self.rebuild_layout();
-            self.sync_drag_indicator();
-            self.note_main_list_scroll_activity();
-            return true;
-        }
-        false
+        self.smooth_wheel(delta_lines)
     }
 
     pub fn on_left_click(&mut self, x: f32, y: f32) -> ClickOutcome {
@@ -335,6 +304,7 @@ impl AppState {
                 return ClickOutcome::ContextMenuExecuted {
                     target: menu.target,
                     action,
+                    app_id: menu.app_id,
                 };
             }
             if menu.contains(x, y) {
@@ -352,6 +322,7 @@ impl AppState {
                 return ClickOutcome::None;
             }
         }
+        if self.dismiss_shortcut_help() { return ClickOutcome::NeedFrame; }
 
         if let Some(outcome) = self.finish_drag_on_pointer_up() {
             return outcome;
@@ -360,7 +331,7 @@ impl AppState {
         let style = self.glass_style;
         let (pressed, dragged_out) = self.take_press_for_click();
 
-        let current_hit = self.layout.hit_test(x, y);
+        let current_hit = self.hit_test_ignoring_closing_popover(x, y);
 
         // 连续字母轨松手：吸附到最近有效槽位并保留速度
         if matches!(pressed, Some(HitTarget::RailSlot(_))) {
@@ -376,7 +347,7 @@ impl AppState {
                     self.search_selected = 0;
                 }
                 self.active_slot = slot;
-                self.scroll_offset = 0.0;
+                self.snap_main_scroll(0.0);
                 self.cancel_list_scroll_cue();
                 if slot != 0 {
                     self.close_folder();
@@ -402,13 +373,13 @@ impl AppState {
             }
         }
 
-        if current_hit == HitTarget::TopBarField {
-            return ClickOutcome::FocusTopBar(x);
-        }
+        if current_hit == HitTarget::TopBarField { return ClickOutcome::FocusTopBar(x); }
+        if current_hit == HitTarget::PopoverFilterField { return ClickOutcome::FocusPopoverFilter(x); }
         self.activate_target(current_hit)
     }
 
     pub(super) fn activate_target(&mut self, target: HitTarget) -> ClickOutcome {
+        if let Some(out) = self.handle_popover_filter_target(&target) { return out; }
         let style = self.glass_style;
         match target {
             HitTarget::RailSlot(slot) => {
@@ -430,7 +401,7 @@ impl AppState {
                         1.0,
                         style.reduce_motion,
                     );
-                    self.scroll_offset = 0.0;
+                    self.snap_main_scroll(0.0);
                     self.cancel_list_scroll_cue();
                     if slot != 0 {
                         self.close_folder();
@@ -446,29 +417,60 @@ impl AppState {
                     if self.is_editing_app_group() {
                         ClickOutcome::ToggleGroupMember(app.name.clone())
                     } else {
-                        ClickOutcome::LaunchAndHide(app.target.clone())
+                        ClickOutcome::LaunchApp {
+                            app_id: app.id.clone(),
+                            target: app.target.clone(),
+                        }
                     }
                 } else {
                     ClickOutcome::None
                 }
             }
             HitTarget::FolderRow(id) => {
-                if self.open_folder_id.as_deref() == Some(id.as_str()) {
-                    self.close_folder();
+                if self.open_folder_id.as_deref() == Some(id.as_str())
+                    && !self.popover_anim.is_closing()
+                {
+                    self.begin_close_folder();
                     self.suppressed_hover_folder = Some(id);
                     return ClickOutcome::NeedFrame;
                 }
                 self.suppressed_hover_folder = None;
                 ClickOutcome::OpenFolder(id)
             }
+            HitTarget::PopoverBackButton => {
+                if self.popover_anim.is_closing() {
+                    ClickOutcome::None
+                } else {
+                    ClickOutcome::PopoverNavigateBack
+                }
+            }
+            HitTarget::PopoverSortToggleButton => {
+                if self.popover_anim.is_closing() { ClickOutcome::None } else { ClickOutcome::TogglePopoverSort }
+            }
             HitTarget::PopoverOpenDirButton => {
-                if let Some(path) = self.open_folder_spec().and_then(|f| f.path.clone()) {
+                if self.popover_anim.is_closing() {
+                    return ClickOutcome::None;
+                }
+                if let Some(path) = self.current_popover_dir_path() {
                     ClickOutcome::LaunchAndHide(path)
                 } else {
                     ClickOutcome::None
                 }
             }
+            HitTarget::PopoverLaunchGroupButton => {
+                if self.popover_anim.is_closing() {
+                    return ClickOutcome::None;
+                }
+                self.open_folder_spec()
+                    .filter(|f| f.kind == crate::core::model::FolderKind::AppGroup)
+                    .map_or(ClickOutcome::None, |spec| {
+                        ClickOutcome::LaunchAppGroup(spec.id.clone())
+                    })
+            }
             HitTarget::PopoverManageGroupButton => {
+                if self.popover_anim.is_closing() {
+                    return ClickOutcome::None;
+                }
                 if let Some(spec) = self
                     .open_folder_spec()
                     .filter(|f| f.kind == crate::core::model::FolderKind::AppGroup)
@@ -478,14 +480,9 @@ impl AppState {
                     ClickOutcome::None
                 }
             }
-            HitTarget::PopoverFileRow(idx) => {
-                if let Some(item) = self.popover_items.get(idx) {
-                    ClickOutcome::LaunchAndHide(item.path.clone())
-                } else {
-                    ClickOutcome::None
-                }
-            }
+            HitTarget::PopoverFileRow(idx) => self.activate_popover_file_row(idx),
             HitTarget::SearchButton => ClickOutcome::EnterSearch,
+            HitTarget::PinButton => ClickOutcome::TogglePinPanel,
             HitTarget::TopBarField => ClickOutcome::FocusTopBar(0.0),
             HitTarget::TopBarAction => ClickOutcome::TopBarAction,
             HitTarget::EmptySwitchAppsMode => ClickOutcome::SwitchToAppsMode,
@@ -494,6 +491,8 @@ impl AppState {
         }
     }
 }
+
+mod middle_click;
 
 #[cfg(test)]
 mod tests;

@@ -79,10 +79,14 @@ fn rich_config() -> AppConfig {
         CustomAppConfig {
             name: "ToolA".to_string(),
             path: r"D:\Portable\ToolA.exe".to_string(),
+            args: Some("--profile=work".to_string()),
+            working_dir: Some(r"D:\Portable".to_string()),
+            run_as_admin: true,
         },
         CustomAppConfig {
             name: "StoreApp".to_string(),
             path: r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".to_string(),
+            ..Default::default()
         },
     ];
     cfg.folders = vec![
@@ -160,6 +164,9 @@ fn assert_config_fields_eq(a: &AppConfig, b: &AppConfig) {
     for (ca, cb) in a.custom_apps.iter().zip(&b.custom_apps) {
         assert_eq!(ca.name, cb.name);
         assert_eq!(ca.path, cb.path);
+        assert_eq!(ca.args, cb.args);
+        assert_eq!(ca.working_dir, cb.working_dir);
+        assert_eq!(ca.run_as_admin, cb.run_as_admin);
     }
     assert_eq!(a.folders.len(), b.folders.len());
     for (fa, fb) in a.folders.iter().zip(&b.folders) {
@@ -395,14 +402,17 @@ fn missing_paths_expand_env_exempt_uwp_and_groups_and_relocate_safely() {
         CustomAppConfig {
             name: "ExistingTool".to_string(),
             path: existing_exe,
+            ..Default::default()
         },
         CustomAppConfig {
             name: "MissingTool".to_string(),
             path: missing_exe,
+            ..Default::default()
         },
         CustomAppConfig {
             name: "UwpCalc".to_string(),
             path: r"SHELL:APPSFOLDER\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".to_string(),
+            ..Default::default()
         },
     ];
     cfg.folders = vec![

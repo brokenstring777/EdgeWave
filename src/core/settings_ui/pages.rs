@@ -16,8 +16,10 @@ use super::texts::{
     custom_hover_delay_note, custom_live_interval_note, custom_trigger_zone_note,
     format_ms_value, hotkey_status_note, settings_texts, SettingsTexts,
 };
-use crate::core::ambient_clock::AmbientClockFormat;
-use crate::core::config::{LiveBackdropIntervalPreset, SensitivityPreset, TriggerZonePreset};
+use crate::core::ambient_clock::{AmbientClockFormat, AmbientPosition};
+use crate::core::config::{
+    ListDensity, LiveBackdropIntervalPreset, SensitivityPreset, TriggerZonePreset,
+};
 use crate::core::i18n::{LanguagePref, UiLang};
 use crate::core::icon_normalize::IconStyle;
 use crate::core::model::RectF;
@@ -165,6 +167,8 @@ pub(super) fn build_page_appearance(
     let density_idx = match s.draft.resolved_glass_density() { GlassDensity::Minimal => 0, GlassDensity::Balanced => 1, GlassDensity::Crystal => 2 };
     let refl_idx = match s.draft.resolved_glass_reflection() { GlassReflection::Soft => 0, GlassReflection::Crystal => 1, GlassReflection::Subtle => 2 };
     let icon_idx = match s.draft.resolved_icon_style() { IconStyle::LiquidGlass => 0, IconStyle::Squircle => 1, IconStyle::Original => 2 };
+    let list_density_idx = match s.draft.resolved_list_density() { ListDensity::Cozy => 0, ListDensity::Compact => 1 };
+    let pos_idx = match s.draft.resolved_ambient_position() { AmbientPosition::Edge => 0, AmbientPosition::Center => 1, AmbientPosition::Opposite => 2 };
     let fmt_idx = match s.draft.resolved_ambient_clock_format() { AmbientClockFormat::Auto => 0, AmbientClockFormat::H24 => 1, AmbientClockFormat::H12 => 2 };
     let lang_idx = match s.draft.resolved_language_pref() { LanguagePref::Auto => 0, LanguagePref::ZhCn => 1, LanguagePref::EnUs => 2 };
     let live_idx = if !ap.live_backdrop_refresh {
@@ -184,12 +188,14 @@ pub(super) fn build_page_appearance(
         .segmented(t.p3_density_title, Some(t.p3_density_desc), None, &[(SettingsHitId::GlassDensity(GlassDensity::Minimal), t.p3_density_minimal), (SettingsHitId::GlassDensity(GlassDensity::Balanced), t.p3_density_balanced), (SettingsHitId::GlassDensity(GlassDensity::Crystal), t.p3_density_crystal)], Some(density_idx))
         .segmented(t.p3_reflection_title, Some(t.p3_reflection_desc), None, &[(SettingsHitId::GlassReflection(GlassReflection::Soft), t.p3_reflection_soft), (SettingsHitId::GlassReflection(GlassReflection::Crystal), t.p3_reflection_crystal), (SettingsHitId::GlassReflection(GlassReflection::Subtle), t.p3_reflection_subtle)], Some(refl_idx))
         .segmented(t.p3_icon_style_title, Some(t.p3_icon_style_desc), None, &[(SettingsHitId::IconStyle(IconStyle::LiquidGlass), t.p3_icon_liquid), (SettingsHitId::IconStyle(IconStyle::Squircle), t.p3_icon_squircle), (SettingsHitId::IconStyle(IconStyle::Original), t.p3_icon_original)], Some(icon_idx))
+        .segmented(t.p3_list_density_title, Some(t.p3_list_density_desc), None, &[(SettingsHitId::ListDensity(ListDensity::Cozy), t.p3_list_density_cozy), (SettingsHitId::ListDensity(ListDensity::Compact), t.p3_list_density_compact)], Some(list_density_idx))
         .toggle(t.p3_bubble_title, t.p3_bubble_desc, None, false, SettingsHitId::RailScrubBubbleToggle, ap.rail_scrub_bubble)
         .toggle(t.p3_accent_title, t.p3_accent_desc, None, false, SettingsHitId::WallpaperAccentToggle, ap.follow_wallpaper_accent)
         .finish(cy);
 
     let s2 = SectionBuilder::new(t.p3_sec_ambient, x, w, *cy)
         .toggle(t.p3_ambient_title, t.p3_ambient_desc, None, false, SettingsHitId::DesktopAmbientToggle, ap.desktop_ambient)
+        .segmented(t.p3_ambient_pos_title, Some(t.p3_ambient_pos_desc), None, &[(SettingsHitId::AmbientPosition(AmbientPosition::Edge), t.p3_ambient_pos_edge), (SettingsHitId::AmbientPosition(AmbientPosition::Center), t.p3_ambient_pos_center), (SettingsHitId::AmbientPosition(AmbientPosition::Opposite), t.p3_ambient_pos_opposite)], Some(pos_idx))
         .toggle(t.p3_clock_only_title, t.p3_clock_only_desc, None, false, SettingsHitId::AmbientClockOnlyToggle, ap.ambient_clock_only)
         .segmented(t.p3_clock_fmt_title, Some(t.p3_clock_fmt_desc), None, &[(SettingsHitId::AmbientClockFormat(AmbientClockFormat::Auto), t.p3_clock_auto), (SettingsHitId::AmbientClockFormat(AmbientClockFormat::H24), t.p3_clock_24h), (SettingsHitId::AmbientClockFormat(AmbientClockFormat::H12), t.p3_clock_12h)], Some(fmt_idx))
         .finish(cy);
@@ -201,11 +207,19 @@ pub(super) fn build_page_appearance(
         .segmented(t.p3_lang_title, Some(t.p3_lang_desc), None, &[(SettingsHitId::Language(LanguagePref::Auto), t.p3_lang_auto), (SettingsHitId::Language(LanguagePref::ZhCn), t.p3_lang_zh), (SettingsHitId::Language(LanguagePref::EnUs), t.p3_lang_en)], Some(lang_idx))
         .finish(cy);
 
+    let portable_note = s
+        .external
+        .portable_mode
+        .then(|| t.p3_backup_portable_note.to_string());
     let s4 = SectionBuilder::new(t.p3_sec_backup, x, w, *cy)
-        .action_group(t.p3_sec_backup, t.p3_backup_desc, vec![
+        .action_group(t.p3_sec_backup, t.p3_backup_desc, portable_note, vec![
             (SettingsHitId::BackupExport, t.p3_backup_export, ButtonTone::Secondary, true),
             (SettingsHitId::BackupImport, t.p3_backup_import, ButtonTone::Secondary, true),
             (SettingsHitId::BackupRestore, t.p3_backup_restore, ButtonTone::Danger, s.external.has_pre_import_backup),
+        ])
+        .action_group(t.p3_dirs_title, t.p3_dirs_desc, None, vec![
+            (SettingsHitId::OpenDataDir, t.p3_open_data_dir, ButtonTone::Secondary, true),
+            (SettingsHitId::OpenLogsDir, t.p3_open_logs_dir, ButtonTone::Secondary, true),
         ])
         .finish(cy);
     vec![s1, s2, s3, s4]
@@ -310,9 +324,15 @@ impl SectionBuilder {
         self
     }
 
-    fn action_group(mut self, label: &'static str, desc: &'static str, defs: Vec<(SettingsHitId, &'static str, ButtonTone, bool)>) -> Self {
+    fn action_group(
+        mut self,
+        label: &'static str,
+        desc: &'static str,
+        note: Option<String>,
+        defs: Vec<(SettingsHitId, &'static str, ButtonTone, bool)>,
+    ) -> Self {
         let (ix, iw) = self.inner();
-        let th = text_block_h(label, Some(desc), None, iw);
+        let th = text_block_h(label, Some(desc), note.as_deref(), iw);
         let n = defs.len().max(1);
         let gap = 8.0;
         let bw = ((iw - gap * ((n - 1) as f32)) / (n as f32)).max(0.0);
@@ -323,7 +343,7 @@ impl SectionBuilder {
         let rect = RectF { x: self.card_x, y: self.row_y, w: self.card_w, h: th + 6.0 + 32.0 + 12.0 };
         self.push_row(SettingsRow {
             rect,
-            label, description: Some(desc), note: None, note_warning: false, enabled: true, kind: SettingsControlKind::ActionGroup { buttons },
+            label, description: Some(desc), note, note_warning: false, enabled: true, kind: SettingsControlKind::ActionGroup { buttons },
         });
         self
     }
@@ -367,7 +387,7 @@ impl SectionBuilder {
 
 fn btn_width_for(label: &str) -> f32 {
     let text_w: f32 = label.chars().map(|c| if c.is_ascii() { 7.0 } else { 13.0 }).sum();
-    (text_w + 22.0).clamp(58.0, 180.0)
+    (text_w + 20.0).clamp(46.0, 180.0)
 }
 
 pub(crate) const ROW_TEXT_PAD_Y_DIP: f32 = 10.0;

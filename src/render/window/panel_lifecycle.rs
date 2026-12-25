@@ -1,6 +1,6 @@
-use super::scrim_layer::ScrimOverlay;
+use super::graphics_init::{clamp_dpi, px_to_dip};
 use super::{
-    anchor_x, query_system_reduce_motion, WindowHost, PALETTE_TRANSITION_MANUAL_SEC,
+    query_system_reduce_motion, resolve_window_anchor_x, WindowHost, PALETTE_TRANSITION_MANUAL_SEC,
     TIMER_RECORD_DONE_HIDE, WM_APP_TRAY, WM_APP_WAKE,
 };
 use crate::app::AppState;
@@ -9,6 +9,7 @@ use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::theme_luminance::{DynamicPollHealth, WallpaperThemeStabilizer};
+use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::app_scanner;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
@@ -16,10 +17,8 @@ use crate::platform::monitor::{self, MonitorInfo};
 use crate::platform::tray::TrayIcon;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
-use crate::render::dcomp_device::DCompDevice;
 use crate::render::palette::Palette;
-use crate::render::text_cache::TextCache;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
 use std::time::Instant;
 use windows::Win32::Foundation::HWND;
@@ -40,21 +39,13 @@ impl WindowHost {
         height_px: u32,
         dpi: f32,
     ) -> Result<Self, String> {
-        let device = DCompDevice::new(hwnd, width_px, height_px, dpi)?;
-        // M3：启动期不预编译青音折射着色器，首次需要折射抓屏时经 ensure_glass_ready() 按需初始化。
-        let scrim = match ScrimOverlay::new() {
-            Ok(s) => Some(s),
-            Err(err) => {
-                logger::warn(&format!("底层羽化幕窗口初始化失败，自动回退单窗口绘制羽化幕: {err}"));
-                None
-            }
-        };
+        // M6：隐藏冷启动不创建 DComp/D2D、DirectWrite 与 ScrimOverlay，首次展示时按需初始化。
         let system_lang = crate::platform::detect_system_ui_lang();
         let ui_lang = config.resolved_language_pref().resolve(system_lang);
-        let text = TextCache::new(ui_lang)?;
         let palette = Palette::from_theme_name(&config.appearance.theme);
         let tray = TrayIcon::new(hwnd, WM_APP_TRAY, ui_lang);
-        let (w_dip, h_dip) = device.size_dip();
+        let last_known_dpi = clamp_dpi(dpi);
+        let (w_dip, h_dip) = px_to_dip(width_px, height_px, last_known_dpi);
         let (event_tx, event_rx) = mpsc::channel();
         let hwnd_raw = hwnd.0 as isize;
 
@@ -92,15 +83,18 @@ impl WindowHost {
         let mut host = Self {
             hwnd,
             app,
-            device,
+            device: None,
             glass: None,
             glass_init_attempted: false,
-            scrim,
+            scrim: None,
+            scrim_init_attempted: false,
+            last_known_dpi,
             last_region_rects: Vec::new(),
             last_interactive_rects: Vec::new(),
             last_region_origin: None,
-            text,
+            text: None,
             bitmaps: BitmapCache::new(),
+            pending_predecoded_icons: HashMap::new(),
             pending_bitmap_invalidations: HashSet::new(),
             palette,
             palette_from: palette,
@@ -131,6 +125,7 @@ impl WindowHost {
             hotkey_conflict: false,
             exit_requested: false,
             pending_hide: None,
+            workspace_launch: WorkspaceLaunchQueue::default(),
             prev_foreground_hwnd: HWND::default(),
             pending_high_surrogate: None,
             start_instant: now,
@@ -177,7 +172,7 @@ impl WindowHost {
         let target_w_dip = self.app.desired_panel_width_dip();
         let width_px = (target_w_dip * (dpi / 96.0)).round().max(1.0) as i32;
         let height_px = mon.height_px();
-        let pos_x = anchor_x(mon, self.app.side, width_px);
+        let pos_x = resolve_window_anchor_x(mon, self.app.side, self.app.is_ambient && !self.app.is_expanded, self.app.config.resolved_ambient_position(), width_px);
 
         // SAFETY: 使用 SWP_NOACTIVATE 调整位置与宽/高；完整面板用 HWND_TOPMOST，壁纸欣赏态用 HWND_NOTOPMOST。
         let z_insert = if self.app.is_ambient && !self.app.is_expanded {
@@ -194,10 +189,7 @@ impl WindowHost {
             let _ = SetWindowPos(self.hwnd, z_insert, pos_x, mon.top, width_px, height_px, flags);
         }
 
-        if let Err(err) = self.device.resize(width_px as u32, height_px as u32, dpi) {
-            logger::error(&format!("安全 Resize 失败: {err}"));
-        }
-        let (wd, hd) = self.device.size_dip();
+        let (wd, hd) = self.resize_surface_for_geometry(width_px as u32, height_px as u32, dpi);
         self.app.on_resize(wd, hd);
 
         if self.app.is_expanded {
@@ -254,9 +246,9 @@ impl WindowHost {
         };
         let mon = self.current_monitor();
         self.sync_monitor_work_insets(mon);
-        if let Some(scrim) = &mut self.scrim {
-            scrim.hide();
-        }
+        if !self.ensure_graphics_ready() { return; }
+        if let Some(scrim) = &mut self.scrim { scrim.hide(); }
+        self.prepare_transition_from_ambient();
         self.capture_backdrop_if_hidden();
         self.app.on_show();
         self.sync_running_apps_snapshot();
@@ -334,6 +326,7 @@ impl WindowHost {
         };
         let was_already_expanded = self.app.is_expanded && self.active_monitor == target_monitor;
         if was_already_expanded && !for_hotkey_record {
+            if !self.ensure_graphics_ready() { return; }
             self.app.enter_search_mode();
             self.app.search_entered_from_peek = true;
             self.enter_interactive_focus();
@@ -345,13 +338,13 @@ impl WindowHost {
             return;
         }
 
-        self.remember_foreground_window();
         self.active_monitor = target_monitor;
         let mon = self.current_monitor();
         self.sync_monitor_work_insets(mon);
-        if let Some(scrim) = &mut self.scrim {
-            scrim.hide();
-        }
+        if !self.ensure_graphics_ready() { return; }
+        self.remember_foreground_window();
+        if let Some(scrim) = &mut self.scrim { scrim.hide(); }
+        self.prepare_transition_from_ambient();
         self.capture_backdrop_if_hidden();
         self.app.on_show();
         self.sync_running_apps_snapshot();
@@ -449,6 +442,8 @@ impl WindowHost {
         self.unlock_drag_auto_hide();
         let was_activatable = self.activatable_mode;
         self.app.on_hide();
+        self.app.panel_pinned = false;
+        self.watcher.set_panel_pinned(false);
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
         if let Some(scrim) = &mut self.scrim {
@@ -483,10 +478,12 @@ impl WindowHost {
             && self.desktop_exposed
             && !self.watcher.is_paused();
         if reopen_ambient {
-            self.device.trim_gpu_memory();
+            if let Some(dev) = &self.device {
+                dev.trim_gpu_memory();
+            }
             self.show_ambient_on_primary();
-        } else {
-            self.device.shrink_for_hidden();
+        } else if let Some(dev) = &mut self.device {
+            dev.shrink_for_hidden();
         }
     }
 

@@ -3,10 +3,12 @@ mod ambient_theme;
 mod backdrop_refresh;
 mod backup_actions;
 mod context_actions;
+mod custom_app_editor;
 mod drag_reorder;
 mod drop_files;
 mod event_pump;
 mod frame_render;
+mod graphics_init;
 mod group_picker;
 mod host_actions;
 mod host_lifecycle;
@@ -20,6 +22,7 @@ mod settings_actions;
 mod text_input;
 mod tray_actions;
 mod tray_hotkey;
+mod workspace_launch;
 
 pub use self::host_lifecycle::run_app;
 
@@ -30,11 +33,13 @@ use self::host_lifecycle::{
 
 use self::scrim_layer::ScrimOverlay;
 use crate::app::AppState;
+use crate::core::ambient_clock::AmbientPosition;
 use crate::core::config::AppConfig;
 use crate::core::i18n::UiLang;
-use crate::core::layout::PanelSide;
-use crate::core::model::AppEvent;
+use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP, POPOVER_PANEL_WIDTH_DIP};
+use crate::core::model::{AppEvent, DecodedIcon};
 use crate::core::theme_luminance::{DynamicPollHealth, WallpaperThemeStabilizer};
+use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
@@ -46,7 +51,7 @@ use crate::render::glass_renderer::QyinGlassRenderer;
 use crate::render::palette::Palette;
 use crate::render::settings_window::SettingsWindow;
 use crate::render::text_cache::TextCache;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 use windows::Win32::Foundation::{BOOL, HWND};
@@ -67,6 +72,7 @@ const TIMER_LIVE_BACKDROP: usize = 8;
 const TIMER_TOAST_DISMISS: usize = 9;
 const TIMER_LIST_SCROLL_CUE: usize = 10;
 const TIMER_WALLPAPER_DEBOUNCE: usize = 11;
+const TIMER_WORKSPACE_LAUNCH: usize = 12;
 const WALLPAPER_CHANGE_DEBOUNCE_MS: u32 = 450;
 const PALETTE_TRANSITION_MANUAL_SEC: f32 = 0.22;
 const PALETTE_TRANSITION_AUTO_SEC: f32 = 0.55;
@@ -86,15 +92,18 @@ struct PendingHideState {
 struct WindowHost {
     hwnd: HWND,
     app: AppState,
-    device: DCompDevice,
+    device: Option<DCompDevice>,
     glass: Option<QyinGlassRenderer>,
     glass_init_attempted: bool,
     scrim: Option<ScrimOverlay>,
+    scrim_init_attempted: bool,
+    last_known_dpi: f32,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
     last_interactive_rects: Vec<(i32, i32, i32, i32)>,
     last_region_origin: Option<(i32, i32)>,
-    text: TextCache,
+    text: Option<TextCache>,
     bitmaps: BitmapCache,
+    pending_predecoded_icons: HashMap<String, DecodedIcon>,
     pending_bitmap_invalidations: HashSet<String>,
     palette: Palette,
     palette_from: Palette,
@@ -127,6 +136,7 @@ struct WindowHost {
     hotkey_conflict: bool,
     exit_requested: bool,
     pending_hide: Option<PendingHideState>,
+    workspace_launch: WorkspaceLaunchQueue,
     prev_foreground_hwnd: HWND,
     pending_high_surrogate: Option<u16>,
     start_instant: Instant,
@@ -173,16 +183,82 @@ fn format_local_clock_date(
     )
 }
 
-fn anchor_x(mon: MonitorInfo, side: PanelSide, width_px: i32) -> i32 {
-    let (wl, wr) = if mon.work_right > mon.work_left {
+fn work_x_bounds(mon: MonitorInfo) -> (i32, i32) {
+    if mon.work_right > mon.work_left {
         (mon.work_left, mon.work_right)
     } else {
         (mon.left, mon.right)
-    };
+    }
+}
+
+fn anchor_x(mon: MonitorInfo, side: PanelSide, width_px: i32) -> i32 {
+    let (wl, wr) = work_x_bounds(mon);
     match side {
         PanelSide::Left => wl,
         PanelSide::Right => (wr - width_px).max(wl),
     }
+}
+
+/// 统一计算主窗口水平像素原点：展开态恒定贴靠触发侧；纯空桌面欣赏态按 `AmbientPosition` 支持同侧、居中与对侧。
+pub(super) fn resolve_window_anchor_x(
+    mon: MonitorInfo,
+    side: PanelSide,
+    is_ambient_only: bool,
+    ambient_pos: AmbientPosition,
+    width_px: i32,
+) -> i32 {
+    if !is_ambient_only {
+        return anchor_x(mon, side, width_px);
+    }
+    match ambient_pos {
+        AmbientPosition::Edge => anchor_x(mon, side, width_px),
+        AmbientPosition::Opposite => anchor_x(mon, side.opposite(), width_px),
+        AmbientPosition::Center => {
+            let (wl, wr) = work_x_bounds(mon);
+            wl + ((wr - wl - width_px) / 2).max(0)
+        }
+    }
+}
+
+/// 计算 D3D11 折射抓屏矩形 `(strip_x, strip_y, strip_w_px, strip_h_px, dpi, anchor_right)`，
+/// 与 `resolve_window_anchor_x` 及 `pipeline.rs` 的 `backdrop_origin_x_dip` 像素级锁步。
+pub(super) fn resolve_backdrop_strip_params(
+    mon: MonitorInfo,
+    side: PanelSide,
+    is_ambient_only: bool,
+    ambient_pos: AmbientPosition,
+) -> (i32, i32, u32, u32, f32, bool) {
+    let dpi = mon.dpi.max(96.0);
+    let strip_h_px = mon.height_px() as u32;
+    let eff_side = if is_ambient_only {
+        match ambient_pos {
+            AmbientPosition::Center => {
+                let win_w_px = (BASE_PANEL_WIDTH_DIP * (dpi / 96.0))
+                    .round()
+                    .clamp(1.0, mon.width_px() as f32) as i32;
+                let strip_x =
+                    resolve_window_anchor_x(mon, side, true, AmbientPosition::Center, win_w_px);
+                let strip_w_px = (win_w_px as u32).min((mon.right - strip_x).max(1) as u32);
+                return (strip_x, mon.top, strip_w_px, strip_h_px, dpi, false);
+            }
+            AmbientPosition::Opposite => side.opposite(),
+            AmbientPosition::Edge => side,
+        }
+    } else {
+        side
+    };
+    let strip_w_px = (POPOVER_PANEL_WIDTH_DIP * (dpi / 96.0))
+        .round()
+        .clamp(1.0, mon.width_px() as f32) as u32;
+    let strip_x = anchor_x(mon, eff_side, strip_w_px as i32);
+    (
+        strip_x,
+        mon.top,
+        strip_w_px,
+        strip_h_px,
+        dpi,
+        eff_side == PanelSide::Right,
+    )
 }
 
 /// 当展开侧存在同侧任务栏/停靠栏时，面板锚定在工作区内侧而非物理屏幕边缘；
@@ -360,5 +436,44 @@ mod tests {
         };
         assert!(!needs_wait_for_entry_on_edge(invalid, PanelSide::Left));
         assert!(!needs_wait_for_entry_on_edge(invalid, PanelSide::Right));
+    }
+
+    #[test]
+    fn resolve_window_anchor_and_backdrop_align_for_ambient_positions() {
+        let primary = MonitorInfo {
+            left: 0, top: 0, right: 1920, bottom: 1080,
+            work_left: 0, work_top: 0, work_right: 1920, work_bottom: 1032, dpi: 96.0, is_primary: true,
+        };
+        // 展开态无视 ambient_pos，恒定贴靠抽屉触发侧
+        for pos in [AmbientPosition::Edge, AmbientPosition::Center, AmbientPosition::Opposite] {
+            assert_eq!(resolve_window_anchor_x(primary, PanelSide::Left, false, pos, 360), 0);
+            assert_eq!(resolve_window_anchor_x(primary, PanelSide::Right, false, pos, 360), 1560);
+            let (sx, _, sw, _, _, ar) = resolve_backdrop_strip_params(primary, PanelSide::Left, false, pos);
+            assert_eq!((sx, sw, ar), (0, 620, false));
+        }
+        // 纯欣赏态：Edge / Center / Opposite（左右触发侧镜像）
+        assert_eq!(resolve_window_anchor_x(primary, PanelSide::Left, true, AmbientPosition::Edge, 360), 0);
+        assert_eq!(resolve_window_anchor_x(primary, PanelSide::Left, true, AmbientPosition::Center, 360), 780);
+        assert_eq!(resolve_window_anchor_x(primary, PanelSide::Left, true, AmbientPosition::Opposite, 360), 1560);
+        assert_eq!(resolve_window_anchor_x(primary, PanelSide::Right, true, AmbientPosition::Edge, 360), 1560);
+        assert_eq!(resolve_window_anchor_x(primary, PanelSide::Right, true, AmbientPosition::Center, 360), 780);
+        assert_eq!(resolve_window_anchor_x(primary, PanelSide::Right, true, AmbientPosition::Opposite, 360), 0);
+        // 抓屏原点与窗口原点像素级对齐
+        assert_eq!(resolve_backdrop_strip_params(primary, PanelSide::Left, true, AmbientPosition::Center), (780, 0, 360, 1080, 96.0, false));
+        assert_eq!(resolve_backdrop_strip_params(primary, PanelSide::Left, true, AmbientPosition::Opposite), (1300, 0, 620, 1080, 96.0, true));
+        assert_eq!(resolve_backdrop_strip_params(primary, PanelSide::Right, true, AmbientPosition::Opposite), (0, 0, 620, 1080, 96.0, false));
+        // 负坐标多屏偏移 + 窄屏夹紧
+        let neg_sec = MonitorInfo {
+            left: -1920, top: 40, right: 0, bottom: 1120,
+            work_left: -1872, work_top: 40, work_right: -48, work_bottom: 1120, dpi: 144.0, is_primary: false,
+        };
+        assert_eq!(resolve_window_anchor_x(neg_sec, PanelSide::Left, true, AmbientPosition::Center, 540), -1230);
+        assert_eq!(resolve_backdrop_strip_params(neg_sec, PanelSide::Left, true, AmbientPosition::Center), (-1230, 40, 540, 1080, 144.0, false));
+        let narrow = MonitorInfo {
+            left: 100, top: 0, right: 400, bottom: 800,
+            work_left: 100, work_top: 0, work_right: 400, work_bottom: 760, dpi: 96.0, is_primary: false,
+        };
+        assert_eq!(resolve_window_anchor_x(narrow, PanelSide::Left, true, AmbientPosition::Center, 360), 100);
+        assert_eq!(resolve_backdrop_strip_params(narrow, PanelSide::Left, true, AmbientPosition::Center), (100, 0, 300, 800, 96.0, false));
     }
 }

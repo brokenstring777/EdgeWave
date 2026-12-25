@@ -1,6 +1,43 @@
-//! 空桌面时钟制式解析与纯逻辑格式化（12/24 小时制、时段标记与双语日期）。
+//! 空桌面时钟制式、欣赏态水平锚点解析与纯逻辑格式化（12/24 小时制、时段标记与双语日期）。
 
 use crate::core::i18n::{self, UiLang};
+
+/// 空桌面壁纸欣赏态的水平停靠位置，用于避让壁纸主体。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AmbientPosition {
+    /// 同抽屉触发侧（默认，与既有行为 100% 一致）。
+    #[default]
+    Edge,
+    /// 工作区水平居中（适合主体位于屏幕两侧的壁纸）。
+    Center,
+    /// 抽屉触发侧的对侧（适合主体位于触发侧的壁纸）。
+    Opposite,
+}
+
+impl AmbientPosition {
+    /// 识别已知位置值（trim + ASCII 小写）；空串按默认 `Edge` 有效，非法值返回 `None`。
+    pub fn parse_known(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "edge" => Some(Self::Edge),
+            "center" => Some(Self::Center),
+            "opposite" => Some(Self::Opposite),
+            _ => None,
+        }
+    }
+
+    /// 非法值安全回落 `Edge`（同抽屉触发侧）。
+    pub fn parse(raw: &str) -> Self {
+        Self::parse_known(raw).unwrap_or(Self::Edge)
+    }
+
+    pub fn as_config_str(self) -> &'static str {
+        match self {
+            Self::Edge => "edge",
+            Self::Center => "center",
+            Self::Opposite => "opposite",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AmbientClockFormat {
@@ -46,17 +83,24 @@ impl crate::core::config::AppConfig {
     pub fn resolved_ambient_clock_format(&self) -> AmbientClockFormat {
         AmbientClockFormat::parse(&self.appearance.ambient_clock_format)
     }
+
+    pub fn resolved_ambient_position(&self) -> AmbientPosition {
+        AmbientPosition::parse(&self.appearance.ambient_position)
+    }
 }
 
-/// 校验 `ambient_clock_format` 是否合法；告警只含键名与回退值，不含原始配置值。
+/// 校验 `ambient_clock_format` 与 `ambient_position` 是否合法；告警只含键名与回退值，不含原始配置值。
 pub fn invalid_ambient_clock_config_warnings(
     cfg: &crate::core::config::AppConfig,
 ) -> Vec<&'static str> {
+    let mut out = Vec::new();
     if AmbientClockFormat::parse_known(&cfg.appearance.ambient_clock_format).is_none() {
-        vec!["配置项 ambient_clock_format 的值无效，已回退跟随系统 (auto)"]
-    } else {
-        Vec::new()
+        out.push("配置项 ambient_clock_format 的值无效，已回退跟随系统 (auto)");
     }
+    if AmbientPosition::parse_known(&cfg.appearance.ambient_position).is_none() {
+        out.push("配置项 ambient_position 的值无效，已回退同侧 (edge)");
+    }
+    out
 }
 
 /// 仅在配置加载/热重载边界记录一次无效时钟制式 WARN，不改写用户配置文件。

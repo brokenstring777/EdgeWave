@@ -84,6 +84,74 @@ fn default_release_guard_ms() -> u64 {
     DEFAULT_RELEASE_GUARD_MS
 }
 
+/// 列表视觉密度档位：舒适 Cozy（42 DIP）或紧凑 Compact（36 DIP）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ListDensity {
+    #[default]
+    Cozy,
+    Compact,
+}
+
+impl ListDensity {
+    pub fn parse(raw: &str) -> Self {
+        if raw.trim().eq_ignore_ascii_case("compact") {
+            Self::Compact
+        } else {
+            Self::Cozy
+        }
+    }
+
+    pub fn is_valid_config_str(raw: &str) -> bool {
+        let trimmed = raw.trim();
+        trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("cozy")
+            || trimmed.eq_ignore_ascii_case("compact")
+    }
+
+    pub const fn as_config_str(self) -> &'static str {
+        match self {
+            Self::Cozy => "cozy",
+            Self::Compact => "compact",
+        }
+    }
+
+    pub const fn row_height_dip(self) -> f32 {
+        match self {
+            Self::Cozy => 42.0,
+            Self::Compact => 36.0,
+        }
+    }
+
+    pub const fn icon_size_dip(self) -> f32 {
+        match self {
+            Self::Cozy => 26.0,
+            Self::Compact => 22.0,
+        }
+    }
+
+    pub const fn popover_row_height_dip(self) -> f32 {
+        match self {
+            Self::Cozy => 36.0,
+            Self::Compact => 30.0,
+        }
+    }
+
+    pub const fn popover_icon_size_dip(self) -> f32 {
+        match self {
+            Self::Cozy => 22.0,
+            Self::Compact => 18.0,
+        }
+    }
+}
+
+fn default_list_density() -> String {
+    "cozy".to_string()
+}
+
+fn default_ambient_position() -> String {
+    "edge".to_string()
+}
+
 /// 「电池与节能自动省电」默认值：老配置缺省该字段时自动开启（对插电台式机零影响）。
 fn default_auto_power_saver() -> bool {
     true
@@ -130,6 +198,16 @@ impl Default for AppConfig {
             filters: FiltersConfig::default(),
             overrides: BTreeMap::new(),
         }
+    }
+}
+
+impl AppConfig {
+    pub fn resolved_list_density(&self) -> ListDensity {
+        ListDensity::parse(&self.appearance.list_density)
+    }
+
+    pub fn set_list_density(&mut self, density: ListDensity) {
+        self.appearance.list_density = density.as_config_str().to_string();
     }
 }
 
@@ -186,6 +264,9 @@ pub struct AppearanceConfig {
     pub normalize_icons: bool,
     /// 图标美学风格："liquid_glass"（默认液态玻璃超椭圆底座）| "squircle"（简洁超椭圆）| "original"（原始）
     pub icon_style: String,
+    /// 列表视觉密度："cozy"（默认舒适 42 DIP）| "compact"（紧凑 36 DIP）
+    #[serde(default = "default_list_density")]
+    pub list_density: String,
     /// 视觉密度档位："crystal"（默认晶莹玻璃）| "balanced"（轻盈玻璃）| "minimal"（极简羽化，不做折射抓屏）
     pub glass_density: String,
     /// 青音液态玻璃 2.0 反光档位："soft"（默认柔和融合）| "crystal"（晶莹反光）| "subtle"（低调微光）
@@ -198,6 +279,9 @@ pub struct AppearanceConfig {
     pub ambient_clock_format: String,
     /// 空桌面纯时钟档：true 只显示时钟与日期，隐藏分割线与常用应用列表。
     pub ambient_clock_only: bool,
+    /// 空桌面欣赏态水平位置："edge"（默认，同抽屉触发侧）| "center"（居中）| "opposite"（对侧）。
+    #[serde(default = "default_ambient_position")]
+    pub ambient_position: String,
     pub follow_wallpaper_accent: bool,
     pub live_backdrop_refresh: bool,
     pub live_backdrop_interval_ms: u64,
@@ -220,12 +304,14 @@ impl Default for AppearanceConfig {
             scrim_max_opacity: 0.56,
             normalize_icons: true,
             icon_style: "liquid_glass".to_string(),
+            list_density: default_list_density(),
             glass_density: "crystal".to_string(),
             glass_reflection: "soft".to_string(),
             reduce_motion: None,
             desktop_ambient: false,
             ambient_clock_format: "auto".to_string(),
             ambient_clock_only: false,
+            ambient_position: default_ambient_position(),
             follow_wallpaper_accent: false,
             live_backdrop_refresh: false,
             live_backdrop_interval_ms: 850,
@@ -245,11 +331,40 @@ pub struct FavoritesConfig {
     pub apps: Vec<String>,
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct CustomAppConfig {
     pub name: String,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub run_as_admin: bool,
+}
+
+impl CustomAppConfig {
+    pub fn trimmed_args(&self) -> Option<&str> {
+        self.args.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    }
+
+    pub fn trimmed_working_dir(&self) -> Option<&str> {
+        self.working_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+
+    /// 排除 UWP (`shell:...`) 与 `.url` 网络快捷方式，仅普通可执行程序与本地快捷方式支持默认提权。
+    pub fn supports_run_as_admin(&self) -> bool {
+        let lower = self.path.trim().to_ascii_lowercase();
+        !lower.is_empty() && !lower.starts_with("shell:") && !lower.ends_with(".url")
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

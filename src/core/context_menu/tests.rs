@@ -13,6 +13,7 @@ fn menu_clamps_inside_narrow_canvas_bounds() {
         can_run_as_admin: true,
         show_open_new_instance: false,
         has_custom_icon: false,
+        has_working_dir: false,
         app_groups: Vec::new(),
     };
     let m = ContextMenuState::open(target, 340.0, 780.0, 360.0, 800.0, UiLang::ZhCn);
@@ -57,6 +58,7 @@ fn custom_app_does_not_offer_recycle_bin_deletion() {
         can_run_as_admin: true,
         show_open_new_instance: false,
         has_custom_icon: false,
+        has_working_dir: false,
         app_groups: Vec::new(),
     };
     let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -86,6 +88,7 @@ fn uwp_menu_omits_filesystem_only_actions() {
         can_run_as_admin: false,
         show_open_new_instance: false,
         has_custom_icon: false,
+        has_working_dir: false,
         app_groups: Vec::new(),
     };
     let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -121,6 +124,10 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
     };
     let m = ContextMenuState::open(target, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
     assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "重命名文件夹..."));
+    assert!(!m
+        .items
+        .iter()
+        .any(|i| i.action == ContextMenuAction::LaunchAppGroup));
     assert!(!m
         .items
         .iter()
@@ -163,39 +170,42 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         can_move_down: false,
     };
     let m3 = ContextMenuState::open(virtual_grp.clone(), 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
+    assert_eq!(m3.items[0].action, ContextMenuAction::LaunchAppGroup);
+    assert_eq!(m3.items[0].label, "一键启动全部应用");
+    assert_eq!(m3.items[1].action, ContextMenuAction::ManageGroupMembers);
+    assert_eq!(m3.items[1].label, "管理成员...");
     assert!(m3.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "重命名分组..."));
     assert!(m3.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder && i.label == "从 ★ 移除此分组"));
-    assert!(m3
-        .items
-        .iter()
-        .any(|i| i.action == ContextMenuAction::ManageGroupMembers && i.label == "管理成员..."));
     assert!(!m3
         .items
         .iter()
         .any(|i| i.action == ContextMenuAction::ToggleFolderSort));
 
     let m3_en = ContextMenuState::open(virtual_grp, 120.0, 300.0, 360.0, 800.0, UiLang::EnUs);
+    assert_eq!(m3_en.items[0].action, ContextMenuAction::LaunchAppGroup);
+    assert_eq!(m3_en.items[0].label, "Launch All Apps");
+    assert_eq!(m3_en.items[1].action, ContextMenuAction::ManageGroupMembers);
+    assert_eq!(m3_en.items[1].label, "Manage members...");
     assert!(m3_en.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "Rename group..."));
     assert!(m3_en.items.iter().any(|i| i.action == ContextMenuAction::RemoveFolder && i.label == "Remove ★ group"));
-    assert!(m3_en.items.iter().any(|i| i.action == ContextMenuAction::ManageGroupMembers && i.label == "Manage members..."));
 }
 
 #[test]
 fn blank_menu_distinguishes_desktop_and_apps_refresh_labels() {
     let zh_desktop = ContextMenuState::open(
-        ContextMenuTarget::Blank { is_desktop_only: true },
+        ContextMenuTarget::Blank { is_desktop_only: true, panel_pinned: false },
         40.0, 100.0, 360.0, 800.0, UiLang::ZhCn,
     );
     let zh_apps = ContextMenuState::open(
-        ContextMenuTarget::Blank { is_desktop_only: false },
+        ContextMenuTarget::Blank { is_desktop_only: false, panel_pinned: false },
         40.0, 100.0, 360.0, 800.0, UiLang::ZhCn,
     );
     let en_desktop = ContextMenuState::open(
-        ContextMenuTarget::Blank { is_desktop_only: true },
+        ContextMenuTarget::Blank { is_desktop_only: true, panel_pinned: false },
         40.0, 100.0, 360.0, 800.0, UiLang::EnUs,
     );
     let en_apps = ContextMenuState::open(
-        ContextMenuTarget::Blank { is_desktop_only: false },
+        ContextMenuTarget::Blank { is_desktop_only: false, panel_pinned: false },
         40.0, 100.0, 360.0, 800.0, UiLang::EnUs,
     );
     assert!(zh_desktop.items.iter().any(|i| i.action == ContextMenuAction::Rescan && i.label == "刷新桌面图标"));
@@ -207,7 +217,7 @@ fn blank_menu_distinguishes_desktop_and_apps_refresh_labels() {
 #[test]
 fn hit_test_matches_exact_menu_row() {
     let m = ContextMenuState::open(
-        ContextMenuTarget::Blank { is_desktop_only: true },
+        ContextMenuTarget::Blank { is_desktop_only: true, panel_pinned: false },
         40.0,
         100.0,
         360.0,
@@ -232,6 +242,7 @@ fn english_app_menu_uses_localized_labels() {
         can_run_as_admin: true,
         show_open_new_instance: false,
         has_custom_icon: false,
+        has_working_dir: false,
         app_groups: vec![
             AppGroupMenuEntry {
                 id: "g1".to_string(),
@@ -290,6 +301,7 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             can_run_as_admin: true,
             show_open_new_instance: false,
             has_custom_icon: false,
+            has_working_dir: false,
             app_groups: vec![AppGroupMenuEntry {
                 id: "g1".to_string(),
                 name: "VeryLongProductivityGroup".to_string(),
@@ -307,6 +319,7 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             can_run_as_admin: false,
             show_open_new_instance: false,
             has_custom_icon: false,
+            has_working_dir: false,
             app_groups: vec![AppGroupMenuEntry {
                 id: "g2".to_string(),
                 name: "Utilities".to_string(),
@@ -343,8 +356,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             can_move_up: true,
             can_move_down: true,
         },
-        ContextMenuTarget::Blank { is_desktop_only: true },
-        ContextMenuTarget::Blank { is_desktop_only: false },
+        ContextMenuTarget::Blank { is_desktop_only: true, panel_pinned: false },
+        ContextMenuTarget::Blank { is_desktop_only: false, panel_pinned: true },
     ];
     for target in targets {
         let m = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
@@ -408,6 +421,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
             can_run_as_admin: !is_uwp,
             show_open_new_instance: false,
             has_custom_icon: false,
+            has_working_dir: false,
             app_groups: groups_tail.clone(),
         };
         let menu = ContextMenuState::open(target, 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
@@ -446,6 +460,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         can_run_as_admin: true,
         show_open_new_instance: false,
         has_custom_icon: false,
+        has_working_dir: false,
         app_groups: groups_multi,
     };
     let menu_multi = ContextMenuState::open(target_multi, 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -476,6 +491,7 @@ fn app_menu_offers_search_alias_edit_for_normal_and_uwp_apps() {
             can_run_as_admin: !is_uwp,
             show_open_new_instance: false,
             has_custom_icon: false,
+            has_working_dir: false,
             app_groups: Vec::new(),
         };
         let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -507,6 +523,7 @@ fn app_menu_icon_items_switch_between_restore_and_reextract_for_normal_and_uwp()
                 can_run_as_admin: !is_uwp,
                 show_open_new_instance: false,
                 has_custom_icon,
+                has_working_dir: false,
                 app_groups: Vec::new(),
             };
             let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -564,6 +581,7 @@ fn open_new_instance_item_visibility_for_desktop_and_uwp_apps() {
             can_run_as_admin: !is_uwp,
             show_open_new_instance: show_flag,
             has_custom_icon: false,
+            has_working_dir: false,
             app_groups: Vec::new(),
         };
         let zh = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, UiLang::ZhCn);
@@ -580,5 +598,181 @@ fn open_new_instance_item_visibility_for_desktop_and_uwp_apps() {
             assert!(!zh.items.iter().any(|i| i.action == ContextMenuAction::OpenNewInstance));
             assert!(!en.items.iter().any(|i| i.action == ContextMenuAction::OpenNewInstance));
         }
+    }
+}
+
+#[test]
+fn blank_menu_switches_pin_panel_labels_by_state_and_language() {
+    let zh_unpinned = ContextMenuState::open(
+        ContextMenuTarget::Blank {
+            is_desktop_only: true,
+            panel_pinned: false,
+        },
+        40.0,
+        100.0,
+        360.0,
+        800.0,
+        UiLang::ZhCn,
+    );
+    let zh_pinned = ContextMenuState::open(
+        ContextMenuTarget::Blank {
+            is_desktop_only: true,
+            panel_pinned: true,
+        },
+        40.0,
+        100.0,
+        360.0,
+        800.0,
+        UiLang::ZhCn,
+    );
+    let en_unpinned = ContextMenuState::open(
+        ContextMenuTarget::Blank {
+            is_desktop_only: false,
+            panel_pinned: false,
+        },
+        40.0,
+        100.0,
+        360.0,
+        800.0,
+        UiLang::EnUs,
+    );
+    let en_pinned = ContextMenuState::open(
+        ContextMenuTarget::Blank {
+            is_desktop_only: false,
+            panel_pinned: true,
+        },
+        40.0,
+        100.0,
+        360.0,
+        800.0,
+        UiLang::EnUs,
+    );
+
+    assert_eq!(zh_unpinned.items[0].action, ContextMenuAction::TogglePinPanel);
+    assert_eq!(zh_unpinned.items[0].label, "钉住面板（防自动收起）");
+    assert_eq!(zh_pinned.items[0].action, ContextMenuAction::TogglePinPanel);
+    assert_eq!(zh_pinned.items[0].label, "取消钉住面板");
+    assert_eq!(en_unpinned.items[0].action, ContextMenuAction::TogglePinPanel);
+    assert_eq!(en_unpinned.items[0].label, "Pin Panel (Stay Open)");
+    assert_eq!(en_pinned.items[0].action, ContextMenuAction::TogglePinPanel);
+    assert_eq!(en_pinned.items[0].label, "Unpin Panel");
+}
+
+#[test]
+fn custom_args_and_working_dir_menu_items_show_only_for_non_uwp_custom_apps() {
+    let make = |is_custom, is_uwp, has_working_dir| ContextMenuTarget::App {
+        name: "Chrome Work".to_string(),
+        target: if is_uwp {
+            r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+        } else {
+            r"C:\Apps\chrome.exe"
+        }
+        .to_string(),
+        is_favorite: false,
+        can_move_fav_up: false,
+        can_move_fav_down: false,
+        is_custom,
+        is_uwp,
+        can_run_as_admin: !is_uwp,
+        show_open_new_instance: false,
+        has_custom_icon: false,
+        has_working_dir,
+        app_groups: Vec::new(),
+    };
+
+    // 普通非自定义应用 & UWP 自定义应用绝不显示参数/工作目录项
+    for target in [make(false, false, true), make(true, true, true)] {
+        for lang in [UiLang::ZhCn, UiLang::EnUs] {
+            let m = ContextMenuState::open(target.clone(), 100.0, 200.0, 360.0, 800.0, lang);
+            assert!(!m.items.iter().any(|i| matches!(
+                i.action,
+                ContextMenuAction::EditCustomArgs
+                    | ContextMenuAction::SetCustomWorkingDir
+                    | ContextMenuAction::ClearCustomWorkingDir
+            )));
+        }
+    }
+
+    // 普通自定义应用无工作目录：仅显示编辑参数 + 设置工作目录
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let m = ContextMenuState::open(make(true, false, false), 100.0, 200.0, 360.0, 800.0, lang);
+        assert!(m.items.iter().any(|i| i.action == ContextMenuAction::EditCustomArgs));
+        assert!(m.items.iter().any(|i| i.action == ContextMenuAction::SetCustomWorkingDir));
+        assert!(!m.items.iter().any(|i| i.action == ContextMenuAction::ClearCustomWorkingDir));
+    }
+
+    // 普通自定义应用有工作目录：额外显示清除工作目录，且英文无 CJK 且 <= 24 字符
+    let m_en = ContextMenuState::open(make(true, false, true), 100.0, 200.0, 360.0, 800.0, UiLang::EnUs);
+    assert!(m_en.items.iter().any(|i| i.action == ContextMenuAction::EditCustomArgs && i.label == "Edit Launch Args..."));
+    assert!(m_en.items.iter().any(|i| i.action == ContextMenuAction::SetCustomWorkingDir && i.label == "Set Working Dir..."));
+    assert!(m_en.items.iter().any(|i| i.action == ContextMenuAction::ClearCustomWorkingDir && i.label == "Clear Working Dir"));
+    for item in &m_en.items {
+        assert!(item.label.chars().count() <= 24);
+        assert!(!item.label.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
+    }
+}
+
+#[test]
+fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_has_shortcut_help() {
+    let real_folder = ContextMenuTarget::Folder {
+        id: "f1".to_string(),
+        name: "Work".to_string(),
+        path: Some(r"D:\Work".to_string()),
+        sort_by: FolderSort::Modified,
+        can_move_up: false,
+        can_move_down: false,
+    };
+    let virtual_group = ContextMenuTarget::Folder {
+        id: "g1".to_string(),
+        name: "Dev".to_string(),
+        path: None,
+        sort_by: FolderSort::Modified,
+        can_move_up: false,
+        can_move_down: false,
+    };
+    let popover_dir = ContextMenuTarget::PopoverFile {
+        name: "Sub".to_string(),
+        path: r"D:\Work\Sub".to_string(),
+        is_dir: true,
+        is_favorite: false,
+        parent_app_group_id: None,
+    };
+    let popover_file = ContextMenuTarget::PopoverFile {
+        name: "readme.md".to_string(),
+        path: r"D:\Work\readme.md".to_string(),
+        is_dir: false,
+        is_favorite: false,
+        parent_app_group_id: None,
+    };
+    let blank = ContextMenuTarget::Blank {
+        is_desktop_only: false,
+        panel_pinned: false,
+    };
+
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let expected_term = if lang == UiLang::ZhCn { "在终端打开" } else { "Open in Terminal" };
+        let expected_help = if lang == UiLang::ZhCn { "快捷键速查 (F1)" } else { "Keyboard Shortcuts (F1)" };
+
+        let fm = ContextMenuState::open(real_folder.clone(), 80.0, 120.0, 360.0, 800.0, lang);
+        let open_idx = fm.items.iter().position(|i| i.action == ContextMenuAction::OpenFolder).expect("OpenFolder");
+        assert_eq!(fm.items[open_idx + 1].action, ContextMenuAction::OpenInTerminal);
+        assert_eq!(fm.items[open_idx + 1].label, expected_term);
+
+        let pm = ContextMenuState::open(popover_dir.clone(), 80.0, 120.0, 360.0, 800.0, lang);
+        let pin_idx = pm.items.iter().position(|i| i.action == ContextMenuAction::PinSubfolder).expect("PinSubfolder");
+        assert_eq!(pm.items[pin_idx + 1].action, ContextMenuAction::OpenInTerminal);
+        assert_eq!(pm.items[pin_idx + 1].label, expected_term);
+
+        let vm = ContextMenuState::open(virtual_group.clone(), 80.0, 120.0, 360.0, 800.0, lang);
+        assert!(!vm.items.iter().any(|i| i.action == ContextMenuAction::OpenInTerminal));
+
+        let flm = ContextMenuState::open(popover_file.clone(), 80.0, 120.0, 360.0, 800.0, lang);
+        assert!(!flm.items.iter().any(|i| i.action == ContextMenuAction::OpenInTerminal));
+
+        let bm = ContextMenuState::open(blank.clone(), 80.0, 120.0, 360.0, 800.0, lang);
+        assert!(bm
+            .items
+            .iter()
+            .any(|i| i.action == ContextMenuAction::ShowShortcutHelp && i.label == expected_help));
     }
 }

@@ -99,6 +99,7 @@ pub struct FolderItem {
     pub name: String,
     pub path: String,
     pub is_dir: bool,
+    pub file_size: u64,
     pub modified_ts: i64,
     pub icon_path: Option<String>,
 }
@@ -111,6 +112,20 @@ pub struct DecodedIcon {
     pub premul_bgra: Vec<u8>,
 }
 
+/// 自定义快捷方式 2.0 附加启动选项（独立存于快照映射，避免侵入 `AppEntry` 构造器）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CustomLaunchOptions {
+    pub args: Option<String>,
+    pub working_dir: Option<String>,
+    pub run_as_admin: bool,
+}
+
+impl CustomLaunchOptions {
+    pub fn has_custom_behavior(&self) -> bool {
+        self.args.is_some() || self.working_dir.is_some() || self.run_as_admin
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Clone, Default)]
 pub struct LauncherSnapshot {
@@ -120,6 +135,8 @@ pub struct LauncherSnapshot {
     pub predecoded_icons: HashMap<String, DecodedIcon>,
     /// 可切窗应用键缓存（键为 `AppEntry.id`，值为经 `normalize_exe_path_key` 规范化的 `.exe` 路径）。
     pub switch_exe_keys: HashMap<String, String>,
+    /// 自定义快捷方式扩展启动参数、工作目录与默认提权缓存（键为 `AppEntry.id`）。
+    pub custom_launch_options: HashMap<String, CustomLaunchOptions>,
     pub total_apps: usize,
     pub uwp_count: usize,
     pub icon_cache_hits: usize,
@@ -194,6 +211,7 @@ pub enum AppEvent {
     SnapshotReady(LauncherSnapshot),
     FolderItemsReady {
         folder_id: String,
+        request_id: u64,
         items: Vec<FolderItem>,
         predecoded_icons: HashMap<String, DecodedIcon>,
     },
@@ -215,6 +233,7 @@ pub enum WorkerTask {
     ScanApps(Box<AppConfig>),
     ReadFolder {
         folder_id: String,
+        request_id: u64,
         path: String,
         max_items: usize,
         sort_by: FolderSort,
@@ -240,6 +259,15 @@ pub fn fnv1a64_hex(input: &str) -> String {
     format!("{hash:016x}")
 }
 
+/// 生成应用条目的确定性 ID：无自定义启动参数时严格保持 `fnv1a64_hex(target)` 兼容；
+/// 携带非空自定义参数时结合参数区分同 EXE 多 Profile。
+pub fn app_entry_id(target: &str, custom_args: Option<&str>) -> String {
+    match custom_args.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(trimmed) => fnv1a64_hex(&format!("{target}|args:{trimmed}")),
+        None => fnv1a64_hex(target),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +280,21 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a, c);
         assert_eq!(a.len(), 16);
+    }
+
+    #[test]
+    fn app_entry_id_keeps_legacy_hash_without_args_and_separates_profiles() {
+        let exe = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        let legacy = fnv1a64_hex(exe);
+        assert_eq!(app_entry_id(exe, None), legacy);
+        assert_eq!(app_entry_id(exe, Some("   ")), legacy);
+
+        let work = app_entry_id(exe, Some("--profile-directory=Work"));
+        let work_padded = app_entry_id(exe, Some("  --profile-directory=Work  "));
+        let personal = app_entry_id(exe, Some("--profile-directory=Personal"));
+        assert_eq!(work, work_padded);
+        assert_ne!(work, legacy);
+        assert_ne!(personal, legacy);
+        assert_ne!(work, personal);
     }
 }

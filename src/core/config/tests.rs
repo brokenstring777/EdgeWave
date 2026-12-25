@@ -594,6 +594,7 @@ fn remove_custom_app_at_handles_favorites_duplicates_and_bounds() {
         custom_app_display_name(&CustomAppConfig {
             name: String::new(),
             path: String::new(),
+            ..Default::default()
         }),
         "未命名快捷方式"
     );
@@ -1356,4 +1357,284 @@ fn switch_to_running_defaults_false_round_trips_and_whitelisted() {
     let dumped = toml::to_string(&cfg).expect("serialize config");
     let reparsed: AppConfig = toml::from_str(&dumped).expect("reparse config");
     assert!(reparsed.edge.switch_to_running);
+}
+
+#[test]
+fn custom_app_v2_backward_compat_roundtrip_validation_and_admin_toggle() {
+    // 1. 旧配置不含新字段可正常反序列化，且序列化省略默认空字段与 false。
+    let legacy = r#"
+[[custom_apps]]
+name = "Notepad"
+path = "C:\\Windows\\notepad.exe"
+"#;
+    let parsed_legacy: AppConfig = toml::from_str(legacy).expect("legacy custom_apps parse");
+    assert_eq!(parsed_legacy.custom_apps.len(), 1);
+    assert_eq!(parsed_legacy.custom_apps[0].args, None);
+    assert_eq!(parsed_legacy.custom_apps[0].working_dir, None);
+    assert!(!parsed_legacy.custom_apps[0].run_as_admin);
+    assert!(parsed_legacy.custom_apps[0].supports_run_as_admin());
+
+    let serialized_legacy = toml::to_string_pretty(&parsed_legacy).expect("serialize legacy");
+    assert!(!serialized_legacy.contains("args ="));
+    assert!(!serialized_legacy.contains("working_dir ="));
+    assert!(!serialized_legacy.contains("run_as_admin ="));
+
+    // 2. 含 args / working_dir / run_as_admin 往返序列化且未知键校验零告警。
+    let rich = r#"
+[[custom_apps]]
+name = "Chrome Work"
+path = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+args = " --profile-directory=Work "
+working_dir = " D:\\Work "
+run_as_admin = true
+"#;
+    assert!(find_unknown_config_keys(rich).expect("parse table").is_empty());
+    let parsed_rich: AppConfig = toml::from_str(rich).expect("parse rich custom_apps");
+    let entry = &parsed_rich.custom_apps[0];
+    assert_eq!(entry.trimmed_args(), Some("--profile-directory=Work"));
+    assert_eq!(entry.trimmed_working_dir(), Some(r"D:\Work"));
+    assert!(entry.run_as_admin);
+
+    let dumped = toml::to_string_pretty(&parsed_rich).expect("serialize rich");
+    assert!(find_unknown_config_keys(&dumped).expect("dumped table").is_empty());
+    let reparsed: AppConfig = toml::from_str(&dumped).expect("reparse rich");
+    assert_eq!(reparsed.custom_apps[0].args, entry.args);
+    assert_eq!(reparsed.custom_apps[0].working_dir, entry.working_dir);
+    assert!(reparsed.custom_apps[0].run_as_admin);
+
+    // 3. add_custom_app 不把无参新项误合并到已有的带参同 EXE 项，但对无参同路径仍去重。
+    let mut cfg = parsed_rich;
+    cfg.add_custom_app(
+        "Chrome Default".to_string(),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        false,
+    );
+    assert_eq!(cfg.custom_apps.len(), 2);
+    cfg.add_custom_app(
+        "Chrome Duplicate".to_string(),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        false,
+    );
+    assert_eq!(cfg.custom_apps.len(), 2);
+
+    // 4. toggle_custom_app_admin_at 边界：普通项可切换；越界、UWP 与 .url 一律拒绝。
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "Store Calc".to_string(),
+        path: r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".to_string(),
+        ..Default::default()
+    });
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "Docs Link".to_string(),
+        path: r"C:\Links\docs.url".to_string(),
+        ..Default::default()
+    });
+
+    assert!(cfg.toggle_custom_app_admin_at(1));
+    assert!(cfg.custom_apps[1].run_as_admin);
+    assert!(cfg.toggle_custom_app_admin_at(1));
+    assert!(!cfg.custom_apps[1].run_as_admin);
+
+    assert!(!cfg.custom_apps[2].supports_run_as_admin());
+    assert!(!cfg.toggle_custom_app_admin_at(2));
+    assert!(!cfg.custom_apps[2].run_as_admin);
+
+    assert!(!cfg.custom_apps[3].supports_run_as_admin());
+    assert!(!cfg.toggle_custom_app_admin_at(3));
+    assert!(!cfg.custom_apps[3].run_as_admin);
+
+    assert!(!cfg.toggle_custom_app_admin_at(99));
+}
+
+#[test]
+fn custom_app_find_index_and_edit_args_and_working_dir() {
+    use crate::core::model::app_entry_id;
+
+    let exe = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+    let mut cfg = AppConfig::default();
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "Chrome Default".to_string(),
+        path: exe.to_string(),
+        ..Default::default()
+    });
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "Chrome Work".to_string(),
+        path: exe.to_string(),
+        args: Some("--profile-directory=Work".to_string()),
+        working_dir: Some(r"D:\Work".to_string()),
+        run_as_admin: false,
+    });
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "Chrome Personal".to_string(),
+        path: exe.to_string(),
+        args: Some("--profile-directory=Personal".to_string()),
+        ..Default::default()
+    });
+
+    // 1. 同 EXE 多 Profile 按精确 app_entry_id 100% 精准定位
+    let id_default = app_entry_id(exe, None);
+    let id_work = app_entry_id(exe, Some("--profile-directory=Work"));
+    let id_personal = app_entry_id(exe, Some("--profile-directory=Personal"));
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry(&id_default, "Renamed", exe),
+        Some(0)
+    );
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry(&id_work, "Renamed", exe),
+        Some(1)
+    );
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry(&id_personal, "Renamed", exe),
+        Some(2)
+    );
+
+    // 2. app_id 缺失或不匹配时回退按路径 + 显示名匹配
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry("", "chrome work", exe),
+        Some(1)
+    );
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry("unknown-id", "Chrome Personal", exe),
+        Some(2)
+    );
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry("", "Missing", exe),
+        None
+    );
+
+    // 3. set_custom_app_args_at：裁剪、幂等、清空与越界保护
+    assert!(cfg.set_custom_app_args_at(0, "  --incognito  "));
+    assert_eq!(cfg.custom_apps[0].args.as_deref(), Some("--incognito"));
+    assert!(!cfg.set_custom_app_args_at(0, "--incognito"));
+    assert!(cfg.set_custom_app_args_at(0, "   "));
+    assert_eq!(cfg.custom_apps[0].args, None);
+    assert!(!cfg.set_custom_app_args_at(0, ""));
+    assert!(!cfg.set_custom_app_args_at(99, "--foo"));
+
+    // 4. set_custom_app_working_dir_at：裁剪、幂等、清空与越界保护
+    assert!(cfg.set_custom_app_working_dir_at(0, Some(r"  D:\Proj  ")));
+    assert_eq!(cfg.custom_apps[0].working_dir.as_deref(), Some(r"D:\Proj"));
+    assert!(!cfg.set_custom_app_working_dir_at(0, Some(r"D:\Proj")));
+    assert!(cfg.set_custom_app_working_dir_at(0, Some("   ")));
+    assert_eq!(cfg.custom_apps[0].working_dir, None);
+    assert!(!cfg.set_custom_app_working_dir_at(0, None));
+    assert!(cfg.set_custom_app_working_dir_at(1, None));
+    assert_eq!(cfg.custom_apps[1].working_dir, None);
+    assert!(!cfg.set_custom_app_working_dir_at(99, Some(r"C:\Temp")));
+}
+
+#[test]
+fn list_density_defaults_roundtrip_and_invalid_fallback_warnings() {
+    // 1. 默认模板、默认构造与缺省旧配置均回落 Cozy（100% 向后兼容）
+    let from_default: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认配置可解析");
+    assert_eq!(from_default.appearance.list_density, "cozy");
+    assert_eq!(from_default.resolved_list_density(), ListDensity::Cozy);
+    assert!(invalid_list_density_config_warnings(&from_default).is_empty());
+
+    let legacy: AppConfig =
+        toml::from_str("[appearance]\ntheme = \"dark\"\n").expect("缺省 list_density 的旧配置应兼容");
+    assert_eq!(legacy.appearance.list_density, "cozy");
+    assert_eq!(legacy.resolved_list_density(), ListDensity::Cozy);
+    assert!(invalid_list_density_config_warnings(&legacy).is_empty());
+
+    // 2. 密度规格值与大小写/空白解析、校验与往返
+    assert_eq!(ListDensity::Cozy.as_config_str(), "cozy");
+    assert_eq!(ListDensity::Cozy.row_height_dip(), 42.0);
+    assert_eq!(ListDensity::Cozy.icon_size_dip(), 26.0);
+    assert_eq!(ListDensity::Cozy.popover_row_height_dip(), 36.0);
+    assert_eq!(ListDensity::Cozy.popover_icon_size_dip(), 22.0);
+    assert_eq!(ListDensity::Compact.as_config_str(), "compact");
+    assert_eq!(ListDensity::Compact.row_height_dip(), 36.0);
+    assert_eq!(ListDensity::Compact.icon_size_dip(), 22.0);
+    assert_eq!(ListDensity::Compact.popover_row_height_dip(), 30.0);
+    assert_eq!(ListDensity::Compact.popover_icon_size_dip(), 18.0);
+
+    for (raw, expected) in [
+        ("", ListDensity::Cozy),
+        ("   ", ListDensity::Cozy),
+        ("cozy", ListDensity::Cozy),
+        ("  COZY ", ListDensity::Cozy),
+        ("compact", ListDensity::Compact),
+        ("  CoMpAcT ", ListDensity::Compact),
+    ] {
+        assert!(ListDensity::is_valid_config_str(raw), "raw={raw:?}");
+        assert_eq!(ListDensity::parse(raw), expected, "raw={raw:?}");
+        let parsed: AppConfig =
+            toml::from_str(&format!("[appearance]\nlist_density = \"{raw}\"\n"))
+                .expect("合法列表密度配置应可解析");
+        assert_eq!(parsed.resolved_list_density(), expected, "raw={raw:?}");
+        assert!(
+            invalid_list_density_config_warnings(&parsed).is_empty(),
+            "合法值不应告警: raw={raw:?}"
+        );
+    }
+
+    let mut cfg = AppConfig::default();
+    cfg.set_list_density(ListDensity::Compact);
+    assert_eq!(cfg.appearance.list_density, "compact");
+    let dumped = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let reparsed: AppConfig = toml::from_str(&dumped).expect("反序列化成功");
+    assert_eq!(reparsed.appearance.list_density, "compact");
+    assert_eq!(reparsed.resolved_list_density(), ListDensity::Compact);
+    assert!(invalid_list_density_config_warnings(&reparsed).is_empty());
+
+    // 3. 非法值触发脱敏中文告警并安全回落 Cozy，且启动加载不改写用户原文件
+    let bad_body = "[appearance]\nlist_density = \"ultra-dense-secret\"\n";
+    let bad: AppConfig = toml::from_str(bad_body).expect("非法列表密度不应阻止解析");
+    assert!(!ListDensity::is_valid_config_str("ultra-dense-secret"));
+    assert_eq!(bad.resolved_list_density(), ListDensity::Cozy);
+    let warns = invalid_list_density_config_warnings(&bad);
+    assert_eq!(warns.len(), 1);
+    assert!(warns[0].contains("list_density") && warns[0].contains("cozy"));
+    assert!(!warns[0].contains("ultra-dense-secret"));
+
+    let dir = TempDirGuard::new("invalid_list_density");
+    let path = dir.0.join("config.toml");
+    fs::write(&path, bad_body).unwrap();
+    let loaded = load_or_create_at_with_stamp(&path, 1_700_000_000);
+    assert_eq!(loaded.resolved_list_density(), ListDensity::Cozy);
+    assert_eq!(fs::read_to_string(&path).unwrap(), bad_body);
+    assert!(!dir.0.join("config.toml.bak").exists());
+}
+
+#[test]
+fn ambient_position_config_defaults_roundtrip_whitelist_and_redacted_warning() {
+    let from_default: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认模板应可解析");
+    assert_eq!(from_default.appearance.ambient_position, "edge");
+    assert_eq!(from_default.resolved_ambient_position(), AmbientPosition::Edge);
+    assert!(invalid_ambient_clock_config_warnings(&from_default).is_empty());
+    assert!(find_unknown_config_keys(DEFAULT_CONFIG_TOML).expect("table").is_empty());
+
+    let legacy: AppConfig =
+        toml::from_str("[appearance]\ntheme = \"dark\"\n").expect("缺省 ambient_position 应兼容");
+    assert_eq!(legacy.appearance.ambient_position, "edge");
+    assert_eq!(legacy.resolved_ambient_position(), AmbientPosition::Edge);
+    assert!(invalid_ambient_clock_config_warnings(&legacy).is_empty());
+
+    for (raw, expect) in [
+        ("", AmbientPosition::Edge),
+        ("edge", AmbientPosition::Edge),
+        ("center", AmbientPosition::Center),
+        ("  OPPOSITE ", AmbientPosition::Opposite),
+    ] {
+        let toml_str = format!("[appearance]\nambient_position = \"{raw}\"\n");
+        let parsed: AppConfig = toml::from_str(&toml_str).expect("合法配置应可解析");
+        assert_eq!(parsed.resolved_ambient_position(), expect);
+        assert!(invalid_ambient_clock_config_warnings(&parsed).is_empty());
+        assert!(find_unknown_config_keys(&toml_str).expect("table").is_empty());
+    }
+
+    let bad_body = "[appearance]\nambient_position = \"secret-corner-xyz\"\n";
+    let bad: AppConfig = toml::from_str(bad_body).expect("非法值不应阻止解析");
+    assert_eq!(bad.resolved_ambient_position(), AmbientPosition::Edge);
+    let warns = invalid_ambient_clock_config_warnings(&bad);
+    assert_eq!(warns.len(), 1);
+    assert!(warns[0].contains("ambient_position") && warns[0].contains("edge"));
+    assert!(!warns[0].contains("secret-corner-xyz"));
+
+    let dir = TempDirGuard::new("invalid_ambient_position");
+    let path = dir.0.join("config.toml");
+    fs::write(&path, bad_body).unwrap();
+    let loaded = load_or_create_at_with_stamp(&path, 1_700_000_001);
+    assert_eq!(loaded.resolved_ambient_position(), AmbientPosition::Edge);
+    assert_eq!(fs::read_to_string(&path).unwrap(), bad_body);
 }

@@ -4,6 +4,10 @@ use crate::core::model::{AppKind, FolderKind};
 
 const VK_RETURN: u32 = 0x0D;
 const VK_C: u32 = 0x43;
+const VK_DIGIT_1: u32 = 0x31;
+const VK_DIGIT_9: u32 = 0x39;
+const VK_NUMPAD1: u32 = 0x61;
+const VK_NUMPAD9: u32 = 0x69;
 
 /// 对齐右键能力的键盘快操意图。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +35,27 @@ pub fn parse_quick_action(
         (VK_RETURN, false) => Some(QuickAction::RevealInExplorer),
         (VK_C, true) => Some(QuickAction::CopyPath),
         _ => None,
+    }
+}
+
+/// 解析搜索态 `Ctrl+1..9`（含 `Ctrl+Shift+1..9` 与小键盘 `NumPad1..9`）直达顺位索引（0..9）；
+/// 仅在 `ctrl && !alt && !win && !ime_composing` 时生效，忽略主键盘/小键盘 0 键。
+pub fn parse_search_quick_slot(
+    ctrl: bool,
+    alt: bool,
+    win: bool,
+    vk: u32,
+    ime_composing: bool,
+) -> Option<usize> {
+    if ime_composing || !ctrl || alt || win {
+        return None;
+    }
+    if (VK_DIGIT_1..=VK_DIGIT_9).contains(&vk) {
+        Some((vk - VK_DIGIT_1) as usize)
+    } else if (VK_NUMPAD1..=VK_NUMPAD9).contains(&vk) {
+        Some((vk - VK_NUMPAD1) as usize)
+    } else {
+        None
     }
 }
 
@@ -274,5 +299,31 @@ mod tests {
             ),
             Some(QuickEffect::CopyPath(r"C:\Docs\a.txt"))
         );
+    }
+
+    #[test]
+    fn search_quick_slot_maps_main_and_numpad_digits_and_guards_modifiers() {
+        // 主键盘 '1'..='9' 与小键盘 NumPad1..=NumPad9 映射为 0..9（允许与 Shift 共存）
+        for offset in 0..9usize {
+            assert_eq!(
+                parse_search_quick_slot(true, false, false, 0x31 + offset as u32, false),
+                Some(offset)
+            );
+            assert_eq!(
+                parse_search_quick_slot(true, false, false, 0x61 + offset as u32, false),
+                Some(offset)
+            );
+        }
+        // 主键盘 / 小键盘 0 键与越界键忽略
+        assert_eq!(parse_search_quick_slot(true, false, false, 0x30, false), None);
+        assert_eq!(parse_search_quick_slot(true, false, false, 0x3A, false), None);
+        assert_eq!(parse_search_quick_slot(true, false, false, 0x60, false), None);
+        assert_eq!(parse_search_quick_slot(true, false, false, 0x6A, false), None);
+        // 无 Ctrl、带 Alt/Win 或 IME 组合态屏蔽
+        assert_eq!(parse_search_quick_slot(false, false, false, 0x31, false), None);
+        assert_eq!(parse_search_quick_slot(true, true, false, 0x31, false), None);
+        assert_eq!(parse_search_quick_slot(true, false, true, 0x31, false), None);
+        assert_eq!(parse_search_quick_slot(true, false, false, 0x31, true), None);
+        assert_eq!(parse_search_quick_slot(true, false, false, 0x61, true), None);
     }
 }

@@ -14,6 +14,7 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
         q.push(make_scan_task(if i % 2 == 0 { "left" } else { "right" }));
         q.push(WorkerTask::ReadFolder {
             folder_id: format!("f{i}"),
+            request_id: (i + 1) as u64,
             path: format!(r"C:\Dir{i}"),
             max_items: i + 1,
             sort_by: if i % 2 == 0 {
@@ -38,12 +39,14 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
     match q.pop().expect("应取出最新 ReadFolder") {
         WorkerTask::ReadFolder {
             folder_id,
+            request_id,
             path,
             max_items,
             sort_by,
             ..
         } => {
             assert_eq!(folder_id, "f9");
+            assert_eq!(request_id, 10);
             assert_eq!(path, r"C:\Dir9");
             assert_eq!(max_items, 10);
             assert_eq!(sort_by, FolderSort::Name);

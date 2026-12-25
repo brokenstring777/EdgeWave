@@ -67,7 +67,7 @@ impl AppState {
         self.search_editor.clear();
         self.search_folder_results.clear();
         self.search_selected = 0;
-        self.scroll_offset = 0.0;
+        self.snap_main_scroll(0.0);
         self.keyboard_focus = None;
         self.hover = HitTarget::None;
         self.context_menu = None;
@@ -95,10 +95,9 @@ impl AppState {
             .find(|f| f.id == group_id && f.kind == FolderKind::AppGroup)
             .map_or(0, |f| f.app_names.len());
         self.search_editor.clear();
-        self.search_results.clear();
-        self.search_folder_results.clear();
+        self.clear_search_buffers();
         self.search_selected = 0;
-        self.scroll_offset = 0.0;
+        self.snap_main_scroll(0.0);
         self.keyboard_focus = None;
         self.top_bar = TopBarMode::Hidden;
         self.cancel_list_scroll_cue();
@@ -151,6 +150,7 @@ impl AppState {
         if self.search_results.is_empty() || self.search_selected >= self.search_results.len() {
             self.search_selected = 0;
         }
+        self.refresh_search_highlights();
     }
 
     /// 同步内存快照中的虚拟分组成员并刷新勾选列表（不退出模式、不重扫全盘）。

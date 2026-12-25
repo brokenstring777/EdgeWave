@@ -7,8 +7,12 @@ mod icons;
 mod list_painter;
 mod micro_ui_painter;
 mod onboarding_painter;
+mod popover_filter_painter;
+mod popover_header;
 mod popover_painter;
 mod rail_painter;
+mod search_highlight_painter;
+mod shortcut_help_painter;
 mod surfaces;
 mod toast_painter;
 mod top_bar_painter;
@@ -24,10 +28,12 @@ use self::micro_ui_painter::draw_micro_ui_overlays;
 use self::onboarding_painter::draw_onboarding_card;
 use self::popover_painter::draw_popover;
 use self::rail_painter::draw_rail;
+use self::shortcut_help_painter::draw_shortcut_help_card;
 use self::surfaces::draw_edge_scrim;
 use self::toast_painter::draw_toast;
-use self::top_bar_painter::{draw_search_icon_button, draw_top_bar};
+use self::top_bar_painter::{draw_pin_icon_button, draw_search_icon_button, draw_top_bar};
 pub(super) use self::editor_field_painter::{compute_editor_scroll_x, top_bar_input_bounds};
+pub(super) use self::popover_filter_painter::popover_filter_input_bounds;
 use crate::app::AppState;
 use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::qyin_glass::GlassDensity;
@@ -113,8 +119,13 @@ pub fn render_launcher_frame(
             draw_rail(ctx, &sb, app, palette, text, panel_alpha, true);
             if let Some(bar_rect) = app.layout.top_bar_rect {
                 draw_top_bar(ctx, &sb, app, to_d2d_rect(bar_rect), palette, text, panel_alpha, true);
-            } else if let Some(btn_rect) = app.layout.search_icon_rect {
-                draw_search_icon_button(ctx, &sb, app, to_d2d_rect(btn_rect), palette, panel_alpha, true);
+            } else {
+                if let Some(btn_rect) = app.layout.search_icon_rect {
+                    draw_search_icon_button(ctx, &sb, app, to_d2d_rect(btn_rect), palette, panel_alpha, true);
+                }
+                if let Some(pin_rect) = app.layout.pin_icon_rect {
+                    draw_pin_icon_button(ctx, &sb, app, to_d2d_rect(pin_rect), palette, panel_alpha, true);
+                }
             }
             let clip = to_d2d_rect(app.layout.list_clip_rect);
             ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -127,6 +138,9 @@ pub fn render_launcher_frame(
             draw_micro_ui_overlays(ctx, &sb, app, palette, text, panel_alpha);
             if let Some(ob) = &app.onboarding_layout {
                 draw_onboarding_card(ctx, &sb, app, ob, palette, text, panel_alpha);
+            }
+            if let Some(help) = &app.shortcut_help_layout {
+                draw_shortcut_help_card(ctx, &sb, app, help, palette, text, panel_alpha);
             }
             draw_toast(ctx, &sb, app, palette, text, panel_alpha, true);
         }
@@ -198,8 +212,13 @@ fn draw_launcher_single_pass(
 
         if let Some(bar_rect) = app.layout.top_bar_rect {
             draw_top_bar(ctx, sb, app, to_d2d_rect(bar_rect), palette, text, eff_alpha, false);
-        } else if let Some(btn_rect) = app.layout.search_icon_rect {
-            draw_search_icon_button(ctx, sb, app, to_d2d_rect(btn_rect), palette, eff_alpha, false);
+        } else {
+            if let Some(btn_rect) = app.layout.search_icon_rect {
+                draw_search_icon_button(ctx, sb, app, to_d2d_rect(btn_rect), palette, eff_alpha, false);
+            }
+            if let Some(pin_rect) = app.layout.pin_icon_rect {
+                draw_pin_icon_button(ctx, sb, app, to_d2d_rect(pin_rect), palette, eff_alpha, false);
+            }
         }
 
         let clip = to_d2d_rect(app.layout.list_clip_rect);
@@ -215,6 +234,10 @@ fn draw_launcher_single_pass(
 
         if let Some(ob) = &app.onboarding_layout {
             draw_onboarding_card(ctx, sb, app, ob, palette, text, eff_alpha);
+        }
+
+        if let Some(help) = &app.shortcut_help_layout {
+            draw_shortcut_help_card(ctx, sb, app, help, palette, text, eff_alpha);
         }
 
         draw_toast(ctx, sb, app, palette, text, eff_alpha, false);

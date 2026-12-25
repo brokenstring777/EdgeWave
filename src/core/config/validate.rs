@@ -1,6 +1,6 @@
 //! 配置文件键名白名单校验与无效字段值告警（从 `schema.rs` 拆分以维持模块体量清晰）。
 
-use super::schema::AppConfig;
+use super::schema::{AppConfig, ListDensity};
 use crate::core::i18n::LanguagePref;
 use crate::core::logger;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
@@ -38,12 +38,14 @@ const APPEARANCE_KEYS: &[&str] = &[
     "scrim_max_opacity",
     "normalize_icons",
     "icon_style",
+    "list_density",
     "glass_density",
     "glass_reflection",
     "reduce_motion",
     "desktop_ambient",
     "ambient_clock_format",
     "ambient_clock_only",
+    "ambient_position",
     "follow_wallpaper_accent",
     "live_backdrop_refresh",
     "live_backdrop_interval_ms",
@@ -55,7 +57,7 @@ const APPEARANCE_KEYS: &[&str] = &[
     "exit_lock_ms",
 ];
 const FAVORITES_KEYS: &[&str] = &["apps"];
-const CUSTOM_APP_KEYS: &[&str] = &["name", "path"];
+const CUSTOM_APP_KEYS: &[&str] = &["name", "path", "args", "working_dir", "run_as_admin"];
 const FOLDER_KEYS: &[&str] = &["name", "kind", "path", "app_names", "max_items", "sort_by"];
 const FILTERS_KEYS: &[&str] = &["source", "include_uwp", "exclude_keywords", "hidden_apps"];
 const OVERRIDE_KEYS: &[&str] = &["display_name", "letter", "aliases", "custom_icon"];
@@ -172,6 +174,22 @@ pub fn invalid_language_config_warnings(cfg: &AppConfig) -> Vec<&'static str> {
 /// 仅在配置加载/热重载边界记录一次无效语言偏好 WARN，不改写用户配置文件。
 pub fn warn_invalid_language_config(cfg: &AppConfig) {
     for msg in invalid_language_config_warnings(cfg) {
+        logger::warn(msg);
+    }
+}
+
+/// 校验 `list_density` 是否为已知列表密度档位，告警只含键名与回退值，不含原始配置值。
+pub fn invalid_list_density_config_warnings(cfg: &AppConfig) -> Vec<&'static str> {
+    if !ListDensity::is_valid_config_str(&cfg.appearance.list_density) {
+        vec!["配置项 list_density 的值无效，已回退舒适档 (cozy)"]
+    } else {
+        Vec::new()
+    }
+}
+
+/// 仅在配置加载/热重载边界记录一次无效列表密度 WARN，不改写用户配置文件。
+pub fn warn_invalid_list_density_config(cfg: &AppConfig) {
+    for msg in invalid_list_density_config_warnings(cfg) {
         logger::warn(msg);
     }
 }

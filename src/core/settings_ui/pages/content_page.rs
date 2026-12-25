@@ -5,7 +5,8 @@ use crate::core::config::{custom_app_display_name, SourcePreset};
 use crate::core::i18n::UiLang;
 use crate::core::settings_ui::state::{SettingsHitId, SettingsSession};
 use crate::core::settings_ui::texts::{
-    app_group_member_count_note, custom_source_note, missing_paths_badge, settings_texts,
+    app_group_member_count_note, custom_shortcut_subtitle, custom_source_note,
+    missing_paths_badge, recent_launches_badge, settings_texts,
 };
 
 pub(in crate::core::settings_ui) fn build_page_content(
@@ -30,8 +31,65 @@ pub(in crate::core::settings_ui) fn build_page_content(
     } else {
         for (idx, entry) in s.draft.custom_apps.iter().enumerate() {
             let missing = s.external.is_custom_path_missing(&entry.path);
-            let badge = Some(if missing { t.p2_path_missing } else { t.p2_path_ok }.to_string());
-            b2 = b2.entry(custom_app_display_name(entry), entry.path.clone(), badge, missing, vec![(SettingsHitId::CustomShortcutRemove(idx), t.p1_remove, ButtonTone::Danger, true)]);
+            let badge = Some(
+                if missing {
+                    t.p2_path_missing
+                } else if entry.run_as_admin {
+                    t.p2_badge_admin
+                } else {
+                    t.p2_path_ok
+                }
+                .to_string(),
+            );
+            let subtitle = custom_shortcut_subtitle(
+                &entry.path,
+                entry.trimmed_args(),
+                entry.trimmed_working_dir(),
+                lang,
+            );
+            let mut actions = Vec::with_capacity(5);
+            if !entry.is_uwp_path() {
+                actions.push((
+                    SettingsHitId::CustomShortcutEditArgs(idx),
+                    t.p2_custom_args,
+                    ButtonTone::Secondary,
+                    true,
+                ));
+                actions.push((
+                    SettingsHitId::CustomShortcutSetWorkingDir(idx),
+                    t.p2_custom_dir,
+                    ButtonTone::Secondary,
+                    true,
+                ));
+                if entry.trimmed_working_dir().is_some() {
+                    actions.push((
+                        SettingsHitId::CustomShortcutClearWorkingDir(idx),
+                        t.p2_custom_clear_dir,
+                        ButtonTone::Secondary,
+                        true,
+                    ));
+                }
+            }
+            if entry.supports_run_as_admin() {
+                let admin_label = if entry.run_as_admin {
+                    t.p2_run_as_admin_on
+                } else {
+                    t.p2_run_as_admin_off
+                };
+                actions.push((
+                    SettingsHitId::CustomShortcutToggleAdmin(idx),
+                    admin_label,
+                    ButtonTone::Secondary,
+                    true,
+                ));
+            }
+            actions.push((
+                SettingsHitId::CustomShortcutRemove(idx),
+                t.p1_remove,
+                ButtonTone::Danger,
+                true,
+            ));
+            b2 = b2.entry(custom_app_display_name(entry), subtitle, badge, missing, actions);
         }
     }
     let s2 = b2.finish(cy);
@@ -110,8 +168,10 @@ pub(in crate::core::settings_ui) fn build_page_content(
     let s4 = b4.finish(cy);
 
     let miss = s.external.missing_path_count;
+    let recent_cnt = s.external.recent_launch_count;
     let s5 = SectionBuilder::new(t.p2_sec_health, x, w, *cy)
         .action(t.p2_health_title, Some(t.p2_health_desc), Some(missing_paths_badge(miss, lang)), miss > 0, SettingsHitId::CheckMissingPaths, t.p2_health_btn, ButtonTone::Secondary, true)
+        .action(t.p2_recent_title, Some(t.p2_recent_desc), Some(recent_launches_badge(recent_cnt, lang)), false, SettingsHitId::ClearRecentLaunches, t.p2_recent_btn, ButtonTone::Danger, recent_cnt > 0)
         .finish(cy);
     vec![s1, s2, s_folders, s_hidden, s3, s4, s5]
 }

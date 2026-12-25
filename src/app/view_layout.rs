@@ -50,6 +50,75 @@ impl AppState {
         self.visible_apps().iter().find(|a| a.id == id)
     }
 
+    /// 在已扫描应用缓存中按名称与目标路径解析精确 `AppEntry.id`（用于虚拟分组项与右键菜单回退）。
+    pub fn resolve_app_id_for_name_target(&self, name: &str, target: &str) -> Option<String> {
+        let trimmed_name = name.trim();
+        let trimmed_target = target.trim();
+        self.all_apps_cache
+            .iter()
+            .find(|a| {
+                a.name.trim().eq_ignore_ascii_case(trimmed_name)
+                    && a.target.trim().eq_ignore_ascii_case(trimmed_target)
+            })
+            .map(|a| a.id.clone())
+    }
+
+    /// 虚拟分组弹出层运行微点判定：优先按精确 `AppEntry.id` 查表，避免带参数或默认提权自定义项误亮微点。
+    pub fn is_popover_app_running(&self, name: &str, target: &str) -> bool {
+        if let Some(id) = self.resolve_app_id_for_name_target(name, target) {
+            return self.is_app_running(&id);
+        }
+        self.is_target_running(target)
+    }
+
+    /// 激活弹出层行：目录弹出层子目录原位钻入，虚拟分组项携带精确 `app_id` 启动。
+    pub(super) fn activate_popover_file_row(&self, idx: usize) -> super::ClickOutcome {
+        if self.popover_anim.is_closing() {
+            return super::ClickOutcome::None;
+        }
+        let is_dir_popover = self
+            .open_folder_spec()
+            .is_some_and(|f| f.kind == FolderKind::Directory);
+        let Some(item) = self.popover_items.get(idx) else {
+            return super::ClickOutcome::None;
+        };
+        if is_dir_popover && item.is_dir {
+            return super::ClickOutcome::DrillIntoPopoverDir {
+                name: item.name.clone(),
+                path: item.path.clone(),
+            };
+        }
+        if !is_dir_popover {
+            if let Some(app_id) = self.resolve_app_id_for_name_target(&item.name, &item.path) {
+                return super::ClickOutcome::LaunchApp {
+                    app_id,
+                    target: item.path.clone(),
+                };
+            }
+        }
+        super::ClickOutcome::LaunchAndHide(item.path.clone())
+    }
+
+    /// 当右键菜单动作未显式携带 `app_id` 时，按目标类型反查精确 `AppEntry.id`。
+    pub fn resolve_context_target_app_id(
+        &self,
+        target: &crate::core::context_menu::ContextMenuTarget,
+    ) -> Option<String> {
+        use crate::core::context_menu::ContextMenuTarget;
+        match target {
+            ContextMenuTarget::App { name, target, .. } => {
+                self.resolve_app_id_for_name_target(name, target)
+            }
+            ContextMenuTarget::PopoverFile {
+                name,
+                path,
+                parent_app_group_id: Some(_),
+                ..
+            } => self.resolve_app_id_for_name_target(name, path),
+            _ => None,
+        }
+    }
+
     pub fn target_rect(&self, target: &HitTarget) -> Option<RectF> {
         if let Some(amb) = &self.layout.ambient {
             if let HitTarget::AppRow(id) = target {
@@ -70,7 +139,21 @@ impl AppState {
                 .iter()
                 .find(|r| r.is_folder && &r.id == id)
                 .map(|r| r.rect),
+            HitTarget::PopoverBackButton => self.layout.popover.as_ref().and_then(|p| p.back_btn),
+            HitTarget::PopoverFilterButton => self.layout.popover.as_ref().and_then(|p| p.filter_btn),
+            HitTarget::PopoverFilterField => {
+                self.layout.popover.as_ref().and_then(|p| p.filter_bar_rect)
+            }
+            HitTarget::PopoverFilterClear => {
+                self.layout.popover.as_ref().and_then(|p| p.filter_clear_rect)
+            }
+            HitTarget::PopoverSortToggleButton => {
+                self.layout.popover.as_ref().and_then(|p| p.sort_toggle_btn)
+            }
             HitTarget::PopoverOpenDirButton => self.layout.popover.as_ref().and_then(|p| p.open_dir_btn),
+            HitTarget::PopoverLaunchGroupButton => {
+                self.layout.popover.as_ref().and_then(|p| p.launch_group_btn)
+            }
             HitTarget::PopoverManageGroupButton => {
                 self.layout.popover.as_ref().and_then(|p| p.manage_group_btn)
             }
@@ -91,6 +174,7 @@ impl AppState {
                 })
             }
             HitTarget::SearchButton => self.layout.search_icon_rect,
+            HitTarget::PinButton => self.layout.pin_icon_rect,
             _ => None,
         }
     }
@@ -120,6 +204,9 @@ impl AppState {
                     .entry(id.clone())
                     .or_insert_with(|| GlassMotion::new(MotionKind::Button)),
             ),
+            HitTarget::PopoverLaunchGroupButton | HitTarget::PopoverSortToggleButton => {
+                Some(&mut self.popover_launch_btn_motion)
+            }
             HitTarget::PopoverOpenDirButton | HitTarget::PopoverManageGroupButton => {
                 Some(&mut self.popover_btn_motion)
             }
@@ -167,6 +254,7 @@ impl AppState {
     }
 
     pub fn rebuild_layout(&mut self) {
+        let density = self.config.resolved_list_density();
         if self.is_ambient && !self.is_expanded {
             self.sync_list_scroll_cue_after_layout();
             // 纯时钟档：不传任何应用行，compute_ambient 自动隐藏分割线与 ★ 常用并把时钟+日期居中。
@@ -176,11 +264,14 @@ impl AppState {
                 self.home_apps.iter().map(|a| a.id.clone()).collect()
             };
             self.onboarding_layout = None;
-            self.layout = LayoutFrame::compute_ambient(
+            self.shortcut_help_layout = None;
+            self.layout = LayoutFrame::compute_ambient_with_options(
                 self.width_dip,
                 self.height_dip,
                 self.side,
                 &app_ids,
+                density,
+                self.config.resolved_ambient_position(),
             );
             return;
         }
@@ -193,19 +284,39 @@ impl AppState {
             .collect();
         let active_offset = self.wave.offsets[self.active_slot.min(RAIL_COUNT - 1)];
 
-        let pop_info = self.open_folder_spec().map(|spec| PopoverInput {
-            folder_id: &spec.id,
-            item_count: self.popover_items.len(),
-            has_open_dir: spec.kind == FolderKind::Directory && spec.path.is_some(),
-            has_manage_group: spec.kind == FolderKind::AppGroup,
-            scroll_offset: self.popover_scroll_offset,
+        let has_back_btn = self.can_popover_go_back();
+        let has_filter_btn =
+            !self.popover_loading && (!self.popover_items.is_empty() || self.popover_filter_active);
+        let has_filter_bar = self.popover_filter_active;
+        let row_indices = self
+            .has_active_popover_filter_query()
+            .then_some(self.popover_filtered_indices.as_slice());
+        let pop_info = self.open_folder_spec().map(|spec| {
+            let is_app_group = spec.kind == FolderKind::AppGroup;
+            let is_dir_popover = spec.kind == FolderKind::Directory && spec.path.is_some();
+            PopoverInput {
+                folder_id: &spec.id,
+                item_count: self.popover_items.len(),
+                has_back_btn,
+                has_open_dir: is_dir_popover,
+                has_sort_toggle: is_dir_popover,
+                has_footer: is_dir_popover
+                    && !self.popover_loading
+                    && !self.popover_items.is_empty(),
+                has_manage_group: is_app_group,
+                has_launch_group: is_app_group && !self.popover_items.is_empty(),
+                has_filter_btn,
+                has_filter_bar,
+                row_indices,
+                scroll_offset: self.popover_scroll_offset,
+            }
         });
 
         let top_bar_active = self.top_bar != TopBarMode::Hidden;
         let pin_list_to_top = self.is_search_active() || self.is_editing_app_group();
         let rail_list_gap_dip = self.effective_rail_list_gap_dip();
 
-        self.layout = LayoutFrame::compute_with_gap(
+        self.layout = LayoutFrame::compute_with_density(
             self.width_dip,
             self.height_dip,
             self.side,
@@ -219,6 +330,7 @@ impl AppState {
             top_bar_active,
             pin_list_to_top,
             rail_list_gap_dip,
+            density,
         );
         self.layout
             .clamp_vertical_safe_insets(self.work_inset_top_dip, self.work_inset_bottom_dip);
@@ -227,6 +339,13 @@ impl AppState {
             .popover
             .as_ref()
             .map_or(0.0, |p| p.scroll_offset);
+        self.scroll_offset = self.scroll_offset.clamp(0.0, self.layout.max_scroll);
+        self.list_scroll.clamp_max(self.layout.max_scroll);
+        if let Some(p) = &self.layout.popover {
+            self.popover_scroll.clamp_max(p.max_scroll);
+        } else {
+            self.popover_scroll.snap_to(0.0, 0.0);
+        }
         if !self.scanning
             && !self.is_search_active()
             && !self.is_editing_app_group()
@@ -243,6 +362,7 @@ impl AppState {
                 rail_list_gap_dip,
             )
         });
+        self.sync_shortcut_help_layout();
         self.sync_list_scroll_cue_after_layout();
     }
 }

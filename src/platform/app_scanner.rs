@@ -1,8 +1,10 @@
 use crate::core::app_dedup::{deduplicate_entries, AppSource, DedupEntry};
-use crate::core::config::{expand_env_vars, AppConfig};
+use crate::core::config::AppConfig;
 use crate::core::icon_normalize::decode_png_to_premul_bgra;
 use crate::core::logger;
-use crate::core::model::{fnv1a64_hex, AppEntry, AppKind, DecodedIcon, LauncherSnapshot};
+use crate::core::model::{
+    app_entry_id, AppEntry, AppKind, CustomLaunchOptions, DecodedIcon, LauncherSnapshot,
+};
 use crate::core::pinyin_index;
 use crate::core::window_switch::normalize_exe_path_key;
 use crate::platform::icon_cache::{
@@ -24,7 +26,8 @@ use windows::Win32::UI::Shell::{
 mod sources;
 pub(super) use sources::resolve_shortcut_target;
 use sources::{
-    collect_start_menu_dirs, collect_uwp_items, shell_item_display_name, walk_lnk_files,
+    collect_custom_items, collect_start_menu_dirs, collect_uwp_items, shell_item_display_name,
+    walk_lnk_files,
 };
 
 #[cfg(windows)]
@@ -39,6 +42,7 @@ struct RawItem {
     target: String,
     kind: AppKind,
     is_custom: bool,
+    custom_launch: Option<CustomLaunchOptions>,
 }
 
 /// 在已初始化 STA COM 套间的后台线程中扫描应用并预解码图标像素；支持退出期协作式取消。
@@ -95,6 +99,7 @@ pub fn scan_apps_in_current_sta_cancellable(
                     target,
                     kind: AppKind::Shortcut,
                     is_custom: false,
+                    custom_launch: None,
                 });
             }
         }
@@ -107,38 +112,7 @@ pub fn scan_apps_in_current_sta_cancellable(
         collect_uwp_items(config, &mut raw_entries, shutdown);
     }
 
-    for custom in &config.custom_apps {
-        let expanded = expand_env_vars(&custom.path);
-        let is_shell_uri = expanded.to_ascii_lowercase().starts_with("shell:appsfolder\\");
-        let p = Path::new(&expanded);
-        if !is_shell_uri && !p.exists() {
-            continue;
-        }
-        let name = if custom.name.trim().is_empty() {
-            localized_display_name(&expanded).unwrap_or_else(|| {
-                p.file_stem()
-                    .or_else(|| p.file_name())
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            })
-        } else {
-            custom.name.trim().to_string()
-        };
-        if !name.is_empty() {
-            let kind = if is_shell_uri {
-                AppKind::Uwp
-            } else {
-                classify_path(p)
-            };
-            raw_entries.push(RawItem {
-                source: AppSource::Custom,
-                name,
-                target: expanded,
-                kind,
-                is_custom: true,
-            });
-        }
-    }
+    collect_custom_items(config, &mut raw_entries);
 
     let mut candidates: Vec<DedupEntry<RawItem>> = Vec::with_capacity(raw_entries.len());
     for raw in raw_entries {
@@ -159,12 +133,15 @@ pub fn scan_apps_in_current_sta_cancellable(
         }
 
         let is_uwp = raw.kind == AppKind::Uwp;
-        let (resolved_target, resolved_args) =
+        let (resolved_target, mut resolved_args) =
             if !is_uwp && raw.target.to_ascii_lowercase().ends_with(".lnk") {
                 resolve_shortcut_target(&raw.target)
             } else {
                 (None, None)
             };
+        if let Some(custom_args) = raw.custom_launch.as_ref().and_then(|o| o.args.as_ref()) {
+            resolved_args = Some(custom_args.clone());
+        }
 
         candidates.push(DedupEntry {
             source: raw.source,
@@ -180,6 +157,7 @@ pub fn scan_apps_in_current_sta_cancellable(
     let deduped = deduplicate_entries(candidates);
     let mut apps = Vec::with_capacity(deduped.len());
     let mut switch_exe_keys = HashMap::new();
+    let mut custom_launch_options = HashMap::new();
     let mut stats = IconCacheStats::default();
     let mut uwp_count = 0usize;
 
@@ -228,8 +206,18 @@ pub fn scan_apps_in_current_sta_cancellable(
             uwp_count += 1;
         }
 
-        let id = fnv1a64_hex(&raw.target);
-        if raw.kind != AppKind::Uwp && !Path::new(&raw.target).is_dir() {
+        let custom_args = raw.custom_launch.as_ref().and_then(|o| o.args.as_deref());
+        let has_custom_args = custom_args.is_some();
+        let custom_run_as_admin = raw.custom_launch.as_ref().is_some_and(|o| o.run_as_admin);
+        let id = app_entry_id(&raw.target, custom_args);
+        if let Some(opts) = raw.custom_launch {
+            custom_launch_options.insert(id.clone(), opts);
+        }
+        if raw.kind != AppKind::Uwp
+            && !has_custom_args
+            && !custom_run_as_admin
+            && !Path::new(&raw.target).is_dir()
+        {
             let exe_key = normalize_exe_path_key(&raw.target).or_else(|| {
                 let is_lnk = raw.target.to_ascii_lowercase().ends_with(".lnk");
                 let no_args = entry.resolved_args.as_deref().is_none_or(|a| a.trim().is_empty());
@@ -280,6 +268,7 @@ pub fn scan_apps_in_current_sta_cancellable(
         groups,
         predecoded_icons: HashMap::new(),
         switch_exe_keys,
+        custom_launch_options,
         total_apps,
         uwp_count,
         icon_cache_hits: stats.cache_hits,
@@ -428,6 +417,7 @@ fn collect_desktop_items(dir: &Path, out: &mut Vec<RawItem>, shutdown: &AtomicBo
             target,
             kind: classify_path(&path),
             is_custom: false,
+            custom_launch: None,
         });
     }
 }

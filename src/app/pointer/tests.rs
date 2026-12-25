@@ -104,12 +104,19 @@ fn clicking_open_folder_collapses_and_suppresses_immediate_hover_reopen() {
 
     assert!(app.on_pointer_down(fx, fy));
     assert!(matches!(app.on_left_click(fx, fy), ClickOutcome::NeedFrame));
-    assert!(app.open_folder_id.is_none());
+    assert!(app.popover_anim.is_closing());
 
-    // 同位置移动不得立即重新挂起悬停定时器
+    // 同位置移动不得立即重新挂起悬停定时器（含退场动画期间）
     let (_, arm_same) = app.on_pointer_move(fx + 2.0, fy + 1.0, 100);
     assert!(!arm_same);
     assert!(app.pending_hover_folder.is_none());
+
+    // 退场动画完成后自动收口并请求窗口几何同步
+    for _ in 0..4 {
+        app.tick(0.05);
+    }
+    assert!(app.open_folder_id.is_none());
+    assert!(app.take_popover_geometry_sync_request());
 
     // 移出到空白区后再移回该文件夹行，才允许重新挂起
     let (_, arm_out) = app.on_pointer_move(fx + 10.0, 20.0, 150);
@@ -124,28 +131,33 @@ fn wheel_over_popover_scrolls_popover_without_bleeding_to_main_list() {
     let mut app = make_app_state();
     app.on_resize(620.0, 800.0);
     let _ = app.open_folder("dir1");
+    let req_id = app.popover_request_id();
     let many: Vec<crate::core::model::FolderItem> = (0..30)
         .map(|i| crate::core::model::FolderItem {
             name: format!("file_{i:02}.txt"),
             path: format!(r"C:\Docs\file_{i:02}.txt"),
             is_dir: false,
+            file_size: 0,
             modified_ts: 1000 - i as i64,
             icon_path: None,
         })
         .collect();
-    assert!(app.on_folder_items_ready("dir1", many));
+    assert!(app.on_folder_items_ready("dir1", req_id, many));
     let pop_rect = app.layout.popover.as_ref().expect("popover").panel_rect;
     assert!(app.layout.popover.as_ref().unwrap().max_scroll > 0.0);
 
-    // 光标位于弹出层内滚动：仅推进 popover_scroll_offset，不影响主列表 scroll_offset
+    // 光标位于弹出层内滚动：仅推进 popover_scroll，不影响主列表 scroll_offset
     app.cursor_dip = Some((pop_rect.x + 20.0, pop_rect.y + 60.0));
     assert!(app.on_wheel(-2.0));
+    assert!(app.popover_scroll.target() > 0.0);
+    assert!(app.tick(0.05));
     assert!(app.popover_scroll_offset > 0.0);
     assert_eq!(app.scroll_offset, 0.0);
 
-    // 关闭文件夹后重置滚动位置
+    // 关闭文件夹后重置滚动位置与目标值
     assert!(app.close_folder());
     assert_eq!(app.popover_scroll_offset, 0.0);
+    assert_eq!(app.popover_scroll.target(), 0.0);
 }
 
 #[test]
@@ -195,4 +207,381 @@ fn create_app_group_top_bar_captures_input_and_preserves_initial_app() {
     assert_eq!(name, "办公");
     assert_eq!(initial.as_deref(), Some("Alpha"));
     assert!(!app.is_creating_app_group());
+}
+
+#[test]
+fn clicking_pin_button_toggles_pin_and_lifecycle_resets_panel_pinned() {
+    let mut app = make_app_state();
+    let pin = app.layout.pin_icon_rect.expect("pin button rect");
+    assert_eq!(app.target_rect(&HitTarget::PinButton), Some(pin));
+
+    assert!(!app.on_pointer_down(pin.x + 12.0, pin.y + 12.0));
+    assert!(matches!(
+        app.on_left_click(pin.x + 12.0, pin.y + 12.0),
+        ClickOutcome::TogglePinPanel
+    ));
+
+    app.panel_pinned = true;
+    assert!(app.open_context_menu_at(200.0, 20.0));
+    assert!(matches!(
+        app.context_menu.as_ref().map(|m| &m.target),
+        Some(crate::core::context_menu::ContextMenuTarget::Blank {
+            panel_pinned: true,
+            ..
+        })
+    ));
+
+    app.on_hide();
+    assert!(!app.panel_pinned);
+
+    app.on_show();
+    app.panel_pinned = true;
+    app.on_show();
+    assert!(!app.panel_pinned);
+
+    app.panel_pinned = true;
+    app.enter_ambient("09:30".to_string(), "12月25日  星期五".to_string());
+    assert!(!app.panel_pinned);
+}
+
+#[test]
+fn middle_click_launch_resolves_apps_dirs_and_popovers_while_blocking_modal_states() {
+    let mut app = make_app_state();
+    app.snapshot
+        .groups
+        .insert("A".to_string(), app.snapshot.favorites.clone());
+    app.snapshot.folders.push(FolderSpec {
+        id: "grp1".to_string(),
+        name: "Work".to_string(),
+        kind: FolderKind::AppGroup,
+        path: None,
+        app_names: vec!["Alpha".to_string()],
+        max_items: 15,
+        sort_by: FolderSort::Name,
+    });
+    app.rebuild_layout();
+
+    let app_row = app
+        .layout
+        .rows
+        .iter()
+        .find(|r| !r.is_folder && r.id == "app1")
+        .expect("app row")
+        .rect;
+    let dir_row = app
+        .layout
+        .rows
+        .iter()
+        .find(|r| r.is_folder && r.id == "dir1")
+        .expect("dir row")
+        .rect;
+    let grp_row = app
+        .layout
+        .rows
+        .iter()
+        .find(|r| r.is_folder && r.id == "grp1")
+        .expect("group row")
+        .rect;
+
+    assert_eq!(
+        app.resolve_middle_click_launch(app_row.x + 16.0, app_row.y + 16.0),
+        Some((r"C:\Apps\Alpha.exe".to_string(), Some("app1".to_string())))
+    );
+    assert_eq!(
+        app.resolve_middle_click_launch(dir_row.x + 16.0, dir_row.y + 16.0),
+        Some((r"C:\Docs".to_string(), None))
+    );
+    assert_eq!(
+        app.resolve_middle_click_launch(grp_row.x + 16.0, grp_row.y + 16.0),
+        None
+    );
+
+    // 目录弹出层：普通文件与子目录均可中键直启；退场关闭动画中返回 None
+    app.on_resize(620.0, 800.0);
+    let _ = app.open_folder("dir1");
+    let req_id = app.popover_request_id();
+    assert!(app.on_folder_items_ready(
+        "dir1",
+        req_id,
+        vec![
+            crate::core::model::FolderItem {
+                name: "notes.txt".to_string(),
+                path: r"C:\Docs\notes.txt".to_string(),
+                is_dir: false,
+                file_size: 0,
+                modified_ts: 100,
+                icon_path: None,
+            },
+            crate::core::model::FolderItem {
+                name: "Sub".to_string(),
+                path: r"C:\Docs\Sub".to_string(),
+                is_dir: true,
+                file_size: 0,
+                modified_ts: 90,
+                icon_path: None,
+            },
+        ],
+    ));
+    let p_rows = app.layout.popover.as_ref().expect("dir popover").rows.clone();
+    assert_eq!(
+        app.resolve_middle_click_launch(p_rows[0].rect.x + 12.0, p_rows[0].rect.y + 12.0),
+        Some((r"C:\Docs\notes.txt".to_string(), None))
+    );
+    assert_eq!(
+        app.resolve_middle_click_launch(p_rows[1].rect.x + 12.0, p_rows[1].rect.y + 12.0),
+        Some((r"C:\Docs\Sub".to_string(), None))
+    );
+
+    app.begin_close_folder();
+    assert!(app.popover_anim.is_closing());
+    assert_eq!(
+        app.resolve_middle_click_launch(app_row.x + 16.0, app_row.y + 16.0),
+        None
+    );
+    assert!(app.close_folder());
+
+    // 虚拟应用分组弹出层：命中成员时反查精确 app_id
+    let _ = app.open_folder("grp1");
+    let g_row0 = app.layout.popover.as_ref().expect("group popover").rows[0].rect;
+    assert_eq!(
+        app.resolve_middle_click_launch(g_row0.x + 12.0, g_row0.y + 12.0),
+        Some((r"C:\Apps\Alpha.exe".to_string(), Some("app1".to_string())))
+    );
+    assert!(app.close_folder());
+
+    // 右键菜单、欢迎引导、分组勾选态必须屏蔽中键直启
+    let app_row = app
+        .layout
+        .rows
+        .iter()
+        .find(|r| !r.is_folder && r.id == "app1")
+        .expect("app row")
+        .rect;
+    assert!(app.open_context_menu_at(200.0, 20.0));
+    assert_eq!(
+        app.resolve_middle_click_launch(app_row.x + 16.0, app_row.y + 16.0),
+        None
+    );
+    assert!(app.close_context_menu());
+
+    app.show_onboarding();
+    assert_eq!(
+        app.resolve_middle_click_launch(app_row.x + 16.0, app_row.y + 16.0),
+        None
+    );
+    assert!(app.dismiss_onboarding());
+
+    app.enter_group_picker("grp1".to_string(), "Work".to_string());
+    assert!(app.is_editing_app_group());
+    let picker_row = app.layout.rows[0].rect;
+    assert_eq!(
+        app.resolve_middle_click_launch(picker_row.x + 16.0, picker_row.y + 16.0),
+        None
+    );
+}
+
+#[test]
+fn app_group_popover_launch_button_activates_via_pointer_and_keyboard_and_hides_when_empty() {
+    let mut app = make_app_state();
+    app.snapshot
+        .groups
+        .insert("A".to_string(), app.snapshot.favorites.clone());
+    app.snapshot.folders.push(FolderSpec {
+        id: "grp_nonempty".to_string(),
+        name: "Dev".to_string(),
+        kind: FolderKind::AppGroup,
+        path: None,
+        app_names: vec!["Alpha".to_string()],
+        max_items: 15,
+        sort_by: FolderSort::Modified,
+    });
+    app.snapshot.folders.push(FolderSpec {
+        id: "grp_empty".to_string(),
+        name: "Empty".to_string(),
+        kind: FolderKind::AppGroup,
+        path: None,
+        app_names: Vec::new(),
+        max_items: 15,
+        sort_by: FolderSort::Modified,
+    });
+    app.on_resize(620.0, 800.0);
+
+    // 非空分组弹出层：出现「齐发」按钮，点击与键盘导航均可触发 LaunchAppGroup
+    let _ = app.open_folder("grp_nonempty");
+    let launch_btn = app
+        .layout
+        .popover
+        .as_ref()
+        .and_then(|p| p.launch_group_btn)
+        .expect("non-empty group launch button");
+    assert_eq!(
+        app.target_rect(&HitTarget::PopoverLaunchGroupButton),
+        Some(launch_btn)
+    );
+    assert!(app.on_pointer_down(launch_btn.x + 12.0, launch_btn.y + 12.0));
+    assert!(matches!(
+        app.on_left_click(launch_btn.x + 12.0, launch_btn.y + 12.0),
+        ClickOutcome::LaunchAppGroup(ref id) if id == "grp_nonempty"
+    ));
+
+    // 键盘焦点顺序：default_popover_keyboard_focus 落到齐发，Down -> 管理 -> 第 0 项
+    app.keyboard_focus = Some(app.default_popover_keyboard_focus());
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverLaunchGroupButton));
+    assert!(matches!(
+        app.on_keyboard_activate(),
+        ClickOutcome::LaunchAppGroup(ref id) if id == "grp_nonempty"
+    ));
+    assert!(app.on_keyboard_move_vertical(1));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverManageGroupButton));
+    assert!(app.on_keyboard_move_vertical(1));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverFileRow(0)));
+
+    // 退场关闭动画中屏蔽齐发按钮激活
+    app.begin_close_folder();
+    assert!(app.popover_anim.is_closing());
+    assert!(matches!(
+        app.on_left_click(launch_btn.x + 12.0, launch_btn.y + 12.0),
+        ClickOutcome::None
+    ));
+    assert!(app.close_folder());
+
+    // 空分组弹出层：不生成 launch_group_btn，默认焦点回退到管理按钮
+    let _ = app.open_folder("grp_empty");
+    assert!(app
+        .layout
+        .popover
+        .as_ref()
+        .and_then(|p| p.launch_group_btn)
+        .is_none());
+    assert_eq!(
+        app.default_popover_keyboard_focus(),
+        HitTarget::PopoverManageGroupButton
+    );
+}
+
+#[test]
+fn custom_args_editor_popover_sort_toggle_footer_item_and_context_menu_work() {
+    let mut app = make_app_state();
+    let exe = r"C:\Apps\Alpha.exe";
+    let custom_id = crate::core::model::app_entry_id(exe, Some("--work"));
+    app.config.custom_apps.push(crate::core::config::CustomAppConfig {
+        name: "Alpha".to_string(),
+        path: exe.to_string(),
+        args: Some("--work".to_string()),
+        working_dir: Some(r"D:\Work".to_string()),
+        run_as_admin: false,
+    });
+    app.snapshot.favorites[0].id = custom_id.clone();
+    app.snapshot.favorites[0].is_custom = true;
+    app.on_snapshot(app.snapshot.clone());
+    app.on_show();
+
+    // 右键菜单为带工作目录的自定义应用填入 has_working_dir = true
+    let app_row = app
+        .layout
+        .rows
+        .iter()
+        .find(|r| !r.is_folder && r.id == custom_id)
+        .expect("custom app row")
+        .rect;
+    assert!(app.open_context_menu_at(app_row.x + 12.0, app_row.y + 12.0));
+    assert!(matches!(
+        app.context_menu.as_ref().map(|m| &m.target),
+        Some(crate::core::context_menu::ContextMenuTarget::App {
+            is_custom: true,
+            has_working_dir: true,
+            ..
+        })
+    ));
+    assert!(app.close_context_menu());
+
+    // 启动参数顶栏编辑器：预填、输入、提交与清空
+    app.enter_custom_args_editor(0, "Alpha".to_string(), Some("--work"));
+    assert!(app.is_editing_custom_args());
+    assert!(app.needs_interactive_top_bar());
+    assert_eq!(app.active_editor().map(|e| e.text()), Some("--work"));
+    assert!(app.on_custom_args_char(' '));
+    assert!(app.on_custom_args_char('-'));
+    assert!(app.on_custom_args_char('v'));
+    assert_eq!(
+        app.take_custom_args_submission(),
+        Some((0, "Alpha".to_string(), "--work -v".to_string()))
+    );
+    assert!(!app.is_editing_custom_args());
+
+    app.enter_custom_args_editor(0, "Alpha".to_string(), None);
+    assert_eq!(
+        app.take_custom_args_submission(),
+        Some((0, "Alpha".to_string(), String::new()))
+    );
+
+    // 真实目录弹出层：排序切换按钮、底部详情微条与键盘导航
+    app.on_resize(620.0, 800.0);
+    let _ = app.open_folder("dir1");
+    let req_id = app.popover_request_id();
+    assert!(app.on_folder_items_ready(
+        "dir1",
+        req_id,
+        vec![
+            crate::core::model::FolderItem {
+                name: "readme.md".to_string(),
+                path: r"C:\Docs\readme.md".to_string(),
+                is_dir: false,
+                file_size: 2048,
+                modified_ts: 1_776_000_000,
+                icon_path: None,
+            },
+            crate::core::model::FolderItem {
+                name: "Sub".to_string(),
+                path: r"C:\Docs\Sub".to_string(),
+                is_dir: true,
+                file_size: 0,
+                modified_ts: 1_775_999_000,
+                icon_path: None,
+            },
+        ],
+    ));
+    let pop = app.layout.popover.as_ref().expect("dir popover");
+    let sort_btn = pop.sort_toggle_btn.expect("sort toggle button");
+    assert!(pop.footer_rect.is_some());
+    assert_eq!(
+        app.target_rect(&HitTarget::PopoverSortToggleButton),
+        Some(sort_btn)
+    );
+    assert!(app.on_pointer_down(sort_btn.x + 12.0, sort_btn.y + 12.0));
+    assert!(matches!(
+        app.on_left_click(sort_btn.x + 12.0, sort_btn.y + 12.0),
+        ClickOutcome::TogglePopoverSort
+    ));
+
+    // 无悬停无聚焦时不显示详情；聚焦行或悬停行时正确返回对应条目（悬停优先）
+    app.hover = HitTarget::None;
+    app.keyboard_focus = None;
+    assert!(app.hovered_or_focused_popover_item().is_none());
+    app.keyboard_focus = Some(HitTarget::PopoverSortToggleButton);
+    assert!(matches!(
+        app.on_keyboard_activate(),
+        ClickOutcome::TogglePopoverSort
+    ));
+    assert!(app.on_keyboard_move_vertical(1));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverOpenDirButton));
+    assert!(app.on_keyboard_move_vertical(1));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverFileRow(0)));
+    assert_eq!(
+        app.hovered_or_focused_popover_item().map(|i| i.name.as_str()),
+        Some("readme.md")
+    );
+    app.hover = HitTarget::PopoverFileRow(1);
+    assert_eq!(
+        app.hovered_or_focused_popover_item().map(|i| i.name.as_str()),
+        Some("Sub")
+    );
+
+    // 退场关闭动画期间屏蔽排序按钮点击
+    app.begin_close_folder();
+    assert!(app.popover_anim.is_closing());
+    assert!(matches!(
+        app.on_left_click(sort_btn.x + 12.0, sort_btn.y + 12.0),
+        ClickOutcome::None
+    ));
 }

@@ -292,18 +292,21 @@ mod tests {
         assert!(!app.take_list_scroll_cue_arm_request());
         assert!(app.tick(0.05));
         assert!(app.list_scroll_cue_alpha() > 0.5);
-        assert!(!app.tick(0.05));
+        assert!(app.tick(0.05));
         assert!(app.take_list_scroll_cue_arm_request());
         assert_eq!(app.list_scroll_cue.phase(), ListScrollCuePhase::Holding);
         assert!((app.list_scroll_cue_alpha() - 1.0).abs() < 1e-4);
-        // Holding 期主循环返回 false，仅依赖一次性定时器唤醒淡出
+        settle(&mut app);
+        let _ = app.take_list_scroll_cue_arm_request();
+        // 平滑滚动收敛后的 Holding 期主循环返回 false，仅依赖一次性定时器唤醒淡出
         assert!(!app.tick(0.016));
         assert!(!app.tick(0.5));
 
         let before = app.scroll_offset;
         assert!(app.on_wheel(-1.0));
-        assert!(app.scroll_offset > before);
         assert!(app.take_list_scroll_cue_arm_request());
+        settle(&mut app);
+        assert!(app.scroll_offset > before);
         assert!(!app.tick(0.25));
         assert!(app.begin_list_scroll_cue_fade_out());
         assert!(app.tick(0.125));
@@ -336,9 +339,10 @@ mod tests {
         let mut app = make_app(360.0, 800.0, 30);
         settle(&mut app);
         assert!(app.on_keyboard_move_vertical(-1));
-        assert!(app.scroll_offset > 0.5);
+        assert!(app.list_scroll.target() > 0.5);
         assert_eq!(app.list_scroll_cue.phase(), ListScrollCuePhase::FadeIn);
         assert!(app.tick(0.05));
+        assert!(app.scroll_offset > 0.5);
         assert!(app.list_scroll_cue_alpha() > 0.5);
 
         let mut search_app = make_app(360.0, 800.0, 30);
@@ -347,9 +351,10 @@ mod tests {
         assert!(search_app.on_search_char('a'));
         assert_eq!(search_app.list_scroll_cue.phase(), ListScrollCuePhase::Hidden);
         assert!(search_app.on_keyboard_home_end(true));
-        assert!(search_app.scroll_offset > 0.5);
+        assert!(search_app.list_scroll.target() > 0.5);
         assert_eq!(search_app.list_scroll_cue.phase(), ListScrollCuePhase::FadeIn);
         assert!(search_app.tick(0.05));
+        assert!(search_app.scroll_offset > 0.5);
         assert!(search_app.list_scroll_cue_alpha() > 0.5);
     }
 
@@ -371,16 +376,18 @@ mod tests {
         app.glass_style.reduce_motion = true;
         assert!(app.layout.max_scroll > 0.5);
         let _ = app.open_folder("dir1");
+        let req_id = app.popover_request_id();
         let items: Vec<FolderItem> = (0..30)
             .map(|i| FolderItem {
                 name: format!("file_{i:02}.txt"),
                 path: format!(r"C:\Docs\file_{i:02}.txt"),
                 is_dir: false,
+                file_size: 0,
                 modified_ts: 1000 - i as i64,
                 icon_path: None,
             })
             .collect();
-        assert!(app.on_folder_items_ready("dir1", items));
+        assert!(app.on_folder_items_ready("dir1", req_id, items));
         let pop_rect = app.layout.popover.as_ref().expect("popover").panel_rect;
         assert!(app.layout.popover.as_ref().unwrap().max_scroll > 0.0);
         assert!(app.layout.max_scroll > 0.5);

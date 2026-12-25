@@ -21,6 +21,8 @@ pub struct WatcherShared {
     pub temp_pause_until: Option<Instant>,
     /// 模态系统弹窗/菜单（托盘菜单、原生右键、文件选择器）期间完全暂停收起检测。
     pub pause_auto_hide: bool,
+    /// 用户显式钉住面板（防自动收起与外部点击），与 `pause_auto_hide` 严格正交互不覆盖。
+    pub panel_pinned: bool,
     /// 仅在面板内存在活跃拖拽排序时置 `true`，供 30Hz 轮询检测无焦点态下的 `Esc` 取消按键。
     pub drag_active: bool,
     /// 自绘右键菜单展开期间暂停离开倒计时，但面板外点击仍可立即收起。
@@ -60,6 +62,7 @@ impl EdgeWatcherHandle {
             paused: false,
             temp_pause_until: None,
             pause_auto_hide: false,
+            panel_pinned: false,
             drag_active: false,
             pause_leave_timer: false,
             wait_for_entry: false,
@@ -101,6 +104,7 @@ impl EdgeWatcherHandle {
                 }
             }
             if !expanded {
+                g.panel_pinned = false;
                 g.wait_for_entry = false;
                 g.pause_leave_timer = false;
                 g.ignore_outside_click_until = None;
@@ -174,6 +178,41 @@ impl EdgeWatcherHandle {
 
     pub fn is_pause_auto_hide(&self) -> bool {
         self.shared.lock().map(|g| g.pause_auto_hide).unwrap_or(false)
+    }
+
+    pub fn set_panel_pinned(&self, pinned: bool) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.panel_pinned = pinned;
+        }
+    }
+
+    #[cfg(test)]
+    fn new_for_test() -> Self {
+        let config = AppConfig::default();
+        let effective_allows_backdrop = config.resolved_glass_density().allows_backdrop_capture();
+        Self {
+            shared: Arc::new(Mutex::new(WatcherShared {
+                is_expanded: false,
+                paused: false,
+                temp_pause_until: None,
+                pause_auto_hide: false,
+                panel_pinned: false,
+                drag_active: false,
+                pause_leave_timer: false,
+                wait_for_entry: false,
+                ignore_outside_click_until: None,
+                interactive_rect_px: (0, 0, 0, 0),
+                interactive_hit_rects_px: Vec::new(),
+                cooldown_until: None,
+                self_saved_cfg_mtime: None,
+                config,
+                monitors: Vec::new(),
+                effective_allows_backdrop,
+                last_foreground_exe: None,
+                stop: false,
+            })),
+            join: None,
+        }
     }
 
     pub fn set_drag_active(&self, active: bool) {

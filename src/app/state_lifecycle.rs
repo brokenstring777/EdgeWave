@@ -5,9 +5,11 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
 use crate::core::model::{fnv1a64_hex, LauncherSnapshot, RectF};
+use crate::core::popover_nav::PopoverNavStack;
 use crate::core::power_mode::{self, SystemPowerSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle, MotionKind};
 use crate::core::recent_launches::RecentLaunches;
+use crate::core::smooth_motion::{PopoverAnim, SmoothScroll};
 use crate::core::text_edit::SingleLineEditor;
 use crate::core::toast::{compute_toast_rect_with_gap, ToastState};
 use crate::core::wave_physics::{EntranceAnim, WavePhysics, RAIL_COUNT, RAIL_LABELS};
@@ -58,12 +60,14 @@ impl AppState {
             search_selected: 0,
             search_results: Vec::new(),
             search_folder_results: Vec::new(),
+            search_highlights: HashMap::new(),
             recent_launches: RecentLaunches::default(),
             wave,
             entrance: EntranceAnim::new(),
             side,
             is_expanded: false,
             is_ambient: false,
+            panel_pinned: false,
             ambient_time: String::new(),
             ambient_date: String::new(),
             active_slot: 0,
@@ -76,9 +80,16 @@ impl AppState {
             work_inset_top_dip: 0.0,
             work_inset_bottom_dip: 0.0,
             open_folder_id: None,
+            popover_nav: PopoverNavStack::new(),
+            popover_request_id: 0,
+            popover_pending_restore_scroll: None,
             popover_items: Vec::new(),
             popover_loading: false,
             popover_scroll_offset: 0.0,
+            popover_filter_active: false,
+            popover_filter_editor: SingleLineEditor::new(SEARCH_MAX_CHARS),
+            popover_filtered_indices: Vec::new(),
+            popover_filter_highlights: HashMap::new(),
             pending_hover_folder: None,
             suppressed_hover_folder: None,
             context_menu: None,
@@ -87,19 +98,10 @@ impl AppState {
             onboarding_active: false,
             onboarding_layout: None,
             onboarding_btn_hovered: false,
+            shortcut_help_layout: None,
             layout: LayoutFrame::compute(
-                width_dip,
-                height_dip,
-                side,
-                0,
-                false,
-                0.0,
-                &[],
-                &[],
-                0.0,
-                None,
-                false,
-                false,
+                width_dip, height_dip, side, 0, false, 0.0,
+                &[], &[], 0.0, None, false, false,
             ),
             glass_style,
             system_reduce_motion: false,
@@ -107,6 +109,7 @@ impl AppState {
             power_tier,
             rail_tab_motion,
             row_motions: HashMap::new(),
+            popover_launch_btn_motion: GlassMotion::new(MotionKind::Button),
             popover_btn_motion: GlassMotion::new(MotionKind::Button),
             popover_row_motions: HashMap::new(),
             pressed_target: None,
@@ -120,6 +123,11 @@ impl AppState {
             rail_bubble_render_pending: false,
             list_scroll_cue_arm_requested: false,
             list_scroll_cue_cancel_requested: false,
+            list_scroll: SmoothScroll::new(),
+            popover_scroll: SmoothScroll::new(),
+            popover_anim: PopoverAnim::new(),
+            popover_geometry_sync_requested: false,
+            motion_render_pending: false,
         };
         state.rebuild_layout();
         state
@@ -310,22 +318,21 @@ impl AppState {
         normalize_exe_path_key(target).is_some_and(|key| self.running_exe_keys.contains(&key))
     }
 
-    pub fn on_show(&mut self) {
-        self.is_expanded = true;
-        self.is_ambient = false;
+    fn reset_panel_transient_state(&mut self) {
+        self.panel_pinned = false;
         self.active_slot = 0;
-        self.scroll_offset = 0.0;
+        self.reset_smooth_motion();
         self.hover = HitTarget::None;
         self.cursor_dip = None;
         self.context_menu = None;
+        self.shortcut_help_layout = None;
         self.toast = None;
         self.toast_entered_hold = false;
         self.top_bar = TopBarMode::Hidden;
         self.search_entered_from_peek = false;
         self.search_editor.clear();
         self.search_selected = 0;
-        self.search_results.clear();
-        self.search_folder_results.clear();
+        self.clear_search_buffers();
         self.suppressed_hover_folder = None;
         self.pressed_target = None;
         self.press_origin_dip = None;
@@ -333,6 +340,12 @@ impl AppState {
         self.drag.clear();
         self.suppress_next_left_click = false;
         self.keyboard_focus = None;
+    }
+
+    pub fn on_show(&mut self) {
+        self.is_expanded = true;
+        self.is_ambient = false;
+        self.reset_panel_transient_state();
         self.reset_micro_ui_on_show();
         self.rail_tab_motion.snap_position(0.0, 1.0);
         self.close_folder();
@@ -347,27 +360,8 @@ impl AppState {
     pub fn on_hide(&mut self) {
         self.is_expanded = false;
         self.is_ambient = false;
-        self.active_slot = 0;
-        self.scroll_offset = 0.0;
-        self.hover = HitTarget::None;
-        self.cursor_dip = None;
-        self.context_menu = None;
-        self.toast = None;
-        self.toast_entered_hold = false;
+        self.reset_panel_transient_state();
         self.onboarding_btn_hovered = false;
-        self.top_bar = TopBarMode::Hidden;
-        self.search_entered_from_peek = false;
-        self.search_editor.clear();
-        self.search_selected = 0;
-        self.search_results.clear();
-        self.search_folder_results.clear();
-        self.suppressed_hover_folder = None;
-        self.pressed_target = None;
-        self.press_origin_dip = None;
-        self.press_dragged_out = false;
-        self.drag.clear();
-        self.suppress_next_left_click = false;
-        self.keyboard_focus = None;
         self.reset_micro_ui_on_hide();
         self.rail_tab_motion.snap_position(0.0, 1.0);
         self.row_motions.clear();
@@ -382,16 +376,19 @@ impl AppState {
     pub fn enter_ambient(&mut self, time_str: String, date_str: String) {
         self.is_expanded = false;
         self.is_ambient = true;
+        self.panel_pinned = false;
         self.ambient_time = time_str;
         self.ambient_date = date_str;
         self.active_slot = 0;
-        self.scroll_offset = 0.0;
+        self.reset_smooth_motion();
         self.hover = HitTarget::None;
         self.cursor_dip = None;
         self.context_menu = None;
+        self.shortcut_help_layout = None;
         self.toast = None;
         self.toast_entered_hold = false;
         self.search_editor.clear_ime_preedit();
+        self.search_highlights.clear();
         self.top_bar = TopBarMode::Hidden;
         self.clear_drag_state();
         self.reset_micro_ui_on_hide();
@@ -465,6 +462,7 @@ impl AppState {
         for m in self.row_motions.values_mut() {
             glass_moving |= m.tick(dt_sec, style);
         }
+        glass_moving |= self.popover_launch_btn_motion.tick(dt_sec, style);
         glass_moving |= self.popover_btn_motion.tick(dt_sec, style);
         for m in self.popover_row_motions.values_mut() {
             glass_moving |= m.tick(dt_sec, style);
@@ -483,11 +481,13 @@ impl AppState {
             }
         }
 
+        let motion_animating = self.tick_smooth_motion(dt_sec);
         let micro_ui_animating = self.tick_micro_ui(dt_sec);
 
         glass_moving
             || toast_animating
             || micro_ui_animating
+            || motion_animating
             || !(wave_done && self.entrance.is_settled())
     }
 }

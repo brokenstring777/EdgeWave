@@ -52,6 +52,31 @@ pub(super) fn scale_around(cx: f32, cy: f32, scale: f32) -> Matrix3x2 {
     }
 }
 
+/// 弹出层进出场组合变换（围绕 `(cx, cy)` 缩放并叠加水平位移 `slide_x`），
+/// 与 `core::smooth_motion::transform_rect_around` 逐像素严格等价。
+pub(super) fn popover_transform(cx: f32, cy: f32, scale: f32, slide_x: f32) -> Matrix3x2 {
+    Matrix3x2 {
+        M11: scale,
+        M12: 0.0,
+        M21: 0.0,
+        M22: scale,
+        M31: cx * (1.0 - scale) + slide_x,
+        M32: cy * (1.0 - scale),
+    }
+}
+
+/// Direct2D 行向量右乘组合（`p * (a * b) = (p * a) * b`），用于在弹出层外层变换内安全叠加子缩放。
+pub(super) fn mul_matrix3x2(a: Matrix3x2, b: Matrix3x2) -> Matrix3x2 {
+    Matrix3x2 {
+        M11: a.M11 * b.M11 + a.M12 * b.M21,
+        M12: a.M11 * b.M12 + a.M12 * b.M22,
+        M21: a.M21 * b.M11 + a.M22 * b.M21,
+        M22: a.M21 * b.M12 + a.M22 * b.M22,
+        M31: a.M31 * b.M11 + a.M32 * b.M21 + b.M31,
+        M32: a.M31 * b.M12 + a.M32 * b.M22 + b.M32,
+    }
+}
+
 pub(super) fn rect_center(r: D2D_RECT_F) -> (f32, f32) {
     ((r.left + r.right) * 0.5, (r.top + r.bottom) * 0.5)
 }
@@ -80,6 +105,26 @@ pub(super) fn shift_rect_xy(r: RectF, dx: f32, dy: f32) -> RectF {
         y: r.y + dy,
         w: r.w,
         h: r.h,
+    }
+}
+
+/// 主列表与壁纸欣赏态行胶囊参数 `(vertical_inset_dip, corner_radius_dip, search_bar_inset_dip)`，
+/// 供 `list_painter`、`ambient_painter` 与 `glass_lenses` 共用，保证 D2D 绘制与 D3D11 折射 100% 锁步。
+pub(super) fn list_row_pill_metrics(row_h: f32) -> (f32, f32, f32) {
+    if row_h < 39.0 {
+        (2.0, 11.0, 6.0)
+    } else {
+        (2.5, 13.0, 8.0)
+    }
+}
+
+/// 弹出层行胶囊参数 `(vertical_inset_dip, corner_radius_dip)`，
+/// 供 `popover_painter` 与 `glass_lenses` 共用，保证 D2D 绘制与 D3D11 折射 100% 锁步。
+pub(super) fn popover_row_pill_metrics(row_h: f32) -> (f32, f32) {
+    if row_h < 33.0 {
+        (1.5, 9.0)
+    } else {
+        (2.0, 10.0)
     }
 }
 
@@ -249,5 +294,69 @@ pub(super) fn shift_rect(r: D2D_RECT_F, dx: f32) -> D2D_RECT_F {
         top: r.top,
         right: r.right + dx,
         bottom: r.bottom,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::smooth_motion::transform_rect_around;
+
+    fn apply_matrix(m: Matrix3x2, x: f32, y: f32) -> (f32, f32) {
+        (
+            x * m.M11 + y * m.M21 + m.M31,
+            x * m.M12 + y * m.M22 + m.M32,
+        )
+    }
+
+    #[test]
+    fn popover_transform_matches_d3d_transform_rect_around_and_nested_icon_scale() {
+        let card = RectF {
+            x: 340.0,
+            y: 110.0,
+            w: 252.0,
+            h: 400.0,
+        };
+        let row = RectF {
+            x: 348.0,
+            y: 162.0,
+            w: 236.0,
+            h: 36.0,
+        };
+        let pcx = card.x + card.w * 0.5;
+        let pcy = card.y + card.h * 0.5;
+        let pop_scale = 0.962;
+        let slide_x = -5.25;
+
+        let d2d = popover_transform(pcx, pcy, pop_scale, slide_x);
+        let d3d = transform_rect_around(row, pcx, pcy, pop_scale, slide_x);
+
+        let (x0, y0) = apply_matrix(d2d, row.x, row.y);
+        let (x1, y1) = apply_matrix(d2d, row.x + row.w, row.y + row.h);
+        assert!((x0 - d3d.x).abs() < 1e-4);
+        assert!((y0 - d3d.y).abs() < 1e-4);
+        assert!(((x1 - x0) - d3d.w).abs() < 1e-4);
+        assert!(((y1 - y0) - d3d.h).abs() < 1e-4);
+
+        // 嵌套图标缩放：mul_matrix3x2(icon_scale, base) 等价于先局部缩放再应用弹出层外层矩阵
+        let (icx, icy) = (368.0, 180.0);
+        let icon_m = scale_around(icx, icy, 1.04);
+        let combined = mul_matrix3x2(icon_m, d2d);
+        let (px, py) = (357.0, 169.0);
+        let (mid_x, mid_y) = apply_matrix(icon_m, px, py);
+        let (seq_x, seq_y) = apply_matrix(d2d, mid_x, mid_y);
+        let (mul_x, mul_y) = apply_matrix(combined, px, py);
+        assert!((mul_x - seq_x).abs() < 1e-4);
+        assert!((mul_y - seq_y).abs() < 1e-4);
+    }
+
+    #[test]
+    fn pill_metrics_match_cozy_and_compact_row_heights() {
+        assert_eq!(list_row_pill_metrics(42.0), (2.5, 13.0, 8.0));
+        assert_eq!(list_row_pill_metrics(39.0), (2.5, 13.0, 8.0));
+        assert_eq!(list_row_pill_metrics(36.0), (2.0, 11.0, 6.0));
+        assert_eq!(popover_row_pill_metrics(36.0), (2.0, 10.0));
+        assert_eq!(popover_row_pill_metrics(33.0), (2.0, 10.0));
+        assert_eq!(popover_row_pill_metrics(30.0), (1.5, 9.0));
     }
 }

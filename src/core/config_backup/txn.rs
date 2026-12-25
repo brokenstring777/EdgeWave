@@ -17,12 +17,9 @@ pub struct ImportTransactionReceipt {
     pub live_config_path: PathBuf,
 }
 
-/// 默认导入前留底备份目录：`%APPDATA%\EdgeWave\backups\`。
+/// 默认导入前留底备份目录：标准模式为 `%APPDATA%\EdgeWave\backups\`，便携模式为 `./data/backups/`。
 pub fn pre_import_backup_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("EdgeWave").join("backups")
+    crate::core::paths::backups_dir()
 }
 
 fn append_suffix_path(path: &Path, suffix: &str) -> PathBuf {

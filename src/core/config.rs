@@ -1,4 +1,5 @@
 mod aliases;
+mod custom_apps;
 mod defaults;
 mod folders;
 mod icon_overrides;
@@ -16,7 +17,8 @@ pub use self::aliases::{
 pub use self::icon_overrides::{
     expand_custom_icon_path, validate_custom_icon_path,
 };
-pub use crate::core::ambient_clock::warn_invalid_ambient_clock_config;
+#[allow(unused_imports)]
+pub use crate::core::ambient_clock::{warn_invalid_ambient_clock_config, AmbientPosition};
 #[cfg(test)]
 pub use crate::core::ambient_clock::invalid_ambient_clock_config_warnings;
 #[allow(unused_imports)]
@@ -26,13 +28,14 @@ pub use self::defaults::{default_config_toml_for_lang, DEFAULT_CONFIG_TOML};
 pub use self::schema::{
     normalize_release_guard_ms, AppConfig, AppearanceConfig, CURRENT_CONFIG_VERSION,
     CustomAppConfig, DEFAULT_RELEASE_GUARD_MS, EdgeConfig, FavoritesConfig, FiltersConfig,
-    FolderConfig, MAX_RELEASE_GUARD_MS, OverrideEntry, SensitivityPreset, SourcePreset,
-    TriggerZonePreset,
+    FolderConfig, ListDensity, MAX_RELEASE_GUARD_MS, OverrideEntry, SensitivityPreset,
+    SourcePreset, TriggerZonePreset,
 };
 #[allow(unused_imports)]
 pub use self::validate::{
     find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
-    warn_invalid_glass_config, warn_invalid_language_config, warn_unknown_config_keys,
+    invalid_list_density_config_warnings, warn_invalid_glass_config, warn_invalid_language_config,
+    warn_invalid_list_density_config, warn_unknown_config_keys,
 };
 
 use crate::core::i18n::UiLang;
@@ -44,17 +47,11 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn config_path() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("EdgeWave").join("config.toml")
+    crate::core::paths::config_path()
 }
 
 pub fn icon_cache_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("EdgeWave").join("icon-cache")
+    crate::core::paths::icon_cache_dir()
 }
 
 fn append_suffix_path(path: &Path, suffix: &str) -> PathBuf {
@@ -100,6 +97,7 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
     })?;
     warn_invalid_glass_config(&cfg);
     warn_invalid_language_config(&cfg);
+    warn_invalid_list_density_config(&cfg);
     warn_invalid_ambient_clock_config(&cfg);
     Ok(cfg)
 }
@@ -158,6 +156,7 @@ pub fn load_or_create_at_with_stamp_for_lang(path: &Path, stamp: u64, lang: UiLa
                 warn_unknown_config_keys(&content);
                 warn_invalid_glass_config(&cfg);
                 warn_invalid_language_config(&cfg);
+                warn_invalid_list_density_config(&cfg);
                 warn_invalid_ambient_clock_config(&cfg);
                 cfg
             }

@@ -31,10 +31,14 @@ impl WindowHost {
                     }
                 }
                 AppEvent::AutoHideTriggered => {
-                    self.begin_hide_panel(0, false, true);
+                    if !self.app.panel_pinned {
+                        self.begin_hide_panel(0, false, true);
+                    }
                 }
                 AppEvent::OutsideClickTriggered => {
-                    self.begin_hide_panel(0, false, false);
+                    if !self.app.panel_pinned {
+                        self.begin_hide_panel(0, false, false);
+                    }
                 }
                 AppEvent::DragCancelRequested => {
                     let _ = self.cancel_active_drag_and_unlock();
@@ -52,6 +56,7 @@ impl WindowHost {
                     };
                     logger::set_diagnostic_enabled(new_cfg.diagnostic_logging);
                     let prev_side = self.app.side;
+                    let prev_ambient_pos = self.app.config.resolved_ambient_position();
                     let prev_width_dip = self.app.desired_panel_width_dip();
                     // 运行态有效抓屏资格（含省电降级），而非用户保存的玻璃档位。
                     let prev_allows_capture =
@@ -59,20 +64,24 @@ impl WindowHost {
                     let prev_power_tier = self.app.power_tier;
                     let new_side = PanelSide::from_config(&new_cfg.edge.side);
                     let side_changed = prev_side != new_side;
+                    let ambient_pos_changed =
+                        prev_ambient_pos != new_cfg.resolved_ambient_position();
                     let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
                     self.sync_running_apps_snapshot();
                     let new_allows_capture =
                         self.app.effective_glass_density().allows_backdrop_capture();
-                    let should_clear_backdrop = !new_allows_capture || side_changed;
+                    let ambient_moved = self.app.is_ambient && ambient_on && ambient_pos_changed;
+                    let should_clear_backdrop =
+                        !new_allows_capture || side_changed || ambient_moved;
                     if side_changed {
                         self.theme_stabilizer.reset_transient();
                         self.dynamic_poll_health = DynamicPollHealth::Normal;
                         self.last_live_theme_sample = None;
                     }
-                    let need_refresh_backdrop =
-                        new_allows_capture && (side_changed || !prev_allows_capture || !has_backdrop);
+                    let need_refresh_backdrop = new_allows_capture
+                        && (side_changed || ambient_moved || !prev_allows_capture || !has_backdrop);
                     let next_power_tier = self.app.power_tier;
                     if next_power_tier != prev_power_tier {
                         self.apply_power_tier_transition(prev_power_tier, next_power_tier);
@@ -105,7 +114,7 @@ impl WindowHost {
                     if self.app.is_visible() {
                         let width_changed =
                             (self.app.desired_panel_width_dip() - prev_width_dip).abs() > 1.0;
-                        if side_changed || width_changed {
+                        if side_changed || width_changed || ambient_moved {
                             self.sync_panel_geometry(false, None);
                         }
                         if need_refresh_backdrop {
@@ -122,8 +131,8 @@ impl WindowHost {
                         let cfg = self.app.config.clone();
                         self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
                     }
-                    if let Some(fid) = self.app.open_folder_id.clone() {
-                        self.open_folder_popover(&fid);
+                    if self.app.open_folder_id.is_some() {
+                        self.reload_current_popover();
                     }
                 }
                 AppEvent::WallpaperChanged => {
@@ -174,7 +183,7 @@ impl WindowHost {
                         self.bitmaps.invalidate_path(&path);
                     }
                     self.bitmaps.invalidate_failed_entries();
-                    self.bitmaps.upload_predecoded(self.device.context(), &predecoded);
+                    self.upload_or_defer_predecoded(predecoded, true);
                     self.app.on_snapshot(snap);
                     if self.app.is_expanded {
                         self.sync_running_apps_snapshot();
@@ -196,14 +205,19 @@ impl WindowHost {
                 }
                 AppEvent::FolderItemsReady {
                     folder_id,
+                    request_id,
                     items,
                     predecoded_icons,
                 } => {
-                    self.bitmaps
-                        .upload_predecoded(self.device.context(), &predecoded_icons);
-                    if self.app.on_folder_items_ready(&folder_id, items) && self.app.is_expanded {
-                        self.dirty = true;
-                        self.request_frame();
+                    if self
+                        .app
+                        .on_folder_items_ready(&folder_id, request_id, items)
+                    {
+                        self.upload_or_defer_predecoded(predecoded_icons, false);
+                        if self.app.is_expanded {
+                            self.dirty = true;
+                            self.request_frame();
+                        }
                     }
                 }
                 AppEvent::WallpaperThemeReady {

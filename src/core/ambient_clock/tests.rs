@@ -69,3 +69,32 @@ fn auto_format_follows_system_12h_preference() {
     assert_eq!(t_sys24, "21:30");
     assert_eq!(d_sys24, "12月24日  星期四");
 }
+
+#[test]
+fn ambient_position_parses_known_values_and_warns_safely_on_invalid() {
+    assert_eq!(AmbientPosition::default(), AmbientPosition::Edge);
+    assert_eq!(AmbientPosition::parse_known(""), Some(AmbientPosition::Edge));
+    assert_eq!(AmbientPosition::parse_known("   "), Some(AmbientPosition::Edge));
+    assert_eq!(AmbientPosition::parse_known("edge"), Some(AmbientPosition::Edge));
+    assert_eq!(AmbientPosition::parse_known(" CENTER "), Some(AmbientPosition::Center));
+    assert_eq!(AmbientPosition::parse_known("OpPoSiTe"), Some(AmbientPosition::Opposite));
+    assert_eq!(AmbientPosition::parse_known("top-left"), None);
+
+    assert_eq!(AmbientPosition::parse("center"), AmbientPosition::Center);
+    assert_eq!(AmbientPosition::parse("opposite"), AmbientPosition::Opposite);
+    assert_eq!(AmbientPosition::parse("bogus-pos"), AmbientPosition::Edge);
+    assert_eq!(AmbientPosition::Edge.as_config_str(), "edge");
+    assert_eq!(AmbientPosition::Center.as_config_str(), "center");
+    assert_eq!(AmbientPosition::Opposite.as_config_str(), "opposite");
+
+    let mut cfg = crate::core::config::AppConfig::default();
+    assert_eq!(cfg.resolved_ambient_position(), AmbientPosition::Edge);
+    assert!(invalid_ambient_clock_config_warnings(&cfg).is_empty());
+
+    cfg.appearance.ambient_position = "secret-bad-pos".to_string();
+    assert_eq!(cfg.resolved_ambient_position(), AmbientPosition::Edge);
+    let warns = invalid_ambient_clock_config_warnings(&cfg);
+    assert_eq!(warns.len(), 1);
+    assert!(warns[0].contains("ambient_position") && warns[0].contains("edge"));
+    assert!(!warns[0].contains("secret-bad-pos"));
+}

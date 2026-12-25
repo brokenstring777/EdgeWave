@@ -263,7 +263,7 @@ pub(super) fn watcher_loop(
             hover_start = None;
             trigger_sent_for_hover = false;
 
-            if snap.pause_auto_hide {
+            if should_suppress_expanded_auto_hide(snap.pause_auto_hide, snap.panel_pinned) {
                 leave_start = None;
                 hide_sent_for_leave = false;
                 continue;
@@ -342,6 +342,13 @@ pub(super) fn classify_expanded_pointer(
         in_panel_bounds,
         in_hit_region,
     }
+}
+
+pub(super) fn should_suppress_expanded_auto_hide(
+    pause_auto_hide: bool,
+    panel_pinned: bool,
+) -> bool {
+    pause_auto_hide || panel_pinned
 }
 
 pub(super) fn should_trigger_outside_click(

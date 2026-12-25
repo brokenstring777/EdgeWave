@@ -1,11 +1,13 @@
 use super::{WindowHost, TIMER_FOLDER_HOVER, TIMER_LIST_SCROLL_CUE, TIMER_TOAST_DISMISS};
 use crate::core::config::{AppConfig, SensitivityPreset, SourcePreset, TriggerZonePreset};
+use crate::core::context_menu::ContextMenuTarget;
 use crate::core::i18n;
 use crate::core::logger;
 use crate::core::micro_ui::LIST_SCROLL_CUE_HOLD_MS;
 use crate::core::model::{fnv1a64_hex, WorkerTask};
 use crate::core::toast::{TOAST_HEIGHT_DIP, TOAST_HOLD_MS};
 use crate::core::window_switch::should_try_switch_to_running;
+use crate::core::workspace_launch::WorkspaceStepOutcome;
 use crate::platform::{launcher, monitor, shell_menu, window_switch};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
@@ -23,35 +25,62 @@ impl WindowHost {
         }
     }
 
-    pub(super) fn launch_and_record(&mut self, target: &str, as_admin: bool) {
-        self.launch_and_record_ex(target, as_admin, false);
-    }
-
     pub(super) fn launch_and_record_ex(
         &mut self,
         target: &str,
         as_admin: bool,
         force_new_instance: bool,
     ) {
+        self.launch_app_and_record(target, None, as_admin, force_new_instance);
+    }
+
+    pub(super) fn launch_app_and_record(
+        &mut self,
+        target: &str,
+        app_id: Option<&str>,
+        as_admin: bool,
+        force_new_instance: bool,
+    ) {
+        let _ = self.launch_app_and_record_outcome(target, app_id, as_admin, force_new_instance);
+    }
+
+    pub(super) fn launch_app_and_record_outcome(
+        &mut self,
+        target: &str,
+        app_id: Option<&str>,
+        as_admin: bool,
+        force_new_instance: bool,
+    ) -> WorkspaceStepOutcome {
         let is_uwp = target.trim().to_ascii_lowercase().starts_with("shell:");
         let is_dir = !is_uwp && std::path::Path::new(target).is_dir();
-        let target_id = fnv1a64_hex(target);
+        let resolved_id = app_id
+            .map(str::to_string)
+            .unwrap_or_else(|| fnv1a64_hex(target));
+        let custom_opts = self
+            .app
+            .snapshot
+            .custom_launch_options
+            .get(&resolved_id)
+            .cloned();
+        let custom_args = custom_opts.as_ref().and_then(|o| o.args.as_deref());
+        let custom_working_dir = custom_opts.as_ref().and_then(|o| o.working_dir.as_deref());
+        let effective_admin = as_admin || custom_opts.as_ref().is_some_and(|o| o.run_as_admin);
         let cached_exe = self
             .app
             .snapshot
             .switch_exe_keys
-            .get(&target_id)
+            .get(&resolved_id)
             .map(String::as_str);
         let active_fg = (self.activatable_mode && !self.prev_foreground_hwnd.0.is_null())
             .then_some(self.prev_foreground_hwnd);
         let switched = should_try_switch_to_running(
             self.app.config.edge.switch_to_running,
-            as_admin,
+            effective_admin,
             force_new_instance,
             is_uwp,
             is_dir,
             target,
-            None,
+            custom_args,
         ) && window_switch::try_switch_to_running_window(
             target,
             cached_exe,
@@ -60,7 +89,22 @@ impl WindowHost {
             &mut self.app.window_cycle,
         );
 
-        if switched || launcher::launch_path(target, as_admin).is_ok() {
+        let outcome = if switched {
+            WorkspaceStepOutcome::Switched
+        } else if launcher::launch_path_with_options(
+            target,
+            custom_args,
+            custom_working_dir,
+            effective_admin,
+        )
+        .is_ok()
+        {
+            WorkspaceStepOutcome::Launched
+        } else {
+            WorkspaceStepOutcome::Failed
+        };
+
+        if outcome != WorkspaceStepOutcome::Failed {
             let now_ts = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
@@ -68,6 +112,67 @@ impl WindowHost {
             self.app.record_launch(target, now_ts);
             self.app.recent_launches.save();
         }
+        outcome
+    }
+
+    pub(super) fn set_panel_pinned(&mut self, pinned: bool, show_toast: bool) {
+        self.app.panel_pinned = pinned;
+        self.watcher.set_panel_pinned(pinned);
+        logger::info(&format!("切换面板钉住状态: panel_pinned={pinned}"));
+        if show_toast {
+            let t = i18n::texts(self.app.ui_lang);
+            self.show_toast(if pinned {
+                t.toast_panel_pinned
+            } else {
+                t.toast_panel_unpinned
+            });
+        }
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    pub(super) fn hide_panel_if_unpinned(&mut self, cooldown_ms: u64) {
+        if self.app.panel_pinned {
+            self.dirty = true;
+            self.request_frame();
+        } else {
+            self.hide_panel(cooldown_ms);
+        }
+    }
+
+    pub(super) fn launch_app_and_hide(
+        &mut self,
+        target: &str,
+        app_id: Option<&str>,
+        force_new_instance: bool,
+        restore_focus: bool,
+    ) {
+        self.launch_app_and_record(target, app_id, false, force_new_instance);
+        if self.app.panel_pinned {
+            self.dirty = true;
+            self.request_frame();
+            return;
+        }
+        let cooldown = self.app.config.edge.cooldown_after_launch_ms;
+        self.hide_panel_ex(cooldown, restore_focus);
+    }
+
+    pub(super) fn launch_context_target(
+        &mut self,
+        target: &ContextMenuTarget,
+        app_id: Option<&str>,
+        as_admin: bool,
+        force_new_instance: bool,
+        cooldown: u64,
+    ) {
+        let Some(path) = target.file_path() else {
+            return;
+        };
+        let resolved_id = app_id
+            .map(str::to_string)
+            .or_else(|| self.app.resolve_context_target_app_id(target));
+        self.launch_app_and_record(path, resolved_id.as_deref(), as_admin, force_new_instance);
+        self.hide_panel_if_unpinned(cooldown);
     }
 
     pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
@@ -188,9 +293,10 @@ impl WindowHost {
         if !self.app.is_expanded || self.app.is_ambient {
             return;
         }
-        let w = self
-            .text
-            .measure_text_width(text, &self.text.badge, TOAST_HEIGHT_DIP);
+        let Some(tc) = self.text.as_ref() else {
+            return;
+        };
+        let w = tc.measure_text_width(text, &tc.badge, TOAST_HEIGHT_DIP);
         self.cancel_toast_dismiss_timer();
         let entered_hold = self.app.show_toast(text, w);
         if entered_hold {
@@ -238,9 +344,54 @@ impl WindowHost {
         if let Some(task) = self.app.open_folder(folder_id) {
             self.worker.send(task);
         }
+        self.release_interactive_focus_if_idle();
         self.sync_panel_geometry(false, None);
         self.dirty = true;
         self.request_frame();
+    }
+
+    pub(super) fn drill_into_popover_dir(&mut self, name: String, path: String) {
+        self.cancel_folder_hover_timer();
+        if let Some(task) = self.app.drill_into_popover_dir(name, path) {
+            self.worker.send(task);
+            self.release_interactive_focus_if_idle();
+            self.dirty = true;
+            self.request_frame();
+        }
+    }
+
+    pub(super) fn navigate_popover_back(&mut self) {
+        self.cancel_folder_hover_timer();
+        if let Some(task) = self.app.navigate_popover_back() {
+            self.worker.send(task);
+            self.release_interactive_focus_if_idle();
+            self.dirty = true;
+            self.request_frame();
+        }
+    }
+
+    pub(super) fn reload_current_popover(&mut self) {
+        self.cancel_folder_hover_timer();
+        if let Some(task) = self.app.reload_current_popover() {
+            self.worker.send(task);
+        }
+        self.dirty = true;
+        self.request_frame();
+    }
+
+    pub(super) fn activate_popover_dir_entry(
+        &mut self,
+        name: String,
+        path: String,
+        open_external: bool,
+    ) {
+        if open_external {
+            self.launch_and_record_ex(&path, false, false);
+            let cooldown = self.app.config.edge.cooldown_after_launch_ms;
+            self.hide_panel_if_unpinned(cooldown);
+        } else {
+            self.drill_into_popover_dir(name, path);
+        }
     }
 
     pub(super) fn arm_folder_hover_timer(&self) {

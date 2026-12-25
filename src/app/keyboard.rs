@@ -1,10 +1,13 @@
 use super::{AppState, ClickOutcome};
-use crate::core::layout::{HitTarget, POPOVER_ROW_H_DIP, ROW_HEIGHT_DIP};
+use crate::core::layout::HitTarget;
 use crate::core::wave_physics::RAIL_COUNT;
 
 impl AppState {
     /// 键盘方向键 / Home / End 移动当前焦点行（支持主列表、弹出文件夹与壁纸欣赏态）。
     pub fn on_keyboard_move_vertical(&mut self, delta: isize) -> bool {
+        if self.is_popover_filter_active() {
+            return self.on_popover_filter_move_selection(delta);
+        }
         if self.is_search_active() || self.is_editing_app_group() {
             return self.on_search_move_selection(delta);
         }
@@ -13,12 +16,31 @@ impl AppState {
             return self.step_active_rail_slot(delta);
         }
         // 若焦点在弹出文件夹，先在打开按钮与文件行间切换
-        if let Some(pop) = &self.layout.popover {
+        if let Some(pop) = self
+            .layout
+            .popover
+            .as_ref()
+            .filter(|_| !self.popover_anim.is_closing())
+        {
             let mut targets: Vec<HitTarget> = Vec::new();
+            if pop.back_btn.is_some() {
+                targets.push(HitTarget::PopoverBackButton);
+            }
+            if pop.filter_btn.is_some() {
+                targets.push(HitTarget::PopoverFilterButton);
+            }
+            if pop.sort_toggle_btn.is_some() {
+                targets.push(HitTarget::PopoverSortToggleButton);
+            }
             if pop.open_dir_btn.is_some() {
                 targets.push(HitTarget::PopoverOpenDirButton);
-            } else if pop.manage_group_btn.is_some() {
-                targets.push(HitTarget::PopoverManageGroupButton);
+            } else {
+                if pop.launch_group_btn.is_some() {
+                    targets.push(HitTarget::PopoverLaunchGroupButton);
+                }
+                if pop.manage_group_btn.is_some() {
+                    targets.push(HitTarget::PopoverManageGroupButton);
+                }
             }
             for r in &pop.rows {
                 targets.push(HitTarget::PopoverFileRow(r.index));
@@ -27,7 +49,11 @@ impl AppState {
                 && matches!(
                     self.keyboard_focus,
                     Some(
-                        HitTarget::PopoverOpenDirButton
+                        HitTarget::PopoverBackButton
+                            | HitTarget::PopoverFilterButton
+                            | HitTarget::PopoverSortToggleButton
+                            | HitTarget::PopoverOpenDirButton
+                            | HitTarget::PopoverLaunchGroupButton
                             | HitTarget::PopoverManageGroupButton
                             | HitTarget::PopoverFileRow(_)
                     )
@@ -43,8 +69,13 @@ impl AppState {
                 self.keyboard_focus = Some(next_target.clone());
                 match next_target {
                     HitTarget::PopoverFileRow(row_idx) => self.ensure_popover_row_visible(row_idx),
-                    HitTarget::PopoverOpenDirButton | HitTarget::PopoverManageGroupButton => {
-                        self.popover_scroll_offset = 0.0
+                    HitTarget::PopoverBackButton
+                    | HitTarget::PopoverFilterButton
+                    | HitTarget::PopoverSortToggleButton
+                    | HitTarget::PopoverOpenDirButton
+                    | HitTarget::PopoverLaunchGroupButton
+                    | HitTarget::PopoverManageGroupButton => {
+                        let _ = self.scroll_popover_to_target(0.0);
                     }
                     _ => {}
                 }
@@ -116,11 +147,20 @@ impl AppState {
             }
             return true;
         }
-        if let Some(pop) = &self.layout.popover {
+        if let Some(pop) = self
+            .layout
+            .popover
+            .as_ref()
+            .filter(|_| !self.popover_anim.is_closing())
+        {
             if matches!(
                 self.keyboard_focus,
                 Some(
-                    HitTarget::PopoverOpenDirButton
+                    HitTarget::PopoverBackButton
+                        | HitTarget::PopoverFilterButton
+                        | HitTarget::PopoverSortToggleButton
+                        | HitTarget::PopoverOpenDirButton
+                        | HitTarget::PopoverLaunchGroupButton
                         | HitTarget::PopoverManageGroupButton
                         | HitTarget::PopoverFileRow(_)
                 )
@@ -173,11 +213,24 @@ impl AppState {
                 HitTarget::AppRow(first.id.clone())
             });
         }
-        if let Some(pop) = &self.layout.popover {
-            if pop.open_dir_btn.is_some() {
+        if let Some(pop) = self
+            .layout
+            .popover
+            .as_ref()
+            .filter(|_| !self.popover_anim.is_closing())
+        {
+            if pop.back_btn.is_some() {
+                zones.push(HitTarget::PopoverBackButton);
+            } else if pop.sort_toggle_btn.is_some() {
+                zones.push(HitTarget::PopoverSortToggleButton);
+            } else if pop.open_dir_btn.is_some() {
                 zones.push(HitTarget::PopoverOpenDirButton);
+            } else if pop.launch_group_btn.is_some() {
+                zones.push(HitTarget::PopoverLaunchGroupButton);
             } else if pop.manage_group_btn.is_some() {
                 zones.push(HitTarget::PopoverManageGroupButton);
+            } else if pop.filter_btn.is_some() {
+                zones.push(HitTarget::PopoverFilterButton);
             } else if let Some(r0) = pop.rows.first() {
                 zones.push(HitTarget::PopoverFileRow(r0.index));
             }
@@ -189,7 +242,11 @@ impl AppState {
             Some(HitTarget::RailSlot(_)) => Some(0),
             Some(HitTarget::AppRow(_) | HitTarget::FolderRow(_)) => Some(1),
             Some(
-                HitTarget::PopoverOpenDirButton
+                HitTarget::PopoverBackButton
+                | HitTarget::PopoverFilterButton
+                | HitTarget::PopoverSortToggleButton
+                | HitTarget::PopoverOpenDirButton
+                | HitTarget::PopoverLaunchGroupButton
                 | HitTarget::PopoverManageGroupButton
                 | HitTarget::PopoverFileRow(_),
             ) => Some(2),
@@ -225,7 +282,7 @@ impl AppState {
         }
         self.active_slot = next_slot;
         self.keyboard_focus = Some(HitTarget::RailSlot(next_slot));
-        self.scroll_offset = 0.0;
+        self.snap_main_scroll(0.0);
         self.cancel_list_scroll_cue();
         if next_slot != 0 {
             self.close_folder();
@@ -243,6 +300,9 @@ impl AppState {
 
     /// 回车 / 空格激活当前键盘焦点项并触发青音标准轻点脉冲。
     pub fn on_keyboard_activate(&mut self) -> ClickOutcome {
+        if self.is_popover_filter_active() {
+            return self.activate_popover_filter_selection();
+        }
         if self.is_editing_app_group() {
             return self
                 .selected_group_picker_app_name()
@@ -252,8 +312,8 @@ impl AppState {
             if let Some(fid) = self.selected_search_folder_id() {
                 return ClickOutcome::OpenFolder(fid);
             }
-            if let Some(target) = self.selected_search_target() {
-                return ClickOutcome::LaunchAndHide(target);
+            if let Some((app_id, target)) = self.selected_search_app_launch() {
+                return ClickOutcome::LaunchApp { app_id, target };
             }
             return ClickOutcome::None;
         }
@@ -267,6 +327,20 @@ impl AppState {
         self.activate_target(focus)
     }
 
+    /// 键盘展开文件夹或应用分组弹出层时的默认首焦点：非空分组优先聚焦「齐发」按钮。
+    pub fn default_popover_keyboard_focus(&self) -> HitTarget {
+        let Some(pop) = self.layout.popover.as_ref() else {
+            return HitTarget::PopoverOpenDirButton;
+        };
+        if pop.launch_group_btn.is_some() {
+            HitTarget::PopoverLaunchGroupButton
+        } else if pop.manage_group_btn.is_some() {
+            HitTarget::PopoverManageGroupButton
+        } else {
+            HitTarget::PopoverOpenDirButton
+        }
+    }
+
     pub(super) fn ensure_popover_row_visible(&mut self, row_idx: usize) {
         let Some(pop) = &self.layout.popover else {
             return;
@@ -274,13 +348,23 @@ impl AppState {
         if pop.max_scroll <= 0.0 {
             return;
         }
-        let viewport_h = (pop.list_clip_rect.h - 4.0).max(POPOVER_ROW_H_DIP);
-        let item_top = row_idx as f32 * POPOVER_ROW_H_DIP;
-        let item_bot = item_top + POPOVER_ROW_H_DIP;
-        if item_top < self.popover_scroll_offset {
-            self.popover_scroll_offset = item_top.clamp(0.0, pop.max_scroll);
-        } else if item_bot > self.popover_scroll_offset + viewport_h {
-            self.popover_scroll_offset = (item_bot - viewport_h).clamp(0.0, pop.max_scroll);
+        let Some(vis_idx) = pop.rows.iter().position(|r| r.index == row_idx) else {
+            return;
+        };
+        let row_h = pop.row_height_dip.max(1.0);
+        let viewport_h = (pop.list_clip_rect.h - 4.0).max(row_h);
+        let item_top = vis_idx as f32 * row_h;
+        let item_bot = item_top + row_h;
+        let cur_target = self.popover_scroll.target();
+        let next_target = if item_top < cur_target {
+            Some(item_top)
+        } else if item_bot > cur_target + viewport_h {
+            Some(item_bot - viewport_h)
+        } else {
+            None
+        };
+        if let Some(target) = next_target {
+            let _ = self.scroll_popover_to_target(target);
         }
     }
 
@@ -288,15 +372,18 @@ impl AppState {
         if self.layout.max_scroll <= 0.0 {
             return false;
         }
-        let before = self.scroll_offset;
-        let safe_h = (self.layout.list_clip_rect.h - 8.0).max(ROW_HEIGHT_DIP);
-        let item_top = row_idx as f32 * ROW_HEIGHT_DIP;
-        let item_bot = item_top + ROW_HEIGHT_DIP;
-        if item_top < self.scroll_offset {
-            self.scroll_offset = item_top;
-        } else if item_bot > self.scroll_offset + safe_h {
-            self.scroll_offset = (item_bot - safe_h).clamp(0.0, self.layout.max_scroll);
-        }
-        (self.scroll_offset - before).abs() > 0.5
+        let row_h = self.layout.row_height_dip.max(1.0);
+        let safe_h = (self.layout.list_clip_rect.h - 8.0).max(row_h);
+        let item_top = row_idx as f32 * row_h;
+        let item_bot = item_top + row_h;
+        let cur_target = self.list_scroll.target();
+        let next_target = if item_top < cur_target {
+            Some(item_top)
+        } else if item_bot > cur_target + safe_h {
+            Some(item_bot - safe_h)
+        } else {
+            None
+        };
+        next_target.is_some_and(|t| self.scroll_main_to_target(t))
     }
 }

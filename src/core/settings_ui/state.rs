@@ -9,10 +9,10 @@
 use super::activate::activate_control;
 pub use super::compare::{config_eq, needs_app_rescan, visual_config_diff};
 pub(super) use super::compare::clamp_scroll_value;
-use crate::core::ambient_clock::AmbientClockFormat;
+use crate::core::ambient_clock::{AmbientClockFormat, AmbientPosition};
 use crate::core::config::{
-    normalize_release_guard_ms, AppConfig, LiveBackdropIntervalPreset, SensitivityPreset,
-    SourcePreset, TriggerZonePreset,
+    normalize_release_guard_ms, AppConfig, ListDensity, LiveBackdropIntervalPreset,
+    SensitivityPreset, SourcePreset, TriggerZonePreset,
 };
 use crate::core::i18n::{LanguagePref, UiLang};
 use crate::core::icon_normalize::IconStyle;
@@ -120,10 +120,12 @@ pub enum FooterStatus {
 #[derive(Debug, Clone)]
 pub struct SettingsExternalState {
     pub autostart_enabled: bool,
+    pub portable_mode: bool,
     pub has_pre_import_backup: bool,
     pub hotkey_label: String,
     pub hotkey_conflict: bool,
     pub missing_path_count: usize,
+    pub recent_launch_count: usize,
     /// 小写原始路径集合，用于在无磁盘 IO 的前提下标记失效自定义快捷方式。
     pub missing_custom_paths: BTreeSet<String>,
     /// 小写原始路径集合，用于在无磁盘 IO 的前提下标记缺失弹出目录。
@@ -135,10 +137,12 @@ impl Default for SettingsExternalState {
     fn default() -> Self {
         Self {
             autostart_enabled: false,
+            portable_mode: false,
             has_pre_import_backup: false,
             hotkey_label: "Alt+Z".to_string(),
             hotkey_conflict: false,
             missing_path_count: 0,
+            recent_launch_count: 0,
             missing_custom_paths: BTreeSet::new(),
             missing_folder_paths: BTreeSet::new(),
             system_lang: UiLang::ZhCn,
@@ -181,6 +185,10 @@ pub enum SettingsHitId {
     IncludeUwpToggle,
     SwitchToRunningToggle,
     AddCustomShortcut,
+    CustomShortcutEditArgs(usize),
+    CustomShortcutSetWorkingDir(usize),
+    CustomShortcutClearWorkingDir(usize),
+    CustomShortcutToggleAdmin(usize),
     CustomShortcutRemove(usize),
     AddFolder,
     FolderRemove(usize),
@@ -190,13 +198,16 @@ pub enum SettingsHitId {
     AliasClear(String),
     IconOverrideRestore(String),
     CheckMissingPaths,
+    ClearRecentLaunches,
     Theme(ThemeChoice),
     GlassDensity(GlassDensity),
     GlassReflection(GlassReflection),
     IconStyle(IconStyle),
+    ListDensity(ListDensity),
     RailScrubBubbleToggle,
     WallpaperAccentToggle,
     DesktopAmbientToggle,
+    AmbientPosition(AmbientPosition),
     AmbientClockOnlyToggle,
     AmbientClockFormat(AmbientClockFormat),
     LiveBackdrop(Option<LiveBackdropIntervalPreset>),
@@ -206,6 +217,8 @@ pub enum SettingsHitId {
     BackupExport,
     BackupImport,
     BackupRestore,
+    OpenDataDir,
+    OpenLogsDir,
     FooterPreview,
     FooterCancel,
     FooterApply,
@@ -238,12 +251,17 @@ pub enum SettingsEffect {
     CloseWindow,
     RequestHotkeyRecorder,
     RequestAddCustomShortcut,
+    RequestEditCustomArgs(usize),
+    RequestPickCustomWorkingDir(usize),
     RequestAddFolder,
     RequestEditAliases(String),
     RequestCheckMissingPaths,
+    RequestClearRecentLaunches,
     RequestExportBackup,
     RequestImportBackup,
     RequestRestorePreImportBackup,
+    RequestOpenDataDir,
+    RequestOpenLogsDir,
     RequestToggleAutostart(bool),
 }
 

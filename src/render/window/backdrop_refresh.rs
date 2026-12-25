@@ -2,7 +2,6 @@ use super::scrim_layer::ScrimOverlay;
 use super::{
     WindowHost, TIMER_LIVE_BACKDROP, TIMER_WALLPAPER_BACKDROP, WALLPAPER_CHANGE_DEBOUNCE_MS,
 };
-use crate::core::layout::{PanelSide, POPOVER_PANEL_WIDTH_DIP};
 use crate::core::logger;
 use crate::platform::fullscreen;
 use crate::render::glass_renderer::QyinGlassRenderer;
@@ -110,11 +109,14 @@ impl WindowHost {
         if self.glass.is_some() {
             return true;
         }
+        let Some(dev) = self.device.as_ref() else {
+            return false;
+        };
         if self.glass_init_attempted {
             return false;
         }
         self.glass_init_attempted = true;
-        match QyinGlassRenderer::new(self.device.d3d_device()) {
+        match QyinGlassRenderer::new(dev.d3d_device()) {
             Ok(g) => {
                 self.glass = Some(g);
                 true
@@ -203,15 +205,12 @@ impl WindowHost {
     }
 
     fn backdrop_strip_params(&self) -> (i32, i32, u32, u32, f32, bool) {
-        let mon = self.current_monitor();
-        let dpi = mon.dpi.max(96.0);
-        let strip_w_px = (POPOVER_PANEL_WIDTH_DIP * (dpi / 96.0))
-            .round()
-            .clamp(1.0, mon.width_px() as f32) as u32;
-        let strip_h_px = mon.height_px() as u32;
-        let anchor_right = self.app.side == PanelSide::Right;
-        let strip_x = super::anchor_x(mon, self.app.side, strip_w_px as i32);
-        (strip_x, mon.top, strip_w_px, strip_h_px, dpi, anchor_right)
+        super::resolve_backdrop_strip_params(
+            self.current_monitor(),
+            self.app.side,
+            self.app.is_ambient && !self.app.is_expanded,
+            self.app.config.resolved_ambient_position(),
+        )
     }
 
     fn capture_backdrop_now(&mut self, want_thumb_64x36: bool) -> Option<Vec<u8>> {
@@ -220,8 +219,9 @@ impl WindowHost {
         }
         let (strip_x, strip_y, strip_w_px, strip_h_px, dpi, anchor_right) =
             self.backdrop_strip_params();
+        let dev = self.device.as_ref()?;
         let (_ok, thumb) = self.glass.as_mut()?.capture_screen_backdrop_with_thumb(
-            &self.device,
+            dev,
             strip_x,
             strip_y,
             strip_w_px,

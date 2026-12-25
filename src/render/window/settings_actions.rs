@@ -10,7 +10,7 @@ use crate::core::settings_ui::{
     config_eq, needs_app_rescan, SettingsEffect, SettingsExternalState,
 };
 use crate::core::theme_luminance::DynamicPollHealth;
-use crate::platform::{autostart, monitor};
+use crate::platform::{autostart, launcher, monitor};
 use crate::render::settings_window::SettingsWindow;
 use std::collections::BTreeSet;
 
@@ -40,6 +40,7 @@ impl WindowHost {
         }
         SettingsExternalState {
             autostart_enabled: autostart::is_enabled(),
+            portable_mode: crate::core::paths::is_portable_mode(),
             has_pre_import_backup: config_backup::latest_pre_import_backup(
                 &config_backup::pre_import_backup_dir(),
             )
@@ -47,6 +48,7 @@ impl WindowHost {
             hotkey_label: live_cfg.hotkey_display_label(),
             hotkey_conflict: self.hotkey_conflict,
             missing_path_count: missing.len(),
+            recent_launch_count: self.app.recent_launches.len(),
             missing_custom_paths,
             missing_folder_paths,
             system_lang: self.app.system_lang,
@@ -172,15 +174,12 @@ impl WindowHost {
 
         let next_allows_capture = self.app.effective_glass_density().allows_backdrop_capture();
         let side_changed = self.app.side != prev_side;
+        let ambient_pos_changed =
+            prev_cfg.resolved_ambient_position() != cfg.resolved_ambient_position();
         if side_changed {
             self.theme_stabilizer.reset_transient();
             self.dynamic_poll_health = DynamicPollHealth::Normal;
             self.last_live_theme_sample = None;
-        }
-        if !next_allows_capture || side_changed {
-            if let Some(glass) = &mut self.glass {
-                glass.clear_backdrop();
-            }
         }
         if !self.app.config.appearance.rail_scrub_bubble {
             self.app.rail_bubble.reset();
@@ -190,6 +189,12 @@ impl WindowHost {
         } else if self.app.is_ambient {
             self.refresh_ambient_clock_if_active();
         }
+        let ambient_moved = self.app.is_ambient && ambient_pos_changed;
+        if !next_allows_capture || side_changed || ambient_moved {
+            if let Some(glass) = &mut self.glass {
+                glass.clear_backdrop();
+            }
+        }
 
         let target_pal = self.resolve_palette();
         self.transition_palette_to(target_pal, true);
@@ -197,7 +202,7 @@ impl WindowHost {
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
 
-        if show_for_preview && !self.app.is_expanded {
+        if show_for_preview && !self.app.is_expanded && !ambient_moved {
             let mon_idx = self.monitor_under_cursor();
             self.show_panel_on_monitor(mon_idx, true);
         } else if self.app.is_visible() {
@@ -205,8 +210,12 @@ impl WindowHost {
             let live_turned_on =
                 cfg.appearance.live_backdrop_refresh && !prev_cfg.appearance.live_backdrop_refresh;
             let need_refresh_backdrop = next_allows_capture
-                && (side_changed || !prev_allows_capture || !has_backdrop || live_turned_on);
-            if side_changed || width_changed {
+                && (side_changed
+                    || ambient_moved
+                    || !prev_allows_capture
+                    || !has_backdrop
+                    || live_turned_on);
+            if side_changed || width_changed || ambient_moved {
                 self.sync_panel_geometry(false, None);
             }
             if need_refresh_backdrop {
@@ -382,6 +391,19 @@ impl WindowHost {
                         win.focus();
                     }
                 }
+                SettingsEffect::RequestEditCustomArgs(idx) => {
+                    if !self.app.is_expanded {
+                        let mon_idx = self.monitor_under_cursor();
+                        self.show_panel_on_monitor(mon_idx, true);
+                    }
+                    self.open_custom_args_editor_by_index(idx);
+                }
+                SettingsEffect::RequestPickCustomWorkingDir(idx) => {
+                    self.pick_custom_working_dir_by_index(idx);
+                    if let Some(win) = &self.settings_window {
+                        win.focus();
+                    }
+                }
                 SettingsEffect::RequestAddFolder => {
                     self.pick_and_add_folder();
                     if let Some(win) = &self.settings_window {
@@ -404,6 +426,37 @@ impl WindowHost {
                         win.focus();
                     }
                 }
+                SettingsEffect::RequestClearRecentLaunches => {
+                    match self.app.recent_launches.clear_and_remove_file() {
+                        Ok(()) => {
+                            logger::info("已清空最近启动排序记录并删除本地哈希文件");
+                            if self.app.is_expanded && !self.app.is_ambient {
+                                let toast = match self.app.ui_lang {
+                                    UiLang::ZhCn => "已清空最近启动记录",
+                                    UiLang::EnUs => "Recent launch history cleared",
+                                };
+                                self.show_toast(toast);
+                            }
+                        }
+                        Err(err) => {
+                            logger::error(&format!("清空最近启动记录失败: {err}"));
+                            let msg = match self.app.ui_lang {
+                                UiLang::ZhCn => format!("清空最近启动记录失败：{err}"),
+                                UiLang::EnUs => {
+                                    format!("Failed to clear recent launch history: {err}")
+                                }
+                            };
+                            self.notify_warning(&msg);
+                        }
+                    }
+                    if self.app.is_search_active() {
+                        self.app.refresh_search_results();
+                        self.app.rebuild_layout();
+                        self.dirty = true;
+                        self.request_frame();
+                    }
+                    self.sync_settings_external_only();
+                }
                 SettingsEffect::RequestExportBackup => self.export_config_backup(),
                 SettingsEffect::RequestImportBackup => {
                     self.import_config_backup();
@@ -417,7 +470,29 @@ impl WindowHost {
                         win.focus();
                     }
                 }
+                SettingsEffect::RequestOpenDataDir => {
+                    self.open_local_dir_from_settings(crate::core::paths::data_dir(), "数据目录");
+                }
+                SettingsEffect::RequestOpenLogsDir => {
+                    self.open_local_dir_from_settings(crate::core::paths::logs_dir(), "日志目录");
+                }
             }
+        }
+    }
+
+    fn open_local_dir_from_settings(&self, dir: std::path::PathBuf, label: &str) {
+        let dir_str = dir.to_string_lossy();
+        let shown = logger::redact_path(&dir_str);
+        if let Err(err) = std::fs::create_dir_all(&dir)
+            .map_err(|e| e.to_string())
+            .and_then(|()| launcher::open_folder(&dir_str))
+        {
+            logger::error(&format!("设置面板打开{label}失败 ({shown}): {err}"));
+            let msg = match self.app.ui_lang {
+                UiLang::ZhCn => format!("打开{label}失败：{err}"),
+                UiLang::EnUs => format!("Failed to open folder: {err}"),
+            };
+            self.notify_warning(&msg);
         }
     }
 }

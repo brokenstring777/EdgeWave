@@ -8,7 +8,10 @@ use crate::core::quick_actions::{plan_quick_action, QuickAction, QuickEffect, Qu
 use crate::platform::launcher;
 
 enum OwnedQuickEffect {
-    LaunchAsAdmin(String),
+    LaunchAsAdmin {
+        path: String,
+        app_id: Option<String>,
+    },
     RevealInExplorer(String),
     OpenFolder(String),
     CopyPath(String),
@@ -22,11 +25,15 @@ impl WindowHost {
     }
 
     pub(super) fn execute_quick_action(&mut self, action: QuickAction) {
+        let app_id = self.quick_action_app_id();
         let effect = self
             .quick_action_target()
             .and_then(|target| plan_quick_action(action, target))
             .map(|effect| match effect {
-                QuickEffect::LaunchAsAdmin(path) => OwnedQuickEffect::LaunchAsAdmin(path.to_string()),
+                QuickEffect::LaunchAsAdmin(path) => OwnedQuickEffect::LaunchAsAdmin {
+                    path: path.to_string(),
+                    app_id: app_id.clone(),
+                },
                 QuickEffect::RevealInExplorer(path) => {
                     OwnedQuickEffect::RevealInExplorer(path.to_string())
                 }
@@ -38,21 +45,21 @@ impl WindowHost {
         };
         let cooldown = self.app.config.edge.cooldown_after_launch_ms;
         match effect {
-            OwnedQuickEffect::LaunchAsAdmin(path) => {
-                self.launch_and_record(&path, true);
-                self.hide_panel(cooldown);
+            OwnedQuickEffect::LaunchAsAdmin { path, app_id } => {
+                self.launch_app_and_record(&path, app_id.as_deref(), true, false);
+                self.hide_panel_if_unpinned(cooldown);
             }
             OwnedQuickEffect::RevealInExplorer(path) => {
                 if let Err(err) = launcher::reveal_in_explorer(&path) {
                     logger::warn(&format!("键盘快操打开文件位置失败: {err}"));
                 }
-                self.hide_panel(cooldown);
+                self.hide_panel_if_unpinned(cooldown);
             }
             OwnedQuickEffect::OpenFolder(path) => {
                 if let Err(err) = launcher::open_folder(&path) {
                     logger::warn(&format!("键盘快操打开文件夹失败: {err}"));
                 }
-                self.hide_panel(cooldown);
+                self.hide_panel_if_unpinned(cooldown);
             }
             OwnedQuickEffect::CopyPath(path) => {
                 if let Err(err) = launcher::copy_to_clipboard(self.hwnd, &path) {
@@ -67,6 +74,34 @@ impl WindowHost {
                 self.dirty = true;
                 self.request_frame();
             }
+        }
+    }
+
+    fn quick_action_app_id(&self) -> Option<String> {
+        if self.app.is_search_active() {
+            return self.app.selected_search_app().map(|app| app.id.clone());
+        }
+        if !self.app.is_expanded
+            || !self.app.is_visible()
+            || self.app.needs_interactive_top_bar()
+        {
+            return None;
+        }
+        match self.app.keyboard_focus.as_ref()? {
+            HitTarget::AppRow(id) => self.app.find_app(id).map(|app| app.id.clone()),
+            HitTarget::PopoverFileRow(idx) => {
+                let is_app_group = self
+                    .app
+                    .open_folder_spec()
+                    .is_some_and(|f| f.kind == crate::core::model::FolderKind::AppGroup);
+                if !is_app_group {
+                    return None;
+                }
+                let item = self.app.popover_items.get(*idx)?;
+                self.app
+                    .resolve_app_id_for_name_target(&item.name, &item.path)
+            }
+            _ => None,
         }
     }
 

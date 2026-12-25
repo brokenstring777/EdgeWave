@@ -111,21 +111,16 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
         .map_err(|e| format!("CreateWindowExW 失败: {e}"))?;
         DragAcceptFiles(hwnd, true);
 
-        let dpi = (GetDpiForWindow(hwnd) as f32).max(mon.dpi);
-        let start_hidden =
-            !show_on_start && (smoke_ms.is_some() || config.onboarding_completed);
-        let (init_w_px, init_h_px) = if start_hidden {
-            (1, 1)
-        } else {
-            (width_px, height_px)
-        };
+        let dpi = (GetDpiForWindow(hwnd) as f32).max(mon.dpi).max(96.0);
+        // M6：WindowHost::new 不再提前创建 GPU 资源，直接传入合理初始宽高像素推算逻辑 DIP，
+        // 避免隐藏冷启动期间以 1x1 产生异常布局；窗口仍保持隐藏直至首次展开。
         let mut host = WindowHost::new(
             hwnd,
             config,
             monitors,
             primary_idx,
-            init_w_px,
-            init_h_px,
+            width_px,
+            height_px,
             dpi,
         )?;
 

@@ -68,8 +68,15 @@ fn interactive_rects_include_rows_popover_and_clipped_context_menu() {
     let pop = PopoverInput {
         folder_id: "f1",
         item_count: 2,
+        has_back_btn: false,
         has_open_dir: true,
+        has_sort_toggle: false,
+        has_footer: false,
         has_manage_group: false,
+        has_launch_group: false,
+        has_filter_btn: false,
+        has_filter_bar: false,
+        row_indices: None,
         scroll_offset: 0.0,
     };
     app.layout = LayoutFrame::compute(
@@ -87,7 +94,10 @@ fn interactive_rects_include_rows_popover_and_clipped_context_menu() {
         false,
     );
     app.context_menu = Some(crate::core::context_menu::ContextMenuState::open(
-        ContextMenuTarget::Blank { is_desktop_only: true },
+        ContextMenuTarget::Blank {
+            is_desktop_only: true,
+            panel_pinned: false,
+        },
         500.0,
         1000.0,
         620.0,
@@ -215,6 +225,7 @@ fn mixed_dpi_taskbars_align_popover_and_toast_inside_work_clip() {
                     name: format!("File {i}"),
                     path: format!(r"C:\Test\file_{i}.txt"),
                     is_dir: false,
+                    file_size: 0,
                     modified_ts: 0,
                     icon_path: None,
                 })
@@ -262,5 +273,68 @@ fn mixed_dpi_taskbars_align_popover_and_toast_inside_work_clip() {
                 .iter()
                 .all(|&(l, t, r, b)| l >= work_clip.0 && t >= work_clip.1 && r <= work_clip.2 && b <= work_clip.3));
         }
+    }
+}
+
+#[test]
+fn interactive_rects_include_pin_button_in_normal_mode_both_sides() {
+    for side in [PanelSide::Left, PanelSide::Right] {
+        let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
+        app.side = side;
+        app.layout = LayoutFrame::compute(
+            360.0,
+            1080.0,
+            side,
+            0,
+            false,
+            0.0,
+            &[],
+            &[],
+            0.0,
+            None,
+            false,
+            false,
+        );
+        let rects = compute_interactive_rects_px(&app, 96.0, 360, 1080, (0, 0, 360, 1032));
+        let pin = app.layout.pin_icon_rect.expect("pin button rect");
+        let search = app.layout.search_icon_rect.expect("search button rect");
+        assert!(point_in_any(
+            &rects,
+            (pin.x + pin.w * 0.5) as i32,
+            (pin.y + pin.h * 0.5) as i32
+        ));
+        assert!(point_in_any(
+            &rects,
+            (search.x + search.w * 0.5) as i32,
+            (search.y + search.h * 0.5) as i32
+        ));
+    }
+}
+
+#[test]
+fn interactive_rects_include_shortcut_help_card_when_open() {
+    for side in [PanelSide::Left, PanelSide::Right] {
+        let mut app = AppState::new(AppConfig::default(), 360.0, 1080.0, UiLang::ZhCn);
+        app.side = side;
+        app.on_show();
+        assert!(app.open_shortcut_help());
+        let card = app.shortcut_help_layout.as_ref().expect("shortcut help card").card_rect;
+        let rects = compute_interactive_rects_px(&app, 96.0, 360, 1080, (0, 0, 360, 1032));
+        let cx = (card.x + card.w * 0.5) as i32;
+        let cy = (card.y + card.h * 0.5) as i32;
+        assert!(
+            point_in_any(&rects, cx, cy),
+            "side={side:?} shortcut help center ({cx},{cy}) must be in interactive rects"
+        );
+        assert!(point_in_any(&rects, (card.x + 8.0) as i32, (card.y + 8.0) as i32));
+        assert!(point_in_any(
+            &rects,
+            (card.x + card.w - 8.0) as i32,
+            (card.y + card.h - 8.0) as i32
+        ));
+
+        assert!(app.dismiss_shortcut_help());
+        let rects_after = compute_interactive_rects_px(&app, 96.0, 360, 1080, (0, 0, 360, 1032));
+        assert!(!point_in_any(&rects_after, cx, cy));
     }
 }

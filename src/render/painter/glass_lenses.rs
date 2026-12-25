@@ -1,11 +1,12 @@
 use super::helpers::{
-    inset_rect_f, popover_row_kinematics, row_spring_kinematics, shift_rect_xy, to_d2d_rect,
-    SharedBrush,
+    inset_rect_f, list_row_pill_metrics, popover_row_kinematics, popover_row_pill_metrics,
+    row_spring_kinematics, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
 use crate::app::AppState;
 use crate::core::context_menu::ContextMenuState;
 use crate::core::layout::HitTarget;
 use crate::core::qyin_glass::GlassDensity;
+use crate::core::smooth_motion::transform_rect_around;
 use crate::render::glass_renderer::GlassLensDraw;
 use crate::render::palette::{with_alpha, Palette};
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
@@ -36,8 +37,10 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
             if only_active_rows && !(hovered || k.power > 0.02) {
                 continue;
             }
-            let pill_rect = shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.5), slide + k.tx, k.ty);
-            let mut lens = GlassLensDraw::button(pill_rect, 13.0);
+            let (pill_inset_y, pill_radius, _) = list_row_pill_metrics(row.rect.h);
+            let pill_rect =
+                shift_rect_xy(inset_rect_f(row.rect, 0.0, pill_inset_y), slide + k.tx, k.ty);
+            let mut lens = GlassLensDraw::button(pill_rect, pill_radius);
             lens.stretch = k.stretch;
             lens.power = k.power;
             lens.pulse = k.pulse;
@@ -77,13 +80,31 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
             );
         }
         lenses.push(bar_lens);
-    } else if let Some(btn_rect) = app.layout.search_icon_rect {
-        let hovered = app.hover == HitTarget::SearchButton;
-        if !only_active_rows || hovered {
-            let mut icon_lens = GlassLensDraw::button(btn_rect, 0.0);
-            icon_lens.power = if hovered { 0.28 } else { 0.06 };
-            icon_lens.opacity = if hovered { 0.96 } else { 0.68 };
-            lenses.push(icon_lens);
+    } else {
+        if let Some(btn_rect) = app.layout.search_icon_rect {
+            let hovered = app.hover == HitTarget::SearchButton;
+            if !only_active_rows || hovered {
+                let mut icon_lens = GlassLensDraw::button(btn_rect, 0.0);
+                icon_lens.power = if hovered { 0.28 } else { 0.06 };
+                icon_lens.opacity = if hovered { 0.96 } else { 0.68 };
+                lenses.push(icon_lens);
+            }
+        }
+        if let Some(pin_rect) = app.layout.pin_icon_rect {
+            let hovered = app.hover == HitTarget::PinButton;
+            let pinned = app.panel_pinned;
+            if !only_active_rows || hovered || pinned {
+                let mut pin_lens = GlassLensDraw::button(pin_rect, 0.0);
+                pin_lens.power = if hovered {
+                    0.30
+                } else if pinned {
+                    0.22
+                } else {
+                    0.06
+                };
+                pin_lens.opacity = if hovered || pinned { 0.96 } else { 0.68 };
+                lenses.push(pin_lens);
+            }
         }
     }
 
@@ -117,8 +138,10 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         if only_active_rows && !(is_hovered || k.power > 0.02) {
             continue;
         }
-        let pill_rect = shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.5), slide + k.tx, k.ty);
-        let mut lens = GlassLensDraw::button(pill_rect, 13.0);
+        let (pill_inset_y, pill_radius, _) = list_row_pill_metrics(row.rect.h);
+        let pill_rect =
+            shift_rect_xy(inset_rect_f(row.rect, 0.0, pill_inset_y), slide + k.tx, k.ty);
+        let mut lens = GlassLensDraw::button(pill_rect, pill_radius);
         lens.stretch = k.stretch;
         lens.power = k.power;
         lens.pulse = k.pulse;
@@ -130,55 +153,174 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
 
     // 5. 弹出文件夹浮层卡片 + “打开文件夹”主操作按钮 + 文件夹内文件行
     if let Some(pop) = &app.layout.popover {
-        let mut card = GlassLensDraw::base(pop.panel_rect, 14.0);
-        if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
-            card.light = (
-                ((cx - (pop.panel_rect.x + pop.panel_rect.w * 0.5)) / (pop.panel_rect.w * 0.5).max(1.0)).clamp(-1.0, 1.0),
-                ((cy - (pop.panel_rect.y + pop.panel_rect.h * 0.5)) / (pop.panel_rect.h * 0.5).max(1.0)).clamp(-1.0, 1.0),
-            );
-        }
-        lenses.push(card);
+        let pop_alpha = app.popover_anim.alpha();
+        if app.popover_anim.is_visible() && pop_alpha > 0.01 {
+            let pop_scale = app.popover_anim.scale();
+            let pop_slide_x = app.popover_anim.slide_x_dip(app.side);
+            let pcx = pop.panel_rect.x + pop.panel_rect.w * 0.5;
+            let pcy = pop.panel_rect.y + pop.panel_rect.h * 0.5;
+            let card_rect =
+                transform_rect_around(pop.panel_rect, pcx, pcy, pop_scale, pop_slide_x);
+            let mut card = GlassLensDraw::base(card_rect, 14.0 * pop_scale);
+            card.opacity = pop_alpha;
+            if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
+                card.light = (
+                    ((cx - (card_rect.x + card_rect.w * 0.5)) / (card_rect.w * 0.5).max(1.0))
+                        .clamp(-1.0, 1.0),
+                    ((cy - (card_rect.y + card_rect.h * 0.5)) / (card_rect.h * 0.5).max(1.0))
+                        .clamp(-1.0, 1.0),
+                );
+            }
+            lenses.push(card);
 
-        let header_btn = pop
-            .open_dir_btn
-            .map(|b| (b, HitTarget::PopoverOpenDirButton))
-            .or_else(|| {
-                pop.manage_group_btn
-                    .map(|b| (b, HitTarget::PopoverManageGroupButton))
-            });
-        if let Some((btn, target)) = header_btn {
-            let hovered = app.hover == target || app.keyboard_focus == Some(target);
-            let m = &app.popover_btn_motion;
-            if !only_active_rows || hovered || m.pressure > 0.02 {
-                let tx = if reduced { 0.0 } else { m.dx * 12.0 };
-                let ty = if reduced { 0.0 } else { m.dy * 8.0 };
-                let mut btn_lens = GlassLensDraw::button(shift_rect_xy(btn, tx, ty), 10.0);
-                btn_lens.stretch = (m.sx, m.sy);
-                btn_lens.power = m.pressure.max(if hovered { 0.22 } else { 0.04 });
-                btn_lens.pulse = m.pulse;
-                btn_lens.light = if reduced { (0.0, 0.0) } else { m.light };
-                lenses.push(btn_lens);
+            if let Some(back_btn) = pop.back_btn {
+                let hovered = app.hover == HitTarget::PopoverBackButton
+                    || app.keyboard_focus == Some(HitTarget::PopoverBackButton);
+                if !only_active_rows || hovered {
+                    let btn_rect = transform_rect_around(
+                        back_btn,
+                        pcx,
+                        pcy,
+                        pop_scale,
+                        pop_slide_x,
+                    );
+                    let mut btn_lens = GlassLensDraw::button(btn_rect, 8.0 * pop_scale);
+                    btn_lens.power = if hovered { 0.22 } else { 0.04 };
+                    btn_lens.opacity = pop_alpha * if hovered { 1.0 } else { 0.78 };
+                    lenses.push(btn_lens);
+                }
             }
-        }
 
-        let pop_clip = pop.list_clip_rect;
-        for row in &pop.rows {
-            if row.rect.y + row.rect.h < pop_clip.y || row.rect.y > pop_clip.y + pop_clip.h {
-                continue;
+            if let Some(filter_btn) = pop.filter_btn {
+                let active = app.is_popover_filter_active();
+                let hovered = app.hover == HitTarget::PopoverFilterButton
+                    || app.keyboard_focus == Some(HitTarget::PopoverFilterButton);
+                if !only_active_rows || hovered || active {
+                    let btn_rect = transform_rect_around(
+                        filter_btn,
+                        pcx,
+                        pcy,
+                        pop_scale,
+                        pop_slide_x,
+                    );
+                    let mut btn_lens = GlassLensDraw::button(btn_rect, 8.0 * pop_scale);
+                    btn_lens.power = if hovered {
+                        0.24
+                    } else if active {
+                        0.16
+                    } else {
+                        0.04
+                    };
+                    btn_lens.opacity = pop_alpha * if hovered || active { 1.0 } else { 0.76 };
+                    lenses.push(btn_lens);
+                }
             }
-            let hovered = app.hover == HitTarget::PopoverFileRow(row.index)
-                || app.keyboard_focus == Some(HitTarget::PopoverFileRow(row.index));
-            let k = popover_row_kinematics(app, row.index, hovered);
-            if only_active_rows && !(hovered || k.power > 0.02) {
-                continue;
+
+            let left_header_btn = pop
+                .sort_toggle_btn
+                .map(|b| (b, HitTarget::PopoverSortToggleButton, false))
+                .or_else(|| {
+                    pop.launch_group_btn
+                        .map(|b| (b, HitTarget::PopoverLaunchGroupButton, true))
+                });
+            if let Some((btn, target, is_accent)) = left_header_btn {
+                let hovered = app.hover == target || app.keyboard_focus == Some(target);
+                let m = &app.popover_launch_btn_motion;
+                if !only_active_rows || hovered || m.pressure > 0.02 {
+                    let tx = if reduced { 0.0 } else { m.dx * 12.0 };
+                    let ty = if reduced { 0.0 } else { m.dy * 8.0 };
+                    let btn_rect = transform_rect_around(
+                        shift_rect_xy(btn, tx, ty),
+                        pcx,
+                        pcy,
+                        pop_scale,
+                        pop_slide_x,
+                    );
+                    let mut btn_lens = GlassLensDraw::button(btn_rect, 10.0 * pop_scale);
+                    btn_lens.stretch = (m.sx, m.sy);
+                    btn_lens.power = m.pressure.max(if hovered {
+                        if is_accent { 0.26 } else { 0.22 }
+                    } else if is_accent {
+                        0.08
+                    } else {
+                        0.04
+                    });
+                    btn_lens.pulse = m.pulse;
+                    btn_lens.light = if reduced { (0.0, 0.0) } else { m.light };
+                    btn_lens.opacity = pop_alpha;
+                    lenses.push(btn_lens);
+                }
             }
-            let mut rl = GlassLensDraw::button(shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.0), k.tx, k.ty), 10.0);
-            rl.stretch = k.stretch;
-            rl.power = k.power;
-            rl.pulse = k.pulse;
-            rl.light = k.light;
-            rl.clip_rect = Some(pop_clip);
-            lenses.push(rl);
+
+            let header_btn = pop
+                .open_dir_btn
+                .map(|b| (b, HitTarget::PopoverOpenDirButton))
+                .or_else(|| {
+                    pop.manage_group_btn
+                        .map(|b| (b, HitTarget::PopoverManageGroupButton))
+                });
+            if let Some((btn, target)) = header_btn {
+                let hovered = app.hover == target || app.keyboard_focus == Some(target);
+                let m = &app.popover_btn_motion;
+                if !only_active_rows || hovered || m.pressure > 0.02 {
+                    let tx = if reduced { 0.0 } else { m.dx * 12.0 };
+                    let ty = if reduced { 0.0 } else { m.dy * 8.0 };
+                    let btn_rect = transform_rect_around(
+                        shift_rect_xy(btn, tx, ty),
+                        pcx,
+                        pcy,
+                        pop_scale,
+                        pop_slide_x,
+                    );
+                    let mut btn_lens = GlassLensDraw::button(btn_rect, 10.0 * pop_scale);
+                    btn_lens.stretch = (m.sx, m.sy);
+                    btn_lens.power = m.pressure.max(if hovered { 0.22 } else { 0.04 });
+                    btn_lens.pulse = m.pulse;
+                    btn_lens.light = if reduced { (0.0, 0.0) } else { m.light };
+                    btn_lens.opacity = pop_alpha;
+                    lenses.push(btn_lens);
+                }
+            }
+
+            if let Some(filter_bar) = pop.filter_bar_rect {
+                let bar_rect =
+                    transform_rect_around(filter_bar, pcx, pcy, pop_scale, pop_slide_x);
+                let mut bar_lens = GlassLensDraw::base(bar_rect, 8.0 * pop_scale);
+                bar_lens.power = 0.14;
+                bar_lens.opacity = pop_alpha;
+                lenses.push(bar_lens);
+            }
+
+            let pop_clip = pop.list_clip_rect;
+            let pop_clip_xform =
+                transform_rect_around(pop_clip, pcx, pcy, pop_scale, pop_slide_x);
+            for row in &pop.rows {
+                if row.rect.y + row.rect.h < pop_clip.y || row.rect.y > pop_clip.y + pop_clip.h {
+                    continue;
+                }
+                let hovered = app.hover == HitTarget::PopoverFileRow(row.index)
+                    || app.keyboard_focus == Some(HitTarget::PopoverFileRow(row.index));
+                let k = popover_row_kinematics(app, row.index, hovered);
+                if only_active_rows && !(hovered || k.power > 0.02) {
+                    continue;
+                }
+                let (pill_inset_y, pill_radius) = popover_row_pill_metrics(row.rect.h);
+                let row_rect = transform_rect_around(
+                    shift_rect_xy(inset_rect_f(row.rect, 0.0, pill_inset_y), k.tx, k.ty),
+                    pcx,
+                    pcy,
+                    pop_scale,
+                    pop_slide_x,
+                );
+                let mut rl = GlassLensDraw::button(row_rect, pill_radius * pop_scale);
+                rl.stretch = k.stretch;
+                rl.power = k.power;
+                rl.pulse = k.pulse;
+                rl.light = k.light;
+                rl.opacity = pop_alpha;
+                rl.clip_rect = Some(pop_clip_xform);
+                lenses.push(rl);
+            }
         }
     }
 

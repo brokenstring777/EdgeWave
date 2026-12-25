@@ -6,7 +6,7 @@ use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::folder_reader;
 use crate::core::i18n;
 use crate::core::logger;
-use crate::core::model::{FolderKind, FolderSort, WorkerTask};
+use crate::core::model::{FolderKind, WorkerTask};
 use crate::platform::{app_scanner, launcher, shell_menu};
 
 impl WindowHost {
@@ -14,6 +14,7 @@ impl WindowHost {
         &mut self,
         target: ContextMenuTarget,
         action: ContextMenuAction,
+        app_id: Option<String>,
     ) {
         self.watcher
             .set_pause_leave_timer(self.app.needs_interactive_top_bar());
@@ -21,33 +22,39 @@ impl WindowHost {
 
         match action {
             ContextMenuAction::Open => {
-                if let Some(path) = target.file_path() {
-                    self.launch_and_record(path, false);
-                    self.hide_panel(cooldown);
-                }
+                self.launch_context_target(&target, app_id.as_deref(), false, false, cooldown);
             }
             ContextMenuAction::OpenNewInstance => {
-                if let Some(path) = target.file_path() {
-                    self.launch_and_record_ex(path, false, true);
-                    self.hide_panel(cooldown);
-                }
+                self.launch_context_target(&target, app_id.as_deref(), false, true, cooldown);
             }
             ContextMenuAction::RunAsAdmin => {
-                if let Some(path) = target.file_path() {
-                    self.launch_and_record(path, true);
-                    self.hide_panel(cooldown);
-                }
+                self.launch_context_target(&target, app_id.as_deref(), true, false, cooldown);
             }
             ContextMenuAction::OpenFolder => {
                 if let Some(path) = target.file_path() {
                     let _ = launcher::open_folder(path);
-                    self.hide_panel(cooldown);
+                    self.hide_panel_if_unpinned(cooldown);
+                }
+            }
+            ContextMenuAction::OpenInTerminal => {
+                if let Some(path) = target.file_path() {
+                    match launcher::open_in_terminal(path) {
+                        Ok(()) => self.hide_panel_if_unpinned(cooldown),
+                        Err(err) => {
+                            logger::warn(&format!("在终端打开目录失败: {err}"));
+                            let msg = match self.app.ui_lang {
+                                i18n::UiLang::ZhCn => "无法在终端打开此目录",
+                                i18n::UiLang::EnUs => "Could not open folder in terminal",
+                            };
+                            self.show_toast(msg);
+                        }
+                    }
                 }
             }
             ContextMenuAction::RevealInExplorer => {
                 if let Some(path) = target.file_path() {
                     let _ = launcher::reveal_in_explorer(path);
-                    self.hide_panel(cooldown);
+                    self.hide_panel_if_unpinned(cooldown);
                 }
             }
             ContextMenuAction::CopyPath => {
@@ -159,6 +166,11 @@ impl WindowHost {
                 self.render();
                 self.request_frame();
             }
+            ContextMenuAction::LaunchAppGroup => {
+                if let ContextMenuTarget::Folder { id, .. } = target {
+                    self.launch_workspace_from_context_menu(&id);
+                }
+            }
             ContextMenuAction::ManageGroupMembers => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     self.open_app_group_manage(&id);
@@ -200,47 +212,20 @@ impl WindowHost {
                     self.request_frame();
                 }
             }
-            ContextMenuAction::EditAppAliases => {
-                if let ContextMenuTarget::App { name, .. } = target {
-                    self.open_alias_editor_for(&name);
-                }
-            }
-            ContextMenuAction::ChooseCustomIcon => {
-                if let ContextMenuTarget::App { name, target, .. } = target {
-                    self.choose_custom_icon_for_app(&name, &target);
-                }
-            }
-            ContextMenuAction::RestoreDefaultIcon => {
-                if let ContextMenuTarget::App { name, target, .. } = target {
-                    self.restore_default_icon_for_app(&name, &target);
-                }
-            }
-            ContextMenuAction::ReextractIcon => {
-                if let ContextMenuTarget::App { name, target, .. } = target {
-                    self.reextract_icon_for_app(&name, &target);
-                }
+            ContextMenuAction::EditAppAliases
+            | ContextMenuAction::EditCustomArgs
+            | ContextMenuAction::SetCustomWorkingDir
+            | ContextMenuAction::ClearCustomWorkingDir
+            | ContextMenuAction::ChooseCustomIcon
+            | ContextMenuAction::RestoreDefaultIcon
+            | ContextMenuAction::ReextractIcon
+            | ContextMenuAction::RemoveCustom
+            | ContextMenuAction::HideApp => {
+                self.execute_app_customization_action(&target, action, app_id.as_deref());
             }
             ContextMenuAction::ToggleFolderSort => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
-                    let was_open = self.app.open_folder_id.as_deref() == Some(id.as_str());
-                    let mut cfg = self.saved_config_for_mutation();
-                    if let Some(next_sort) = cfg.toggle_folder_sort_by_id(&id) {
-                        logger::info(&format!("切换常用文件夹排序 (id={id}) -> {next_sort:?}"));
-                        self.persist_and_rescan(cfg);
-                        if was_open {
-                            if let Some(spec) =
-                                self.app.snapshot.folders.iter_mut().find(|f| f.id == id)
-                            {
-                                spec.sort_by = next_sort;
-                            }
-                            self.open_folder_popover(&id);
-                        }
-                        let t = i18n::texts(self.app.ui_lang);
-                        self.show_toast(match next_sort {
-                            FolderSort::Name => t.toast_sorted_by_name,
-                            FolderSort::Modified => t.toast_sorted_by_modified,
-                        });
-                    }
+                    self.toggle_folder_sort_in_place(&id);
                 }
             }
             ContextMenuAction::RemoveFolder => {
@@ -296,32 +281,12 @@ impl WindowHost {
                     }
                 }
             }
-            ContextMenuAction::HideApp => {
-                if let ContextMenuTarget::App { name, .. } = target {
-                    let mut cfg = self.saved_config_for_mutation();
-                    if cfg.hide_app(&name) {
-                        logger::info(&format!("已从 EdgeWave 隐藏应用: {name}"));
-                        self.persist_and_rescan(cfg);
-                        self.show_toast(i18n::texts(self.app.ui_lang).toast_app_hidden);
-                    }
-                }
-            }
-            ContextMenuAction::RemoveCustom => {
-                if let ContextMenuTarget::App { name, target, .. } = target {
-                    let mut cfg = self.saved_config_for_mutation();
-                    if cfg.remove_custom_app(&target, &name) {
-                        logger::info(&format!("移除自定义快捷方式: {name}"));
-                        self.persist_and_rescan(cfg);
-                        self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_removed);
-                    }
-                }
-            }
             ContextMenuAction::Properties => {
                 if let Some(path) = target.file_path() {
                     self.watcher.set_pause_auto_hide(true);
                     let _ = launcher::open_properties(self.hwnd, path);
                     self.watcher.set_pause_auto_hide(false);
-                    self.hide_panel(cooldown);
+                    self.hide_panel_if_unpinned(cooldown);
                 }
             }
             ContextMenuAction::MoveToRecycleBin => {
@@ -381,10 +346,21 @@ impl WindowHost {
             ContextMenuAction::OpenDesktopDir => {
                 if let Some(dir) = app_scanner::user_desktop_dir() {
                     let _ = launcher::open_folder(&dir.to_string_lossy());
-                    self.hide_panel(cooldown);
+                    self.hide_panel_if_unpinned(cooldown);
                 }
             }
-            ContextMenuAction::HidePanel => self.hide_panel(0),
+            ContextMenuAction::ShowShortcutHelp => {
+                self.open_shortcut_help_overlay();
+            }
+            ContextMenuAction::TogglePinPanel => {
+                self.set_panel_pinned(!self.app.panel_pinned, true);
+            }
+            ContextMenuAction::HidePanel => {
+                if self.app.panel_pinned {
+                    self.set_panel_pinned(false, false);
+                }
+                self.hide_panel(0);
+            }
         }
     }
 

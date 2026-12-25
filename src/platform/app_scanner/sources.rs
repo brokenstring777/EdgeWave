@@ -2,7 +2,7 @@ use super::RawItem;
 use crate::core::app_dedup::AppSource;
 use crate::core::config::{expand_env_vars, AppConfig};
 use crate::core::logger;
-use crate::core::model::AppKind;
+use crate::core::model::{AppKind, CustomLaunchOptions};
 use crate::core::theme_luminance::is_uwp_aumid;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -72,6 +72,7 @@ pub(super) fn collect_uwp_items(config: &AppConfig, out: &mut Vec<RawItem>, shut
                     target: format!(r"shell:AppsFolder\{aumid}"),
                     kind: AppKind::Uwp,
                     is_custom: false,
+                    custom_launch: None,
                 });
             }
         }
@@ -145,6 +146,58 @@ pub(super) fn collect_start_menu_dirs() -> Vec<PathBuf> {
         }
     }
     dirs
+}
+
+pub(super) fn collect_custom_items(config: &AppConfig, out: &mut Vec<RawItem>) {
+    for custom in &config.custom_apps {
+        let expanded = expand_env_vars(&custom.path);
+        let lower_expanded = expanded.to_ascii_lowercase();
+        let is_shell_uri = lower_expanded.starts_with("shell:appsfolder\\");
+        let p = Path::new(&expanded);
+        if !is_shell_uri && !p.exists() {
+            continue;
+        }
+        let name = if custom.name.trim().is_empty() {
+            super::localized_display_name(&expanded).unwrap_or_else(|| {
+                p.file_stem()
+                    .or_else(|| p.file_name())
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+        } else {
+            custom.name.trim().to_string()
+        };
+        if !name.is_empty() {
+            let kind = if is_shell_uri {
+                AppKind::Uwp
+            } else {
+                super::classify_path(p)
+            };
+            let args = custom.trimmed_args().map(str::to_string);
+            let working_dir = custom
+                .trimmed_working_dir()
+                .map(expand_env_vars)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let run_as_admin = custom.run_as_admin
+                && custom.supports_run_as_admin()
+                && !lower_expanded.starts_with("shell:")
+                && !lower_expanded.ends_with(".url");
+            let opts = CustomLaunchOptions {
+                args,
+                working_dir,
+                run_as_admin,
+            };
+            out.push(RawItem {
+                source: AppSource::Custom,
+                name,
+                target: expanded,
+                kind,
+                is_custom: true,
+                custom_launch: opts.has_custom_behavior().then_some(opts),
+            });
+        }
+    }
 }
 
 pub(super) fn walk_lnk_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {

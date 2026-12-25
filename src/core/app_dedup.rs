@@ -241,4 +241,73 @@ mod tests {
         assert_eq!(deduped.len(), 1);
         assert_eq!(deduped[0].payload, "custom_uwp");
     }
+
+    #[test]
+    fn keeps_multiple_custom_profiles_for_same_exe_and_blocks_window_switch() {
+        use crate::core::model::app_entry_id;
+        use crate::core::window_switch::{
+            classify_switch_target, should_try_switch_to_running, SwitchTargetResolution,
+        };
+
+        let chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        let entries = vec![
+            DedupEntry {
+                source: AppSource::Custom,
+                display_name: "Chrome Work".to_string(),
+                target: chrome.to_string(),
+                resolved_target: None,
+                resolved_args: Some("--profile-directory=Work".to_string()),
+                is_uwp: false,
+                payload: "work",
+            },
+            DedupEntry {
+                source: AppSource::Custom,
+                display_name: "Chrome Personal".to_string(),
+                target: chrome.to_string(),
+                resolved_target: None,
+                resolved_args: Some("--profile-directory=Personal".to_string()),
+                is_uwp: false,
+                payload: "personal",
+            },
+            DedupEntry {
+                source: AppSource::Desktop,
+                display_name: "Google Chrome".to_string(),
+                target: r"C:\Users\Public\Desktop\Google Chrome.lnk".to_string(),
+                resolved_target: Some(chrome.to_string()),
+                resolved_args: None,
+                is_uwp: false,
+                payload: "default",
+            },
+        ];
+
+        let deduped = deduplicate_entries(entries);
+        assert_eq!(deduped.len(), 3);
+        let ids: Vec<String> = deduped
+            .iter()
+            .map(|e| app_entry_id(&e.target, e.resolved_args.as_deref()))
+            .collect();
+        assert_ne!(ids[0], ids[1]);
+
+        assert_eq!(
+            classify_switch_target(
+                true,
+                false,
+                false,
+                false,
+                false,
+                chrome,
+                Some("--profile-directory=Work")
+            ),
+            SwitchTargetResolution::ShortcutWithArgs
+        );
+        assert!(!should_try_switch_to_running(
+            true,
+            false,
+            false,
+            false,
+            false,
+            chrome,
+            Some("--profile-directory=Work")
+        ));
+    }
 }

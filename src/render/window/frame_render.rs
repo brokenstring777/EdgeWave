@@ -57,7 +57,7 @@ impl WindowHost {
             return;
         }
         let mon = self.current_monitor();
-        let dpi = self.device.dpi().max(96.0);
+        let dpi = self.current_dpi();
         let scale = dpi / 96.0;
         let win_w_px = (self.app.width_dip * scale).round().max(1.0) as i32;
         let win_h_px = (self.app.height_dip * scale).round().max(1.0) as i32;
@@ -110,7 +110,7 @@ impl WindowHost {
             return;
         }
         let mon = self.current_monitor();
-        let dpi = self.device.dpi().max(96.0);
+        let dpi = self.current_dpi();
         let scrim_w_dip = BASE_PANEL_WIDTH_DIP.min(self.app.width_dip);
         let scrim_w_px = (scrim_w_dip * (dpi / 96.0)).round().max(1.0) as u32;
         let scrim_h_px = mon.height_px() as u32;
@@ -135,17 +135,25 @@ impl WindowHost {
     }
 
     pub(super) fn render(&mut self) {
+        if !self.ensure_graphics_ready() {
+            return;
+        }
         let draw_scrim = self.scrim.is_none();
-        let res = render_launcher_frame(
-            &self.device,
-            self.glass.as_ref(),
-            &self.app,
-            self.palette,
-            &self.text,
-            &mut self.bitmaps,
-            draw_scrim,
-        )
-        .and_then(|_| self.device.present());
+        let res = {
+            let (Some(dev), Some(text)) = (self.device.as_ref(), self.text.as_ref()) else {
+                return;
+            };
+            render_launcher_frame(
+                dev,
+                self.glass.as_ref(),
+                &self.app,
+                self.palette,
+                text,
+                &mut self.bitmaps,
+                draw_scrim,
+            )
+            .and_then(|_| dev.present())
+        };
 
         if let Err(err) = res {
             if DCompDevice::is_device_lost(&err) {
@@ -153,7 +161,11 @@ impl WindowHost {
                 if let Some(g) = &mut self.glass {
                     g.clear_backdrop();
                 }
-                if let Err(e) = self.device.recreate() {
+                let recreate_res = match self.device.as_mut() {
+                    Some(dev) => dev.recreate(),
+                    None => return,
+                };
+                if let Err(e) = recreate_res {
                     logger::error(&format!("设备重建失败: {e}"));
                     return;
                 }
@@ -162,16 +174,18 @@ impl WindowHost {
                 if self.app.is_visible() {
                     let _ = self.ensure_glass_ready();
                 }
-                let _ = render_launcher_frame(
-                    &self.device,
-                    self.glass.as_ref(),
-                    &self.app,
-                    self.palette,
-                    &self.text,
-                    &mut self.bitmaps,
-                    draw_scrim,
-                )
-                .and_then(|_| self.device.present());
+                if let (Some(dev), Some(text)) = (self.device.as_ref(), self.text.as_ref()) {
+                    let _ = render_launcher_frame(
+                        dev,
+                        self.glass.as_ref(),
+                        &self.app,
+                        self.palette,
+                        text,
+                        &mut self.bitmaps,
+                        draw_scrim,
+                    )
+                    .and_then(|_| dev.present());
+                }
             } else {
                 logger::error(&format!("Direct2D/D3D11 渲染失败: {err}"));
                 return;
@@ -236,6 +250,13 @@ impl WindowHost {
             self.cancel_list_scroll_cue_timer();
             self.dirty = true;
         }
+        if self.app.take_popover_geometry_sync_request() {
+            self.sync_panel_geometry(false, None);
+            self.dirty = true;
+        }
+        if self.app.take_motion_render_pending() {
+            self.dirty = true;
+        }
         let was_dirty = self.dirty;
         self.dirty = false;
         if needs_more || was_dirty {
@@ -247,7 +268,7 @@ impl WindowHost {
     }
 
     pub(super) fn cursor_dip(&self, lparam: LPARAM) -> (f32, f32) {
-        let scale = self.device.dpi() / 96.0;
+        let scale = self.current_dpi() / 96.0;
         let x = ((lparam.0 & 0xFFFF) as i16) as f32 / scale;
         let y = (((lparam.0 >> 16) & 0xFFFF) as i16) as f32 / scale;
         (x, y)

@@ -23,10 +23,7 @@ pub struct RecentLaunches {
 }
 
 pub fn recent_launches_path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("EdgeWave").join("recent_launches.toml")
+    crate::core::paths::recent_launches_path()
 }
 
 fn target_hash(target: &str) -> Option<String> {
@@ -37,7 +34,53 @@ fn target_hash(target: &str) -> Option<String> {
     Some(fnv1a64_hex(&normalized))
 }
 
+fn tmp_path_for(path: &Path) -> PathBuf {
+    let mut tmp_name = path
+        .file_name()
+        .map(std::ffi::OsString::from)
+        .unwrap_or_else(|| std::ffi::OsString::from("recent_launches.toml"));
+    tmp_name.push(".tmp");
+    path.with_file_name(tmp_name)
+}
+
 impl RecentLaunches {
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[allow(dead_code)]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// 清空内存中的最近启动哈希并删除磁盘文件与可能残留的 `.tmp` 文件（文件不存在时幂等成功）。
+    pub fn clear_and_remove_file_at(&mut self, path: &Path) -> Result<(), String> {
+        self.clear();
+        let tmp = tmp_path_for(path);
+        let mut first_err: Option<String> = None;
+        for target in [path, tmp.as_path()] {
+            if let Err(err) = fs::remove_file(target) {
+                if err.kind() != std::io::ErrorKind::NotFound && first_err.is_none() {
+                    let shown = logger::redact_path(&target.to_string_lossy());
+                    first_err = Some(format!("删除最近启动记录文件失败 ({shown}): {err}"));
+                }
+            }
+        }
+        match first_err {
+            Some(msg) => Err(msg),
+            None => Ok(()),
+        }
+    }
+
+    /// 清空内存记录并删除当前运行模式对应的 `recent_launches.toml`（自动兼容便携模式）。
+    pub fn clear_and_remove_file(&mut self) -> Result<(), String> {
+        self.clear_and_remove_file_at(&recent_launches_path())
+    }
+
     pub fn load_or_default() -> Self {
         Self::load_at(&recent_launches_path())
     }
@@ -88,12 +131,7 @@ impl RecentLaunches {
                 return;
             }
         };
-        let mut tmp_name = path
-            .file_name()
-            .map(std::ffi::OsString::from)
-            .unwrap_or_else(|| std::ffi::OsString::from("recent_launches.toml"));
-        tmp_name.push(".tmp");
-        let tmp = path.with_file_name(tmp_name);
+        let tmp = tmp_path_for(path);
 
         let write_res = (|| -> std::io::Result<()> {
             let mut file = File::create(&tmp)?;
@@ -233,5 +271,39 @@ mod tests {
         fs::write(&corrupt_path, "[entries\nbroken = true").unwrap();
         let fallback = RecentLaunches::load_at(&corrupt_path);
         assert_eq!(fallback.recency_key(r"C:\Apps\Code.exe"), (0, 0));
+    }
+
+    #[test]
+    fn clear_and_remove_file_wipes_memory_disk_and_tmp_idempotently() {
+        let dir = TempDirGuard::new("clear_remove");
+        let path = dir.0.join("recent_launches.toml");
+        let tmp = dir.0.join("recent_launches.toml.tmp");
+
+        let mut recent = RecentLaunches::default();
+        assert!(recent.is_empty());
+        assert_eq!(recent.len(), 0);
+        // 文件不存在时幂等成功
+        assert!(recent.clear_and_remove_file_at(&path).is_ok());
+
+        recent.record_launch(r"C:\Apps\Code.exe", 500);
+        recent.record_launch(r"C:\Apps\WeChat.lnk", 900);
+        assert!(!recent.is_empty());
+        assert_eq!(recent.len(), 2);
+        recent.save_at(&path);
+        fs::write(&tmp, "stale tmp").expect("写入模拟残留 .tmp 失败");
+        assert!(path.exists());
+        assert!(tmp.exists());
+
+        recent
+            .clear_and_remove_file_at(&path)
+            .expect("清空并删盘应成功");
+        assert!(recent.is_empty());
+        assert_eq!(recent.len(), 0);
+        assert_eq!(recent.recency_key(r"C:\Apps\Code.exe"), (0, 0));
+        assert!(!path.exists());
+        assert!(!tmp.exists());
+
+        // 二次调用同样幂等成功
+        assert!(recent.clear_and_remove_file_at(&path).is_ok());
     }
 }

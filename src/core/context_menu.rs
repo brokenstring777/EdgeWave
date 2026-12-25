@@ -28,6 +28,7 @@ pub enum ContextMenuTarget {
         can_run_as_admin: bool,
         show_open_new_instance: bool,
         has_custom_icon: bool,
+        has_working_dir: bool,
         app_groups: Vec<AppGroupMenuEntry>,
     },
     PopoverFile {
@@ -47,6 +48,7 @@ pub enum ContextMenuTarget {
     },
     Blank {
         is_desktop_only: bool,
+        panel_pinned: bool,
     },
 }
 
@@ -73,6 +75,7 @@ pub enum ContextMenuAction {
     MoveFavoriteToBottom,
     ToggleAppGroup(usize),
     CreateAppGroup,
+    LaunchAppGroup,
     ManageGroupMembers,
     RemoveFromCurrentGroup,
     PinSubfolder,
@@ -80,6 +83,7 @@ pub enum ContextMenuAction {
     RemoveCustom,
     RevealInExplorer,
     OpenFolder,
+    OpenInTerminal,
     AddFolder,
     RenameFolder,
     ToggleFolderSort,
@@ -90,6 +94,9 @@ pub enum ContextMenuAction {
     MoveFolderToBottom,
     CopyPath,
     EditAppAliases,
+    EditCustomArgs,
+    SetCustomWorkingDir,
+    ClearCustomWorkingDir,
     ChooseCustomIcon,
     RestoreDefaultIcon,
     ReextractIcon,
@@ -100,6 +107,8 @@ pub enum ContextMenuAction {
     AddShortcutToPanel,
     Rescan,
     OpenDesktopDir,
+    ShowShortcutHelp,
+    TogglePinPanel,
     HidePanel,
 }
 
@@ -115,6 +124,7 @@ pub struct ContextMenuItem {
 #[derive(Debug, Clone)]
 pub struct ContextMenuState {
     pub target: ContextMenuTarget,
+    pub app_id: Option<String>,
     pub items: Vec<ContextMenuItem>,
     pub panel_rect: RectF,
     pub item_rects: Vec<RectF>,
@@ -181,12 +191,18 @@ impl ContextMenuState {
 
         Self {
             target,
+            app_id: None,
             items,
             panel_rect,
             item_rects,
             separator_ys,
             hovered_index: None,
         }
+    }
+
+    pub fn with_app_id(mut self, app_id: Option<String>) -> Self {
+        self.app_id = app_id;
+        self
     }
 
     pub fn contains(&self, x: f32, y: f32) -> bool {

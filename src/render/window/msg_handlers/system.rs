@@ -3,6 +3,7 @@ use super::super::{
     query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK, TIMER_ANIM, TIMER_FOLDER_HOVER,
     TIMER_LIST_SCROLL_CUE, TIMER_LIVE_BACKDROP, TIMER_RECORD_DONE_HIDE, TIMER_SMOKE_EXIT,
     TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_DEBOUNCE, TIMER_WALLPAPER_POLL,
+    TIMER_WORKSPACE_LAUNCH,
 };
 use crate::core::logger;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -79,15 +80,23 @@ pub(super) unsafe fn handle_size(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 return LRESULT(0);
             }
             let dpi = (GetDpiForWindow(hwnd) as f32).max(96.0);
-            if let Err(err) = host.device.resize(w, h, dpi) {
-                logger::warn(&format!("WM_SIZE 调整后台缓冲失败 ({w}x{h}): {err}"));
-            } else {
-                let (wd, hd) = host.device.size_dip();
-                host.app.on_resize(wd, hd);
-                if host.app.is_expanded {
-                    host.dirty = true;
-                    host.request_frame();
+            if let Some(dev) = &mut host.device {
+                if let Err(err) = dev.resize(w, h, dpi) {
+                    logger::warn(&format!("WM_SIZE 调整后台缓冲失败 ({w}x{h}): {err}"));
+                } else {
+                    let (wd, hd) = dev.size_dip();
+                    let actual_dpi = dev.dpi().max(96.0);
+                    host.last_known_dpi = actual_dpi;
+                    host.app.on_resize(wd, hd);
+                    if host.app.is_expanded {
+                        host.dirty = true;
+                        host.request_frame();
+                    }
                 }
+            } else {
+                host.last_known_dpi = dpi;
+                let scale = dpi / 96.0;
+                host.app.on_resize(w as f32 / scale, h as f32 / scale);
             }
         }
     }
@@ -192,6 +201,10 @@ pub(super) unsafe fn handle_timer(
             } else if host.app.is_visible() {
                 host.render();
             }
+        }
+    } else if wparam.0 == TIMER_WORKSPACE_LAUNCH {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.on_workspace_launch_tick();
         }
     } else if wparam.0 == TIMER_SMOKE_EXIT {
         let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);

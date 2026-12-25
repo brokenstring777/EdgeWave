@@ -1,9 +1,13 @@
 use super::helpers::{
     draw_focus_ring, draw_pill, draw_text_plain, draw_text_with_shadow, identity_matrix,
-    inset_rect_f, rect_center, row_spring_kinematics, scale_around, shift_rect, shift_rect_xy,
-    to_d2d_rect, SharedBrush,
+    inset_rect_f, list_row_pill_metrics, rect_center, row_spring_kinematics, scale_around,
+    shift_rect, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
 use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
+use super::search_highlight_painter::{
+    app_row_text_and_badge_rect, draw_search_slot_badge, draw_text_with_highlights,
+    folder_row_text_and_badge_rect, HighlightBrush,
+};
 use super::surfaces::draw_row_glass_by_density;
 use crate::app::AppState;
 use crate::core::drag_reorder::DragZone;
@@ -193,6 +197,11 @@ pub(super) unsafe fn draw_list_area(
     }
 
     let reduced = app.glass_style.reduce_motion;
+    let highlight_active = (app.is_search_active() || app.is_editing_app_group())
+        && !app.search_query().trim().is_empty();
+    let highlight_brush = (highlight_active && !app.search_highlights.is_empty())
+        .then(|| HighlightBrush::new(ctx))
+        .flatten();
     for (idx, row) in app.layout.rows.iter().enumerate() {
         let (row_a, slide) = app.entrance.row_motion(idx, dir);
         let drag_dim = if app.is_list_row_dragging(row.is_folder, &row.id) {
@@ -208,6 +217,7 @@ pub(super) unsafe fn draw_list_area(
         let is_active_folder =
             row.is_folder && app.open_folder_id.as_deref() == Some(row.id.as_str());
         let is_group_picker = app.is_editing_app_group();
+        let show_slot_badge = app.is_search_active() && idx < 9;
         let is_search_sel =
             (app.is_search_active() || is_group_picker) && idx == app.search_selected;
         let is_kb_focused = match &app.keyboard_focus {
@@ -225,7 +235,12 @@ pub(super) unsafe fn draw_list_area(
             };
 
         let k = row_spring_kinematics(app, &row.id, is_hovered);
-        let pill_rect = to_d2d_rect(shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.5), slide + k.tx, k.ty));
+        let (pill_inset_y, pill_radius, bar_inset_y) = list_row_pill_metrics(row.rect.h);
+        let pill_rect = to_d2d_rect(shift_rect_xy(
+            inset_rect_f(row.rect, 0.0, pill_inset_y),
+            slide + k.tx,
+            k.ty,
+        ));
         let row_rect = to_d2d_rect(shift_rect_xy(row.rect, slide + k.tx, k.ty));
         let icon_rect = to_d2d_rect(shift_rect_xy(row.icon_rect, slide + k.tx, k.ty));
         let text_rect = to_d2d_rect(shift_rect_xy(row.text_rect, slide + k.tx, k.ty));
@@ -237,7 +252,7 @@ pub(super) unsafe fn draw_list_area(
             app.glass_style.density,
             use_d3d_glass,
             pill_rect,
-            13.0,
+            pill_radius,
             show_full,
             palette,
             alpha,
@@ -247,9 +262,9 @@ pub(super) unsafe fn draw_list_area(
             let bar = D2D1_ROUNDED_RECT {
                 rect: D2D_RECT_F {
                     left: pill_rect.left + 3.0,
-                    top: pill_rect.top + 8.0,
+                    top: pill_rect.top + bar_inset_y,
                     right: pill_rect.left + 6.0,
-                    bottom: pill_rect.bottom - 8.0,
+                    bottom: pill_rect.bottom - bar_inset_y,
                 },
                 radiusX: 1.5,
                 radiusY: 1.5,
@@ -258,7 +273,7 @@ pub(super) unsafe fn draw_list_area(
             ctx.FillRoundedRectangle(&bar, &sb.as_brush);
         }
         if is_kb_focused {
-            draw_focus_ring(ctx, sb, pill_rect, 13.0, palette, alpha);
+            draw_focus_ring(ctx, sb, pill_rect, pill_radius, palette, alpha);
         }
 
         let icon_scale = if reduced {
@@ -279,15 +294,17 @@ pub(super) unsafe fn draw_list_area(
                     let id = identity_matrix();
                     ctx.SetTransform(&id);
                 }
-                draw_text_with_shadow(
-                    ctx,
-                    sb,
-                    &folder.name,
-                    &text.row_name,
-                    text_rect,
-                    with_alpha(palette.text_primary, alpha),
-                    with_alpha(palette.text_shadow, alpha),
+                let (folder_text_rect, badge_rect) =
+                    folder_row_text_and_badge_rect(row_rect, text_rect, show_slot_badge);
+                let ranges = if highlight_active { app.highlight_ranges_for(&folder.id) } else { &[] };
+                draw_text_with_highlights(
+                    ctx, sb, highlight_brush.as_ref(), &folder.name, &text.row_name, text,
+                    folder_text_rect, ranges, with_alpha(palette.text_primary, alpha),
+                    with_alpha(palette.accent, alpha), with_alpha(palette.text_shadow, alpha),
                 );
+                if let Some(br) = badge_rect {
+                    draw_search_slot_badge(ctx, sb, idx, br, is_search_sel, palette, text, alpha);
+                }
                 let chevron_rect = D2D_RECT_F {
                     left: row_rect.right - 22.0,
                     top: row_rect.top,
@@ -328,28 +345,18 @@ pub(super) unsafe fn draw_list_area(
                 ctx.SetTransform(&id);
             }
             let show_running_dot = !is_group_picker && app.is_app_running(&entry.id);
-            let drawn_text_rect = if is_group_picker {
-                D2D_RECT_F {
-                    right: (text_rect.right - 14.0).max(text_rect.left),
-                    ..text_rect
-                }
-            } else if show_running_dot {
-                D2D_RECT_F {
-                    right: (text_rect.right - 10.0).max(text_rect.left),
-                    ..text_rect
-                }
-            } else {
-                text_rect
-            };
-            draw_text_with_shadow(
-                ctx,
-                sb,
-                &entry.name,
-                &text.row_name,
-                drawn_text_rect,
-                with_alpha(palette.text_primary, alpha),
-                with_alpha(palette.text_shadow, alpha),
+            let (drawn_text_rect, badge_rect) = app_row_text_and_badge_rect(
+                row_rect, text_rect, is_group_picker, show_running_dot, show_slot_badge,
             );
+            let ranges = if highlight_active { app.highlight_ranges_for(&entry.id) } else { &[] };
+            draw_text_with_highlights(
+                ctx, sb, highlight_brush.as_ref(), &entry.name, &text.row_name, text,
+                drawn_text_rect, ranges, with_alpha(palette.text_primary, alpha),
+                with_alpha(palette.accent, alpha), with_alpha(palette.text_shadow, alpha),
+            );
+            if let Some(br) = badge_rect {
+                draw_search_slot_badge(ctx, sb, idx, br, is_search_sel, palette, text, alpha);
+            }
             if show_running_dot {
                 let cx = row_rect.right - 10.0;
                 let cy = (row_rect.top + row_rect.bottom) * 0.5;

@@ -348,3 +348,118 @@ fn open_new_instance_menu_text_is_bilingual_and_cjk_clean() {
     assert_eq!(en, "Open New Instance");
     assert!(!contains_cjk_or_fullwidth(en));
 }
+
+#[test]
+fn pin_panel_menu_and_toast_texts_are_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_pin_panel, "钉住面板（防自动收起）");
+    assert_eq!(en.menu_pin_panel, "Pin Panel (Stay Open)");
+    assert_eq!(zh.menu_unpin_panel, "取消钉住面板");
+    assert_eq!(en.menu_unpin_panel, "Unpin Panel");
+    assert_eq!(
+        zh.toast_panel_pinned,
+        "已钉住面板 · 可直接拖入文件，按 Esc 取消"
+    );
+    assert_eq!(
+        en.toast_panel_pinned,
+        "Panel pinned · drop files freely, press Esc to unpin"
+    );
+    assert_eq!(zh.toast_panel_unpinned, "已取消钉住面板");
+    assert_eq!(en.toast_panel_unpinned, "Panel unpinned");
+    for text in [
+        en.menu_pin_panel,
+        en.menu_unpin_panel,
+        en.toast_panel_pinned,
+        en.toast_panel_unpinned,
+    ] {
+        assert!(!contains_cjk_or_fullwidth(text));
+    }
+}
+
+#[test]
+fn workspace_launch_menu_and_popover_texts_are_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_launch_app_group, "一键启动全部应用");
+    assert_eq!(en.menu_launch_app_group, "Launch All Apps");
+    assert_eq!(zh.popover_launch_group, "齐发");
+    assert_eq!(en.popover_launch_group, "Launch");
+    assert_eq!(zh.popover_manage_group_short, "管理");
+    assert_eq!(en.popover_manage_group_short, "Edit");
+    for text in [
+        en.menu_launch_app_group,
+        en.popover_launch_group,
+        en.popover_manage_group_short,
+    ] {
+        assert!(!text.trim().is_empty());
+        assert!(!contains_cjk_or_fullwidth(text));
+    }
+}
+
+#[test]
+fn custom_args_and_popover_sort_texts_are_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_edit_custom_args, "编辑启动参数...");
+    assert_eq!(en.menu_edit_custom_args, "Edit Launch Args...");
+    assert_eq!(zh.menu_set_working_dir, "设置工作目录...");
+    assert_eq!(en.menu_set_working_dir, "Set Working Dir...");
+    assert_eq!(zh.menu_clear_working_dir, "清除工作目录");
+    assert_eq!(en.menu_clear_working_dir, "Clear Working Dir");
+    assert_eq!(zh.popover_open_short, "打开");
+    assert_eq!(en.popover_open_short, "Open");
+    assert_eq!(zh.popover_sort_modified_short, "时间");
+    assert_eq!(en.popover_sort_modified_short, "Recent");
+    assert_eq!(zh.popover_sort_name_short, "名称");
+    assert_eq!(en.popover_sort_name_short, "Name");
+    for text in [
+        en.menu_edit_custom_args,
+        en.menu_set_working_dir,
+        en.menu_clear_working_dir,
+        en.custom_args_placeholder,
+        en.toast_custom_args_updated,
+        en.toast_custom_args_cleared,
+        en.toast_working_dir_updated,
+        en.toast_working_dir_cleared,
+        en.popover_open_short,
+        en.popover_sort_modified_short,
+        en.popover_sort_name_short,
+    ] {
+        assert!(!text.trim().is_empty());
+        assert!(
+            !contains_cjk_or_fullwidth(text),
+            "unexpected CJK/fullwidth in EnUs M13 text: {text:?}"
+        );
+    }
+}
+
+#[test]
+fn popover_filter_texts_are_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.popover_filter_placeholder, "筛选此列表...");
+    assert_eq!(en.popover_filter_placeholder, "Filter items...");
+    assert_eq!(zh.popover_filter_empty, "没有匹配的条目");
+    assert_eq!(en.popover_filter_empty, "No matching items");
+    for text in [en.popover_filter_placeholder, en.popover_filter_empty] {
+        assert!(!text.trim().is_empty());
+        assert!(
+            !contains_cjk_or_fullwidth(text),
+            "unexpected CJK/fullwidth in EnUs M16 text: {text:?}"
+        );
+    }
+}
+
+#[test]
+fn terminal_and_shortcut_help_menu_texts_are_bilingual_and_cjk_clean() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_open_in_terminal, "在终端打开");
+    assert_eq!(en.menu_open_in_terminal, "Open in Terminal");
+    assert_eq!(zh.menu_shortcut_help, "快捷键速查 (F1)");
+    assert_eq!(en.menu_shortcut_help, "Keyboard Shortcuts (F1)");
+    for text in [en.menu_open_in_terminal, en.menu_shortcut_help] {
+        assert!(!contains_cjk_or_fullwidth(text));
+    }
+}

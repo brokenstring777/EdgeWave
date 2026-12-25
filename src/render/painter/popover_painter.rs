@@ -1,11 +1,14 @@
 use super::helpers::{
     draw_focus_ring, draw_pill, draw_text_with_shadow, identity_matrix, inset_rect_f,
-    popover_row_kinematics, rect_center, scale_around, shift_rect_xy, to_d2d_rect, SharedBrush,
+    mul_matrix3x2, popover_row_kinematics, popover_row_pill_metrics, popover_transform,
+    rect_center, scale_around, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
 use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
+use super::popover_filter_painter::draw_popover_filter_bar;
+use super::popover_header::draw_popover_header;
+use super::search_highlight_painter::{draw_text_with_highlights, HighlightBrush};
 use super::surfaces::{
-    draw_liquid_glass_pill, draw_liquid_glass_surface, draw_minimal_surface,
-    draw_row_glass_by_density,
+    draw_liquid_glass_surface, draw_minimal_surface, draw_row_glass_by_density,
 };
 use crate::app::AppState;
 use crate::core::drag_reorder::DragZone;
@@ -16,6 +19,7 @@ use crate::core::qyin_glass::GlassDensity;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
+use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_GRADIENT_STOP, D2D_POINT_2F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
     ID2D1DeviceContext, ID2D1RenderTarget, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ELLIPSE,
@@ -24,15 +28,39 @@ use windows::Win32::Graphics::Direct2D::{
 
 #[allow(clippy::too_many_arguments)]
 pub(super) unsafe fn draw_popover(
-    ctx: &ID2D1DeviceContext,
-    sb: &SharedBrush,
-    app: &AppState,
-    pop: &PopoverLayout,
-    palette: Palette,
-    text: &TextCache,
-    bitmaps: &mut BitmapCache,
-    panel_alpha: f32,
-    use_d3d_glass: bool,
+    ctx: &ID2D1DeviceContext, sb: &SharedBrush, app: &AppState, pop: &PopoverLayout,
+    palette: Palette, text: &TextCache, bitmaps: &mut BitmapCache,
+    panel_alpha: f32, use_d3d_glass: bool,
+) -> usize {
+    if !app.popover_anim.is_visible() {
+        return 0;
+    }
+    let pop_alpha = (panel_alpha * app.popover_anim.alpha()).clamp(0.0, 1.0);
+    if pop_alpha <= 0.01 {
+        return 0;
+    }
+    let pop_scale = app.popover_anim.scale();
+    let pop_slide_x = app.popover_anim.slide_x_dip(app.side);
+    let has_xform = (pop_scale - 1.0).abs() > 0.001 || pop_slide_x.abs() > 0.05;
+    let base_xform = has_xform.then(|| {
+        let pcx = pop.panel_rect.x + pop.panel_rect.w * 0.5;
+        let pcy = pop.panel_rect.y + pop.panel_rect.h * 0.5;
+        let m = popover_transform(pcx, pcy, pop_scale, pop_slide_x);
+        ctx.SetTransform(&m);
+        m
+    });
+    let drawn = draw_popover_inner(
+        ctx, sb, app, pop, palette, text, bitmaps, pop_alpha, use_d3d_glass, base_xform,
+    );
+    ctx.SetTransform(&identity_matrix());
+    drawn
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn draw_popover_inner(
+    ctx: &ID2D1DeviceContext, sb: &SharedBrush, app: &AppState, pop: &PopoverLayout,
+    palette: Palette, text: &TextCache, bitmaps: &mut BitmapCache,
+    panel_alpha: f32, use_d3d_glass: bool, base_xform: Option<Matrix3x2>,
 ) -> usize {
     let t = i18n::texts(app.ui_lang);
     let mut drawn = 0usize;
@@ -58,109 +86,23 @@ pub(super) unsafe fn draw_popover(
         }
     }
 
-    let title = app
-        .open_folder_spec()
-        .map(|f| f.name.as_str())
-        .unwrap_or(t.popover_fallback_title);
-    draw_text_with_shadow(
+    draw_popover_header(
         ctx,
         sb,
-        title,
-        &text.group_header,
-        to_d2d_rect(pop.title_rect),
-        with_alpha(palette.text_primary, panel_alpha),
-        with_alpha(palette.text_shadow, panel_alpha),
+        app,
+        pop,
+        card_rect,
+        palette,
+        text,
+        panel_alpha,
+        use_d3d_glass,
     );
 
-    let header_btn = pop
-        .open_dir_btn
-        .map(|btn| (btn, HitTarget::PopoverOpenDirButton, t.open_folder))
-        .or_else(|| {
-            pop.manage_group_btn
-                .map(|btn| (btn, HitTarget::PopoverManageGroupButton, t.popover_manage_group))
-        });
-    if let Some((btn, target, label)) = header_btn {
-        let m = &app.popover_btn_motion;
-        let tx = if reduced { 0.0 } else { m.dx * 12.0 };
-        let ty = if reduced { 0.0 } else { m.dy * 8.0 };
-        let btn_rect = to_d2d_rect(shift_rect_xy(btn, tx, ty));
-        let kb_focused = app.keyboard_focus == Some(target.clone());
-        let hovered = kb_focused || app.hover == target;
-        let show_full = hovered || m.pressure > 0.02;
-        match app.glass_style.density {
-            GlassDensity::Minimal => {
-                let fill = if hovered {
-                    palette.pill_fill_hover
-                } else {
-                    palette.pill_fill
-                };
-                draw_pill(
-                    ctx,
-                    sb,
-                    btn_rect,
-                    10.0,
-                    with_alpha(fill, panel_alpha * if hovered { 0.90 } else { 0.55 }),
-                    Some(with_alpha(
-                        palette.pill_border,
-                        panel_alpha * if hovered { 0.55 } else { 0.35 },
-                    )),
-                );
-            }
-            GlassDensity::Balanced => {
-                if !show_full {
-                    draw_pill(
-                        ctx,
-                        sb,
-                        btn_rect,
-                        10.0,
-                        with_alpha(palette.pill_fill, panel_alpha * 0.55),
-                        Some(with_alpha(palette.pill_border, panel_alpha * 0.35)),
-                    );
-                } else if !use_d3d_glass {
-                    draw_liquid_glass_pill(ctx, sb, btn_rect, 10.0, palette, panel_alpha, app.cursor_dip);
-                }
-            }
-            GlassDensity::Crystal => {
-                if !use_d3d_glass {
-                    if hovered {
-                        draw_liquid_glass_pill(ctx, sb, btn_rect, 10.0, palette, panel_alpha, app.cursor_dip);
-                    } else {
-                        draw_pill(
-                            ctx,
-                            sb,
-                            btn_rect,
-                            10.0,
-                            with_alpha(palette.pill_fill, panel_alpha),
-                            Some(with_alpha(palette.pill_border, panel_alpha)),
-                        );
-                    }
-                }
-            }
-        }
-        if kb_focused {
-            draw_focus_ring(ctx, sb, btn_rect, 10.0, palette, panel_alpha);
-        }
-        draw_text_with_shadow(
-            ctx,
-            sb,
-            label,
-            &text.badge,
-            btn_rect,
-            with_alpha(palette.text_primary, panel_alpha),
-            with_alpha(palette.text_shadow, panel_alpha),
+    if let Some(filter_bar) = pop.filter_bar_rect {
+        draw_popover_filter_bar(
+            ctx, sb, app, filter_bar, pop.filter_clear_rect, palette, text, panel_alpha, use_d3d_glass,
         );
     }
-
-    sb.set(with_alpha(palette.divider, panel_alpha));
-    ctx.FillRectangle(
-        &D2D_RECT_F {
-            left: card_rect.left + 12.0,
-            top: pop.divider_y,
-            right: card_rect.right - 12.0,
-            bottom: pop.divider_y + 1.0,
-        },
-        &sb.as_brush,
-    );
 
     if app.popover_loading {
         draw_text_with_shadow(
@@ -184,11 +126,16 @@ pub(super) unsafe fn draw_popover(
         let is_group = app
             .open_folder_spec()
             .is_some_and(|f| f.kind == FolderKind::AppGroup);
-        let empty_text = if is_group {
+        let empty_text = if app.has_active_popover_filter_query() {
+            t.popover_filter_empty
+        } else if is_group {
             t.popover_empty_group
         } else {
             t.popover_empty
         };
+        let empty_top = pop
+            .filter_bar_rect
+            .map_or(pop.divider_y + 12.0, |bar| bar.y + bar.h + 10.0);
         draw_text_with_shadow(
             ctx,
             sb,
@@ -196,9 +143,9 @@ pub(super) unsafe fn draw_popover(
             &text.subtitle,
             D2D_RECT_F {
                 left: card_rect.left + 16.0,
-                top: pop.divider_y + 12.0,
+                top: empty_top,
                 right: card_rect.right - 16.0,
-                bottom: pop.divider_y + 40.0,
+                bottom: empty_top + 28.0,
             },
             with_alpha(palette.text_secondary, panel_alpha),
             with_alpha(palette.text_shadow, panel_alpha),
@@ -211,7 +158,13 @@ pub(super) unsafe fn draw_popover(
     let is_app_group = app
         .open_folder_spec()
         .is_some_and(|f| f.kind == FolderKind::AppGroup);
+    let is_directory_popover = app
+        .open_folder_spec()
+        .is_some_and(|f| f.kind == FolderKind::Directory);
     ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    let highlight_active =
+        app.has_active_popover_filter_query() && !app.popover_filter_highlights.is_empty();
+    let highlight_brush = highlight_active.then(|| HighlightBrush::new(ctx)).flatten();
 
     for row in &pop.rows {
         if row.rect.y + row.rect.h < clip_f.y || row.rect.y > clip_f.y + clip_f.h {
@@ -228,7 +181,9 @@ pub(super) unsafe fn draw_popover(
         let kb_focused = app.keyboard_focus == Some(HitTarget::PopoverFileRow(row.index));
         let hovered = kb_focused || app.hover == HitTarget::PopoverFileRow(row.index);
         let k = popover_row_kinematics(app, row.index, hovered);
-        let pill_rect = to_d2d_rect(shift_rect_xy(inset_rect_f(row.rect, 0.0, 2.0), k.tx, k.ty));
+        let (pill_inset_y, pill_radius) = popover_row_pill_metrics(row.rect.h);
+        let pill_rect =
+            to_d2d_rect(shift_rect_xy(inset_rect_f(row.rect, 0.0, pill_inset_y), k.tx, k.ty));
         let icon_rect = to_d2d_rect(shift_rect_xy(row.icon_rect, k.tx, k.ty));
         let text_rect = to_d2d_rect(shift_rect_xy(row.text_rect, k.tx, k.ty));
 
@@ -239,14 +194,14 @@ pub(super) unsafe fn draw_popover(
             app.glass_style.density,
             use_d3d_glass,
             pill_rect,
-            10.0,
+            pill_radius,
             show_full,
             palette,
             row_alpha,
             app.cursor_dip,
         );
         if kb_focused {
-            draw_focus_ring(ctx, sb, pill_rect, 10.0, palette, row_alpha);
+            draw_focus_ring(ctx, sb, pill_rect, pill_radius, palette, row_alpha);
         }
 
         let icon_scale = if reduced {
@@ -256,7 +211,11 @@ pub(super) unsafe fn draw_popover(
         };
         if (icon_scale - 1.0).abs() > 0.002 {
             let (icx, icy) = rect_center(icon_rect);
-            let xform = scale_around(icx, icy, icon_scale);
+            let icon_xform = scale_around(icx, icy, icon_scale);
+            let xform = match base_xform {
+                Some(base) => mul_matrix3x2(icon_xform, base),
+                None => icon_xform,
+            };
             ctx.SetTransform(&xform);
         }
         if item.is_dir && item.icon_path.is_none() {
@@ -275,12 +234,19 @@ pub(super) unsafe fn draw_popover(
             drawn += 1;
         }
         if (icon_scale - 1.0).abs() > 0.002 {
-            let id = identity_matrix();
-            ctx.SetTransform(&id);
+            let restore = base_xform.unwrap_or_else(identity_matrix);
+            ctx.SetTransform(&restore);
         }
 
-        let show_running_dot = is_app_group && !item.is_dir && app.is_target_running(&item.path);
-        let drawn_text_rect = if show_running_dot {
+        let show_dir_chevron = is_directory_popover && item.is_dir;
+        let show_running_dot =
+            is_app_group && !item.is_dir && app.is_popover_app_running(&item.name, &item.path);
+        let drawn_text_rect = if show_dir_chevron {
+            D2D_RECT_F {
+                right: (text_rect.right - 14.0).max(text_rect.left),
+                ..text_rect
+            }
+        } else if show_running_dot {
             D2D_RECT_F {
                 right: (text_rect.right - 10.0).max(text_rect.left),
                 ..text_rect
@@ -288,15 +254,41 @@ pub(super) unsafe fn draw_popover(
         } else {
             text_rect
         };
-        draw_text_with_shadow(
+        let ranges = if highlight_active {
+            app.popover_highlight_ranges_for(row.index)
+        } else {
+            &[]
+        };
+        draw_text_with_highlights(
             ctx,
             sb,
+            highlight_brush.as_ref(),
             &item.name,
             &text.row_name,
+            text,
             drawn_text_rect,
+            ranges,
             with_alpha(palette.text_primary, row_alpha),
+            with_alpha(palette.accent, row_alpha),
             with_alpha(palette.text_shadow, row_alpha),
         );
+        if show_dir_chevron {
+            let chevron_rect = D2D_RECT_F {
+                left: (pill_rect.right - 18.0).max(drawn_text_rect.right),
+                top: pill_rect.top,
+                right: pill_rect.right - 4.0,
+                bottom: pill_rect.bottom,
+            };
+            draw_text_with_shadow(
+                ctx,
+                sb,
+                "\u{25B8}",
+                &text.badge,
+                chevron_rect,
+                with_alpha(palette.text_secondary, row_alpha * 0.65),
+                with_alpha(palette.text_shadow, row_alpha * 0.45),
+            );
+        }
         if show_running_dot {
             let cx = pill_rect.right - 9.0;
             let cy = (pill_rect.top + pill_rect.bottom) * 0.5;
@@ -334,6 +326,34 @@ pub(super) unsafe fn draw_popover(
 
     if pop.max_scroll > 0.5 {
         draw_popover_scroll_cues(ctx, sb, pop, palette, panel_alpha);
+    }
+
+    if is_directory_popover {
+        if let (Some(footer_rect), Some(item)) =
+            (pop.footer_rect, app.hovered_or_focused_popover_item())
+        {
+            let now_ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            if let Some(meta) = crate::core::popover_meta::format_popover_item_meta(
+                item.is_dir,
+                item.file_size,
+                item.modified_ts,
+                now_ts,
+                app.ui_lang,
+            ) {
+                draw_text_with_shadow(
+                    ctx,
+                    sb,
+                    &meta,
+                    &text.subtitle,
+                    to_d2d_rect(footer_rect),
+                    with_alpha(palette.text_secondary, panel_alpha * 0.80),
+                    with_alpha(palette.text_shadow, panel_alpha * 0.55),
+                );
+            }
+        }
     }
 
     drawn

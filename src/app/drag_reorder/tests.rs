@@ -75,14 +75,14 @@ fn deadzone_keeps_click_alive_below_8_dip_and_promotes_drag_at_8_dip() {
     let x = row0.x + 20.0;
     let y = row0.y + row0.h * 0.5;
 
-    // 7.9 DIP 移动：仍是 Pending，松手照常 LaunchAndHide
+    // 7.9 DIP 移动：仍是 Pending，松手照常 LaunchApp
     assert!(app.on_pointer_down(x, y));
     assert!(app.drag.is_pending());
     let _ = app.on_pointer_move(x, y + 7.9, 100);
     assert!(!app.drag.is_active());
     assert!(matches!(
         app.on_left_click(x, y + 7.9),
-        ClickOutcome::LaunchAndHide(_)
+        ClickOutcome::LaunchApp { .. }
     ));
     assert!(!app.drag.is_active() && !app.drag.is_pending());
 
@@ -158,13 +158,16 @@ fn disallowed_modes_and_directory_popover_refuse_drag() {
     // 2. 真实目录弹出层严禁拖拽
     let mut app = make_rich_state(true);
     let _ = app.open_folder("dir1");
+    let req_id = app.popover_request_id();
     app.on_folder_items_ready(
         "dir1",
+        req_id,
         vec![
             crate::core::model::FolderItem {
                 name: "a.txt".into(),
                 path: r"C:\Docs\a.txt".into(),
                 is_dir: false,
+                file_size: 0,
                 modified_ts: 1,
                 icon_path: None,
             },
@@ -172,6 +175,7 @@ fn disallowed_modes_and_directory_popover_refuse_drag() {
                 name: "b.txt".into(),
                 path: r"C:\Docs\b.txt".into(),
                 is_dir: false,
+                file_size: 0,
                 modified_ts: 2,
                 icon_path: None,
             },
@@ -302,7 +306,7 @@ fn release_after_cancel_never_launches_and_fresh_click_recovers() {
     assert!(app.on_pointer_down(fx, fy));
     assert!(matches!(
         app.on_left_click(fx, fy),
-        ClickOutcome::LaunchAndHide(_)
+        ClickOutcome::LaunchApp { .. }
     ));
 
     // 3. 若取消后未在面板内松开左键、直接发起全新点击，也不会误吞新点击
@@ -312,7 +316,7 @@ fn release_after_cancel_never_launches_and_fresh_click_recovers() {
     assert!(app.on_pointer_down(fx, fy));
     assert!(matches!(
         app.on_left_click(fx, fy),
-        ClickOutcome::LaunchAndHide(_)
+        ClickOutcome::LaunchApp { .. }
     ));
 }
 
@@ -354,6 +358,6 @@ fn release_after_pointer_cancel_or_snapshot_interrupt_never_launches() {
     assert!(app.on_pointer_down(fx, fy));
     assert!(matches!(
         app.on_left_click(fx, fy),
-        ClickOutcome::LaunchAndHide(_)
+        ClickOutcome::LaunchApp { .. }
     ));
 }

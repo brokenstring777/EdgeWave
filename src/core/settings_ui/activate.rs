@@ -84,6 +84,38 @@ pub(super) fn activate_control(
             Vec::new()
         }
         SettingsHitId::AddCustomShortcut => vec![SettingsEffect::RequestAddCustomShortcut],
+        SettingsHitId::CustomShortcutEditArgs(idx) => {
+            if session
+                .draft
+                .custom_apps
+                .get(*idx)
+                .is_some_and(|c| !c.is_uwp_path())
+            {
+                vec![SettingsEffect::RequestEditCustomArgs(*idx)]
+            } else {
+                Vec::new()
+            }
+        }
+        SettingsHitId::CustomShortcutSetWorkingDir(idx) => {
+            if session
+                .draft
+                .custom_apps
+                .get(*idx)
+                .is_some_and(|c| !c.is_uwp_path())
+            {
+                vec![SettingsEffect::RequestPickCustomWorkingDir(*idx)]
+            } else {
+                Vec::new()
+            }
+        }
+        SettingsHitId::CustomShortcutClearWorkingDir(idx) => {
+            session.draft.set_custom_app_working_dir_at(*idx, None);
+            Vec::new()
+        }
+        SettingsHitId::CustomShortcutToggleAdmin(idx) => {
+            session.draft.toggle_custom_app_admin_at(*idx);
+            Vec::new()
+        }
         SettingsHitId::CustomShortcutRemove(idx) => {
             session.draft.remove_custom_app_at(*idx);
             Vec::new()
@@ -117,6 +149,13 @@ pub(super) fn activate_control(
             Vec::new()
         }
         SettingsHitId::CheckMissingPaths => vec![SettingsEffect::RequestCheckMissingPaths],
+        SettingsHitId::ClearRecentLaunches => {
+            if session.external.recent_launch_count > 0 {
+                vec![SettingsEffect::RequestClearRecentLaunches]
+            } else {
+                Vec::new()
+            }
+        }
         // 页面 3：外观与备份
         SettingsHitId::Theme(choice) => {
             if ThemeChoice::from_config(&session.draft.appearance.theme) != *choice {
@@ -140,6 +179,12 @@ pub(super) fn activate_control(
             set_icon_style(&mut session.draft, *style);
             Vec::new()
         }
+        SettingsHitId::ListDensity(density) => {
+            if session.draft.resolved_list_density() != *density {
+                session.draft.set_list_density(*density);
+            }
+            Vec::new()
+        }
         SettingsHitId::RailScrubBubbleToggle => {
             session.draft.toggle_rail_scrub_bubble();
             Vec::new()
@@ -150,6 +195,12 @@ pub(super) fn activate_control(
         }
         SettingsHitId::DesktopAmbientToggle => {
             session.draft.toggle_desktop_ambient();
+            Vec::new()
+        }
+        SettingsHitId::AmbientPosition(pos) => {
+            if session.draft.resolved_ambient_position() != *pos {
+                session.draft.appearance.ambient_position = pos.as_config_str().to_string();
+            }
             Vec::new()
         }
         SettingsHitId::AmbientClockOnlyToggle => {
@@ -191,6 +242,8 @@ pub(super) fn activate_control(
                 Vec::new()
             }
         }
+        SettingsHitId::OpenDataDir => vec![SettingsEffect::RequestOpenDataDir],
+        SettingsHitId::OpenLogsDir => vec![SettingsEffect::RequestOpenLogsDir],
     }
 }
 

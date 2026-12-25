@@ -1,8 +1,9 @@
 use super::watcher_loop::{
     classify_expanded_pointer, effective_trigger_width_px, extend_deadline,
-    find_triggered_monitor, should_emit_config_change, should_trigger_outside_click,
-    wallpaper_check_interval,
+    find_triggered_monitor, should_emit_config_change, should_suppress_expanded_auto_hide,
+    should_trigger_outside_click, wallpaper_check_interval,
 };
+use super::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
 use std::time::{Duration, Instant, SystemTime};
 use windows::Win32::Foundation::POINT;
@@ -251,4 +252,49 @@ fn effective_trigger_width_scales_with_dpi_and_mixed_dpi_trigger() {
         find_triggered_monitor(&monitors, POINT { x: 2555, y: 800 }, true, 2, vrange, false),
         None
     );
+}
+
+#[test]
+fn panel_pinned_is_orthogonal_to_pause_auto_hide_and_resets_on_collapse() {
+    let watcher = EdgeWatcherHandle::new_for_test();
+    watcher.update_expanded(true, (0, 0, 360, 800), 0, None);
+
+    watcher.set_panel_pinned(true);
+    {
+        let g = watcher.shared.lock().expect("watcher lock");
+        assert!(g.panel_pinned);
+        assert!(!g.pause_auto_hide);
+        assert!(should_suppress_expanded_auto_hide(g.pause_auto_hide, g.panel_pinned));
+    }
+
+    // 模态菜单/拖拽排序反复切换 pause_auto_hide，绝不得冲掉 panel_pinned。
+    watcher.set_pause_auto_hide(true);
+    watcher.set_pause_auto_hide(false);
+    {
+        let g = watcher.shared.lock().expect("watcher lock");
+        assert!(g.panel_pinned);
+        assert!(!g.pause_auto_hide);
+        assert!(should_suppress_expanded_auto_hide(g.pause_auto_hide, g.panel_pinned));
+    }
+
+    // 反向正交：取消钉住也不得冲掉仍活跃的 pause_auto_hide。
+    watcher.set_pause_auto_hide(true);
+    watcher.set_panel_pinned(false);
+    {
+        let g = watcher.shared.lock().expect("watcher lock");
+        assert!(!g.panel_pinned);
+        assert!(g.pause_auto_hide);
+        assert!(should_suppress_expanded_auto_hide(g.pause_auto_hide, g.panel_pinned));
+    }
+
+    // 面板收起时自动复位 panel_pinned，且均关闭后恢复正常自动收起检测。
+    watcher.set_pause_auto_hide(false);
+    watcher.set_panel_pinned(true);
+    watcher.update_expanded(false, (0, 0, 0, 0), 0, Some(false));
+    {
+        let g = watcher.shared.lock().expect("watcher lock");
+        assert!(!g.is_expanded);
+        assert!(!g.panel_pinned);
+        assert!(!should_suppress_expanded_auto_hide(g.pause_auto_hide, g.panel_pinned));
+    }
 }

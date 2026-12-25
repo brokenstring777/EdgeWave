@@ -100,6 +100,12 @@ define_settings_texts! {
     p2_custom_empty: ("暂无自定义快捷方式", "No custom shortcuts yet"),
     p2_path_ok: ("正常", "OK"),
     p2_path_missing: ("路径失效", "Missing"),
+    p2_badge_admin: ("管理员", "Admin"),
+    p2_custom_args: ("参数", "Args"),
+    p2_custom_dir: ("目录", "Dir"),
+    p2_custom_clear_dir: ("清目录", "Clear Dir"),
+    p2_run_as_admin_on: ("取消提权", "No Admin"),
+    p2_run_as_admin_off: ("管理员", "Admin"),
 
     p2_sec_folders: ("弹出文件夹与分组", "Popover Folders & Groups"),
     p2_add_folder: ("添加文件夹…", "Add Folder…"),
@@ -124,6 +130,12 @@ define_settings_texts! {
     p2_health_title: ("检查并修复失效路径", "Check & Relocate Missing Paths"),
     p2_health_desc: ("复用失效路径体检流程，逐项重定位且不静默删除", "Inspect broken entries and relocate without silent deletion"),
     p2_health_btn: ("检查并修复失效路径...", "Check & Relocate..."),
+    p2_recent_title: ("最近启动排序记录", "Recent Launch History"),
+    p2_recent_desc: (
+        "本地仅以单向哈希保存启动频次用于搜索加权，不含明文路径，也不会随备份导出",
+        "Stored locally as one-way hashes for search ranking; never contains paths or exports in backups"
+    ),
+    p2_recent_btn: ("清空记录", "Clear History"),
 
     // 页面 3 分组与控件
     p3_sec_visual: ("主题与玻璃效果", "Theme & Glass"),
@@ -151,6 +163,14 @@ define_settings_texts! {
     p3_icon_squircle: ("圆角方底", "Squircle"),
     p3_icon_original: ("原样", "Original"),
 
+    p3_list_density_title: ("列表密度", "List Density"),
+    p3_list_density_desc: (
+        "调整主列表与弹出目录的行高和图标尺寸，紧凑档同屏显示更多项",
+        "Adjust row height and icon size; Compact fits more items on screen"
+    ),
+    p3_list_density_cozy: ("舒适", "Cozy"),
+    p3_list_density_compact: ("紧凑", "Compact"),
+
     p3_bubble_title: ("滑动字母气泡", "Letter Scrub Bubble"),
     p3_bubble_desc: ("拖动字母轨时在侧边显示当前定位字母", "Show floating letter indicator while scrubbing the rail"),
 
@@ -160,6 +180,14 @@ define_settings_texts! {
     p3_sec_ambient: ("空桌面欣赏模式", "Desktop Ambient Mode"),
     p3_ambient_title: ("启用空桌面欣赏模式", "Enable Desktop Ambient Mode"),
     p3_ambient_desc: ("纯桌面露出时以无暗幕极简时钟浮现", "Show minimal clock when the desktop is exposed"),
+    p3_ambient_pos_title: ("欣赏态位置", "Ambient Position"),
+    p3_ambient_pos_desc: (
+        "调整空桌面时钟与常用列表的屏幕位置，给壁纸主体留出空间",
+        "Place ambient clock & favorites to keep wallpaper subjects clear"
+    ),
+    p3_ambient_pos_edge: ("同侧", "Same Side"),
+    p3_ambient_pos_center: ("居中", "Center"),
+    p3_ambient_pos_opposite: ("对侧", "Opposite"),
     p3_clock_only_title: ("纯时钟档", "Clock Only"),
     p3_clock_only_desc: ("仅显示时钟与日期，隐藏常用应用列表", "Show only time and date without favorites list"),
     p3_clock_fmt_title: ("时钟制式", "Clock Format"),
@@ -190,9 +218,20 @@ define_settings_texts! {
 
     p3_sec_backup: ("配置备份与迁移", "Config Backup & Migration"),
     p3_backup_desc: ("导出默认不含最近启动记录；导入前自动留底", "Exports omit recent launches; pre-import backup is automatic"),
+    p3_backup_portable_note: (
+        "当前为便携模式（portable.flag），数据保存在程序旁 data 目录",
+        "Portable mode active (portable.flag); data stored in ./data"
+    ),
     p3_backup_export: ("导出配置备份...", "Export Backup..."),
     p3_backup_import: ("导入配置备份...", "Import Backup..."),
     p3_backup_restore: ("恢复导入前备份...", "Restore Pre-Import..."),
+    p3_dirs_title: ("本地数据与日志目录", "Data & Log Folders"),
+    p3_dirs_desc: (
+        "快速打开配置数据目录（便携模式对应 data 目录）或日志目录用于迁移与排障",
+        "Open the config data folder (or ./data in portable mode) or log folder for migration and troubleshooting"
+    ),
+    p3_open_data_dir: ("打开数据目录", "Open Data Folder"),
+    p3_open_logs_dir: ("打开日志目录", "Open Logs Folder"),
 
     // 底部固定栏
     footer_synced: ("已与当前配置同步", "All changes saved"),
@@ -268,6 +307,17 @@ pub fn missing_paths_badge(count: usize, lang: UiLang) -> String {
     }
 }
 
+/// 最近启动哈希记录数量摘要文案。
+pub fn recent_launches_badge(count: usize, lang: UiLang) -> String {
+    match (lang, count) {
+        (UiLang::ZhCn, 0) => "暂无记录".to_string(),
+        (UiLang::ZhCn, n) => format!("已记录 {n} 项（仅哈希）"),
+        (UiLang::EnUs, 0) => "Empty".to_string(),
+        (UiLang::EnUs, 1) => "1 item (hashed)".to_string(),
+        (UiLang::EnUs, n) => format!("{n} items (hashed)"),
+    }
+}
+
 /// 虚拟应用分组成员数量说明。
 pub fn app_group_member_count_note(count: usize, lang: UiLang) -> String {
     match (lang, count) {
@@ -275,6 +325,41 @@ pub fn app_group_member_count_note(count: usize, lang: UiLang) -> String {
         (UiLang::EnUs, 1) => "App group · 1 item".to_string(),
         (UiLang::EnUs, n) => format!("App group · {n} items"),
     }
+}
+
+/// 自定义快捷方式副标题摘要：原始路径 + 可选参数 + 可选工作目录。
+pub fn custom_shortcut_subtitle(
+    path: &str,
+    args: Option<&str>,
+    working_dir: Option<&str>,
+    lang: UiLang,
+) -> String {
+    let mut out = path.to_string();
+    if let Some(a) = args.map(str::trim).filter(|s| !s.is_empty()) {
+        match lang {
+            UiLang::ZhCn => {
+                out.push_str(" · 参数: ");
+                out.push_str(a);
+            }
+            UiLang::EnUs => {
+                out.push_str(" · Args: ");
+                out.push_str(a);
+            }
+        }
+    }
+    if let Some(d) = working_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        match lang {
+            UiLang::ZhCn => {
+                out.push_str(" · 目录: ");
+                out.push_str(d);
+            }
+            UiLang::EnUs => {
+                out.push_str(" · Dir: ");
+                out.push_str(d);
+            }
+        }
+    }
+    out
 }
 
 /// 松手短缓冲值显示文本。
