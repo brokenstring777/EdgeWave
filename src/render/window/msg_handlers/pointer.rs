@@ -168,6 +168,8 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                         host.commit_app_aliases();
                     } else if host.app.is_editing_custom_args() {
                         host.commit_custom_args();
+                    } else if host.app.is_editing_custom_link() {
+                        host.commit_custom_link();
                     } else if host.app.is_editing_app_group() {
                         host.exit_group_picker(true);
                     } else if host.app.is_recording_hotkey() {
@@ -176,6 +178,10 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 }
                 ClickOutcome::SwitchToAppsMode => {
                     host.switch_to_apps_mode();
+                }
+                ClickOutcome::ExpandFromAmbient => {
+                    let mon_idx = host.active_monitor;
+                    host.show_panel_on_monitor(mon_idx, false);
                 }
                 outcome @ (ClickOutcome::LaunchAndHide(_)
                 | ClickOutcome::LaunchApp { .. }) => {

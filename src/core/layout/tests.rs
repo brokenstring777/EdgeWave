@@ -484,7 +484,7 @@ fn clamp_vertical_safe_insets_shrinks_popover_and_clamps_scroll_when_both_edges_
 fn effective_rail_list_gap_and_app_group_manage_button_work_cleanly() {
     assert!((effective_rail_list_gap_dip(PanelSide::Left, false) - 14.0).abs() < 1e-4);
     assert!((effective_rail_list_gap_dip(PanelSide::Right, false) - 14.0).abs() < 1e-4);
-    assert!((effective_rail_list_gap_dip(PanelSide::Right, true) - 20.0).abs() < 1e-4);
+    assert!((effective_rail_list_gap_dip(PanelSide::Right, true) - 38.0).abs() < 1e-4);
     assert!((effective_rail_list_gap_dip(PanelSide::Left, true) - 38.0).abs() < 1e-4);
 
     let pop = PopoverInput {
@@ -550,7 +550,10 @@ fn ambient_clock_only_layout_hides_favorite_rows_and_centers_clock_date_in_safe_
     assert!(amb.date_rect.y + amb.date_rect.h <= bot_safe);
     assert!(amb.clock_rect.x >= 32.0);
     assert!(amb.date_rect.x + amb.date_rect.w <= width - 32.0);
-    assert!(frame.hit_test(amb.clock_rect.x + 10.0, amb.clock_rect.y + 10.0) == HitTarget::None);
+    assert_eq!(
+        frame.hit_test(amb.clock_rect.x + 10.0, amb.clock_rect.y + 10.0),
+        HitTarget::AmbientClockArea
+    );
 }
 
 #[test]
@@ -1290,5 +1293,33 @@ fn popover_filter_bar_row_indices_hit_test_and_vertical_clamp_stay_aligned() {
     assert_eq!(
         frame.hit_test(clear_c.x + 12.0, clear_c.y + 12.0),
         HitTarget::PopoverFilterClear
+    );
+}
+
+#[test]
+fn ambient_clock_area_hits_when_empty_and_prefers_app_rows_when_present() {
+    let clock_only = LayoutFrame::compute_ambient(360.0, 900.0, PanelSide::Left, &[]);
+    let amb = clock_only.ambient.as_ref().expect("ambient layout");
+    assert!(amb.rows.is_empty());
+    assert_eq!(
+        clock_only.hit_test(amb.clock_rect.x + 10.0, amb.clock_rect.y + 10.0),
+        HitTarget::AmbientClockArea
+    );
+    assert_eq!(
+        clock_only.hit_test(amb.date_rect.x + 10.0, amb.date_rect.y + 8.0),
+        HitTarget::AmbientClockArea
+    );
+    assert_eq!(clock_only.hit_test(5.0, 5.0), HitTarget::None);
+
+    let with_rows =
+        LayoutFrame::compute_ambient(360.0, 900.0, PanelSide::Left, &["app-1".to_string()]);
+    let amb_r = with_rows.ambient.as_ref().expect("ambient layout with rows");
+    assert_eq!(
+        with_rows.hit_test(amb_r.rows[0].rect.x + 12.0, amb_r.rows[0].rect.y + 12.0),
+        HitTarget::AppRow("app-1".to_string())
+    );
+    assert_eq!(
+        with_rows.hit_test(amb_r.clock_rect.x + 10.0, amb_r.clock_rect.y + 10.0),
+        HitTarget::AmbientClockArea
     );
 }

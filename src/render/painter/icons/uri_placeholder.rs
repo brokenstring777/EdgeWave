@@ -21,6 +21,7 @@ pub(in crate::render::painter) unsafe fn draw_uri_placeholder_icon(
         with_alpha(palette.pill_fill, alpha),
         Some(with_alpha(palette.pill_border, alpha)),
     );
+    sb.set(with_alpha(palette.text_primary, alpha * 0.88));
     let cx = (icon_rect.left + icon_rect.right) * 0.5;
     let cy = (icon_rect.top + icon_rect.bottom) * 0.5;
     let size = (icon_rect.right - icon_rect.left)

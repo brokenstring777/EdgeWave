@@ -188,18 +188,14 @@ impl AppState {
                 if suppressed {
                     return Some(ClickOutcome::NeedFrame);
                 }
-                let keys = self.zone_ordered_keys(&active.zone);
-                Some(
-                    match build_reorder_command(
-                        &active.zone,
-                        &keys,
-                        active.source_index,
-                        active.insert_before,
-                    ) {
-                        Some(cmd) => ClickOutcome::ReorderCommitted(cmd),
-                        None => ClickOutcome::NeedFrame,
-                    },
-                )
+                Some(match self.build_zone_reorder_command(
+                    &active.zone,
+                    active.source_index,
+                    active.insert_before,
+                ) {
+                    Some(cmd) => ClickOutcome::ReorderCommitted(cmd),
+                    None => ClickOutcome::NeedFrame,
+                })
             }
         }
     }
@@ -245,19 +241,33 @@ impl AppState {
         }
         let focus = self.keyboard_focus.as_ref()?;
         let (zone, source_index, _) = self.reorder_target_for_hit(focus)?;
-        let keys = self.zone_ordered_keys(&zone);
         let insert_before = if delta < 0 {
             if source_index == 0 {
                 return None;
             }
             source_index - 1
         } else {
-            if source_index + 1 >= keys.len() {
+            if source_index + 1 >= self.zone_ordered_keys(&zone).len() {
                 return None;
             }
             source_index + 2
         };
-        build_reorder_command(&zone, &keys, source_index, insert_before)
+        self.build_zone_reorder_command(&zone, source_index, insert_before)
+    }
+
+    fn build_zone_reorder_command(
+        &self,
+        zone: &DragZone,
+        source_index: usize,
+        insert_before: usize,
+    ) -> Option<ReorderCommand> {
+        let keys = self.zone_ordered_keys(zone);
+        let mut cmd = build_reorder_command(zone, &keys, source_index, insert_before)?;
+        if let ReorderCommand::Favorite { source_id, before_id, .. } = &mut cmd {
+            *source_id = self.snapshot.favorites.get(source_index).map(|a| a.id.clone());
+            *before_id = self.snapshot.favorites.get(insert_before).map(|a| a.id.clone());
+        }
+        Some(cmd)
     }
 
     /// 原位更新内存快照、焦点与布局（避免全盘重扫闪烁，保持虚拟分组弹出层原位不关闭）。
@@ -266,14 +276,26 @@ impl AppState {
             ReorderCommand::Favorite {
                 source_name,
                 before_name,
+                source_id,
+                before_id,
             } => {
                 let src = source_name.trim();
                 let before = before_name.as_deref().map(str::trim);
-                let changed = reorder_vec_relative(
-                    &mut self.snapshot.favorites,
-                    |a| a.name.trim().eq_ignore_ascii_case(src),
-                    before.map(|b| move |a: &crate::core::model::AppEntry| a.name.trim().eq_ignore_ascii_case(b)),
-                );
+                let changed = if let Some(sid) = source_id.as_deref() {
+                    reorder_vec_relative(
+                        &mut self.snapshot.favorites,
+                        |a| a.id == sid,
+                        before_id
+                            .as_deref()
+                            .map(|bid| move |a: &crate::core::model::AppEntry| a.id == bid),
+                    )
+                } else {
+                    reorder_vec_relative(
+                        &mut self.snapshot.favorites,
+                        |a| a.name.trim().eq_ignore_ascii_case(src),
+                        before.map(|b| move |a: &crate::core::model::AppEntry| a.name.trim().eq_ignore_ascii_case(b)),
+                    )
+                };
                 if changed {
                     self.home_apps = self.snapshot.favorites.clone();
                     if let Some(HitTarget::AppRow(id)) = self.keyboard_focus.clone() {
@@ -311,6 +333,8 @@ impl AppState {
                 group_id,
                 source_name,
                 before_name,
+                source_index,
+                before_index,
             } => {
                 let src = source_name.trim();
                 let before = before_name.as_deref().map(str::trim);
@@ -328,19 +352,25 @@ impl AppState {
                     );
                 }
                 if self.open_folder_id.as_deref() == Some(group_id.as_str()) {
-                    let pop_changed = reorder_vec_relative(
-                        &mut self.popover_items,
-                        |item| item.name.trim().eq_ignore_ascii_case(src),
-                        before.map(|b| move |item: &crate::core::model::FolderItem| item.name.trim().eq_ignore_ascii_case(b)),
-                    );
+                    let moved_to = source_index
+                        .and_then(|si| move_vec_by_index(&mut self.popover_items, si, *before_index));
+                    let (pop_changed, focus_idx) = match moved_to {
+                        Some(new_idx) => (true, Some(new_idx)),
+                        None if source_index.is_some() => (false, None),
+                        None => {
+                            let c = reorder_vec_relative(
+                                &mut self.popover_items,
+                                |item| item.name.trim().eq_ignore_ascii_case(src),
+                                before.map(|b| move |item: &crate::core::model::FolderItem| item.name.trim().eq_ignore_ascii_case(b)),
+                            );
+                            let idx = c.then(|| self.popover_items.iter().position(|item| item.name.trim().eq_ignore_ascii_case(src))).flatten();
+                            (c, idx)
+                        }
+                    };
                     if pop_changed {
                         self.popover_row_motions.clear();
                         if matches!(self.keyboard_focus, Some(HitTarget::PopoverFileRow(_))) {
-                            if let Some(new_idx) = self
-                                .popover_items
-                                .iter()
-                                .position(|item| item.name.trim().eq_ignore_ascii_case(src))
-                            {
+                            if let Some(new_idx) = focus_idx {
                                 self.keyboard_focus = Some(HitTarget::PopoverFileRow(new_idx));
                                 self.ensure_popover_row_visible(new_idx);
                             }
@@ -442,6 +472,23 @@ impl AppState {
                 .collect(),
         }
     }
+}
+
+fn move_vec_by_index<T>(items: &mut Vec<T>, src: usize, before: Option<usize>) -> Option<usize> {
+    if src >= items.len() {
+        return None;
+    }
+    let dst = match before {
+        None => items.len() - 1,
+        Some(b) if b < items.len() && b != src => if b > src { b - 1 } else { b },
+        _ => return None,
+    };
+    if dst == src {
+        return None;
+    }
+    let item = items.remove(src);
+    items.insert(dst, item);
+    Some(dst)
 }
 
 #[cfg(test)]

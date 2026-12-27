@@ -92,6 +92,24 @@ fn popover_row_center(app: &AppState, item_idx: usize) -> (f32, f32) {
     (row.rect.x + row.rect.w * 0.5, row.rect.y + row.rect.h * 0.5)
 }
 
+fn selected_search_row_center(app: &AppState) -> (f32, f32) {
+    let target = if let Some(entry) = app.selected_search_app() {
+        HitTarget::AppRow(entry.id.clone())
+    } else {
+        HitTarget::FolderRow(app.selected_search_folder_id().expect("selected search folder"))
+    };
+    let rect = app.target_rect(&target).expect("search row rect");
+    (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)
+}
+
+fn app_in_search_with_popover_row_focus() -> AppState {
+    let mut app = app_with_group_members();
+    app.enter_search_mode();
+    let _ = app.open_folder("grp1");
+    app.keyboard_focus = Some(HitTarget::PopoverFileRow(0));
+    app
+}
+
 fn menu_actions(app: &AppState) -> Vec<ContextMenuAction> {
     app.context_menu
         .as_ref()
@@ -181,6 +199,7 @@ fn virtual_group_members_admin_and_new_instance_parity_with_main_list() {
                 icon_path: None,
             },
         ],
+        None,
     ));
     for idx in [0usize, 1] {
         let (dx, dy) = popover_row_center(&app, idx);
@@ -442,4 +461,52 @@ fn keyboard_anchor_and_app_selection_helpers_cover_search_rows_and_focus_rows() 
     assert!(app.context_menu_select_edge(true));
     let last = app.context_menu.as_ref().unwrap().items.len() - 1;
     assert_eq!(app.context_menu.as_ref().unwrap().hovered_index, Some(last));
+}
+
+#[test]
+fn search_popover_file_row_keyboard_anchor_prefers_popover_row_center() {
+    let app = app_in_search_with_popover_row_focus();
+    assert!(app.is_search_active());
+    assert!(app.is_popover_keyboard_active());
+    let (pop_x, pop_y) = popover_row_center(&app, 0);
+    let (search_x, search_y) = selected_search_row_center(&app);
+    assert!(
+        (pop_x - search_x).abs() > 1.0 || (pop_y - search_y).abs() > 1.0,
+        "测试前提：弹出层第 0 行与背后搜索行中心不重合"
+    );
+
+    let (anchor_x, anchor_y) = app
+        .context_menu_keyboard_anchor()
+        .expect("搜索态弹出层文件行锚点");
+    assert!((anchor_x - pop_x).abs() < 1e-4, "x 应取弹出层第 0 行中心");
+    assert!((anchor_y - pop_y).abs() < 1e-4, "y 应取弹出层第 0 行中心");
+    assert!(
+        (anchor_x - search_x).abs() > 1.0 || (anchor_y - search_y).abs() > 1.0,
+        "不得弹回背后搜索列表行"
+    );
+}
+
+#[test]
+fn search_popover_escape_restores_keyboard_anchor_to_search_row() {
+    let mut app = app_in_search_with_popover_row_focus();
+    let (pop_x, pop_y) = popover_row_center(&app, 0);
+    let (before_x, before_y) = app.context_menu_keyboard_anchor().expect("弹出层锚点");
+    assert!((before_x - pop_x).abs() < 1e-4);
+    assert!((before_y - pop_y).abs() < 1e-4);
+
+    // 与搜索态 Esc 分层分支一致：先收起弹出层；焦点在弹出层时清空。
+    assert!(app.begin_close_folder());
+    if app.is_popover_keyboard_focused() {
+        app.keyboard_focus = None;
+    }
+    assert!(app.is_search_active());
+    assert!(!app.is_popover_keyboard_active());
+    assert!(!app.is_popover_keyboard_focused());
+    assert!(app.open_folder_id.is_none());
+
+    let (search_x, search_y) = selected_search_row_center(&app);
+    let (after_x, after_y) = app.context_menu_keyboard_anchor().expect("搜索行锚点");
+    assert!((after_x - search_x).abs() < 1e-4);
+    assert!((after_y - search_y).abs() < 1e-4);
+    assert!((after_x - before_x).abs() > 1.0 || (after_y - before_y).abs() > 1.0);
 }

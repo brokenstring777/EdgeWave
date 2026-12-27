@@ -119,7 +119,7 @@ impl Palette {
             scrim_rgb: (246, 248, 252),
             text_primary: rgba(20, 24, 34, 0.95),
             text_secondary: rgba(42, 48, 64, 0.72),
-            text_shadow: rgba(255, 255, 255, 0.45),
+            text_shadow: rgba(255, 255, 255, 0.64),
             text_danger: rgba(220, 38, 38, 0.95),
             pill_fill: rgba(255, 255, 255, 0.46),
             pill_fill_hover: rgba(255, 255, 255, 0.64),
@@ -327,11 +327,11 @@ impl Palette {
             },
             D2D1_GRADIENT_STOP {
                 position: 0.55,
-                color: rgba(r, g, b, base * (0.34 / 0.56)),
+                color: rgba(r, g, b, base * (0.46 / 0.56)),
             },
             D2D1_GRADIENT_STOP {
                 position: 0.82,
-                color: rgba(r, g, b, base * (0.10 / 0.56)),
+                color: rgba(r, g, b, base * (0.20 / 0.56)),
             },
             D2D1_GRADIENT_STOP {
                 position: 1.00,

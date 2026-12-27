@@ -605,6 +605,12 @@ fn custom_folder_add_move_remove_roundtrip() {
     let mut cfg: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).unwrap();
     assert!(cfg.add_custom_folder("项目".to_string(), r"D:\Projects".to_string()));
     assert!(!cfg.add_custom_folder("项目重复".to_string(), r"d:\projects".to_string()));
+    assert!(!cfg.add_custom_folder("项目尾斜杠".to_string(), r"D:\Projects\".to_string()));
+    assert!(!cfg.add_custom_folder("项目正斜杠".to_string(), "D:/Projects/".to_string()));
+    assert!(cfg.add_custom_folder("D盘".to_string(), "D://".to_string()));
+    assert_eq!(cfg.folders.last().unwrap().path.as_deref(), Some(r"D:\"));
+    assert!(!cfg.add_custom_folder("D盘重复".to_string(), r"d:\".to_string()));
+    let _ = cfg.folders.pop();
     assert_eq!(cfg.folders.len(), 4);
 
     let proj_id = cfg

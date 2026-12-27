@@ -210,7 +210,9 @@ float4 main(PSIn input) : SV_Target {
     c = rich(c, button ? 1.40 : 1.29);
 
     float bright = smoothstep(0.29, 0.93, dot(c, LUMA));
-    c *= 1.0 - bright * lerp(button ? 0.34 : 0.38, 0.055, darkInk);
+    c *= 1.0 - bright * lerp(button ? 0.44 : 0.48, 0.055, darkInk);
+    float darkBg = 1.0 - smoothstep(0.04, 0.32, dot(c, LUMA));
+    c = lerp(c, float3(1.0, 1.0, 1.0), darkBg * 0.24 * darkInk);
 
     float2 sun = normalize(float2(-0.69, -0.74) + light * 0.52);
     float cosine = dot(normal, sun);

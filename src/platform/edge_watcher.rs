@@ -40,6 +40,8 @@ pub struct WatcherShared {
     /// 由宿主层按当前电源档位同步更新。
     pub effective_allows_backdrop: bool,
     pub last_foreground_exe: Option<String>,
+    /// 解锁/唤醒后请求重新检查空桌面露出状态（绝不强行重建 GPU）。
+    pub ambient_recheck_requested: bool,
     pub stop: bool,
 }
 
@@ -75,6 +77,7 @@ impl EdgeWatcherHandle {
             monitors,
             effective_allows_backdrop,
             last_foreground_exe: None,
+            ambient_recheck_requested: false,
             stop: false,
         }));
         let state_ref = Arc::clone(&shared);
@@ -186,6 +189,13 @@ impl EdgeWatcherHandle {
         }
     }
 
+    /// 请求监控线程在下一轮立即复查桌面是否露出（用于锁屏解锁或睡眠唤醒后安全恢复欣赏态）。
+    pub fn reset_ambient_exposed(&self) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.ambient_recheck_requested = true;
+        }
+    }
+
     #[cfg(test)]
     fn new_for_test() -> Self {
         let config = AppConfig::default();
@@ -209,6 +219,7 @@ impl EdgeWatcherHandle {
                 monitors: Vec::new(),
                 effective_allows_backdrop,
                 last_foreground_exe: None,
+                ambient_recheck_requested: false,
                 stop: false,
             })),
             join: None,

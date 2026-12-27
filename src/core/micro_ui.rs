@@ -1,7 +1,7 @@
 //! D1 微交互纯逻辑：字母轨滑选悬浮气泡与主列表滚动位置指示条。
 //! 纯 Rust 逻辑，仅负责状态机、透明度与几何计算，不触碰任何平台调用。
 
-use crate::core::layout::{clamp_rail_wave_offset, PanelSide, ROW_TEXT_RIGHT_PAD_DIP};
+use crate::core::layout::{clamp_rail_wave_offset, PanelSide};
 use crate::core::model::RectF;
 use crate::core::wave_physics::{RAIL_COUNT, RAIL_LABELS};
 
@@ -185,8 +185,7 @@ pub fn compute_rail_bubble_rect(
 }
 
 /// 按统一 `rail_list_gap_dip` 计算 32×32 DIP 气泡矩形：
-/// 左侧居中在字母轨与列表之间的独立走廊 `[rail_right+3+r, list_x-3-r]`；
-/// 右侧居中落在行尾文字安全界 `text_rect.right` 与 `rail_left` 之间的空白带。
+/// 左右两侧对称居中在字母轨与列表之间的独立走廊内，零侵入行尾元素与列表区。
 pub fn compute_rail_bubble_rect_with_gap(
     rail_rect: RectF,
     slot_center_y: f32,
@@ -208,9 +207,8 @@ pub fn compute_rail_bubble_rect_with_gap(
         PanelSide::Right => {
             let rail_left = rail_rect.x;
             let list_right = rail_left - rail_list_gap_dip;
-            let text_right = list_right - ROW_TEXT_RIGHT_PAD_DIP;
             (
-                text_right + RAIL_BUBBLE_CORRIDOR_PAD_DIP + RAIL_BUBBLE_RADIUS_DIP,
+                list_right + RAIL_BUBBLE_CORRIDOR_PAD_DIP + RAIL_BUBBLE_RADIUS_DIP,
                 rail_left - RAIL_BUBBLE_CORRIDOR_PAD_DIP - RAIL_BUBBLE_RADIUS_DIP,
             )
         }

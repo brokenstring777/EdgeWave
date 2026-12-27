@@ -144,8 +144,19 @@ pub(super) unsafe fn handle_drop_files(hwnd: HWND, wparam: WPARAM) -> LRESULT {
             summary.folders_added, summary.apps_added, summary.group_added,
             summary.pinned_existing, summary.skipped_duplicates
         ));
+        let reopen_names = reopen_group_id.as_deref().and_then(|gid| {
+            cfg.resolved_folders()
+                .into_iter()
+                .find(|f| f.id == gid && f.kind == FolderKind::AppGroup)
+                .map(|f| f.app_names)
+        });
         host.persist_and_rescan(cfg);
         if let Some(gid) = reopen_group_id {
+            if let Some(names) = reopen_names {
+                if let Some(spec) = host.app.snapshot.folders.iter_mut().find(|f| f.id == gid) {
+                    spec.app_names = names;
+                }
+            }
             host.open_folder_popover(&gid);
         }
     }

@@ -85,7 +85,9 @@ fn rail_bubble_never_overlaps_rail_row_or_icon_at_max_wave_offsets() {
                     assert!(bubble.x + bubble.w <= row.rect.x - 3.0 + 1e-4);
                 }
                 PanelSide::Right => {
-                    assert!(bubble.x >= row.text_rect.x + row.text_rect.w + 3.0 - 1e-4);
+                    assert!(!rects_overlap(bubble, row.rect));
+                    assert!(bubble.x >= row.rect.x + row.rect.w + 2.0);
+                    assert!(bubble.x >= row.rect.x + row.rect.w + 3.0 - 1e-4);
                     assert!(bubble.x + bubble.w <= frame.rail_rect.x - 3.0 + 1e-4);
                 }
             }

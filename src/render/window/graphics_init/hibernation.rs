@@ -213,6 +213,9 @@ impl WindowHost {
                 self.teardown_graphics_pipeline("解锁后设备丢失");
             }
         }
+        if self.app.config.appearance.desktop_ambient && !self.app.is_visible() {
+            self.watcher.reset_ambient_exposed();
+        }
     }
 
     /// 睡眠唤醒（`PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND`）：
@@ -226,6 +229,9 @@ impl WindowHost {
             } else {
                 self.teardown_graphics_pipeline("睡眠唤醒设备丢失");
             }
+        }
+        if self.app.config.appearance.desktop_ambient && !self.app.is_visible() {
+            self.watcher.reset_ambient_exposed();
         }
     }
 

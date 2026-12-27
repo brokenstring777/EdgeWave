@@ -387,7 +387,7 @@ mod tests {
                 icon_path: None,
             })
             .collect();
-        assert!(app.on_folder_items_ready("dir1", req_id, items));
+        assert!(app.on_folder_items_ready("dir1", req_id, items, None));
         let pop_rect = app.layout.popover.as_ref().expect("popover").panel_rect;
         assert!(app.layout.popover.as_ref().unwrap().max_scroll > 0.0);
         assert!(app.layout.max_scroll > 0.5);

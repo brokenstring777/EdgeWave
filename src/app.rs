@@ -104,6 +104,7 @@ pub enum ClickOutcome {
     FocusTopBar(f32),
     TopBarAction,
     SwitchToAppsMode,
+    ExpandFromAmbient,
     DismissOnboarding,
     ContextMenuExecuted {
         target: ContextMenuTarget,
@@ -167,6 +168,7 @@ pub struct AppState {
     popover_request_id: u64,
     popover_pending_restore_scroll: Option<f32>,
     pub popover_items: Vec<FolderItem>,
+    pub popover_error: Option<crate::core::folder_reader::FolderReadError>,
     pub popover_loading: bool,
     pub popover_scroll_offset: f32,
     pub popover_filter_active: bool,

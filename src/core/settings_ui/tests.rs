@@ -1727,3 +1727,38 @@ fn page3_data_and_logs_dir_buttons_emit_host_effects_without_dirtying_draft() {
     assert!(matches!(eff_logs.as_slice(), [SettingsEffect::RequestOpenLogsDir]));
     assert!(!session.is_dirty());
 }
+
+#[test]
+fn narrow_640_five_button_custom_row_stacks_without_overlap() {
+    let mut cfg = AppConfig::default();
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "PowerTool".to_string(),
+        path: r"C:\Tools\power.exe".to_string(),
+        args: Some("--fast".to_string()),
+        working_dir: Some(r"C:\Work".to_string()),
+        run_as_admin: true,
+    });
+    let session = SettingsSession::new(cfg, SettingsExternalState::default());
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let frame = build_layout(640.0, 520.0, SettingsPage::ContentShortcuts, 0.0, &session, lang);
+        let custom_sec = &frame.sections[1];
+        let row = &custom_sec.rows[0];
+        let SettingsControlKind::ListEntryRow { actions, subtitle, .. } = &row.kind else {
+            panic!("expected ListEntryRow");
+        };
+        assert_eq!(actions.len(), 5, "lang={lang:?} should have 5 custom shortcut buttons");
+        let text_h = if subtitle.is_empty() { 34.0 } else { 50.0 };
+        let card_left = custom_sec.card_rect.x + 14.0 - 0.01;
+        let card_right = custom_sec.card_rect.x + custom_sec.card_rect.w - 14.0 + 0.01;
+        for act in actions {
+            assert!(act.rect.x >= card_left, "lang={lang:?} act={act:?} overflows left");
+            assert!(act.rect.x + act.rect.w <= card_right, "lang={lang:?} act={act:?} overflows right");
+            assert!(act.rect.y >= row.rect.y + text_h, "lang={lang:?} button must sit below text");
+            assert!(act.rect.y + act.rect.h <= row.rect.y + row.rect.h + 0.01);
+        }
+        for pair in actions.windows(2) {
+            assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none(), "lang={lang:?} button overlap");
+            assert!(pair[0].rect.x + pair[0].rect.w <= pair[1].rect.x + 0.01);
+        }
+    }
+}

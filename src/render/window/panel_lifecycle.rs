@@ -126,6 +126,7 @@ impl WindowHost {
         self.prepare_transition_from_ambient();
         self.capture_backdrop_if_hidden();
         self.app.on_show();
+        self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();
         self.watcher.set_pause_leave_timer(false);
         self.sync_panel_geometry(false, Some(wait_for_entry));
@@ -142,7 +143,9 @@ impl WindowHost {
         }
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
+        let energy_toast = self.pending_energy_saver_toast;
         self.flush_pending_energy_saver_toast();
+        if !energy_toast { self.flush_pending_workspace_toast(); }
         self.request_frame();
     }
 
@@ -208,7 +211,9 @@ impl WindowHost {
             self.sync_panel_geometry(false, Some(true));
             self.dirty = false;
             self.render();
+            let energy_toast = self.pending_energy_saver_toast;
             self.flush_pending_energy_saver_toast();
+            if !energy_toast { self.flush_pending_workspace_toast(); }
             self.request_frame();
             return;
         }
@@ -223,6 +228,7 @@ impl WindowHost {
         self.prepare_transition_from_ambient();
         self.capture_backdrop_if_hidden();
         self.app.on_show();
+        self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();
         if for_hotkey_record {
             self.app.enter_hotkey_recording();
@@ -249,7 +255,9 @@ impl WindowHost {
         }
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
+        let energy_toast = self.pending_energy_saver_toast;
         self.flush_pending_energy_saver_toast();
+        if !energy_toast { self.flush_pending_workspace_toast(); }
         self.request_frame();
     }
 

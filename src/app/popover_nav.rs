@@ -74,6 +74,7 @@ impl AppState {
         self.popover_pending_restore_scroll = None;
         self.snap_popover_scroll(0.0);
         self.popover_loading = true;
+        self.popover_error = None;
         self.popover_items.clear();
         self.popover_row_motions.clear();
         if matches!(
@@ -112,6 +113,7 @@ impl AppState {
         self.popover_pending_restore_scroll = Some(saved_scroll);
         self.snap_popover_scroll(0.0);
         self.popover_loading = true;
+        self.popover_error = None;
         self.popover_items.clear();
         self.popover_row_motions.clear();
         if matches!(
@@ -181,6 +183,7 @@ impl AppState {
                 }
                 self.popover_pending_restore_scroll = Some(self.popover_scroll.value());
                 let request_id = self.next_popover_request_id();
+                self.popover_error = None;
                 if self.popover_items.is_empty() {
                     self.popover_loading = true;
                 }
@@ -283,7 +286,7 @@ mod tests {
         assert_eq!(app.current_popover_dir_path().as_deref(), Some(r"C:\Docs"));
         assert!(!app.can_popover_go_back());
 
-        assert!(app.on_folder_items_ready("dir1", req_root, make_items(r"C:\Docs", 30, Some(0))));
+        assert!(app.on_folder_items_ready("dir1", req_root, make_items(r"C:\Docs", 30, Some(0)), None));
         let max_scroll = app.layout.popover.as_ref().unwrap().max_scroll;
         assert!(max_scroll > 120.0);
         app.snap_popover_scroll(116.0);
@@ -318,7 +321,7 @@ mod tests {
         ));
 
         // 到达子目录内容后执行返回上级
-        assert!(app.on_folder_items_ready("dir1", req_sub, make_items(r"C:\Docs\Sub0", 4, None)));
+        assert!(app.on_folder_items_ready("dir1", req_sub, make_items(r"C:\Docs\Sub0", 4, None), None));
         assert_eq!(app.popover_items.len(), 4);
 
         let (_, req_back, back_path) = unpack_read_task(app.navigate_popover_back());
@@ -329,7 +332,7 @@ mod tests {
         assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverOpenDirButton));
 
         // 新 request_id 到达后恢复上级 saved_scroll 并同步行布局
-        assert!(app.on_folder_items_ready("dir1", req_back, make_items(r"C:\Docs", 30, Some(0))));
+        assert!(app.on_folder_items_ready("dir1", req_back, make_items(r"C:\Docs", 30, Some(0)), None));
         assert!((app.popover_scroll_offset - 116.0).abs() < 0.01);
         assert!((app.layout.popover.as_ref().unwrap().scroll_offset - 116.0).abs() < 0.01);
     }
@@ -338,7 +341,7 @@ mod tests {
     fn stale_request_id_results_are_discarded_without_corrupting_current_view() {
         let mut app = make_nav_app();
         let (_, req1, _) = unpack_read_task(app.open_folder("dir1"));
-        assert!(app.on_folder_items_ready("dir1", req1, make_items(r"C:\Docs", 25, Some(0))));
+        assert!(app.on_folder_items_ready("dir1", req1, make_items(r"C:\Docs", 25, Some(0)), None));
         app.snap_popover_scroll(80.0);
         app.rebuild_layout();
 
@@ -347,13 +350,13 @@ mod tests {
         let (_, req3, _) = unpack_read_task(app.navigate_popover_back());
 
         // 陈旧 req1 / req2 结果到达时必须被丢弃，且不消耗待恢复滚动位置
-        assert!(!app.on_folder_items_ready("dir1", req1, make_items(r"C:\Stale1", 2, None)));
-        assert!(!app.on_folder_items_ready("dir1", req2, make_items(r"C:\Stale2", 2, None)));
+        assert!(!app.on_folder_items_ready("dir1", req1, make_items(r"C:\Stale1", 2, None), None));
+        assert!(!app.on_folder_items_ready("dir1", req2, make_items(r"C:\Stale2", 2, None), None));
         assert!(app.popover_loading);
         assert!(app.popover_items.is_empty());
 
         // 仅当最新 req3 到达时才填充并恢复 80.0 DIP 滚动位置
-        assert!(app.on_folder_items_ready("dir1", req3, make_items(r"C:\Docs", 25, Some(0))));
+        assert!(app.on_folder_items_ready("dir1", req3, make_items(r"C:\Docs", 25, Some(0)), None));
         assert!(!app.popover_loading);
         assert_eq!(app.popover_items.len(), 25);
         assert!((app.popover_scroll_offset - 80.0).abs() < 0.01);
@@ -363,11 +366,11 @@ mod tests {
     fn reload_preserves_subdir_while_switch_or_close_clears_nav_and_bumps_request_id() {
         let mut app = make_nav_app();
         let (_, req1, _) = unpack_read_task(app.open_folder("dir1"));
-        assert!(app.on_folder_items_ready("dir1", req1, make_items(r"C:\Docs", 25, Some(0))));
+        assert!(app.on_folder_items_ready("dir1", req1, make_items(r"C:\Docs", 25, Some(0)), None));
 
         let (_, req_sub, _) =
             unpack_read_task(app.drill_into_popover_dir("Sub0".into(), r"C:\Docs\Sub0".into()));
-        assert!(app.on_folder_items_ready("dir1", req_sub, make_items(r"C:\Docs\Sub0", 25, None)));
+        assert!(app.on_folder_items_ready("dir1", req_sub, make_items(r"C:\Docs\Sub0", 25, None), None));
         app.snap_popover_scroll(64.0);
         app.rebuild_layout();
 
@@ -379,7 +382,8 @@ mod tests {
         assert!(app.on_folder_items_ready(
             "dir1",
             req_reload,
-            make_items(r"C:\Docs\Sub0", 25, None)
+            make_items(r"C:\Docs\Sub0", 25, None),
+            None,
         ));
         assert!((app.popover_scroll_offset - 64.0).abs() < 0.01);
 
@@ -390,13 +394,13 @@ mod tests {
         assert!(!app.can_popover_go_back());
         assert_eq!(app.popover_nav.depth(), 1);
         assert_eq!(app.current_popover_title(), Some("Downloads"));
-        assert!(!app.on_folder_items_ready("dir1", req_reload, Vec::new()));
+        assert!(!app.on_folder_items_ready("dir1", req_reload, Vec::new(), None));
 
         // close_folder 清空导航栈并递增 request_id 使在途任务作废
         let before_close_id = app.popover_request_id();
         assert!(app.close_folder());
         assert!(app.popover_nav.is_empty());
         assert!(app.popover_request_id() > before_close_id);
-        assert!(!app.on_folder_items_ready("dir2", req_dir2, Vec::new()));
+        assert!(!app.on_folder_items_ready("dir2", req_dir2, Vec::new(), None));
     }
 }

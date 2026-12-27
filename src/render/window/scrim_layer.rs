@@ -340,8 +340,8 @@ pub(super) fn scrim_alpha_at(t: f32, side: PanelSide, max_opacity: f32) -> f32 {
         PanelSide::Left => t.clamp(0.0, 1.0),
         PanelSide::Right => 1.0 - t.clamp(0.0, 1.0),
     };
-    let s1 = 0.34_f32 / 0.56_f32;
-    let s2 = 0.10_f32 / 0.56_f32;
+    let s1 = 0.46_f32 / 0.56_f32;
+    let s2 = 0.20_f32 / 0.56_f32;
     let rel = if u <= 0.55 {
         1.0 + (s1 - 1.0) * (u / 0.55)
     } else if u <= 0.82 {

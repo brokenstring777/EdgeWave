@@ -71,7 +71,7 @@ impl AppState {
 
     /// 当前焦点行的菜单唤起中心坐标（必要时收敛到可视交集中心并复核命中，避免误弹 Blank）。
     pub fn context_menu_keyboard_anchor(&self) -> Option<(f32, f32)> {
-        let focus = if self.is_search_active() {
+        let focus = if self.is_search_active() && !self.is_popover_keyboard_active() {
             if let Some(app) = self.selected_search_app() {
                 HitTarget::AppRow(app.id.clone())
             } else {

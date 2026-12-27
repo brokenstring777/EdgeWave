@@ -56,3 +56,19 @@ fn running_snapshot_queries_and_on_hide_preserve_window_cycle() {
     assert!(!app.is_target_running(lnk_target));
     assert_eq!(app.window_cycle, next_cycle);
 }
+
+#[test]
+fn onboarding_card_and_zero_icon_empty_state_are_mutually_exclusive() {
+    let mut app = AppState::new(AppConfig::default(), 360.0, 800.0, UiLang::ZhCn);
+    app.on_snapshot(LauncherSnapshot::default());
+    app.show_onboarding();
+    assert!(app.onboarding_active);
+    assert!(app.onboarding_layout.is_some());
+    assert!(app.layout.empty_state_rect.is_none());
+
+    assert!(app.dismiss_onboarding());
+    app.rebuild_layout();
+    assert!(!app.onboarding_active);
+    assert!(app.onboarding_layout.is_none());
+    assert!(app.layout.empty_state_rect.is_some());
+}

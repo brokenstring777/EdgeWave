@@ -167,6 +167,7 @@ impl AppState {
         let spec = self.snapshot.folders.iter().find(|f| f.id == folder_id)?.clone();
         let same_folder = self.open_folder_id.as_deref() == Some(spec.id.as_str());
         self.open_folder_id = Some(spec.id.clone());
+        self.popover_error = None;
         if !same_folder {
             let _ = self.exit_popover_filter();
             self.snap_popover_scroll(0.0);
@@ -229,6 +230,7 @@ impl AppState {
             return false;
         }
         let _ = self.exit_popover_filter();
+        self.popover_error = None;
         self.pending_hover_folder = None;
         if matches!(
             self.hover,
@@ -256,6 +258,7 @@ impl AppState {
         let was_open = self.open_folder_id.take().is_some();
         let _ = self.exit_popover_filter();
         self.popover_items.clear();
+        self.popover_error = None;
         self.popover_row_motions.clear();
         self.popover_loading = false;
         self.pending_hover_folder = None;
@@ -275,6 +278,7 @@ impl AppState {
         folder_id: &str,
         request_id: u64,
         items: Vec<FolderItem>,
+        read_error: Option<folder_reader::FolderReadError>,
     ) -> bool {
         if self.open_folder_id.as_deref() != Some(folder_id)
             || self.popover_request_id != request_id
@@ -283,6 +287,7 @@ impl AppState {
         }
         self.popover_loading = false;
         self.popover_items = items;
+        self.popover_error = read_error;
         if self.popover_filter_active {
             self.popover_pending_restore_scroll = None;
             self.refresh_popover_filter();

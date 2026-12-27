@@ -100,6 +100,8 @@ pub enum ReorderCommand {
     Favorite {
         source_name: String,
         before_name: Option<String>,
+        source_id: Option<String>,
+        before_id: Option<String>,
     },
     Folder {
         source_id: String,
@@ -109,6 +111,8 @@ pub enum ReorderCommand {
         group_id: String,
         source_name: String,
         before_name: Option<String>,
+        source_index: Option<usize>,
+        before_index: Option<usize>,
     },
 }
 
@@ -163,6 +167,8 @@ pub fn build_reorder_command(
         DragZone::Favorites => ReorderCommand::Favorite {
             source_name: source_key,
             before_name: before_key,
+            source_id: None,
+            before_id: None,
         },
         DragZone::Folders => ReorderCommand::Folder {
             source_id: source_key,
@@ -172,6 +178,8 @@ pub fn build_reorder_command(
             group_id: group_id.clone(),
             source_name: source_key,
             before_name: before_key,
+            source_index: Some(source_index),
+            before_index: (insert_before < ordered_keys.len()).then_some(insert_before),
         },
     })
 }

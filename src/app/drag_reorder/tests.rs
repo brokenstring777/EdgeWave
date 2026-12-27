@@ -180,6 +180,7 @@ fn disallowed_modes_and_directory_popover_refuse_drag() {
                 icon_path: None,
             },
         ],
+        None,
     );
     let pr0 = app.layout.popover.as_ref().unwrap().rows[0].rect;
     assert!(app.on_pointer_down(pr0.x + 10.0, pr0.y + 10.0));
@@ -360,4 +361,34 @@ fn release_after_pointer_cancel_or_snapshot_interrupt_never_launches() {
         app.on_left_click(fx, fy),
         ClickOutcome::LaunchApp { .. }
     ));
+}
+
+#[test]
+fn duplicate_name_favorites_reorder_exact_id_not_first_match() {
+    let mut cfg = AppConfig::default();
+    cfg.favorites.apps = vec!["Chrome".into(), "Chrome".into(), "Notes".into()];
+    let mut app = AppState::new(cfg, 620.0, 800.0, UiLang::ZhCn);
+    let c1 = make_entry("chrome_work", "Chrome", "C", true);
+    let c2 = make_entry("chrome_home", "Chrome", "C", true);
+    let n = make_entry("notes_id", "Notes", "N", true);
+    let snap = LauncherSnapshot {
+        favorites: vec![c1, c2, n],
+        total_apps: 3,
+        ..LauncherSnapshot::default()
+    };
+    app.on_snapshot(snap);
+    app.on_show();
+
+    // 拖拽第 2 项 chrome_home（同名 Chrome）到末尾 Notes 之后
+    let r1 = app.layout.rows[1].rect;
+    let r2 = app.layout.rows[2].rect;
+    assert!(app.on_pointer_down(r1.x + 20.0, r1.y + 10.0));
+    let _ = app.on_pointer_move(r1.x + 20.0, r2.y + r2.h - 2.0, 50);
+    let cmd = match app.on_left_click(r1.x + 20.0, r2.y + r2.h - 2.0) {
+        ClickOutcome::ReorderCommitted(c) => c,
+        other => panic!("expected ReorderCommitted, got {other:?}"),
+    };
+    assert!(app.apply_reorder_in_memory(&cmd));
+    let ids: Vec<&str> = app.snapshot.favorites.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, vec!["chrome_work", "notes_id", "chrome_home"]);
 }

@@ -256,7 +256,7 @@ mod tests {
             make_item("Visual Studio Code.lnk", false),
             make_item("网易云音乐.mp3", false),
         ];
-        assert!(app.on_folder_items_ready("dir1", req_id, items));
+        assert!(app.on_folder_items_ready("dir1", req_id, items, None));
         (app, req_id)
     }
 
@@ -322,7 +322,7 @@ mod tests {
             other => panic!("unexpected task: {other:?}"),
         };
         assert!(!app.is_popover_filter_active());
-        assert!(app.on_folder_items_ready("dir1", req_sub, vec![make_item("子项.txt", false)]));
+        assert!(app.on_folder_items_ready("dir1", req_sub, vec![make_item("子项.txt", false)], None));
 
         // 返回上级与关闭弹出层均自动复位快筛
         assert!(app.enter_popover_filter());
@@ -351,7 +351,7 @@ mod tests {
             make_item("Alpha.txt", false),
             make_item("Vscode Notes.md", false),
         ];
-        assert!(app.on_folder_items_ready("dir1", req_reload, new_items));
+        assert!(app.on_folder_items_ready("dir1", req_reload, new_items, None));
         assert!(app.is_popover_filter_active());
         assert_eq!(app.popover_filtered_indices, vec![1]);
         assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverFileRow(1)));

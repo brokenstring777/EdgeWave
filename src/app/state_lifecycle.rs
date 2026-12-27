@@ -84,6 +84,7 @@ impl AppState {
             popover_request_id: 0,
             popover_pending_restore_scroll: None,
             popover_items: Vec::new(),
+            popover_error: None,
             popover_loading: false,
             popover_scroll_offset: 0.0,
             popover_filter_active: false,

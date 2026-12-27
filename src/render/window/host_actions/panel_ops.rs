@@ -141,7 +141,13 @@ impl WindowHost {
         self.cancel_folder_hover_timer();
         if let Some(task) = self.app.drill_into_popover_dir(name, path) {
             self.worker.send(task);
-            self.release_interactive_focus_if_idle();
+            if self.activatable_mode {
+                self.keep_popover_keyboard_focus_and_sync_leave_timer();
+            } else {
+                self.watcher.set_pause_leave_timer(
+                    self.app.needs_interactive_top_bar() || self.app.context_menu.is_some(),
+                );
+            }
             self.dirty = true;
             self.request_frame();
         }
@@ -151,7 +157,13 @@ impl WindowHost {
         self.cancel_folder_hover_timer();
         if let Some(task) = self.app.navigate_popover_back() {
             self.worker.send(task);
-            self.release_interactive_focus_if_idle();
+            if self.activatable_mode {
+                self.keep_popover_keyboard_focus_and_sync_leave_timer();
+            } else {
+                self.watcher.set_pause_leave_timer(
+                    self.app.needs_interactive_top_bar() || self.app.context_menu.is_some(),
+                );
+            }
             self.dirty = true;
             self.request_frame();
         }

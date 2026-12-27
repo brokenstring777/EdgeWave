@@ -21,12 +21,16 @@ impl WindowHost {
             logger::info(&format!("重命名{kind} (id={fid} -> {new_id}): {new_name}"));
             // 轻量原位保存：不调用会关闭弹出层/全量重扫的 persist_and_rescan。
             self.finish_inline_config_save(cfg, if is_group { "分组重命名" } else { "文件夹重命名" });
+            let new_name_ref = new_name.clone();
             if let Some(spec) = self.app.snapshot.folders.iter_mut().find(|f| f.id == fid) {
                 spec.id = new_id.clone();
                 spec.name = new_name;
             }
             if self.app.open_folder_id.as_deref() == Some(fid.as_str()) {
                 self.app.open_folder_id = Some(new_id);
+                if !is_group {
+                    self.app.popover_nav.rename_root(&new_name_ref);
+                }
             }
             self.app.rebuild_layout();
             let t = i18n::texts(self.app.ui_lang);

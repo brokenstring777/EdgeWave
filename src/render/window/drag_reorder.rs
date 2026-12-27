@@ -54,6 +54,7 @@ impl WindowHost {
             ReorderCommand::Favorite {
                 source_name,
                 before_name,
+                ..
             } => (
                 cfg.reorder_favorite_relative(source_name, before_name.as_deref()),
                 format!(
@@ -75,6 +76,7 @@ impl WindowHost {
                 group_id,
                 source_name,
                 before_name,
+                ..
             } => (
                 cfg.reorder_app_group_member_relative(
                     group_id,

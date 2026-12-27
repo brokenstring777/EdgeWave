@@ -12,14 +12,14 @@ use crate::core::settings_ui::{
 };
 use windows::Win32::Graphics::Direct2D::Common::{D2D_POINT_2F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
-    ID2D1HwndRenderTarget, ID2D1SolidColorBrush, D2D1_ANTIALIAS_MODE_ALIASED,
+    ID2D1RenderTarget, ID2D1SolidColorBrush, D2D1_ANTIALIAS_MODE_ALIASED,
     D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_ELLIPSE, D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::DirectWrite::IDWriteTextFormat;
 
 /// 绘制完整的一帧设置面板（侧栏、严格裁剪的内容滚动区、底部固定栏与焦点环）。
 pub(super) fn paint_settings_frame(
-    target: &ID2D1HwndRenderTarget,
+    target: &ID2D1RenderTarget,
     brush: &ID2D1SolidColorBrush,
     text: &SettingsTextCache,
     frame: &SettingsLayoutFrame,
@@ -46,7 +46,7 @@ pub(super) fn paint_settings_frame(
 }
 
 unsafe fn paint_sidebar(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     frame: &SettingsLayoutFrame,
@@ -89,7 +89,7 @@ unsafe fn paint_sidebar(
 }
 
 unsafe fn paint_content_body(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     frame: &SettingsLayoutFrame,
@@ -109,7 +109,7 @@ unsafe fn paint_content_body(
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn paint_section(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     sec: &SettingsSection,
@@ -144,7 +144,7 @@ unsafe fn paint_section(
 }
 
 unsafe fn paint_row(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     row: &SettingsRow,
@@ -292,7 +292,7 @@ unsafe fn paint_row(
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn paint_list_entry(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     row_rect: RectF,
@@ -306,12 +306,18 @@ unsafe fn paint_list_entry(
     focused: Option<&SettingsHitId>,
 ) {
     let ix = row_rect.x + 14.0;
-    let right_limit = actions.first().map(|a| a.rect.x - 10.0).unwrap_or(row_rect.x + row_rect.w - 14.0);
+    let stacked = actions.first().is_some_and(|a| a.rect.y >= row_rect.y + 34.0);
+    let text_h = if !stacked { row_rect.h } else if subtitle.is_empty() { 34.0 } else { 50.0 };
+    let right_limit = if stacked {
+        row_rect.x + row_rect.w - 14.0
+    } else {
+        actions.first().map(|a| a.rect.x - 10.0).unwrap_or(row_rect.x + row_rect.w - 14.0)
+    };
     let badge_w = if badge.is_some() { 64.0 } else { 0.0 };
     let text_w = (right_limit - ix - badge_w - if badge.is_some() { 8.0 } else { 0.0 }).max(40.0);
 
     if subtitle.is_empty() {
-        draw_text(t, b, title, &tx.list_title, RectF { x: ix, y: row_rect.y, w: text_w, h: row_rect.h }, th.text_primary);
+        draw_text(t, b, title, &tx.list_title, RectF { x: ix, y: row_rect.y, w: text_w, h: text_h }, th.text_primary);
     } else {
         draw_text(t, b, title, &tx.list_title, RectF { x: ix, y: row_rect.y + 6.0, w: text_w, h: 22.0 }, th.text_primary);
         draw_text(t, b, subtitle, &tx.list_subtitle, RectF { x: ix, y: row_rect.y + 28.0, w: text_w, h: 20.0 }, th.text_secondary);
@@ -319,7 +325,7 @@ unsafe fn paint_list_entry(
     if let Some(label) = badge {
         let br = RectF {
             x: (right_limit - badge_w).max(ix),
-            y: row_rect.y + (row_rect.h - 22.0) * 0.5,
+            y: row_rect.y + (text_h - 22.0) * 0.5,
             w: badge_w,
             h: 22.0,
         };
@@ -337,7 +343,7 @@ unsafe fn paint_list_entry(
 }
 
 unsafe fn paint_toggle(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     rect: RectF,
     checked: bool,
@@ -363,7 +369,7 @@ unsafe fn paint_toggle(
 }
 
 unsafe fn paint_button(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     act: &InlineAction,
@@ -376,7 +382,7 @@ unsafe fn paint_button(
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn paint_raw_button(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     rect: RectF,
@@ -404,7 +410,7 @@ unsafe fn paint_raw_button(
     }
 }
 
-unsafe fn paint_scrollbar(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, frame: &SettingsLayoutFrame, th: &SettingsTheme) {
+unsafe fn paint_scrollbar(t: &ID2D1RenderTarget, b: &ID2D1SolidColorBrush, frame: &SettingsLayoutFrame, th: &SettingsTheme) {
     if let Some(track) = frame.scrollbar_track_rect {
         fill_rounded(t, b, track, track.w * 0.5, th.scroll_track);
     }
@@ -414,7 +420,7 @@ unsafe fn paint_scrollbar(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, f
 }
 
 unsafe fn paint_footer(
-    t: &ID2D1HwndRenderTarget,
+    t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     tx: &SettingsTextCache,
     frame: &SettingsLayoutFrame,
@@ -441,17 +447,17 @@ const fn to_d2d_rect(r: RectF) -> D2D_RECT_F {
     D2D_RECT_F { left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h }
 }
 
-unsafe fn fill_rect(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, r: RectF, c: RgbaColor) {
+unsafe fn fill_rect(t: &ID2D1RenderTarget, b: &ID2D1SolidColorBrush, r: RectF, c: RgbaColor) {
     b.SetColor(&to_d2d_color(c));
     t.FillRectangle(&to_d2d_rect(r), b);
 }
 
-unsafe fn fill_rounded(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, r: RectF, rad: f32, c: RgbaColor) {
+unsafe fn fill_rounded(t: &ID2D1RenderTarget, b: &ID2D1SolidColorBrush, r: RectF, rad: f32, c: RgbaColor) {
     b.SetColor(&to_d2d_color(c));
     t.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: to_d2d_rect(r), radiusX: rad, radiusY: rad }, b);
 }
 
-unsafe fn stroke_rounded(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, r: RectF, rad: f32, w: f32, c: RgbaColor) {
+unsafe fn stroke_rounded(t: &ID2D1RenderTarget, b: &ID2D1SolidColorBrush, r: RectF, rad: f32, w: f32, c: RgbaColor) {
     b.SetColor(&to_d2d_color(c));
     let inset = w * 0.5;
     let rr = D2D1_ROUNDED_RECT {
@@ -462,7 +468,7 @@ unsafe fn stroke_rounded(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, r:
     t.DrawRoundedRectangle(&rr, b, w, None);
 }
 
-unsafe fn stroke_focus_ring(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, r: RectF, rad: f32, c: RgbaColor) {
+unsafe fn stroke_focus_ring(t: &ID2D1RenderTarget, b: &ID2D1SolidColorBrush, r: RectF, rad: f32, c: RgbaColor) {
     stroke_rounded(
         t,
         b,
@@ -473,7 +479,7 @@ unsafe fn stroke_focus_ring(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush,
     );
 }
 
-unsafe fn draw_text(t: &ID2D1HwndRenderTarget, b: &ID2D1SolidColorBrush, text: &str, fmt: &IDWriteTextFormat, rect: RectF, c: RgbaColor) {
+unsafe fn draw_text(t: &ID2D1RenderTarget, b: &ID2D1SolidColorBrush, text: &str, fmt: &IDWriteTextFormat, rect: RectF, c: RgbaColor) {
     if text.is_empty() || rect.w <= 1.0 || rect.h <= 1.0 {
         return;
     }

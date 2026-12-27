@@ -49,7 +49,7 @@ impl WindowHost {
             self.execute_quick_action(QuickAction::CopyFile);
             return true;
         }
-        self.handle_editor_keydown(vk, ctrl)
+        self.handle_editor_keydown(vk, ctrl, alt, win)
     }
 
     /// 检测弹出层快筛快捷键（`Ctrl+F` 或非搜索态 `/`）；命中并开启时返回 `Some(triggered_by_slash)`。

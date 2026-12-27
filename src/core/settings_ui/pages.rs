@@ -351,15 +351,39 @@ impl SectionBuilder {
     pub(super) fn entry(mut self, title: String, subtitle: String, badge: Option<String>, badge_warning: bool, defs: Vec<(SettingsHitId, &'static str, ButtonTone, bool)>) -> Self {
         let (ix, iw) = self.inner();
         let gap = 6.0;
-        let total_bw: f32 = defs.iter().map(|(_, lbl, _, _)| btn_width_for(lbl)).sum::<f32>() + gap * (defs.len().saturating_sub(1) as f32);
-        let h = if subtitle.is_empty() { 44.0 } else { 54.0 };
-        let mut bx = ix + iw - total_bw.min(iw);
-        let actions = defs.into_iter().map(|(id, lbl, tone, enabled)| {
-            let bw = btn_width_for(lbl).min(iw);
-            let r = RectF { x: bx.max(ix), y: self.row_y + (h - 26.0) * 0.5, w: bw, h: 26.0 };
-            bx += bw + gap;
-            InlineAction { id, label: lbl, rect: r, tone, enabled }
-        }).collect();
+        let total_gap = gap * (defs.len().saturating_sub(1) as f32);
+        let raw_btn_sum: f32 = defs.iter().map(|(_, lbl, _, _)| btn_width_for(lbl)).sum();
+        let total_bw = raw_btn_sum + total_gap;
+        let badge_w = if badge.is_some() { 72.0 } else { 0.0 };
+        let min_title_w = 140.0;
+        let stacked = !defs.is_empty() && total_bw + badge_w + min_title_w > iw;
+        let (h, actions) = if stacked {
+            let text_h = if subtitle.is_empty() { 34.0 } else { 50.0 };
+            let by = self.row_y + text_h + 4.0;
+            let scale = if total_bw > iw && raw_btn_sum > 0.0 {
+                (iw - total_gap).max(0.0) / raw_btn_sum
+            } else {
+                1.0
+            };
+            let mut bx = ix;
+            let acts = defs.into_iter().map(|(id, lbl, tone, enabled)| {
+                let bw = (btn_width_for(lbl) * scale).max(0.0);
+                let r = RectF { x: bx, y: by, w: bw, h: 26.0 };
+                bx += bw + gap;
+                InlineAction { id, label: lbl, rect: r, tone, enabled }
+            }).collect();
+            (text_h + 4.0 + 26.0 + 10.0, acts)
+        } else {
+            let rh = if subtitle.is_empty() { 44.0 } else { 54.0 };
+            let mut bx = ix + iw - total_bw.min(iw);
+            let acts = defs.into_iter().map(|(id, lbl, tone, enabled)| {
+                let bw = btn_width_for(lbl).min(iw);
+                let r = RectF { x: bx.max(ix), y: self.row_y + (rh - 26.0) * 0.5, w: bw, h: 26.0 };
+                bx += bw + gap;
+                InlineAction { id, label: lbl, rect: r, tone, enabled }
+            }).collect();
+            (rh, acts)
+        };
         let rect = RectF { x: self.card_x, y: self.row_y, w: self.card_w, h };
         self.push_row(SettingsRow {
             rect, label: "", description: None, note: None, note_warning: false, enabled: true,

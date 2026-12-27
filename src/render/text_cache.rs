@@ -277,7 +277,8 @@ unsafe fn create_format(
         delimiter: 0,
         delimiterCount: 0,
     };
-    let _ = format.SetTrimming(&trimming, None);
+    let ellipsis = factory.CreateEllipsisTrimmingSign(&format).ok();
+    let _ = format.SetTrimming(&trimming, ellipsis.as_ref());
     Ok(format)
 }
 

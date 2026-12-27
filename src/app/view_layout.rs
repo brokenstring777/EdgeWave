@@ -349,6 +349,7 @@ impl AppState {
         if !self.scanning
             && !self.is_search_active()
             && !self.is_editing_app_group()
+            && !self.onboarding_active
             && self.visible_apps().is_empty()
         {
             let can_switch_apps = self.config.source_preset() == Some(SourcePreset::Desktop);

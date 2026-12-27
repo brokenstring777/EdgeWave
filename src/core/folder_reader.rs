@@ -30,15 +30,34 @@ pub fn read_directory_items(dir: &Path, max_items: usize) -> Vec<FolderItem> {
     read_directory_items_sorted(dir, max_items, FolderSort::Modified)
 }
 
+/// 真实目录读取失败原因分类（用于弹出层与“空目录”区分错误态）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderReadError {
+    NotFound,
+    PermissionDenied,
+    IoError,
+}
+
 /// 读取真实目录内容并按指定排序方式返回前 `max_items` 项。
 pub fn read_directory_items_sorted(
     dir: &Path,
     max_items: usize,
     sort_by: FolderSort,
 ) -> Vec<FolderItem> {
-    let Ok(read_dir) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
+    read_directory_items_sorted_result(dir, max_items, sort_by).unwrap_or_default()
+}
+
+/// 读取真实目录内容并区分目录不存在、无权限与其他 I/O 错误。
+pub fn read_directory_items_sorted_result(
+    dir: &Path,
+    max_items: usize,
+    sort_by: FolderSort,
+) -> Result<Vec<FolderItem>, FolderReadError> {
+    let read_dir = fs::read_dir(dir).map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => FolderReadError::NotFound,
+        std::io::ErrorKind::PermissionDenied => FolderReadError::PermissionDenied,
+        _ => FolderReadError::IoError,
+    })?;
 
     let mut items = Vec::new();
     for entry in read_dir.flatten() {
@@ -89,7 +108,7 @@ pub fn read_directory_items_sorted(
         }
     }
     items.truncate(max_items.max(1));
-    items
+    Ok(items)
 }
 
 /// 将 `app_group` 虚拟文件夹解析为已扫描应用列表，支持精确名或忽略大小写匹配。
@@ -248,5 +267,16 @@ mod tests {
         assert_eq!(effective_popover_max_items(15), POPOVER_SCROLL_READ_CAP);
         assert_eq!(effective_popover_max_items(25), 25);
         assert_eq!(effective_popover_max_items(500), POPOVER_HARD_READ_CAP);
+    }
+
+    #[test]
+    fn read_directory_items_sorted_result_reports_not_found() {
+        let missing = std::env::temp_dir().join("edgewave_definitely_missing_dir_j3_15");
+        let _ = fs::remove_dir_all(&missing);
+        assert!(matches!(
+            read_directory_items_sorted_result(&missing, 10, FolderSort::Name),
+            Err(FolderReadError::NotFound)
+        ));
+        assert!(read_directory_items_sorted(&missing, 10, FolderSort::Name).is_empty());
     }
 }

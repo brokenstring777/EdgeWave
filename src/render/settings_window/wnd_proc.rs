@@ -60,6 +60,23 @@ pub(super) unsafe extern "system" fn settings_wnd_proc(
         _ => {}
     }
 
+    if !matches!(
+        msg,
+        WM_PAINT
+            | WM_SIZE
+            | WM_DPICHANGED
+            | WM_MOUSEMOVE
+            | WM_MOUSELEAVE
+            | WM_LBUTTONDOWN
+            | WM_CAPTURECHANGED
+            | WM_LBUTTONUP
+            | WM_MOUSEWHEEL
+            | WM_KEYDOWN
+            | WM_CLOSE
+    ) {
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
+
     let Some(mut inner) = SettingsSlot::try_borrow(hwnd) else {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     };
@@ -67,8 +84,10 @@ pub(super) unsafe extern "system" fn settings_wnd_proc(
     match msg {
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
-            let _ = BeginPaint(hwnd, &mut ps);
-            inner.paint(hwnd);
+            let hdc = BeginPaint(hwnd, &mut ps);
+            if !hdc.0.is_null() {
+                inner.paint(hwnd, hdc);
+            }
             let _ = EndPaint(hwnd, &ps);
             LRESULT(0)
         }
@@ -271,6 +290,7 @@ pub(super) unsafe extern "system" fn settings_wnd_proc(
                 request_repaint(hwnd);
                 return LRESULT(0);
             }
+            drop(inner);
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_CLOSE => {
@@ -283,6 +303,9 @@ pub(super) unsafe extern "system" fn settings_wnd_proc(
             }
             LRESULT(0)
         }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        _ => {
+            drop(inner);
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
     }
 }

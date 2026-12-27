@@ -45,7 +45,7 @@ pub fn effective_rail_list_gap_dip(side: PanelSide, rail_scrub_bubble: bool) -> 
         RAIL_LIST_GAP_DIP
     } else {
         match side {
-            PanelSide::Right => 20.0,
+            PanelSide::Right => 38.0,
             PanelSide::Left => 38.0,
         }
     }
@@ -110,6 +110,7 @@ pub enum HitTarget {
     TopBarField,
     TopBarAction,
     EmptySwitchAppsMode,
+    AmbientClockArea,
     OnboardingDismiss,
 }
 

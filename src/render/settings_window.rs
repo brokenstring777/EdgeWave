@@ -36,7 +36,7 @@ use std::sync::mpsc::Sender;
 use std::sync::OnceLock;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{InvalidateRect, HBRUSH};
+use windows::Win32::Graphics::Gdi::{InvalidateRect, HBRUSH, HDC};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -171,12 +171,12 @@ impl SettingsWindowInner {
         true
     }
 
-    fn paint(&mut self, hwnd: HWND) {
+    fn paint(&mut self, hwnd: HWND, hdc: HDC) {
         self.rebuild_frame();
         let Some(frame) = self.last_frame.clone() else {
             return;
         };
-        let draw_res = self.surface.draw(|target, brush| {
+        let draw_res = self.surface.draw(hdc, |target, brush| {
             paint_settings_frame(target, brush, &self.text, &frame, &self.theme, &self.session);
         });
         if matches!(draw_res, Ok(false)) {

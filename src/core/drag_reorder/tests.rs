@@ -80,6 +80,8 @@ fn build_reorder_command_produces_anchor_names_and_rejects_noops() {
         Some(ReorderCommand::Favorite {
             source_name: "A".to_string(),
             before_name: Some("C".to_string()),
+            source_id: None,
+            before_id: None,
         })
     );
     assert_eq!(
@@ -102,6 +104,8 @@ fn build_reorder_command_produces_anchor_names_and_rejects_noops() {
             group_id: "grp".to_string(),
             source_name: "C".to_string(),
             before_name: Some("A".to_string()),
+            source_index: Some(2),
+            before_index: Some(0),
         })
     );
     // 越界拒绝

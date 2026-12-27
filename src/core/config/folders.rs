@@ -5,15 +5,15 @@ use std::path::Path;
 
 impl AppConfig {
     pub fn add_custom_folder(&mut self, name: String, path: String) -> bool {
-        let trimmed_path = path.trim();
-        if trimmed_path.is_empty() {
+        let normalized_path = normalize_folder_path(&path);
+        if normalized_path.is_empty() {
             return false;
         }
-        let target_expanded = expand_env_vars(trimmed_path);
+        let target_expanded = normalize_folder_path(&expand_env_vars(&normalized_path));
         let exists = self.folders.iter().any(|f| {
             f.path.as_deref().is_some_and(|p| {
-                expand_env_vars(p).eq_ignore_ascii_case(&target_expanded)
-                    || p.eq_ignore_ascii_case(trimmed_path)
+                normalize_folder_path(&expand_env_vars(p)).eq_ignore_ascii_case(&target_expanded)
+                    || normalize_folder_path(p).eq_ignore_ascii_case(&normalized_path)
             })
         });
         if exists {
@@ -30,7 +30,7 @@ impl AppConfig {
         self.folders.push(FolderConfig {
             name: final_name,
             kind: "directory".to_string(),
-            path: Some(trimmed_path.to_string()),
+            path: Some(normalized_path),
             app_names: Vec::new(),
             max_items: 15,
             sort_by: String::new(),
@@ -243,6 +243,23 @@ impl AppConfig {
             })
             .collect()
     }
+}
+
+pub(super) fn normalize_folder_path(raw: &str) -> String {
+    let mut s = raw.trim().replace('/', "\\");
+    while s.ends_with('\\') {
+        let b = s.as_bytes();
+        let is_drive_root = b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':';
+        let is_unc_prefix = s == "\\\\";
+        let is_unc_root = s.starts_with("\\\\")
+            && s[2..s.len() - 1].matches('\\').count() == 1
+            && !s[2..s.len() - 1].ends_with('\\');
+        if is_drive_root || is_unc_prefix || is_unc_root {
+            break;
+        }
+        s.pop();
+    }
+    s
 }
 
 pub(super) fn folder_config_id(f: &FolderConfig) -> String {

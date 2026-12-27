@@ -1,7 +1,7 @@
 use super::watcher_loop::{
-    classify_expanded_pointer, effective_trigger_width_px, extend_deadline,
-    find_triggered_monitor, should_emit_config_change, should_suppress_expanded_auto_hide,
-    should_trigger_outside_click, wallpaper_check_interval,
+    apply_ambient_recheck_request, classify_expanded_pointer, effective_trigger_width_px,
+    extend_deadline, find_triggered_monitor, should_emit_config_change,
+    should_suppress_expanded_auto_hide, should_trigger_outside_click, wallpaper_check_interval,
 };
 use super::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
@@ -301,4 +301,30 @@ fn panel_pinned_is_orthogonal_to_pause_auto_hide_and_resets_on_collapse() {
         assert!(!g.panel_pinned);
         assert!(!should_suppress_expanded_auto_hide(g.pause_auto_hide, g.panel_pinned));
     }
+}
+
+#[test]
+fn reset_ambient_exposed_sets_and_consumes_recheck_flag_without_forcing_exposed() {
+    let watcher = EdgeWatcherHandle::new_for_test();
+    assert!(!watcher.shared.lock().expect("lock").ambient_recheck_requested);
+
+    watcher.reset_ambient_exposed();
+    assert!(watcher.shared.lock().expect("lock").ambient_recheck_requested);
+
+    // 消费后标记清零，last_ambient_exposed 复位为 false 并触发本轮重新检查
+    let consumed = {
+        let mut g = watcher.shared.lock().expect("lock");
+        std::mem::take(&mut g.ambient_recheck_requested)
+    };
+    assert!(consumed);
+    assert!(!watcher.shared.lock().expect("lock").ambient_recheck_requested);
+
+    let mut last_exposed = true;
+    assert!(apply_ambient_recheck_request(consumed, &mut last_exposed));
+    assert!(!last_exposed);
+
+    // 无请求时不重置既有 last_ambient_exposed 状态
+    let mut keep_exposed = true;
+    assert!(!apply_ambient_recheck_request(false, &mut keep_exposed));
+    assert!(keep_exposed);
 }

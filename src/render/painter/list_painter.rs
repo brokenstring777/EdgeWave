@@ -1,7 +1,7 @@
 use super::helpers::{
-    draw_focus_ring, draw_pill, draw_text_plain, draw_text_with_shadow, identity_matrix,
-    inset_rect_f, list_row_pill_metrics, rect_center, row_spring_kinematics, scale_around,
-    shift_rect, shift_rect_xy, to_d2d_rect, SharedBrush,
+    draw_focus_ring, draw_pill, draw_running_dot, draw_text_plain, draw_text_with_shadow,
+    identity_matrix, inset_rect_f, list_row_pill_metrics, rect_center, row_spring_kinematics,
+    scale_around, shift_rect, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
 use super::icons::{
     draw_icon_or_badge, draw_liquid_glass_folder_icon, draw_uri_placeholder_icon,
@@ -370,17 +370,7 @@ pub(super) unsafe fn draw_list_area(
                 draw_search_slot_badge(ctx, sb, idx, br, is_search_sel, palette, text, alpha);
             }
             if show_running_dot {
-                let cx = row_rect.right - 10.0;
-                let cy = (row_rect.top + row_rect.bottom) * 0.5;
-                sb.set(with_alpha(palette.accent, alpha * 0.90));
-                ctx.FillEllipse(
-                    &D2D1_ELLIPSE {
-                        point: D2D_POINT_2F { x: cx, y: cy },
-                        radiusX: 1.5,
-                        radiusY: 1.5,
-                    },
-                    &sb.as_brush,
-                );
+                draw_running_dot(ctx, sb, row_rect.right - 10.0, (row_rect.top + row_rect.bottom) * 0.5, palette, alpha);
             }
             if is_group_picker {
                 let checked = app.is_app_in_active_group(&entry.name);

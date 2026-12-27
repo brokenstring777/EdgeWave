@@ -2,10 +2,10 @@ use crate::core::model::RectF;
 use crate::app::AppState;
 use crate::render::palette::{with_alpha, Palette};
 use windows::Foundation::Numerics::Matrix3x2;
-use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D_RECT_F};
+use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D_POINT_2F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
     ID2D1Brush, ID2D1DeviceContext, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_NONE,
-    D2D1_ROUNDED_RECT,
+    D2D1_ELLIPSE, D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::DirectWrite::{IDWriteTextFormat, DWRITE_MEASURING_MODE_NATURAL};
 
@@ -188,7 +188,27 @@ pub(super) fn popover_row_kinematics(app: &AppState, idx: usize, hovered_or_focu
     }
 }
 
-/// 键盘焦点可视化外环（对齐青音 `:focus-visible`，2px 主题色描边 + 2px 外偏）。
+/// 绘制运行微点：先铺低透明反相托底（半径 2.8 DIP），再绘主题色圆点（半径 2.0 DIP）。
+pub(super) unsafe fn draw_running_dot(
+    ctx: &ID2D1DeviceContext,
+    sb: &SharedBrush,
+    cx: f32,
+    cy: f32,
+    palette: Palette,
+    alpha: f32,
+) {
+    let halo = if palette.is_light() {
+        D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.70 }
+    } else {
+        D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.45 }
+    };
+    sb.set(with_alpha(halo, alpha));
+    ctx.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: 2.8, radiusY: 2.8 }, &sb.as_brush);
+    sb.set(with_alpha(palette.accent, alpha * 0.96));
+    ctx.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: 2.0, radiusY: 2.0 }, &sb.as_brush);
+}
+
+/// 键盘焦点可视化外环（对齐青音 `:focus-visible`，反相衬边 + 2px 主题色主环）。
 pub(super) unsafe fn draw_focus_ring(
     ctx: &ID2D1DeviceContext,
     sb: &SharedBrush,
@@ -207,6 +227,13 @@ pub(super) unsafe fn draw_focus_ring(
         radiusX: radius + 2.0,
         radiusY: radius + 2.0,
     };
+    let halo = if palette.is_light() {
+        D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.72 }
+    } else {
+        D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.48 }
+    };
+    sb.set(with_alpha(halo, alpha));
+    ctx.DrawRoundedRectangle(&ring, &sb.as_brush, 3.2, None);
     sb.set(with_alpha(palette.accent, 0.95 * alpha));
     ctx.DrawRoundedRectangle(&ring, &sb.as_brush, 2.0, None);
 }

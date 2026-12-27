@@ -87,7 +87,10 @@ if !menu_open && (host.app.is_renaming_folder()
         }
     } else {
         let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
-        if host.handle_editor_keydown(vk, ctrl) {
+        let alt = GetKeyState(i32::from(VK_MENU.0)) < 0;
+        let win =
+            GetKeyState(i32::from(VK_LWIN.0)) < 0 || GetKeyState(i32::from(VK_RWIN.0)) < 0;
+        if host.handle_editor_keydown(vk, ctrl, alt, win) {
             return KeydownVerdict::Handled;
         }
         return KeydownVerdict::DefWindowProc;
@@ -131,7 +134,10 @@ if !menu_open && host.app.is_editing_app_group() {
         }
     } else {
         let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
-        if host.handle_editor_keydown(vk, ctrl) {
+        let alt = GetKeyState(i32::from(VK_MENU.0)) < 0;
+        let win =
+            GetKeyState(i32::from(VK_LWIN.0)) < 0 || GetKeyState(i32::from(VK_RWIN.0)) < 0;
+        if host.handle_editor_keydown(vk, ctrl, alt, win) {
             return KeydownVerdict::Handled;
         }
         return KeydownVerdict::DefWindowProc;

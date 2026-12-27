@@ -12,9 +12,17 @@ fn point_in_any(rects: &[(i32, i32, i32, i32)], x: i32, y: i32) -> bool {
 fn scrim_gradient_matches_stops_and_mirrors_on_right() {
     let max_op = 0.56;
     assert!((scrim_alpha_at(0.0, PanelSide::Left, max_op) - 0.56).abs() < 1e-4);
-    assert!((scrim_alpha_at(0.55, PanelSide::Left, max_op) - 0.34).abs() < 1e-4);
-    assert!((scrim_alpha_at(0.82, PanelSide::Left, max_op) - 0.10).abs() < 1e-4);
+    assert!((scrim_alpha_at(0.55, PanelSide::Left, max_op) - 0.46).abs() < 1e-4);
+    assert!((scrim_alpha_at(0.82, PanelSide::Left, max_op) - 0.20).abs() < 1e-4);
     assert!(scrim_alpha_at(1.0, PanelSide::Left, max_op).abs() < 1e-4);
+
+    let stops = crate::render::palette::Palette::dark().scrim_stops(max_op, 1.0);
+    for stop in &stops {
+        let curve = scrim_alpha_at(stop.position, PanelSide::Left, max_op);
+        assert!((stop.color.a - curve).abs() < 1e-4, "pos={} stop={} curve={curve}", stop.position, stop.color.a);
+    }
+    assert!(scrim_alpha_at(0.82, PanelSide::Left, max_op) >= 0.20 - 1e-4);
+    assert!(scrim_alpha_at(1.0 - 0.82, PanelSide::Right, max_op) >= 0.20 - 1e-4);
 
     for t in [0.0, 0.25, 0.55, 0.82, 1.0] {
         let l = scrim_alpha_at(t, PanelSide::Left, 0.62);

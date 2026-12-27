@@ -129,6 +129,8 @@ struct WindowHost {
     live_backdrop_interval_ms: Option<u64>,
     /// 已武装「首次进入节能模式」轻 Toast，待面板下次展开时弹一次。
     pending_energy_saver_toast: bool,
+    /// 待面板下次展开时补发的「工作区一键齐发」汇总 Toast。
+    pending_workspace_toast: Option<String>,
     tray: TrayIcon,
     monitors: Vec<MonitorInfo>,
     active_monitor: usize,

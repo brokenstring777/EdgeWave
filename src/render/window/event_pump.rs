@@ -100,7 +100,9 @@ impl WindowHost {
                     self.sync_global_hotkey();
                     self.sync_settings_from_live_config();
                     self.request_wallpaper_sample();
-                    self.watcher.set_pause_leave_timer(false);
+                    self.watcher.set_pause_leave_timer(
+                        self.app.needs_interactive_top_bar() || self.app.context_menu.is_some(),
+                    );
                     self.watcher
                         .update_config_and_monitors(new_cfg.clone(), self.monitors.clone());
                     self.update_live_backdrop_timer();
@@ -205,10 +207,11 @@ impl WindowHost {
                     request_id,
                     items,
                     predecoded_icons,
+                    read_error,
                 } => {
                     if self
                         .app
-                        .on_folder_items_ready(&folder_id, request_id, items)
+                        .on_folder_items_ready(&folder_id, request_id, items, read_error)
                     {
                         self.upload_or_defer_predecoded(predecoded_icons, false);
                         if self.app.is_expanded {

@@ -20,7 +20,7 @@ const GAMUT_BISECT_STEPS: usize = 16;
 const GAMUT_EPS: f32 = 1e-5;
 const ACHROMATIC_CHROMA_EPS: f32 = 1e-6;
 const TUNE_GRAY_CHROMA_THRESHOLD: f32 = 0.015;
-const TUNE_DARK_GRAY_L: f32 = 0.78;
+const TUNE_DARK_GRAY_L: f32 = 0.88;
 const TUNE_LIGHT_GRAY_L: f32 = 0.46;
 
 #[inline]

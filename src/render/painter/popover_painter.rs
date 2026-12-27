@@ -1,7 +1,7 @@
 use super::helpers::{
-    draw_focus_ring, draw_pill, draw_text_with_shadow, identity_matrix, inset_rect_f,
-    mul_matrix3x2, popover_row_kinematics, popover_row_pill_metrics, popover_transform,
-    rect_center, scale_around, shift_rect_xy, to_d2d_rect, SharedBrush,
+    draw_focus_ring, draw_pill, draw_running_dot, draw_text_with_shadow, identity_matrix,
+    inset_rect_f, mul_matrix3x2, popover_row_kinematics, popover_row_pill_metrics,
+    popover_transform, rect_center, scale_around, shift_rect_xy, to_d2d_rect, SharedBrush,
 };
 use super::icons::{draw_icon_or_badge, draw_liquid_glass_folder_icon};
 use super::popover_filter_painter::draw_popover_filter_bar;
@@ -22,7 +22,7 @@ use crate::render::text_cache::TextCache;
 use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_GRADIENT_STOP, D2D_POINT_2F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
-    ID2D1DeviceContext, ID2D1RenderTarget, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ELLIPSE,
+    ID2D1DeviceContext, ID2D1RenderTarget, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
     D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
 };
 
@@ -126,7 +126,13 @@ unsafe fn draw_popover_inner(
         let is_group = app
             .open_folder_spec()
             .is_some_and(|f| f.kind == FolderKind::AppGroup);
-        let empty_text = if app.has_active_popover_filter_query() {
+        let empty_text = if let Some(err) = app.popover_error {
+            match err {
+                crate::core::folder_reader::FolderReadError::NotFound => t.popover_err_not_found,
+                crate::core::folder_reader::FolderReadError::PermissionDenied => t.popover_err_permission,
+                crate::core::folder_reader::FolderReadError::IoError => t.popover_err_io,
+            }
+        } else if app.has_active_popover_filter_query() {
             t.popover_filter_empty
         } else if is_group {
             t.popover_empty_group
@@ -290,17 +296,7 @@ unsafe fn draw_popover_inner(
             );
         }
         if show_running_dot {
-            let cx = pill_rect.right - 9.0;
-            let cy = (pill_rect.top + pill_rect.bottom) * 0.5;
-            sb.set(with_alpha(palette.accent, row_alpha * 0.90));
-            ctx.FillEllipse(
-                &D2D1_ELLIPSE {
-                    point: D2D_POINT_2F { x: cx, y: cy },
-                    radiusX: 1.5,
-                    radiusY: 1.5,
-                },
-                &sb.as_brush,
-            );
+            draw_running_dot(ctx, sb, pill_rect.right - 9.0, (pill_rect.top + pill_rect.bottom) * 0.5, palette, row_alpha);
         }
     }
 
@@ -329,26 +325,19 @@ unsafe fn draw_popover_inner(
     }
 
     if is_directory_popover {
-        if let (Some(footer_rect), Some(item)) =
-            (pop.footer_rect, app.hovered_or_focused_popover_item())
-        {
-            let now_ts = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            if let Some(meta) = crate::core::popover_meta::format_popover_item_meta(
-                item.is_dir,
-                item.file_size,
-                item.modified_ts,
-                now_ts,
-                app.ui_lang,
-            ) {
+        if let Some(footer_rect) = pop.footer_rect {
+            let footer_text = app.hovered_or_focused_popover_item().and_then(|item| {
+                let now_ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                crate::core::popover_meta::format_popover_item_meta(
+                    item.is_dir, item.file_size, item.modified_ts, now_ts, app.ui_lang,
+                )
+            }).or_else(|| app.popover_nav.parent_breadcrumb());
+            if let Some(meta) = footer_text {
                 draw_text_with_shadow(
-                    ctx,
-                    sb,
-                    &meta,
-                    &text.subtitle,
-                    to_d2d_rect(footer_rect),
+                    ctx, sb, &meta, &text.subtitle, to_d2d_rect(footer_rect),
                     with_alpha(palette.text_secondary, panel_alpha * 0.80),
                     with_alpha(palette.text_shadow, panel_alpha * 0.55),
                 );

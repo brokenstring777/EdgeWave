@@ -234,7 +234,16 @@ pub(super) unsafe extern "system" fn wnd_proc(
                         && !host.watcher.is_pause_auto_hide()
                     {
                         if host.app.panel_pinned {
+                            if host.app.is_recording_hotkey() {
+                                let had_popover = host.app.exit_top_bar_mode();
+                                host.cancel_record_done_timer();
+                                if had_popover {
+                                    host.sync_panel_geometry(false, None);
+                                }
+                            }
                             host.exit_interactive_focus(false);
+                            host.dirty = true;
+                            host.request_frame();
                         } else {
                             host.hide_panel_ex(0, false);
                         }

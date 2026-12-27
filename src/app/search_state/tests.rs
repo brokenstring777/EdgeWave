@@ -260,7 +260,7 @@ fn sample_folder_item() -> crate::core::model::FolderItem {
 fn open_dir_popover(app: &mut AppState) {
     let _task = app.open_folder("dir-alpha");
     let req_id = app.popover_request_id();
-    assert!(app.on_folder_items_ready("dir-alpha", req_id, vec![sample_folder_item()]));
+    assert!(app.on_folder_items_ready("dir-alpha", req_id, vec![sample_folder_item()], None));
     assert_eq!(app.open_folder_id.as_deref(), Some("dir-alpha"));
     assert_eq!(app.popover_items.len(), 1);
     assert_eq!(
@@ -583,4 +583,81 @@ fn multi_profile_same_exe_preserves_distinct_app_id_across_launch_paths() {
             target: exe.to_string(),
         })
     );
+}
+
+#[test]
+fn search_mode_popover_keyboard_flow_routes_to_popover_and_esc_keeps_query() {
+    let mut app = AppState::new(AppConfig::default(), 620.0, 640.0, UiLang::ZhCn);
+    app.glass_style.reduce_motion = true;
+    let snap = LauncherSnapshot {
+        folders: vec![FolderSpec {
+            id: "dir-work".to_string(),
+            name: "Work".to_string(),
+            kind: FolderKind::Directory,
+            path: Some(r"C:\Work".to_string()),
+            app_names: Vec::new(),
+            max_items: 20,
+            sort_by: FolderSort::Name,
+        }],
+        ..LauncherSnapshot::default()
+    };
+    app.on_snapshot(snap);
+    app.on_show();
+    app.enter_search_mode();
+    for ch in "work".chars() {
+        assert!(app.on_search_char(ch));
+    }
+    assert_eq!(app.selected_search_folder_id().as_deref(), Some("dir-work"));
+
+    // 模拟搜索态按 Enter 打开文件夹弹出层：焦点落到弹出层且保留搜索态与搜索词
+    let _ = app.open_folder("dir-work");
+    let req_id = match app.open_folder("dir-work") {
+        Some(crate::core::model::WorkerTask::ReadFolder { request_id, .. }) => request_id,
+        _ => panic!("expected ReadFolder"),
+    };
+    assert!(app.on_folder_items_ready(
+        "dir-work",
+        req_id,
+        vec![crate::core::model::FolderItem {
+            name: "note.txt".to_string(),
+            path: r"C:\Work\note.txt".to_string(),
+            is_dir: false,
+            file_size: 128,
+            modified_ts: 1_776_000_000,
+            icon_path: None,
+        }],
+        None,
+    ));
+    app.keyboard_focus = Some(app.default_popover_keyboard_focus());
+    assert!(app.is_search_active());
+    assert!(app.is_popover_keyboard_focused());
+    assert_eq!(
+        app.keyboard_focus,
+        Some(crate::core::layout::HitTarget::PopoverOpenDirButton)
+    );
+
+    // 方向键应移动弹出层焦点，而非改变背后 search_selected
+    let prev_search_sel = app.search_selected;
+    assert!(app.on_keyboard_move_vertical(1));
+    assert_eq!(app.search_selected, prev_search_sel);
+    assert_eq!(
+        app.keyboard_focus,
+        Some(crate::core::layout::HitTarget::PopoverFileRow(0))
+    );
+
+    // 回车激活应落在弹出层文件行，而非再次打开文件夹搜索项
+    assert!(matches!(
+        app.on_keyboard_activate(),
+        ClickOutcome::LaunchAndHide(ref p) if p == r"C:\Work\note.txt"
+    ));
+
+    // 分层 Esc：先关弹出层并清除 Popover 焦点，搜索态与关键词完整保留
+    assert!(app.begin_close_folder());
+    if app.is_popover_keyboard_focused() {
+        app.keyboard_focus = None;
+    }
+    assert!(app.open_folder_id.is_none());
+    assert!(app.is_search_active());
+    assert_eq!(app.search_query(), "work");
+    assert!(!app.is_popover_keyboard_focused());
 }

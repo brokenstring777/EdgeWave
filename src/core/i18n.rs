@@ -251,6 +251,9 @@ define_ui_texts! {
     group_picker_done: ("完成", "Done"),
     popover_loading: ("正在读取目录内容...", "Reading folder..."),
     popover_empty: ("此文件夹暂无可展示项目", "This folder is empty"),
+    popover_err_not_found: ("目录不存在或已被移动", "Folder not found"),
+    popover_err_permission: ("无权限访问此目录", "Permission denied"),
+    popover_err_io: ("无法读取此目录", "Could not read folder"),
     popover_empty_group: ("分组暂无应用，点右上「管理」添加", "No apps yet. Click Manage to add."),
     popover_filter_placeholder: ("筛选此列表...", "Filter items..."),
     popover_filter_empty: ("没有匹配的条目", "No matching items"),
@@ -263,7 +266,7 @@ define_ui_texts! {
     onboarding_tip_pinyin: ("② 上下滑动字母轨按拼音快速定位", "② Scroll the rail to jump by pinyin"),
     onboarding_tip_click_right: ("③ 右移点击打开应用或弹出文件夹", "③ Move right: open apps or folders"),
     onboarding_tip_click_left: ("③ 左移点击打开应用或弹出文件夹", "③ Move left: open apps or folders"),
-    onboarding_tray_hint: ("右键系统托盘图标可调整设置", "Right-click the tray icon for settings"),
+    onboarding_tray_hint: ("右键托盘或空白处打开设置 · 按 F1 查快捷键", "Right-click tray/panel for settings · F1 for shortcuts"),
     onboarding_button: ("开始使用", "Get Started"),
 
     picker_shortcut_title: ("选择要添加到 EdgeWave 的快捷方式、程序或文件", "Choose a shortcut, program, or file to add to EdgeWave"),

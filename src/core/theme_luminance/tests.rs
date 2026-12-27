@@ -371,7 +371,7 @@ fn oklch_accent_tuning_clamps_lightness_and_keeps_gray_neutral() {
             "is_light={is_light} gray leaked chroma: {tuned:?} c={}",
             lch.c
         );
-        let expected_l = if is_light { 0.46 } else { 0.78 };
+        let expected_l = if is_light { 0.46 } else { 0.88 };
         assert!((lch.l - expected_l).abs() < 0.015, "l={}", lch.l);
     }
 }

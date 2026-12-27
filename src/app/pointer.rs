@@ -486,6 +486,7 @@ impl AppState {
             HitTarget::TopBarField => ClickOutcome::FocusTopBar(0.0),
             HitTarget::TopBarAction => ClickOutcome::TopBarAction,
             HitTarget::EmptySwitchAppsMode => ClickOutcome::SwitchToAppsMode,
+            HitTarget::AmbientClockArea => ClickOutcome::ExpandFromAmbient,
             HitTarget::None if self.is_editing_app_group() => ClickOutcome::TopBarAction,
             _ => ClickOutcome::None,
         }

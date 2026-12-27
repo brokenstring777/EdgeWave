@@ -142,7 +142,7 @@ fn wheel_over_popover_scrolls_popover_without_bleeding_to_main_list() {
             icon_path: None,
         })
         .collect();
-    assert!(app.on_folder_items_ready("dir1", req_id, many));
+    assert!(app.on_folder_items_ready("dir1", req_id, many, None));
     let pop_rect = app.layout.popover.as_ref().expect("popover").panel_rect;
     assert!(app.layout.popover.as_ref().unwrap().max_scroll > 0.0);
 
@@ -321,6 +321,7 @@ fn middle_click_launch_resolves_apps_dirs_and_popovers_while_blocking_modal_stat
                 icon_path: None,
             },
         ],
+        None,
     ));
     let p_rows = app.layout.popover.as_ref().expect("dir popover").rows.clone();
     assert_eq!(
@@ -540,6 +541,7 @@ fn custom_args_editor_popover_sort_toggle_footer_item_and_context_menu_work() {
                 icon_path: None,
             },
         ],
+        None,
     ));
     let pop = app.layout.popover.as_ref().expect("dir popover");
     let sort_btn = pop.sort_toggle_btn.expect("sort toggle button");
@@ -583,5 +585,38 @@ fn custom_args_editor_popover_sort_toggle_footer_item_and_context_menu_work() {
     assert!(matches!(
         app.on_left_click(sort_btn.x + 12.0, sort_btn.y + 12.0),
         ClickOutcome::None
+    ));
+}
+
+#[test]
+fn ambient_clock_area_click_expands_panel_and_prefers_app_row() {
+    let mut app = make_app_state();
+    // 纯时钟档（无常用行）：点击时钟与日期区域返回 ExpandFromAmbient
+    app.snapshot.favorites.clear();
+    app.on_snapshot(app.snapshot.clone());
+    app.enter_ambient("12:34".to_string(), "12月27日 周日".to_string());
+    let amb = app.layout.ambient.as_ref().expect("ambient layout").clone();
+    assert!(amb.rows.is_empty());
+    assert!(matches!(
+        app.on_left_click(amb.clock_rect.x + 10.0, amb.clock_rect.y + 10.0),
+        ClickOutcome::ExpandFromAmbient
+    ));
+    assert!(matches!(
+        app.on_left_click(amb.date_rect.x + 10.0, amb.date_rect.y + 8.0),
+        ClickOutcome::ExpandFromAmbient
+    ));
+
+    // 有常用行时：点击应用行仍优先返回 LaunchApp，点击时钟区仍可展开面板
+    let mut app_with_fav = make_app_state();
+    app_with_fav.enter_ambient("12:34".to_string(), "12月27日 周日".to_string());
+    let amb_r = app_with_fav.layout.ambient.as_ref().expect("ambient layout").clone();
+    assert!(!amb_r.rows.is_empty());
+    assert!(matches!(
+        app_with_fav.on_left_click(amb_r.rows[0].rect.x + 12.0, amb_r.rows[0].rect.y + 12.0),
+        ClickOutcome::LaunchApp { .. }
+    ));
+    assert!(matches!(
+        app_with_fav.on_left_click(amb_r.clock_rect.x + 10.0, amb_r.clock_rect.y + 10.0),
+        ClickOutcome::ExpandFromAmbient
     ));
 }

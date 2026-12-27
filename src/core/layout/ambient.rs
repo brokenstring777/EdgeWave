@@ -26,7 +26,7 @@ impl OnboardingLayout {
         side: PanelSide,
         rail_list_gap_dip: f32,
     ) -> Self {
-        let card_w = 276.0_f32.min((width_dip - RAIL_WIDTH_DIP - 18.0).max(200.0));
+        let card_w = 292.0_f32.min((width_dip - RAIL_WIDTH_DIP - 18.0).max(200.0));
         let card_h = 224.0;
         let list_x = match side {
             PanelSide::Left => RAIL_WIDTH_DIP + rail_list_gap_dip,

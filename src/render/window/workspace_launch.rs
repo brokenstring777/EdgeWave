@@ -143,17 +143,29 @@ impl WindowHost {
             summary.failed_count,
             summary.truncated_count,
         ));
+        let toast = format_workspace_done_toast(&summary, self.app.ui_lang);
         if hide_if_unpinned && !self.app.panel_pinned {
+            self.pending_workspace_toast = Some(toast);
             let cooldown = self.app.config.edge.cooldown_after_launch_ms;
             self.hide_panel(cooldown);
             return;
         }
         if self.app.is_expanded {
             self.sync_running_apps_snapshot();
-            let toast = format_workspace_done_toast(&summary, self.app.ui_lang);
             self.show_toast(&toast);
             self.dirty = true;
             self.request_frame();
+        } else {
+            self.pending_workspace_toast = Some(toast);
+        }
+    }
+
+    pub(super) fn flush_pending_workspace_toast(&mut self) {
+        if !self.app.is_expanded {
+            return;
+        }
+        if let Some(msg) = self.pending_workspace_toast.take() {
+            self.show_toast(&msg);
         }
     }
 

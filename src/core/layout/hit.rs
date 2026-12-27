@@ -30,6 +30,9 @@ impl LayoutFrame {
                     return HitTarget::AppRow(row.id.clone());
                 }
             }
+            if amb.clock_rect.contains(x, y) || amb.date_rect.contains(x, y) {
+                return HitTarget::AmbientClockArea;
+            }
             return HitTarget::None;
         }
 

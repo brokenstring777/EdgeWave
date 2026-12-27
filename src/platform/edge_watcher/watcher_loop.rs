@@ -55,14 +55,15 @@ pub(super) fn watcher_loop(
 
     loop {
         thread::sleep(POLL_INTERVAL);
-        let snap = {
-            let Ok(g) = shared.lock() else {
+        let (snap, recheck_ambient) = {
+            let Ok(mut g) = shared.lock() else {
                 break;
             };
             if g.stop {
                 break;
             }
-            g.clone()
+            let recheck = std::mem::take(&mut g.ambient_recheck_requested);
+            (g.clone(), recheck)
         };
 
         let now = Instant::now();
@@ -153,7 +154,9 @@ pub(super) fn watcher_loop(
             }
         }
 
-        if now.duration_since(last_ambient_check) >= AMBIENT_CHECK_INTERVAL {
+        let force_ambient_check =
+            apply_ambient_recheck_request(recheck_ambient, &mut last_ambient_exposed);
+        if force_ambient_check || now.duration_since(last_ambient_check) >= AMBIENT_CHECK_INTERVAL {
             last_ambient_check = now;
             let exposed = if snap.config.appearance.desktop_ambient
                 && !snap.is_expanded
@@ -444,6 +447,18 @@ pub(super) fn wallpaper_check_interval(is_expanded: bool) -> Duration {
         WALLPAPER_CHECK_INTERVAL_EXPANDED
     } else {
         WALLPAPER_CHECK_INTERVAL_HIDDEN
+    }
+}
+
+pub(super) fn apply_ambient_recheck_request(
+    recheck_requested: bool,
+    last_ambient_exposed: &mut bool,
+) -> bool {
+    if recheck_requested {
+        *last_ambient_exposed = false;
+        true
+    } else {
+        false
     }
 }
 

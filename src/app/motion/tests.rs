@@ -109,7 +109,7 @@ fn popover_open_close_syncs_geometry_and_blocks_closing_interaction() {
     let mut app = make_motion_app(620.0, 720.0, 8);
     let _ = app.open_folder("dir1");
     let req_id = app.popover_request_id();
-    assert!(app.on_folder_items_ready("dir1", req_id, sample_folder_items(24)));
+    assert!(app.on_folder_items_ready("dir1", req_id, sample_folder_items(24), None));
     assert!(app.popover_anim.is_animating() && !app.popover_anim.is_closing());
 
     // 进场动画收敛到 Open
@@ -159,7 +159,7 @@ fn popover_close_interrupted_by_same_folder_rebounds_without_clearing_items() {
     let mut app = make_motion_app(620.0, 720.0, 6);
     let _ = app.open_folder("dir1");
     let req_id = app.popover_request_id();
-    assert!(app.on_folder_items_ready("dir1", req_id, sample_folder_items(10)));
+    assert!(app.on_folder_items_ready("dir1", req_id, sample_folder_items(10), None));
     for _ in 0..12 {
         let _ = app.tick(0.02);
     }
@@ -267,7 +267,7 @@ fn compact_density_aligns_wheel_steps_and_keyboard_search_scroll_visibility() {
     // 2. Compact 弹出层滚轮步进精确为 30.0 DIP / 格，键盘选行滚入可视区按 30.0 DIP 对齐
     let _ = app.open_folder("dir1");
     let req_id = app.popover_request_id();
-    assert!(app.on_folder_items_ready("dir1", req_id, sample_folder_items(24)));
+    assert!(app.on_folder_items_ready("dir1", req_id, sample_folder_items(24), None));
     for _ in 0..20 {
         app.tick(0.02);
     }

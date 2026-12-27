@@ -113,6 +113,7 @@ impl WindowHost {
             wallpaper_poll_interval_ms: None,
             live_backdrop_interval_ms: None,
             pending_energy_saver_toast: false,
+            pending_workspace_toast: None,
             tray,
             monitors,
             active_monitor,

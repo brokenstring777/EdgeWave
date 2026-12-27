@@ -137,12 +137,12 @@ impl WindowHost {
     }
 
     fn quick_action_app_id(&self) -> Option<String> {
-        if self.app.is_search_active() {
+        if self.app.is_search_active() && !self.app.is_popover_keyboard_active() {
             return self.app.selected_search_app().map(|app| app.id.clone());
         }
         if !self.app.is_expanded
             || !self.app.is_visible()
-            || self.app.needs_interactive_top_bar()
+            || (self.app.needs_interactive_top_bar() && !self.app.is_popover_keyboard_active())
         {
             return None;
         }
@@ -165,7 +165,7 @@ impl WindowHost {
     }
 
     fn quick_action_target(&self, action: QuickAction) -> Option<QuickTarget<'_>> {
-        if self.app.is_search_active() {
+        if self.app.is_search_active() && !self.app.is_popover_keyboard_active() {
             if let Some(app) = self.app.selected_search_app() {
                 return Some(QuickTarget::App {
                     kind: &app.kind,
@@ -183,6 +183,7 @@ impl WindowHost {
         if !self.app.is_expanded
             || !self.app.is_visible()
             || (self.app.needs_interactive_top_bar()
+                && !self.app.is_popover_keyboard_active()
                 && !(action == QuickAction::CopyFile && self.app.is_popover_filter_active()))
         {
             return None;

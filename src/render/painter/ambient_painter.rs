@@ -1,6 +1,7 @@
 use super::helpers::{
-    draw_focus_ring, draw_text_with_shadow, identity_matrix, inset_rect_f, list_row_pill_metrics,
-    rect_center, row_spring_kinematics, scale_around, shift_rect_xy, to_d2d_rect, SharedBrush,
+    draw_focus_ring, draw_pill, draw_text_with_shadow, identity_matrix, inset_rect_f,
+    list_row_pill_metrics, rect_center, row_spring_kinematics, scale_around, shift_rect_xy,
+    to_d2d_rect, SharedBrush,
 };
 use super::icons::{draw_icon_or_badge, draw_uri_placeholder_icon};
 use super::surfaces::draw_row_glass_by_density;
@@ -48,6 +49,27 @@ pub(super) unsafe fn draw_ambient_view(
     use_d3d_glass: bool,
 ) -> usize {
     let mut drawn = 0usize;
+
+    if app.hover == HitTarget::AmbientClockArea {
+        let left = (amb.clock_rect.x.min(amb.date_rect.x) - 12.0).max(2.0);
+        let top = amb.clock_rect.y.min(amb.date_rect.y) - 6.0;
+        let right = ((amb.clock_rect.x + amb.clock_rect.w).max(amb.date_rect.x + amb.date_rect.w) + 12.0).min(app.width_dip - 2.0);
+        let bottom = (amb.clock_rect.y + amb.clock_rect.h).max(amb.date_rect.y + amb.date_rect.h) + 6.0;
+        let hover_rect = D2D_RECT_F {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        draw_pill(
+            ctx,
+            sb,
+            hover_rect,
+            14.0,
+            with_alpha(palette.pill_fill, 0.55 * panel_alpha),
+            Some(with_alpha(palette.pill_border, 0.35 * panel_alpha)),
+        );
+    }
 
     let clock_d2d = if amb.centered {
         let w = text.measure_text_width(&app.ambient_time, &text.ambient_clock, amb.clock_rect.h);

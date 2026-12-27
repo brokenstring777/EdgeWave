@@ -290,39 +290,45 @@ impl StaWorker {
                         if worker_sync.is_shutting_down() {
                             break;
                         }
-                        let mut items = folder_reader::read_directory_items_sorted(
-                            Path::new(&path),
-                            max_items,
-                            sort_by,
-                        );
+                        let (mut items, read_error) =
+                            match folder_reader::read_directory_items_sorted_result(
+                                Path::new(&path),
+                                max_items,
+                                sort_by,
+                            ) {
+                                Ok(list) => (list, None),
+                                Err(err) => (Vec::new(), Some(err)),
+                            };
                         let mut stats = IconCacheStats::default();
                         let mut predecoded_icons = HashMap::new();
                         let mut cancelled = false;
-                        for item in &mut items {
-                            if worker_sync.is_shutting_down() {
-                                cancelled = true;
-                                break;
-                            }
-                            item.icon_path =
-                                extract_or_load_icon(&item.path, icon_style, &mut stats);
-                            if worker_sync.is_shutting_down() {
-                                cancelled = true;
-                                break;
-                            }
-                            if predecoded_icons.len() < POPOVER_PREDECODE_LIMIT {
-                                if let Some(ref p) = item.icon_path {
-                                    if !predecoded_icons.contains_key(p) {
-                                        if let Ok((width, height, premul_bgra)) =
-                                            decode_png_to_premul_bgra(Path::new(p))
-                                        {
-                                            predecoded_icons.insert(
-                                                p.clone(),
-                                                DecodedIcon {
-                                                    width,
-                                                    height,
-                                                    premul_bgra,
-                                                },
-                                            );
+                        if read_error.is_none() {
+                            for item in &mut items {
+                                if worker_sync.is_shutting_down() {
+                                    cancelled = true;
+                                    break;
+                                }
+                                item.icon_path =
+                                    extract_or_load_icon(&item.path, icon_style, &mut stats);
+                                if worker_sync.is_shutting_down() {
+                                    cancelled = true;
+                                    break;
+                                }
+                                if predecoded_icons.len() < POPOVER_PREDECODE_LIMIT {
+                                    if let Some(ref p) = item.icon_path {
+                                        if !predecoded_icons.contains_key(p) {
+                                            if let Ok((width, height, premul_bgra)) =
+                                                decode_png_to_premul_bgra(Path::new(p))
+                                            {
+                                                predecoded_icons.insert(
+                                                    p.clone(),
+                                                    DecodedIcon {
+                                                        width,
+                                                        height,
+                                                        premul_bgra,
+                                                    },
+                                                );
+                                            }
                                         }
                                     }
                                 }
@@ -336,6 +342,7 @@ impl StaWorker {
                             request_id,
                             items,
                             predecoded_icons,
+                            read_error,
                         });
                         wake_ui(hwnd_raw, wake_msg);
                     }

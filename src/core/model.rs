@@ -268,6 +268,7 @@ pub enum AppEvent {
         request_id: u64,
         items: Vec<FolderItem>,
         predecoded_icons: HashMap<String, DecodedIcon>,
+        read_error: Option<crate::core::folder_reader::FolderReadError>,
     },
     WallpaperThemeReady {
         samples: Vec<MonitorWallpaperSample>,

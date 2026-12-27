@@ -386,6 +386,15 @@ pub(super) unsafe fn draw_row_glass_by_density(
                     with_alpha(palette.pill_fill_hover, alpha * 0.85),
                     Some(with_alpha(palette.pill_border, alpha * 0.42)),
                 );
+            } else {
+                draw_pill(
+                    ctx,
+                    sb,
+                    pill_rect,
+                    radius,
+                    with_alpha(palette.pill_fill, alpha * 0.48),
+                    Some(with_alpha(palette.pill_border, alpha * 0.18)),
+                );
             }
         }
         GlassDensity::Balanced => {

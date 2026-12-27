@@ -109,6 +109,31 @@ impl PopoverNavStack {
         self.frames.pop();
         self.frames.last().map(|top| top.saved_scroll)
     }
+
+    /// 原位更新根帧展示名称（重命名真实目录常用文件夹时同步面包屑与返回标题）。
+    pub fn rename_root(&mut self, new_name: &str) {
+        let trimmed = new_name.trim();
+        if !trimmed.is_empty() {
+            if let Some(root) = self.frames.first_mut() {
+                root.name = trimmed.to_string();
+            }
+        }
+    }
+
+    /// 钻入子目录（`depth() >= 2`）时返回父级路径面包屑（如 `"文档 › 项目"`）。
+    pub fn parent_breadcrumb(&self) -> Option<String> {
+        if self.frames.len() < 2 {
+            return None;
+        }
+        let mut out = String::new();
+        for (i, frame) in self.frames[..self.frames.len() - 1].iter().enumerate() {
+            if i > 0 {
+                out.push_str(" › ");
+            }
+            out.push_str(&frame.name);
+        }
+        Some(out)
+    }
 }
 
 fn normalize_nav_path(raw: &str) -> String {
@@ -247,5 +272,27 @@ mod tests {
         assert_eq!(stack.depth(), MAX_POPOVER_NAV_DEPTH);
         assert_eq!(stack.current_title(), Some("L15"));
         assert_eq!(stack.pop(), Some((MAX_POPOVER_NAV_DEPTH - 1) as f32 * 10.0));
+    }
+
+    #[test]
+    fn rename_root_and_parent_breadcrumb_work_across_depths() {
+        let mut stack = PopoverNavStack::new();
+        assert_eq!(stack.parent_breadcrumb(), None);
+        stack.rename_root("Ignored");
+        assert!(stack.is_empty());
+
+        stack.reset("文档".to_string(), r"C:\Docs".to_string());
+        assert_eq!(stack.parent_breadcrumb(), None);
+        stack.rename_root("   ");
+        assert_eq!(stack.current_title(), Some("文档"));
+
+        assert!(stack.push("项目".to_string(), r"C:\Docs\Proj".to_string(), 10.0));
+        assert_eq!(stack.parent_breadcrumb().as_deref(), Some("文档"));
+        stack.rename_root(" 工作文档 ");
+        assert_eq!(stack.parent_breadcrumb().as_deref(), Some("工作文档"));
+
+        assert!(stack.push("源码".to_string(), r"C:\Docs\Proj\Src".to_string(), 20.0));
+        assert_eq!(stack.parent_breadcrumb().as_deref(), Some("工作文档 › 项目"));
+        assert_eq!(stack.current_title(), Some("源码"));
     }
 }

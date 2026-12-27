@@ -3,12 +3,36 @@ use crate::core::layout::HitTarget;
 use crate::core::wave_physics::RAIL_COUNT;
 
 impl AppState {
+    /// 当前键盘焦点是否落在弹出层内部控件或条目上。
+    pub fn is_popover_keyboard_focused(&self) -> bool {
+        matches!(
+            self.keyboard_focus,
+            Some(
+                HitTarget::PopoverBackButton
+                    | HitTarget::PopoverFilterButton
+                    | HitTarget::PopoverSortToggleButton
+                    | HitTarget::PopoverOpenDirButton
+                    | HitTarget::PopoverLaunchGroupButton
+                    | HitTarget::PopoverManageGroupButton
+                    | HitTarget::PopoverFileRow(_)
+            )
+        )
+    }
+
+    pub fn is_popover_keyboard_active(&self) -> bool {
+        self.open_folder_id.is_some()
+            && !self.popover_anim.is_closing()
+            && self.is_popover_keyboard_focused()
+    }
+
     /// 键盘方向键 / Home / End 移动当前焦点行（支持主列表、弹出文件夹与壁纸欣赏态）。
     pub fn on_keyboard_move_vertical(&mut self, delta: isize) -> bool {
         if self.is_popover_filter_active() {
             return self.on_popover_filter_move_selection(delta);
         }
-        if self.is_search_active() || self.is_editing_app_group() {
+        if (self.is_search_active() || self.is_editing_app_group())
+            && !self.is_popover_keyboard_active()
+        {
             return self.on_search_move_selection(delta);
         }
         // 若焦点在字母轨，上下键直接在有效字母槽间连续切换
@@ -308,7 +332,7 @@ impl AppState {
                 .selected_group_picker_app_name()
                 .map_or(ClickOutcome::None, ClickOutcome::ToggleGroupMember);
         }
-        if self.is_search_active() {
+        if self.is_search_active() && !self.is_popover_keyboard_active() {
             if let Some(fid) = self.selected_search_folder_id() {
                 return ClickOutcome::OpenFolder(fid);
             }
