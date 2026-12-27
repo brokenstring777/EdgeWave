@@ -14,6 +14,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 pub(super) unsafe fn handle_display_change(hwnd: HWND) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.close_context_menu() {
+            host.watcher
+                .set_pause_leave_timer(host.app.needs_interactive_top_bar());
+            host.dirty = true;
+            host.request_frame();
+        }
         host.refresh_monitors();
         if host.app.is_visible() {
             host.last_region_rects.clear();
@@ -39,6 +45,12 @@ pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM)
         let is_wallpaper_change =
             msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETDESKWALLPAPER.0 as usize;
         if msg == WM_SETTINGCHANGE && wparam.0 == SPI_SETWORKAREA.0 as usize {
+            if host.app.close_context_menu() {
+                host.watcher
+                    .set_pause_leave_timer(host.app.needs_interactive_top_bar());
+                host.dirty = true;
+                host.request_frame();
+            }
             host.refresh_monitors();
             if host.app.is_visible() {
                 host.last_region_rects.clear();
@@ -127,6 +139,12 @@ pub(super) unsafe fn handle_size(hwnd: HWND, lparam: LPARAM) -> LRESULT {
 
 pub(super) unsafe fn handle_dpi_changed(hwnd: HWND) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.close_context_menu() {
+            host.watcher
+                .set_pause_leave_timer(host.app.needs_interactive_top_bar());
+            host.dirty = true;
+            host.request_frame();
+        }
         host.refresh_monitors();
         if host.app.is_visible() {
             host.last_region_rects.clear();

@@ -64,6 +64,15 @@ pub(super) fn push_app_group_items(
         false,
         false,
     ));
+    if app_groups.len() > MAX_CONTEXT_APP_GROUPS {
+        out.push(item(
+            t.menu_manage_all_groups,
+            ContextMenuAction::OpenSettingsContent,
+            false,
+            false,
+            false,
+        ));
+    }
 }
 
 pub(super) fn push_fav_move_items(
@@ -71,6 +80,8 @@ pub(super) fn push_fav_move_items(
     is_favorite: bool,
     can_move_fav_up: bool,
     can_move_fav_down: bool,
+    can_move_fav_top: bool,
+    can_move_fav_bottom: bool,
     lang: UiLang,
 ) {
     let t = i18n::texts(lang);
@@ -87,10 +98,14 @@ pub(super) fn push_fav_move_items(
     ));
     if is_favorite && can_move_fav_up {
         out.push(item(t.menu_move_fav_up, ContextMenuAction::MoveFavoriteUp, false, false, false));
+    }
+    if is_favorite && can_move_fav_top {
         out.push(item(t.menu_move_fav_top, ContextMenuAction::MoveFavoriteToTop, false, false, false));
     }
     if is_favorite && can_move_fav_down {
         out.push(item(t.menu_move_fav_down, ContextMenuAction::MoveFavoriteDown, false, false, false));
+    }
+    if is_favorite && can_move_fav_bottom {
         out.push(item(t.menu_move_fav_bottom, ContextMenuAction::MoveFavoriteToBottom, false, false, false));
     }
 }

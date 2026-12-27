@@ -1,3 +1,4 @@
+mod context_menu;
 mod editor_modes;
 mod navigation;
 
@@ -35,6 +36,9 @@ pub(super) unsafe fn handle_keydown(
         if editor_modes::handle_onboarding(&mut host, vk) {
             return LRESULT(0);
         }
+        if context_menu::handle_invoke_shortcut(&mut host, vk, c, a, s, w) {
+            return LRESULT(0);
+        }
         match editor_modes::handle_editor_modes(&mut host, vk) {
             KeydownVerdict::Handled => return LRESULT(0),
             KeydownVerdict::DefWindowProc => {
@@ -46,6 +50,10 @@ pub(super) unsafe fn handle_keydown(
                 };
             }
             KeydownVerdict::Continue => {}
+        }
+        if host.app.context_menu.is_some() {
+            context_menu::handle_menu_keydown(&mut host, vk);
+            return LRESULT(0);
         }
         if vk == u32::from(VK_ESCAPE.0) && navigation::handle_escape(&mut host, vk) {
             return LRESULT(0);
@@ -82,6 +90,9 @@ pub(in crate::render::window::msg_handlers) enum KeydownVerdict {
 
 pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.app.context_menu.is_some() {
+            return LRESULT(0);
+        }
         if host.app.is_recording_hotkey() || host.take_suppress_shortcut_help_char() {
             return LRESULT(0);
         }
@@ -165,7 +176,9 @@ pub(super) unsafe fn handle_ime_composition(
     lparam: LPARAM,
 ) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
-        host.handle_ime_composition(lparam.0 as u32);
+        if host.app.context_menu.is_none() {
+            host.handle_ime_composition(lparam.0 as u32);
+        }
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }

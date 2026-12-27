@@ -8,6 +8,8 @@ fn menu_clamps_inside_narrow_canvas_bounds() {
         is_favorite: true,
         can_move_fav_up: false,
         can_move_fav_down: true,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
@@ -53,6 +55,8 @@ fn custom_app_does_not_offer_recycle_bin_deletion() {
         is_favorite: false,
         can_move_fav_up: false,
         can_move_fav_down: false,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom: true,
         is_uwp: false,
         can_run_as_admin: true,
@@ -83,6 +87,8 @@ fn uwp_menu_omits_filesystem_only_actions() {
         is_favorite: false,
         can_move_fav_up: false,
         can_move_fav_down: false,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom: false,
         is_uwp: true,
         can_run_as_admin: false,
@@ -121,6 +127,8 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         sort_by: FolderSort::Modified,
         can_move_up: false,
         can_move_down: true,
+        can_move_top: false,
+        can_move_bottom: false,
     };
     let m = ContextMenuState::open(target, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
     assert!(m.items.iter().any(|i| i.action == ContextMenuAction::RenameFolder && i.label == "重命名文件夹..."));
@@ -152,6 +160,8 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         sort_by: FolderSort::Name,
         can_move_up: true,
         can_move_down: false,
+        can_move_top: false,
+        can_move_bottom: false,
     };
     let m2 = ContextMenuState::open(by_name, 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
     assert!(m2
@@ -168,6 +178,8 @@ fn folder_menu_exposes_custom_management_and_safe_remove() {
         sort_by: FolderSort::Modified,
         can_move_up: false,
         can_move_down: false,
+        can_move_top: false,
+        can_move_bottom: false,
     };
     let m3 = ContextMenuState::open(virtual_grp.clone(), 120.0, 300.0, 360.0, 800.0, UiLang::ZhCn);
     assert_eq!(m3.items[0].action, ContextMenuAction::LaunchAppGroup);
@@ -237,6 +249,8 @@ fn english_app_menu_uses_localized_labels() {
         is_favorite: true,
         can_move_fav_up: true,
         can_move_fav_down: true,
+        can_move_fav_top: true,
+        can_move_fav_bottom: true,
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
@@ -266,7 +280,7 @@ fn english_app_menu_uses_localized_labels() {
         (ContextMenuAction::MoveFavoriteDown, "Move favorite down"),
         (ContextMenuAction::MoveFavoriteToBottom, "Move favorite to bottom"),
         (ContextMenuAction::ToggleAppGroup(0), "Add to: Work"),
-        (ContextMenuAction::ToggleAppGroup(1), "Remove: Chat"),
+        (ContextMenuAction::ToggleAppGroup(1), "✓ Remove: Chat"),
         (ContextMenuAction::CreateAppGroup, "New group with app..."),
         (ContextMenuAction::RevealInExplorer, "Open file location"),
         (ContextMenuAction::CopyPath, "Copy path"),
@@ -296,6 +310,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_favorite: false,
             can_move_fav_up: false,
             can_move_fav_down: false,
+            can_move_fav_top: false,
+            can_move_fav_bottom: false,
             is_custom: false,
             is_uwp: false,
             can_run_as_admin: true,
@@ -314,6 +330,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_favorite: true,
             can_move_fav_up: true,
             can_move_fav_down: true,
+            can_move_fav_top: false,
+            can_move_fav_bottom: false,
             is_custom: true,
             is_uwp: true,
             can_run_as_admin: false,
@@ -332,6 +350,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_favorite: false,
             can_move_fav_up: false,
             can_move_fav_down: false,
+            can_move_fav_top: false,
+            can_move_fav_bottom: false,
             is_custom: true,
             is_uwp: false,
             can_run_as_admin: false,
@@ -350,6 +370,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_dir: true,
             is_favorite: false,
             parent_app_group_id: None,
+            can_run_as_admin: false,
+            show_open_new_instance: false,
         },
         ContextMenuTarget::PopoverFile {
             name: "报告.docx".to_string(),
@@ -357,6 +379,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             is_dir: false,
             is_favorite: true,
             parent_app_group_id: Some("g1".to_string()),
+            can_run_as_admin: false,
+            show_open_new_instance: false,
         },
         ContextMenuTarget::Folder {
             id: "f1".to_string(),
@@ -365,6 +389,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             sort_by: FolderSort::Modified,
             can_move_up: true,
             can_move_down: true,
+            can_move_top: false,
+            can_move_bottom: false,
         },
         ContextMenuTarget::Folder {
             id: "g1".to_string(),
@@ -373,6 +399,8 @@ fn english_all_menu_variants_fit_without_cjk_or_overflow() {
             sort_by: FolderSort::Modified,
             can_move_up: true,
             can_move_down: true,
+            can_move_top: false,
+            can_move_bottom: false,
         },
         ContextMenuTarget::Blank { is_desktop_only: true, panel_pinned: false },
         ContextMenuTarget::Blank { is_desktop_only: false, panel_pinned: true },
@@ -434,6 +462,8 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
             is_favorite: false,
             can_move_fav_up: false,
             can_move_fav_down: false,
+            can_move_fav_top: false,
+            can_move_fav_bottom: false,
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
@@ -448,8 +478,8 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         assert_eq!(
             actions,
             vec![
-                (6, "Remove: Group7".to_string()),
-                (7, "Remove: Group8".to_string()),
+                (6, "✓ Remove: Group7".to_string()),
+                (7, "✓ Remove: Group8".to_string()),
                 (0, "Add to: Group1".to_string()),
                 (1, "Add to: Group2".to_string()),
                 (2, "Add to: Group3".to_string()),
@@ -473,6 +503,8 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         is_favorite: false,
         can_move_fav_up: false,
         can_move_fav_down: false,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
@@ -488,7 +520,7 @@ fn app_menu_with_eight_groups_prioritizes_joined_and_preserves_original_indices(
         multi_actions.iter().map(|(idx, _)| *idx).collect::<Vec<_>>(),
         vec![1, 2, 3, 4, 5, 6]
     );
-    assert!(multi_actions.iter().all(|(_, label)| label.starts_with("移出分组: ")));
+    assert!(multi_actions.iter().all(|(_, label)| label.starts_with("✓ 移出分组: ")));
     assert!(menu_multi
         .items
         .iter()
@@ -504,6 +536,8 @@ fn app_menu_offers_search_alias_edit_for_normal_and_uwp_apps() {
             is_favorite: false,
             can_move_fav_up: false,
             can_move_fav_down: false,
+            can_move_fav_top: false,
+            can_move_fav_bottom: false,
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
@@ -536,6 +570,8 @@ fn app_menu_icon_items_switch_between_restore_and_reextract_for_normal_and_uwp()
                 is_favorite: false,
                 can_move_fav_up: false,
                 can_move_fav_down: false,
+                can_move_fav_top: false,
+                can_move_fav_bottom: false,
                 is_custom: false,
                 is_uwp,
                 can_run_as_admin: !is_uwp,
@@ -594,6 +630,8 @@ fn open_new_instance_item_visibility_for_desktop_and_uwp_apps() {
             is_favorite: false,
             can_move_fav_up: false,
             can_move_fav_down: false,
+            can_move_fav_top: false,
+            can_move_fav_bottom: false,
             is_custom: false,
             is_uwp,
             can_run_as_admin: !is_uwp,
@@ -689,6 +727,8 @@ fn custom_args_and_working_dir_menu_items_show_only_for_non_uwp_custom_apps() {
         is_favorite: false,
         can_move_fav_up: false,
         can_move_fav_down: false,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom,
         is_uwp,
         can_run_as_admin: !is_uwp,
@@ -739,6 +779,8 @@ fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_ha
         sort_by: FolderSort::Modified,
         can_move_up: false,
         can_move_down: false,
+        can_move_top: false,
+        can_move_bottom: false,
     };
     let virtual_group = ContextMenuTarget::Folder {
         id: "g1".to_string(),
@@ -747,6 +789,8 @@ fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_ha
         sort_by: FolderSort::Modified,
         can_move_up: false,
         can_move_down: false,
+        can_move_top: false,
+        can_move_bottom: false,
     };
     let popover_dir = ContextMenuTarget::PopoverFile {
         name: "Sub".to_string(),
@@ -754,6 +798,8 @@ fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_ha
         is_dir: true,
         is_favorite: false,
         parent_app_group_id: None,
+        can_run_as_admin: false,
+        show_open_new_instance: false,
     };
     let popover_file = ContextMenuTarget::PopoverFile {
         name: "readme.md".to_string(),
@@ -761,6 +807,8 @@ fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_ha
         is_dir: false,
         is_favorite: false,
         parent_app_group_id: None,
+        can_run_as_admin: false,
+        show_open_new_instance: false,
     };
     let blank = ContextMenuTarget::Blank {
         is_desktop_only: false,
@@ -803,6 +851,8 @@ fn popover_file_menus_place_copy_file_directly_above_copy_path() {
         is_dir: false,
         is_favorite: false,
         parent_app_group_id: None,
+        can_run_as_admin: false,
+        show_open_new_instance: false,
     };
     let dir = ContextMenuTarget::PopoverFile {
         name: "Sub".to_string(),
@@ -810,6 +860,8 @@ fn popover_file_menus_place_copy_file_directly_above_copy_path() {
         is_dir: true,
         is_favorite: false,
         parent_app_group_id: None,
+        can_run_as_admin: false,
+        show_open_new_instance: false,
     };
     for (target, expected_zh, expected_en) in [
         (file.clone(), "复制文件", "Copy file"),
@@ -838,6 +890,8 @@ fn popover_file_menus_place_copy_file_directly_above_copy_path() {
         is_favorite: false,
         can_move_fav_up: false,
         can_move_fav_down: false,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom: false,
         is_uwp: false,
         can_run_as_admin: true,
@@ -853,6 +907,8 @@ fn popover_file_menus_place_copy_file_directly_above_copy_path() {
         sort_by: FolderSort::Modified,
         can_move_up: false,
         can_move_down: false,
+        can_move_top: false,
+        can_move_bottom: false,
     };
     let group_popover_file = ContextMenuTarget::PopoverFile {
         name: "Notepad".to_string(),
@@ -860,6 +916,8 @@ fn popover_file_menus_place_copy_file_directly_above_copy_path() {
         is_dir: false,
         is_favorite: false,
         parent_app_group_id: Some("g1".to_string()),
+        can_run_as_admin: false,
+        show_open_new_instance: false,
     };
     for target in [app, group, group_popover_file] {
         let m = ContextMenuState::open(target, 80.0, 120.0, 360.0, 800.0, UiLang::EnUs);
@@ -878,6 +936,8 @@ fn uri_menu_hides_filesystem_only_actions_and_keeps_link_actions() {
         is_favorite: true,
         can_move_fav_up: true,
         can_move_fav_down: true,
+        can_move_fav_top: false,
+        can_move_fav_bottom: false,
         is_custom: true,
         is_uwp: false,
         can_run_as_admin: true,

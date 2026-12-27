@@ -10,9 +10,29 @@ pub(super) fn build_popover_file_items(target: &ContextMenuTarget, lang: UiLang)
             is_dir,
             is_favorite,
             parent_app_group_id,
+            can_run_as_admin,
+            show_open_new_instance,
             ..
         } => {
             let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
+            if *show_open_new_instance {
+                out.push(item(
+                    t.menu_open_new_instance,
+                    ContextMenuAction::OpenNewInstance,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            if *can_run_as_admin {
+                out.push(item(
+                    t.menu_run_as_admin,
+                    ContextMenuAction::RunAsAdmin,
+                    false,
+                    false,
+                    false,
+                ));
+            }
             if *is_dir {
                 out.push(item(
                     t.menu_pin_folder,
@@ -96,6 +116,8 @@ pub(super) fn build_folder_items(target: &ContextMenuTarget, lang: UiLang) -> Ve
             sort_by,
             can_move_up,
             can_move_down,
+            can_move_top,
+            can_move_bottom,
             ..
         } => {
             let mut out = Vec::new();
@@ -168,6 +190,8 @@ pub(super) fn build_folder_items(target: &ContextMenuTarget, lang: UiLang) -> Ve
                     false,
                     false,
                 ));
+            }
+            if *can_move_top {
                 out.push(item(
                     t.menu_move_to_top,
                     ContextMenuAction::MoveFolderToTop,
@@ -184,6 +208,8 @@ pub(super) fn build_folder_items(target: &ContextMenuTarget, lang: UiLang) -> Ve
                     false,
                     false,
                 ));
+            }
+            if *can_move_bottom {
                 out.push(item(
                     t.menu_move_to_bottom,
                     ContextMenuAction::MoveFolderToBottom,
@@ -240,6 +266,7 @@ pub(super) fn build_blank_items(target: &ContextMenuTarget, lang: UiLang) -> Vec
             ),
             item(t.menu_add_shortcut_favorites, ContextMenuAction::AddShortcutToFavorites, true, false, false),
             item(t.menu_add_shortcut_panel, ContextMenuAction::AddShortcutToPanel, false, false, false),
+            item(t.menu_add_link, ContextMenuAction::AddCustomLink, false, false, false),
             item(t.menu_add_folder, ContextMenuAction::AddFolder, false, false, false),
             item(t.menu_create_app_group, ContextMenuAction::CreateAppGroup, false, false, false),
             item(
@@ -251,6 +278,7 @@ pub(super) fn build_blank_items(target: &ContextMenuTarget, lang: UiLang) -> Vec
             ),
             item(t.menu_open_desktop, ContextMenuAction::OpenDesktopDir, false, false, false),
             item(t.menu_shortcut_help, ContextMenuAction::ShowShortcutHelp, false, false, false),
+            item(t.tray_settings, ContextMenuAction::OpenSettings, false, false, false),
             item(t.menu_collapse_panel, ContextMenuAction::HidePanel, true, false, false),
         ],
         _ => unreachable!(),

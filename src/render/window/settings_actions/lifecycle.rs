@@ -6,6 +6,7 @@ use crate::core::i18n::UiLang;
 use crate::core::logger;
 use crate::core::model::WorkerTask;
 use crate::core::settings_ui::{config_eq, needs_app_rescan, SettingsExternalState};
+use crate::core::settings_ui::state::SettingsPage;
 use crate::platform::{autostart, monitor};
 use crate::render::settings_window::SettingsWindow;
 use crate::render::window::{WindowHost, WM_APP_WAKE};
@@ -350,6 +351,15 @@ impl WindowHost {
             Err(err) => {
                 logger::error(&format!("打开设置面板失败: {err}"));
             }
+        }
+    }
+
+    /// 打开设置窗并切到指定页：已打开则切页并置前，未打开则创建后切到目标页。
+    pub(in crate::render::window) fn open_settings_page(&mut self, page: SettingsPage) {
+        self.open_settings_window();
+        if let Some(win) = self.settings_window.as_mut() {
+            win.select_page(page);
+            win.focus();
         }
     }
 }

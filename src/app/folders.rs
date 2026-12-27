@@ -27,10 +27,11 @@ impl AppState {
                     .iter()
                     .position(|f| f.id == entry.id || f.name.eq_ignore_ascii_case(&entry.name));
                 let fav_len = self.snapshot.favorites.len();
-                let (can_move_fav_up, can_move_fav_down) = match fav_pos {
-                    Some(pos) => (pos > 0, pos + 1 < fav_len),
-                    None => (false, false),
-                };
+                let (can_move_fav_up, can_move_fav_down, can_move_fav_top, can_move_fav_bottom) =
+                    match fav_pos {
+                        Some(pos) => (pos > 0, pos + 1 < fav_len, pos > 1, pos + 2 < fav_len),
+                        None => (false, false, false, false),
+                    };
                 let can_run_as_admin = matches!(entry.kind, AppKind::Exe | AppKind::Shortcut)
                     && !entry.target.to_ascii_lowercase().ends_with(".url");
                 let app_groups = self
@@ -64,6 +65,8 @@ impl AppState {
                         is_favorite: entry.is_favorite,
                         can_move_fav_up,
                         can_move_fav_down,
+                        can_move_fav_top,
+                        can_move_fav_bottom,
                         is_custom: entry.is_custom,
                         is_uwp,
                         can_run_as_admin,
@@ -91,6 +94,8 @@ impl AppState {
                 let app_id = parent_app_group_id
                     .as_ref()
                     .and_then(|_| self.resolve_app_id_for_name_target(&item.name, &item.path));
+                let (can_run_as_admin, show_open_new_instance) =
+                    self.popover_app_context_flags(&item, parent_app_group_id.as_deref());
                 (
                     ContextMenuTarget::PopoverFile {
                         name: item.name,
@@ -98,6 +103,8 @@ impl AppState {
                         is_dir: item.is_dir,
                         is_favorite,
                         parent_app_group_id,
+                        can_run_as_admin,
+                        show_open_new_instance,
                     },
                     app_id,
                 )
@@ -121,6 +128,8 @@ impl AppState {
                         sort_by: spec.sort_by,
                         can_move_up: idx > 0,
                         can_move_down: idx + 1 < total,
+                        can_move_top: idx > 1,
+                        can_move_bottom: idx + 2 < total,
                     },
                     None,
                 )
@@ -135,12 +144,14 @@ impl AppState {
         };
 
         self.context_menu = Some(
-            ContextMenuState::open(
+            ContextMenuState::open_in_work_area(
                 target,
                 x,
                 y,
                 self.width_dip,
                 self.height_dip,
+                self.work_inset_top_dip,
+                self.work_inset_bottom_dip,
                 self.ui_lang,
             )
             .with_app_id(context_app_id),

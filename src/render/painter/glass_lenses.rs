@@ -375,10 +375,18 @@ pub(super) fn collect_context_menu_lenses(app: &AppState, menu: &ContextMenuStat
     lenses.push(card);
 
     if let Some(idx) = menu.hovered_index {
-        if let Some(&r) = menu.item_rects.get(idx) {
-            let mut item_lens = GlassLensDraw::tab(r, 8.0);
-            item_lens.power = 0.28;
-            lenses.push(item_lens);
+        if let Some(r) = menu.item_visual_rect(idx) {
+            let vp = menu.viewport_rect;
+            let overlaps = r.x < vp.x + vp.w
+                && r.x + r.w > vp.x
+                && r.y < vp.y + vp.h
+                && r.y + r.h > vp.y;
+            if overlaps {
+                let mut item_lens = GlassLensDraw::tab(r, 8.0);
+                item_lens.power = 0.28;
+                item_lens.clip_rect = Some(vp);
+                lenses.push(item_lens);
+            }
         }
     }
     lenses

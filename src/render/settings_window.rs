@@ -23,10 +23,11 @@ use crate::core::i18n::UiLang;
 use crate::core::logger;
 use crate::core::model::AppEvent;
 use crate::core::settings_ui::{
-    build_layout, settings_texts, SettingsEffect, SettingsExternalState, SettingsHitId,
+    build_layout, settings_texts, SettingsAction, SettingsEffect, SettingsExternalState, SettingsHitId,
     SettingsLayoutFrame, SettingsSession, SettingsTheme, DEFAULT_WINDOW_H_DIP,
     DEFAULT_WINDOW_W_DIP,
 };
+use crate::core::settings_ui::state::SettingsPage;
 use crate::platform::monitor::MonitorInfo;
 use std::cell::{Cell, UnsafeCell};
 use std::mem::size_of;
@@ -355,6 +356,18 @@ impl SettingsWindow {
             unsafe {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
                 let _ = SetForegroundWindow(self.hwnd);
+            }
+        }
+    }
+
+    /// 切换设置页并重建布局（复用纯逻辑 `SelectPage`，零外部副作用）。
+    pub fn select_page(&mut self, page: SettingsPage) {
+        // SAFETY: 仅在借用空闲时更新会话页码、重建布局缓存并重绘窗口。
+        unsafe {
+            if let Some(mut inner) = SettingsSlot::try_borrow(self.hwnd) {
+                let _ = inner.session.dispatch(SettingsAction::SelectPage(page));
+                inner.rebuild_frame();
+                let _ = InvalidateRect(self.hwnd, None, false);
             }
         }
     }

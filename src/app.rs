@@ -1,3 +1,4 @@
+mod context_menu;
 mod drag_reorder;
 mod folders;
 mod group_picker;

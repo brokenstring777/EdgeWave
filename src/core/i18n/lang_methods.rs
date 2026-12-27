@@ -156,8 +156,8 @@ impl UiLang {
 
     pub fn menu_remove_from_group(self, group_name: &str) -> String {
         match self {
-            Self::ZhCn => format!("移出分组: {}", truncate_chars(group_name, 10)),
-            Self::EnUs => format!("Remove: {}", truncate_chars(group_name, 12)),
+            Self::ZhCn => format!("✓ 移出分组: {}", truncate_chars(group_name, 8)),
+            Self::EnUs => format!("✓ Remove: {}", truncate_chars(group_name, 10)),
         }
     }
 

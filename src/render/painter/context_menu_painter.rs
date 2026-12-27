@@ -5,7 +5,9 @@ use crate::core::qyin_glass::GlassDensity;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
-use windows::Win32::Graphics::Direct2D::ID2D1DeviceContext;
+use windows::Win32::Graphics::Direct2D::{
+    ID2D1DeviceContext, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) unsafe fn draw_context_menu(
@@ -40,23 +42,40 @@ pub(super) unsafe fn draw_context_menu(
         }
     }
 
+    let viewport = menu.viewport_rect;
+    let vp_top = viewport.y;
+    let vp_bottom = viewport.y + viewport.h;
+    let clip = to_d2d_rect(viewport);
+
+    ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
     // 组间细分隔线
     sb.set(with_alpha(palette.divider, panel_alpha));
     for &sep_y in &menu.separator_ys {
+        let vy = menu.separator_visual_y(sep_y);
+        if vy < vp_top || vy > vp_bottom {
+            continue;
+        }
         ctx.FillRectangle(
             &D2D_RECT_F {
                 left: card.left + 12.0,
-                top: sep_y,
+                top: vy,
                 right: card.right - 12.0,
-                bottom: sep_y + 1.0,
+                bottom: vy + 1.0,
             },
             &sb.as_brush,
         );
     }
 
     // 菜单项列表
-    for (idx, (item, &rect)) in menu.items.iter().zip(menu.item_rects.iter()).enumerate() {
-        let r = to_d2d_rect(rect);
+    for (idx, item) in menu.items.iter().enumerate() {
+        let Some(visual) = menu.item_visual_rect(idx) else {
+            continue;
+        };
+        if visual.y + visual.h <= vp_top || visual.y >= vp_bottom {
+            continue;
+        }
+        let r = to_d2d_rect(visual);
         let hovered = menu.hovered_index == Some(idx);
         if hovered && !use_d3d_glass {
             draw_pill(
@@ -98,5 +117,18 @@ pub(super) unsafe fn draw_context_menu(
                 with_alpha(palette.text_secondary, panel_alpha),
             );
         }
+    }
+
+    ctx.PopAxisAlignedClip();
+
+    if let Some(thumb) = menu.scrollbar_thumb_rect() {
+        draw_pill(
+            ctx,
+            sb,
+            to_d2d_rect(thumb),
+            thumb.w * 0.5,
+            with_alpha(palette.scroll_thumb, panel_alpha),
+            None,
+        );
     }
 }

@@ -463,3 +463,35 @@ fn terminal_and_shortcut_help_menu_texts_are_bilingual_and_cjk_clean() {
         assert!(!contains_cjk_or_fullwidth(text));
     }
 }
+
+#[test]
+fn context_menu_upgrade_labels_are_bilingual_cjk_clean_and_fit_24_chars() {
+    let zh = texts(UiLang::ZhCn);
+    let en = texts(UiLang::EnUs);
+    assert_eq!(zh.menu_add_link, "添加链接...");
+    assert_eq!(en.menu_add_link, "Add link...");
+    assert_eq!(zh.menu_manage_all_groups, "管理更多分组...");
+    assert_eq!(en.menu_manage_all_groups, "Manage all groups...");
+    assert_eq!(zh.toast_shell_menu_failed, "无法执行系统右键操作");
+    assert_eq!(en.toast_shell_menu_failed, "System menu action failed");
+
+    for text in [
+        en.menu_add_link,
+        en.menu_manage_all_groups,
+    ] {
+        assert!(!contains_cjk_or_fullwidth(text));
+        assert!(text.chars().count() <= 24);
+    }
+    assert!(!contains_cjk_or_fullwidth(en.toast_shell_menu_failed));
+    assert!(!en.toast_shell_menu_failed.trim().is_empty());
+
+    for name in ["Work", "VeryLongGroupNameABCDEF"] {
+        let rm_en = UiLang::EnUs.menu_remove_from_group(name);
+        assert!(rm_en.starts_with("✓ Remove: "));
+        assert!(rm_en.chars().count() <= 24, "英文移出分组超长: {rm_en}");
+        assert!(!contains_cjk_or_fullwidth(&rm_en));
+        assert!(!contains_cjk_or_fullwidth(&UiLang::EnUs.menu_add_to_group(name)));
+    }
+    assert!(UiLang::ZhCn.menu_remove_from_group("超长分组名称abcdefghijklmnop").starts_with("✓ 移出分组: "));
+    assert_eq!(UiLang::ZhCn.menu_remove_from_group("中文组"), "✓ 移出分组: 中文组");
+}

@@ -51,9 +51,18 @@ impl AppState {
     }
 
     /// 滚轮平滑滚动统一入口（供 `pointer.rs::on_wheel` 委托）：
-    /// 右键菜单打开或弹出层正在退场时不对弹出层命中滚轮。
+    /// 右键菜单打开时优先滚动菜单并吞掉滚轮（不穿透背后列表/弹出层）；弹出层正在退场时不命中弹出层。
     pub fn smooth_wheel(&mut self, delta_lines: f32) -> bool {
-        if self.context_menu.is_some() {
+        if let Some(menu) = &mut self.context_menu {
+            if menu.max_scroll > 0.0 {
+                menu.scroll_by(-delta_lines * crate::core::context_menu::MENU_ITEM_HEIGHT_DIP);
+                if let Some((cx, cy)) = self.cursor_dip {
+                    if menu.contains(cx, cy) {
+                        menu.update_hover(cx, cy);
+                    }
+                }
+                return true;
+            }
             return false;
         }
         let reduced = self.glass_style.reduce_motion;

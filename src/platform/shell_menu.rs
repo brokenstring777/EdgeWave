@@ -25,6 +25,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const CMD_SHELL_BASE: u32 = 1;
 const CMD_SHELL_MAX: u32 = 0x7000;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellMenuOutcome {
+    Executed,
+    Cancelled,
+    Failed,
+}
+
 struct MenuGuard(HMENU);
 
 impl Drop for MenuGuard {
@@ -61,61 +68,85 @@ pub fn enable_dark_native_menus() {
 }
 
 /// 弹出完整 Windows 原生 Shell 右键菜单（作为自绘磨砂菜单底部「更多系统选项 ▸」的一键入口）。
-/// 返回 `true` 表示用户执行了某条系统命令（建议随后刷新桌面列表）。
-pub fn show_native_shell_menu(hwnd: HWND, target_path: &str) -> bool {
+/// 返回 [`ShellMenuOutcome`] 区分命令已执行（建议刷新）、用户取消（不刷新）与桥接失败（提示错误且不刷新）。
+pub fn show_native_shell_menu(hwnd: HWND, target_path: &str) -> ShellMenuOutcome {
     // SAFETY: 在主 STA 线程调用 Shell IContextMenu 与标准 Win32 TrackPopupMenuEx。
     unsafe {
-        let Ok(hmenu) = CreatePopupMenu() else {
-            return false;
+        let hmenu = match CreatePopupMenu() {
+            Ok(h) => h,
+            Err(err) => {
+                logger::warn(&format!(
+                    "创建系统右键菜单失败 ({}): {err}",
+                    logger::redact_path(target_path)
+                ));
+                return ShellMenuOutcome::Failed;
+            }
         };
         let guard = MenuGuard(hmenu);
 
-        let shell_cm: Option<IContextMenu> =
-            SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(target_path), None)
-                .ok()
-                .and_then(|item| item.BindToHandler(None, &BHID_SFUIObject).ok());
-
-        let Some(cm) = shell_cm else {
-            logger::warn(&format!(
-                "无法获取系统 IContextMenu: {}",
-                logger::redact_path(target_path)
-            ));
-            return false;
+        let item: IShellItem = match SHCreateItemFromParsingName(&HSTRING::from(target_path), None) {
+            Ok(it) => it,
+            Err(err) => {
+                logger::warn(&format!(
+                    "解析系统右键目标 ShellItem 失败 ({}): {err}",
+                    logger::redact_path(target_path)
+                ));
+                return ShellMenuOutcome::Failed;
+            }
+        };
+        let cm: IContextMenu = match item.BindToHandler(None, &BHID_SFUIObject) {
+            Ok(handler) => handler,
+            Err(err) => {
+                logger::warn(&format!(
+                    "绑定系统 IContextMenu 失败 ({}): {err}",
+                    logger::redact_path(target_path)
+                ));
+                return ShellMenuOutcome::Failed;
+            }
         };
 
-        if cm
-            .QueryContextMenu(guard.0, 0, CMD_SHELL_BASE, CMD_SHELL_MAX, CMF_NORMAL)
-            .is_err()
-        {
-            return false;
+        if let Err(err) = cm.QueryContextMenu(guard.0, 0, CMD_SHELL_BASE, CMD_SHELL_MAX, CMF_NORMAL) {
+            logger::warn(&format!(
+                "填充系统右键菜单失败 ({}): {err}",
+                logger::redact_path(target_path)
+            ));
+            return ShellMenuOutcome::Failed;
         }
 
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
-        let _ = SetForegroundWindow(hwnd);
+        if !SetForegroundWindow(hwnd).as_bool() {
+            logger::warn(&format!(
+                "原生右键菜单置前窗口失败，继续尝试弹出 ({})",
+                logger::redact_path(target_path)
+            ));
+        }
 
         let flags = (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN).0;
         let selected = TrackPopupMenuEx(guard.0, flags, pt.x, pt.y, hwnd, None).0 as u32;
         let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
 
-        if (CMD_SHELL_BASE..=CMD_SHELL_MAX).contains(&selected) {
-            let offset = (selected - CMD_SHELL_BASE) as usize;
-            let info = CMINVOKECOMMANDINFO {
-                cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
-                hwnd,
-                lpVerb: PCSTR(offset as *const u8),
-                nShow: SW_SHOWNORMAL.0,
-                ..Default::default()
-            };
-            if let Err(err) = cm.InvokeCommand(&info) {
+        if !(CMD_SHELL_BASE..=CMD_SHELL_MAX).contains(&selected) {
+            return ShellMenuOutcome::Cancelled;
+        }
+        let offset = (selected - CMD_SHELL_BASE) as usize;
+        let info = CMINVOKECOMMANDINFO {
+            cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
+            hwnd,
+            lpVerb: PCSTR(offset as *const u8),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        match cm.InvokeCommand(&info) {
+            Ok(()) => ShellMenuOutcome::Executed,
+            Err(err) => {
                 logger::warn(&format!(
                     "执行系统右键菜单命令失败 ({}): {err}",
                     logger::redact_path(target_path)
                 ));
+                ShellMenuOutcome::Failed
             }
-            return true;
         }
-        false
     }
 }
 

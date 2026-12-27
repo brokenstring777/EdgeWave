@@ -3,6 +3,7 @@ use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::i18n;
 use crate::core::logger;
 use crate::core::model::{FolderKind, WorkerTask};
+use crate::core::settings_ui::state::SettingsPage;
 use crate::platform::{app_scanner, launcher, shell_menu};
 use crate::render::window::WindowHost;
 
@@ -316,14 +317,20 @@ pub(super) fn dispatch_context_menu_action(
                 host.render();
                 if let Some(path) = target.file_path() {
                     host.watcher.set_pause_auto_hide(true);
-                    let invoked = shell_menu::show_native_shell_menu(host.hwnd, path);
+                    let outcome = shell_menu::show_native_shell_menu(host.hwnd, path);
                     host.watcher.set_pause_auto_hide(false);
-                    if invoked {
-                        if let Some(fid) = host.app.open_folder_id.clone() {
-                            host.open_folder_popover(&fid);
+                    match outcome {
+                        shell_menu::ShellMenuOutcome::Executed => {
+                            if let Some(fid) = host.app.open_folder_id.clone() {
+                                host.open_folder_popover(&fid);
+                            }
+                            let cfg = host.app.config.clone();
+                            host.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
                         }
-                        let cfg = host.app.config.clone();
-                        host.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                        shell_menu::ShellMenuOutcome::Failed => {
+                            host.show_toast(i18n::texts(host.app.ui_lang).toast_shell_menu_failed);
+                        }
+                        shell_menu::ShellMenuOutcome::Cancelled => {}
                     }
                 }
                 host.dirty = true;
@@ -365,6 +372,19 @@ pub(super) fn dispatch_context_menu_action(
                     host.set_panel_pinned(false, false);
                 }
                 host.hide_panel(0);
+            }
+            ContextMenuAction::AddCustomLink => {
+                host.open_custom_link_editor(None);
+            }
+            ContextMenuAction::OpenSettings => {
+                host.open_settings_window();
+                host.dirty = true;
+                host.request_frame();
+            }
+            ContextMenuAction::OpenSettingsContent => {
+                host.open_settings_page(SettingsPage::ContentShortcuts);
+                host.dirty = true;
+                host.request_frame();
             }
         }
 }

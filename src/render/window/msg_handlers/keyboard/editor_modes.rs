@@ -11,6 +11,9 @@ use super::super::super::TIMER_RECORD_DONE_HIDE;
 use crate::render::window::WindowHost;
 
 pub(super) unsafe fn handle_hotkey_recording(host: &mut WindowHost, hwnd: HWND, vk: u32) -> bool {
+    if !host.app.is_recording_hotkey() {
+        return false;
+    }
     if vk == u32::from(VK_ESCAPE.0) {
         host.hide_panel_ex(0, true);
         return true;
@@ -56,11 +59,12 @@ pub(super) unsafe fn handle_onboarding(host: &mut WindowHost, vk: u32) -> bool {
     }
 
 pub(super) unsafe fn handle_editor_modes(host: &mut WindowHost, vk: u32) -> KeydownVerdict {
-if host.app.is_renaming_folder()
+let menu_open = host.app.context_menu.is_some();
+if !menu_open && (host.app.is_renaming_folder()
     || host.app.is_creating_app_group()
             || host.app.is_editing_app_aliases()
             || host.app.is_editing_custom_args()
-            || host.app.is_editing_custom_link()
+            || host.app.is_editing_custom_link())
 {
     if vk == u32::from(VK_ESCAPE.0) {
         if host.app.exit_top_bar_mode() {
@@ -91,7 +95,7 @@ if host.app.is_renaming_folder()
     return KeydownVerdict::Handled;
 }
 
-if host.app.is_editing_app_group() {
+if !menu_open && host.app.is_editing_app_group() {
     if vk == u32::from(VK_ESCAPE.0) {
         if host.app.clear_group_picker_filter_if_non_empty() {
             host.sync_ime_anchor();
@@ -135,7 +139,7 @@ if host.app.is_editing_app_group() {
     return KeydownVerdict::Handled;
 }
 
-if host.app.is_popover_filter_active() {
+if !menu_open && host.app.is_popover_filter_active() {
     let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
     let alt = GetKeyState(i32::from(VK_MENU.0)) < 0;
     let shift = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
