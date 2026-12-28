@@ -6,7 +6,7 @@
 
 ## 一、极简依赖锁定（`Cargo.toml`）
 
-整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.11 MiB**（`v1.6.0` 正式包 `3,265,024` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.6.0` 实测隐藏冷启动静置工作集压降至约 **34.34 MiB**（私有约 **9.40 MiB**，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降 `44.71%` / `84.33%`），`12.000 s` CPU 时间增量 `0.000 ms`（低于 15.625 ms 记账粒度、0 tick，理论单核上限 `<0.131%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `330.5–332.4 ms`、展开后工作集约 `109.85 MiB`，以 README「实测性能」为准：
+整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.17 MiB**（`v1.6.1` 正式包 `3,324,928` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.6.1` 实测隐藏冷启动静置工作集压降至约 **34.24 MiB**（私有约 **9.55 MiB**，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降 `44.87%` / `84.08%`），`12.000 s` CPU 时间增量 `46.875 ms`（3 个 15.625 ms 记账 tick，实测单核 `0.391%`，理论 4 tick 上界 `62.5 ms` / `0.521%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `367.4–594.8 ms`、展开后工作集约 `113.70 MiB`，以 README「实测性能」为准：
 
 ```toml
 [package]
@@ -329,7 +329,7 @@ edgewave/
 ### 2.7 v1.6.1 新增 / 拆出模块与契约（面板右键升级、焦点/视觉闭环与设置窗白屏根治）
 
 - **右键菜单工作区夹紧滚动与键盘 / ShellMenuOutcome 契约（8aa581c）**：`app/context_menu.rs` 按工作区安全高度（扣除上下任务栏）夹紧菜单位置与最大高度，溢出时启用菜单内滚轮滚动、右缘 3 DIP 滚动条及 D2D/D3D11 像素锁步裁剪；菜单打开期间截断按键 / 字符 / IME 防穿透，支持 `↑` / `↓` / `Home` / `End` / `Enter` / `Space` / `Esc` 与 `Shift+F10` / `Apps` 从当前焦点行唤起；`platform/shell_menu.rs` 的 `ShellMenuOutcome` 三态（`Executed` / `Cancelled` / `Failed`）区分命令已执行、用户取消与桥接失败，绑定 / 查询 / 执行失败记录中文脱敏日志并弹双语 Toast，仅 `Executed` 触发刷新。`core/context_menu/scroll_tests.rs` 与 `render/window/msg_handlers/keyboard/context_menu.rs` 分别承载纯逻辑与键盘消息接线。
-- **焦点与快筛 / 搜索弹出层状态机闭环（8aa581c、6fb5c68）**：钉住面板 `WA_INACTIVE` 失焦后重新点击顶栏输入框恢复键盘与中文 IME（失焦同时退出热键录制态），搜索态 `Ctrl+C` 不被快操吞掉，自定义链接编辑框接入 `?` 速查守卫与顶部确认按钮；搜索态打开弹出层后的键盘 / 快操 / `Shift+F10` 路由保持连续，弹出层快筛退出 / 钻取不抢回后台前台焦点，编辑器快捷键不误吞 `Alt` / `Win` 修饰键，热键录制入口受门禁保护；`panel_pinned` 与 watcher 跨屏 / 热键展开状态同步，热重载清除防收起保护，显示 / DPI / 工作区变化后右键菜单悬空即关闭。
+- **焦点与快筛 / 搜索弹出层状态机闭环（8aa581c、6fb5c68）**：钉住面板 `WA_INACTIVE` 失焦后重新点击顶栏输入框恢复键盘与中文 IME（失焦同时退出热键录制态），搜索态 `Ctrl+C` 不被快操吞掉，自定义链接编辑框接入 `?` 速查守卫与顶部确认按钮；搜索态打开弹出层后的键盘 / 快操 / `Shift+F10` 路由保持连续，弹出层快筛退出 / 钻取不抢回后台前台焦点，编辑器快捷键不误吞 `Alt` / `Win` 修饰键，热键录制入口受门禁保护；`panel_pinned` 与 watcher 跨屏 / 热键展开状态同步，热重载保留防收起保护，显示 / DPI / 工作区变化后右键菜单悬空即关闭。
 - **分档对比度与目录错误态 / 父路径面包屑（6fb5c68）**：`AmbientClockArea` 命中区与轻悬停微底支持纯时钟欣赏态点击展开，锁屏解锁 / 睡眠唤醒后仅通过 watcher 重置桌面露出检查标记自然恢复，严守 M23 解锁不抢跑重建 GPU 红线；`minimal` 静态行补纯 D2D 极轻衬底（零抓屏、零 `D3DCompile`），`crystal` / `balanced` HLSL 与深色中性壁纸 OKLCH 强调色调整可读性，全局 DirectWrite 启用 `CreateEllipsisTrimmingSign` 省略号截断，设置窗 640 DIP 窄宽 5 按钮自定义快捷方式行自动双层布局零重叠；`core/folder_reader.rs::FolderReadError`（`NotFound` / `PermissionDenied` / `IoError`）区分不可访问目录与空目录，底部微条未悬停条目时回退显示子目录父级面包屑，重命名根目录同步刷新导航栈根名。
 - **设置窗纯软件双缓冲与防重入契约（6fb5c68）**：`render/settings_window/surface.rs` 从 `ID2D1HwndRenderTarget` 切换为纯软件 `ID2D1DCRenderTarget` + RAII `DibBackBuffer`（32bpp `DIBSection` 离屏双缓冲），零 D3D11 / 显存 / 抓屏，GDI / COM 零泄漏，根治 Win11 Build 26300 / 双显卡客户区全白；`render/settings_window/wnd_proc.rs` 在转发 `DefWindowProcW` 前先释放 `SettingsSlot` 借用锁，修复 `WM_WINDOWPOSCHANGED` 同步派发 `WM_SIZE` 被吞导致缩放未重排的问题。
 
