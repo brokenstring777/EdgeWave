@@ -85,7 +85,8 @@ impl WindowHost {
             Some(_) => return,
             None => (String::new(), String::new()),
         };
-        if !self.app.is_visible() {
+        if !self.app.is_expanded || self.pending_hide.is_some() {
+            let _ = self.cancel_pending_hide();
             let mon_idx = self.monitor_under_cursor();
             self.show_panel_interactive(mon_idx, true);
         }
@@ -109,6 +110,9 @@ impl WindowHost {
             ));
             self.show_toast(t.toast_invalid_link);
             self.exit_interactive_focus(true);
+            if let Some(win) = self.settings_window.as_ref().filter(|w| w.is_open()) {
+                win.focus();
+            }
             self.dirty = true;
             self.request_frame();
             return;
@@ -165,6 +169,9 @@ impl WindowHost {
             }
         }
         self.exit_interactive_focus(true);
+        if let Some(win) = self.settings_window.as_ref().filter(|w| w.is_open()) {
+            win.focus();
+        }
         self.dirty = true;
         self.request_frame();
     }
@@ -203,6 +210,9 @@ impl WindowHost {
             });
         }
         self.exit_interactive_focus(true);
+        if let Some(win) = self.settings_window.as_ref().filter(|w| w.is_open()) {
+            win.focus();
+        }
         self.dirty = true;
         self.request_frame();
     }

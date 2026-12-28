@@ -170,6 +170,14 @@ impl WindowHost {
         )
     }
 
+    pub(super) fn backdrop_matches_current_signature(&self) -> bool {
+        let (sx, sy, sw, sh, dpi, anchor_right) = self.backdrop_strip_params();
+        let sig = (sx, sy, sw, sh, dpi.max(96.0).round() as u32, anchor_right);
+        self.glass
+            .as_ref()
+            .is_some_and(|g| g.has_backdrop() && g.last_capture_signature() == Some(sig))
+    }
+
     fn allows_wallpaper_crossfade(&self) -> bool {
         self.allows_theme_motion() && self.app.effective_glass_density().allows_backdrop_capture()
     }

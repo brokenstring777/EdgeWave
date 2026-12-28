@@ -1,7 +1,8 @@
 use super::watcher_loop::{
     apply_ambient_recheck_request, classify_expanded_pointer, effective_trigger_width_px,
     extend_deadline, find_triggered_monitor, should_emit_config_change,
-    should_suppress_expanded_auto_hide, should_trigger_outside_click, wallpaper_check_interval,
+    should_emit_config_change_if_idle, should_suppress_expanded_auto_hide,
+    should_trigger_outside_click, wallpaper_check_interval,
 };
 use super::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
@@ -327,4 +328,30 @@ fn reset_ambient_exposed_sets_and_consumes_recheck_flag_without_forcing_exposed(
     let mut keep_exposed = true;
     assert!(!apply_ambient_recheck_request(false, &mut keep_exposed));
     assert!(keep_exposed);
+}
+
+#[test]
+fn self_config_save_guard_nests_and_suppresses_mtime_check() {
+    let watcher = EdgeWatcherHandle::new_for_test();
+    assert_eq!(watcher.shared.lock().expect("lock").self_save_depth, 0);
+
+    let g1 = watcher.begin_self_config_save();
+    assert_eq!(watcher.shared.lock().expect("lock").self_save_depth, 1);
+    let g2 = watcher.begin_self_config_save();
+    assert_eq!(watcher.shared.lock().expect("lock").self_save_depth, 2);
+
+    let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+    let t1 = t0 + Duration::from_secs(5);
+    let (mut last, mut self_saved) = (Some(t0), None);
+    assert!(!should_emit_config_change_if_idle(2, Some(t1), &mut last, &mut self_saved));
+    assert_eq!(last, Some(t0), "自保存进行中不得提前推进 last_cfg_mtime");
+
+    drop(g2);
+    assert_eq!(watcher.shared.lock().expect("lock").self_save_depth, 1);
+    assert!(!should_emit_config_change_if_idle(1, Some(t1), &mut last, &mut self_saved));
+
+    drop(g1);
+    assert_eq!(watcher.shared.lock().expect("lock").self_save_depth, 0);
+    assert!(should_emit_config_change_if_idle(0, Some(t1), &mut last, &mut self_saved));
+    assert_eq!(last, Some(t1));
 }

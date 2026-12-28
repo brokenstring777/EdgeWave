@@ -111,6 +111,8 @@ impl WindowHost {
     }
 
     pub(super) fn show_panel_on_monitor(&mut self, monitor_idx: usize, wait_for_entry: bool) {
+        let prev_monitor = self.active_monitor;
+        let prev_visible = self.app.is_visible();
         self.pending_hide = None;
         self.reset_show_timers();
         self.set_window_activatable(false);
@@ -120,18 +122,30 @@ impl WindowHost {
         } else {
             monitor::primary_index(&self.monitors)
         };
+        let monitor_changed = prev_monitor != self.active_monitor;
         let mon = self.current_monitor();
         self.sync_monitor_work_insets(mon);
         self.snap_palette_for_active_monitor();
         if !self.ensure_graphics_ready() { return; }
         if let Some(scrim) = &mut self.scrim { scrim.hide(); }
         self.prepare_transition_from_ambient();
+        if monitor_changed {
+            if let Some(glass) = &mut self.glass {
+                glass.clear_backdrop();
+            }
+        }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
         self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();
         self.watcher.set_pause_leave_timer(false);
         self.sync_panel_geometry(false, Some(wait_for_entry));
+        if (monitor_changed || prev_visible)
+            && self.app.effective_glass_density().allows_backdrop_capture()
+            && !self.backdrop_matches_current_signature()
+        {
+            let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
+        }
         self.render();
         if !self.has_graphics_ready() || !self.app.is_visible() {
             return;
@@ -223,7 +237,10 @@ impl WindowHost {
             return;
         }
 
+        let prev_monitor = self.active_monitor;
+        let prev_visible = self.app.is_visible();
         self.active_monitor = target_monitor;
+        let monitor_changed = prev_monitor != self.active_monitor;
         let mon = self.current_monitor();
         self.sync_monitor_work_insets(mon);
         self.snap_palette_for_active_monitor();
@@ -231,6 +248,11 @@ impl WindowHost {
         self.remember_foreground_window();
         if let Some(scrim) = &mut self.scrim { scrim.hide(); }
         self.prepare_transition_from_ambient();
+        if monitor_changed {
+            if let Some(glass) = &mut self.glass {
+                glass.clear_backdrop();
+            }
+        }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
         self.watcher.set_panel_pinned(false);
@@ -244,6 +266,12 @@ impl WindowHost {
         self.set_window_activatable(true);
         self.watcher.set_pause_leave_timer(true);
         self.sync_panel_geometry(false, Some(true));
+        if (monitor_changed || prev_visible)
+            && self.app.effective_glass_density().allows_backdrop_capture()
+            && !self.backdrop_matches_current_signature()
+        {
+            let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
+        }
         self.render();
         if !self.has_graphics_ready() || !self.app.is_visible() {
             return;

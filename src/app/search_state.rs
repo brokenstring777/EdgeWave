@@ -162,6 +162,22 @@ impl AppState {
         self.rebuild_layout();
     }
 
+    /// 退出依赖裸下标的顶栏编辑器（自定义参数 / 自定义链接 / 文件夹重命名）。
+    /// 返回是否实际退出了上述任一模式。
+    pub fn dismiss_indexed_top_bar_editors(&mut self) -> bool {
+        if matches!(
+            self.top_bar,
+            TopBarMode::EditCustomArgs { .. }
+                | TopBarMode::EditCustomLink { .. }
+                | TopBarMode::RenameFolder { .. }
+        ) {
+            self.top_bar = TopBarMode::Hidden;
+            true
+        } else {
+            false
+        }
+    }
+
     /// 退出顶栏编辑模式；若仍有文件夹弹出层一并收起，返回是否关闭了弹出层。
     pub fn exit_top_bar_mode(&mut self) -> bool {
         let had_popover = self.open_folder_id.is_some();

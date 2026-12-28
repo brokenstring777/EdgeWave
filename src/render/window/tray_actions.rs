@@ -4,7 +4,6 @@ use super::WindowHost;
 use crate::core::config::{self, SourcePreset};
 use crate::core::edge_guard::TempPauseClickIntent;
 use crate::core::logger;
-use crate::core::model::WorkerTask;
 use crate::platform::tray::TrayAction;
 use crate::platform::{autostart, launcher, monitor};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -311,7 +310,7 @@ impl WindowHost {
                         self.app.config.clone()
                     }
                 };
-                self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                self.enqueue_scan_apps(cfg);
                 self.request_wallpaper_sample();
             }
             TrayAction::OpenConfig => {

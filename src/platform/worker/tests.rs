@@ -1,10 +1,13 @@
 use super::*;
 use crate::core::model::MonitorKey;
 
-fn make_scan_task(side: &str) -> WorkerTask {
+fn make_scan_task(generation: u64, side: &str) -> WorkerTask {
     let mut cfg = AppConfig::default();
     cfg.edge.side = side.to_string();
-    WorkerTask::ScanApps(Box::new(cfg))
+    WorkerTask::ScanApps {
+        generation,
+        config: Box::new(cfg),
+    }
 }
 
 fn make_target(id: u64, left: i32, right: i32, is_primary: bool) -> MonitorSampleTarget {
@@ -23,7 +26,7 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
     let mut q = CoalescingQueue::default();
 
     for i in 0..10 {
-        q.push(make_scan_task(if i % 2 == 0 { "left" } else { "right" }));
+        q.push(make_scan_task((i + 1) as u64, if i % 2 == 0 { "left" } else { "right" }));
         q.push(WorkerTask::ReadFolder {
             folder_id: format!("f{i}"),
             request_id: (i + 1) as u64,
@@ -37,6 +40,7 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
             icon_style: IconStyle::LiquidGlass,
         });
         q.push(WorkerTask::SampleWallpaper {
+            request_id: (i + 101) as u64,
             is_right: i % 2 == 1,
             monitors: vec![
                 make_target(100 + i as u64, 0, 1920, true),
@@ -49,7 +53,10 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
     assert_eq!(q.len(), 3);
 
     match q.pop().expect("应取出最新 ScanApps") {
-        WorkerTask::ScanApps(cfg) => assert_eq!(cfg.edge.side, "right"),
+        WorkerTask::ScanApps { generation, config } => {
+            assert_eq!(generation, 10);
+            assert_eq!(config.edge.side, "right");
+        }
         other => panic!("预期 ScanApps，实际 {other:?}"),
     }
     match q.pop().expect("应取出最新 ReadFolder") {
@@ -70,7 +77,12 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
         other => panic!("预期 ReadFolder，实际 {other:?}"),
     }
     match q.pop().expect("应取出最新 SampleWallpaper") {
-        WorkerTask::SampleWallpaper { is_right, monitors } => {
+        WorkerTask::SampleWallpaper {
+            request_id,
+            is_right,
+            monitors,
+        } => {
+            assert_eq!(request_id, 110);
             assert!(is_right);
             assert_eq!(monitors.len(), 2);
             assert_eq!(monitors[0].key, MonitorKey::DeviceHash(109));
@@ -85,8 +97,9 @@ fn coalescing_queue_keeps_only_latest_per_kind_and_bounds_capacity() {
 #[test]
 fn coalescing_queue_shutdown_clears_pending_and_rejects_further_pushes() {
     let mut q = CoalescingQueue::default();
-    q.push(make_scan_task("left"));
+    q.push(make_scan_task(1, "left"));
     q.push(WorkerTask::SampleWallpaper {
+        request_id: 2,
         is_right: false,
         monitors: vec![make_target(1, 0, 1920, true)],
     });
@@ -96,7 +109,7 @@ fn coalescing_queue_shutdown_clears_pending_and_rejects_further_pushes() {
     assert!(q.is_empty());
     assert!(q.pop().is_none());
 
-    q.push(make_scan_task("right"));
+    q.push(make_scan_task(3, "right"));
     assert!(q.is_empty());
     assert!(q.pop().is_none());
 }

@@ -38,7 +38,7 @@ use crate::core::config::AppConfig;
 use crate::core::gpu_lifecycle::{DeviceRecoveryGuard, GpuHibernationState};
 use crate::core::i18n::UiLang;
 use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP, POPOVER_PANEL_WIDTH_DIP};
-use crate::core::model::{AppEvent, DecodedIcon, MonitorKey};
+use crate::core::model::{AppEvent, DecodedIcon, MonitorKey, WorkerTask};
 use crate::core::theme_luminance::PerMonitorThemeCache;
 use crate::core::theme_transition::{ThemeTransitionState, DEFAULT_THEME_TRANSITION_SEC};
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
@@ -152,9 +152,31 @@ struct WindowHost {
     event_rx: Receiver<AppEvent>,
     settings_window: Option<SettingsWindow>,
     settings_preview_baseline: Option<AppConfig>,
+    scan_generation: u64,
+    wallpaper_sample_req_id: u64,
     worker: StaWorker,
     watcher: EdgeWatcherHandle,
     _desktop_watcher: DesktopWatcherHandle,
+}
+
+impl WindowHost {
+    pub(super) fn bump_scan_generation(&mut self) -> u64 {
+        self.scan_generation = self.scan_generation.wrapping_add(1);
+        self.scan_generation
+    }
+
+    pub(super) fn enqueue_scan_apps(&mut self, config: AppConfig) {
+        let generation = self.bump_scan_generation();
+        self.worker.send(WorkerTask::ScanApps {
+            generation,
+            config: Box::new(config),
+        });
+    }
+
+    pub(super) fn bump_wallpaper_sample_req_id(&mut self) -> u64 {
+        self.wallpaper_sample_req_id = self.wallpaper_sample_req_id.wrapping_add(1);
+        self.wallpaper_sample_req_id
+    }
 }
 
 fn query_system_reduce_motion() -> bool {

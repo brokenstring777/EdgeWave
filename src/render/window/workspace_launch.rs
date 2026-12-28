@@ -76,6 +76,7 @@ impl WindowHost {
                 Some(&first.app_id),
                 false,
                 force_new_instance,
+                false,
             );
             self.workspace_launch.record_step(outcome);
         }
@@ -118,8 +119,13 @@ impl WindowHost {
         };
 
         let force_new = self.workspace_launch.force_new_instance();
-        let outcome =
-            self.launch_app_and_record_outcome(&item.target, Some(&item.app_id), false, force_new);
+        let outcome = self.launch_app_and_record_outcome(
+            &item.target,
+            Some(&item.app_id),
+            false,
+            force_new,
+            true,
+        );
         self.workspace_launch.record_step(outcome);
 
         if !self.workspace_launch.is_active() {

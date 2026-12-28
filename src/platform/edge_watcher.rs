@@ -6,12 +6,46 @@ mod tests;
 use self::watcher_loop::{apply_pause_state, extend_deadline, read_mtime, watcher_loop};
 use crate::core::config::{config_path, AppConfig};
 use crate::core::edge_guard::{PauseState, TempPauseClickIntent};
+use crate::core::logger;
 use crate::core::model::AppEvent;
 use crate::platform::monitor::MonitorInfo;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
+
+/// 进程退出时等待边缘监控线程结束的上限（1.5 秒）。
+pub const EDGE_WATCHER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(1500);
+
+/// RAII 自保存守卫：进入时递增 `self_save_depth`，析构时先记录新 `mtime` 再递减计数，
+/// 避免写盘与轮询线程检查 `config.toml` mtime 之间发生 TOCTOU 误触发热重载。
+pub struct SelfConfigSaveGuard {
+    shared: Arc<Mutex<WatcherShared>>,
+}
+
+impl Drop for SelfConfigSaveGuard {
+    fn drop(&mut self) {
+        let mtime = read_mtime(&config_path());
+        if let Ok(mut g) = self.shared.lock() {
+            g.self_saved_cfg_mtime = mtime;
+            g.self_save_depth = g.self_save_depth.saturating_sub(1);
+        }
+    }
+}
+
+struct WatcherExitGuard {
+    shared: Arc<Mutex<WatcherShared>>,
+    exit_cv: Arc<Condvar>,
+}
+
+impl Drop for WatcherExitGuard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.shared.lock() {
+            g.exited = true;
+        }
+        self.exit_cv.notify_all();
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct WatcherShared {
@@ -34,6 +68,8 @@ pub struct WatcherShared {
     pub interactive_hit_rects_px: Vec<(i32, i32, i32, i32)>,
     pub cooldown_until: Option<Instant>,
     pub self_saved_cfg_mtime: Option<SystemTime>,
+    pub self_save_depth: u32,
+    pub exited: bool,
     pub config: AppConfig,
     pub monitors: Vec<MonitorInfo>,
     /// 运行态有效抓屏资格（省电态下为 false）：与用户保存的玻璃档位解耦，
@@ -47,6 +83,7 @@ pub struct WatcherShared {
 
 pub struct EdgeWatcherHandle {
     pub shared: Arc<Mutex<WatcherShared>>,
+    exit_cv: Arc<Condvar>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -73,6 +110,8 @@ impl EdgeWatcherHandle {
             interactive_hit_rects_px: Vec::new(),
             cooldown_until: None,
             self_saved_cfg_mtime: None,
+            self_save_depth: 0,
+            exited: false,
             config,
             monitors,
             effective_allows_backdrop,
@@ -80,12 +119,19 @@ impl EdgeWatcherHandle {
             ambient_recheck_requested: false,
             stop: false,
         }));
+        let exit_cv = Arc::new(Condvar::new());
         let state_ref = Arc::clone(&shared);
+        let thread_cv = Arc::clone(&exit_cv);
         let join = thread::spawn(move || {
+            let _exit_guard = WatcherExitGuard {
+                shared: Arc::clone(&state_ref),
+                exit_cv: thread_cv,
+            };
             watcher_loop(hwnd_raw, wake_msg, tx, state_ref);
         });
         Self {
             shared,
+            exit_cv,
             join: Some(join),
         }
     }
@@ -215,6 +261,8 @@ impl EdgeWatcherHandle {
                 interactive_hit_rects_px: Vec::new(),
                 cooldown_until: None,
                 self_saved_cfg_mtime: None,
+                self_save_depth: 0,
+                exited: false,
                 config,
                 monitors: Vec::new(),
                 effective_allows_backdrop,
@@ -222,6 +270,7 @@ impl EdgeWatcherHandle {
                 ambient_recheck_requested: false,
                 stop: false,
             })),
+            exit_cv: Arc::new(Condvar::new()),
             join: None,
         }
     }
@@ -245,6 +294,15 @@ impl EdgeWatcherHandle {
                 Instant::now(),
                 dur,
             ));
+        }
+    }
+
+    pub fn begin_self_config_save(&self) -> SelfConfigSaveGuard {
+        if let Ok(mut g) = self.shared.lock() {
+            g.self_save_depth = g.self_save_depth.saturating_add(1);
+        }
+        SelfConfigSaveGuard {
+            shared: Arc::clone(&self.shared),
         }
     }
 
@@ -272,11 +330,42 @@ impl EdgeWatcherHandle {
 
 impl Drop for EdgeWatcherHandle {
     fn drop(&mut self) {
-        if let Ok(mut g) = self.shared.lock() {
+        let exited = {
+            let mut g = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             g.stop = true;
-        }
-        if let Some(handle) = self.join.take() {
-            let _ = handle.join();
+            if self.join.is_none() {
+                true
+            } else {
+                let deadline = Instant::now() + EDGE_WATCHER_SHUTDOWN_TIMEOUT;
+                while !g.exited {
+                    let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                        break;
+                    };
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    let (next_g, wait_res) = self
+                        .exit_cv
+                        .wait_timeout(g, remaining)
+                        .unwrap_or_else(|e| e.into_inner());
+                    g = next_g;
+                    if wait_res.timed_out() && !g.exited {
+                        break;
+                    }
+                }
+                g.exited
+            }
+        };
+        if exited {
+            if let Some(handle) = self.join.take() {
+                let _ = handle.join();
+            }
+        } else {
+            logger::warn(&format!(
+                "边缘监控线程退出等待超时 ({}ms)，放弃 join 交由进程退出回收",
+                EDGE_WATCHER_SHUTDOWN_TIMEOUT.as_millis()
+            ));
+            let _ = self.join.take();
         }
     }
 }

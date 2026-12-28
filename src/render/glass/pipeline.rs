@@ -188,6 +188,7 @@ pub struct QyinGlassRenderer {
     blend_premul: ID3D11BlendState,
     pub(super) rasterizer: ID3D11RasterizerState,
     pub(super) backdrop: Option<BackdropTextures>,
+    pub(super) last_capture_sig: Option<(i32, i32, u32, u32, u32, bool)>,
     pub(super) backdrop_crossfade: BackdropCrossfadeClock,
 }
 
@@ -270,6 +271,7 @@ impl QyinGlassRenderer {
                 blend_premul: blend_premul.ok_or("BlendState 为空")?,
                 rasterizer: rasterizer.ok_or("RasterizerState 为空")?,
                 backdrop: None,
+                last_capture_sig: None,
                 backdrop_crossfade: BackdropCrossfadeClock::default(),
             })
         }
@@ -279,11 +281,16 @@ impl QyinGlassRenderer {
         self.backdrop.is_some()
     }
 
+    pub fn last_capture_signature(&self) -> Option<(i32, i32, u32, u32, u32, bool)> {
+        self.last_capture_sig
+    }
+
     pub fn clear_backdrop(&mut self) {
         if let Some(b) = &mut self.backdrop {
             b.clear_prev();
         }
         self.backdrop = None;
+        self.last_capture_sig = None;
         self.backdrop_crossfade.snap();
     }
 

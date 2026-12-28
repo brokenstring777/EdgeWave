@@ -4,7 +4,6 @@ use super::WindowHost;
 use crate::core::config;
 use crate::core::i18n;
 use crate::core::logger;
-use crate::core::model::WorkerTask;
 use crate::platform::{icon_cache, shell_menu};
 
 impl WindowHost {
@@ -13,6 +12,7 @@ impl WindowHost {
         old_icon_path: Option<&str>,
         sources: &[String],
     ) {
+        self.bump_scan_generation();
         if let Some(path) = old_icon_path {
             self.pending_bitmap_invalidations.insert(path.to_string());
         }
@@ -86,7 +86,7 @@ impl WindowHost {
         self.invalidate_icon_artifacts(old_icon_path.as_deref(), &sources);
         logger::info(&format!("已清理目标图标单项缓存并触发重新提取: {app_name}"));
         let cfg = self.app.config.clone();
-        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+        self.enqueue_scan_apps(cfg);
         self.show_toast(i18n::texts(self.app.ui_lang).toast_icon_reextracted);
         self.dirty = true;
         self.request_frame();

@@ -18,8 +18,40 @@ use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleO
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 const DEBOUNCE_MS: u32 = 400;
+const MAX_DEBOUNCE_WINDOW_MS: u32 = 2000;
 /// 进程退出时等待桌面监听线程退出的上限（与 P1-2 StaWorker 统一为 1.5 秒）。
 pub const WATCHER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(1500);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DebounceDecision {
+    Wait(u32),
+    EmitNow,
+}
+
+fn on_debounce_event(pending_since: &mut Option<Instant>, now: Instant) -> DebounceDecision {
+    let since = *pending_since.get_or_insert(now);
+    let elapsed_ms = now.duration_since(since).as_millis() as u64;
+    if elapsed_ms >= u64::from(MAX_DEBOUNCE_WINDOW_MS) {
+        *pending_since = None;
+        DebounceDecision::EmitNow
+    } else {
+        let rem_max = MAX_DEBOUNCE_WINDOW_MS.saturating_sub(elapsed_ms as u32).max(1);
+        DebounceDecision::Wait(DEBOUNCE_MS.min(rem_max))
+    }
+}
+
+fn next_debounce_timeout_ms(pending_since: Option<Instant>, now: Instant) -> u32 {
+    let Some(since) = pending_since else {
+        return INFINITE;
+    };
+    let elapsed_ms = now.duration_since(since).as_millis() as u64;
+    if elapsed_ms >= u64::from(MAX_DEBOUNCE_WINDOW_MS) {
+        0
+    } else {
+        let rem_max = MAX_DEBOUNCE_WINDOW_MS.saturating_sub(elapsed_ms as u32).max(1);
+        DEBOUNCE_MS.min(rem_max)
+    }
+}
 
 /// RAII 封装：确保退出时关闭目录监听句柄。
 struct ChangeHandleGuard(HANDLE);
@@ -246,14 +278,10 @@ fn watch_loop(
         handles.push(g.0);
     }
 
-    let mut pending_debounce = false;
+    let mut pending_since: Option<Instant> = None;
 
     loop {
-        let timeout = if pending_debounce {
-            DEBOUNCE_MS
-        } else {
-            INFINITE
-        };
+        let timeout = next_debounce_timeout_ms(pending_since, Instant::now());
 
         // SAFETY: handles 中全部句柄均在本函数栈帧存活期间有效。
         let wait_res = unsafe { WaitForMultipleObjects(&handles, false, timeout) };
@@ -264,8 +292,7 @@ fn watch_loop(
         }
 
         if wait_res == WAIT_TIMEOUT {
-            if pending_debounce {
-                pending_debounce = false;
+            if pending_since.take().is_some() {
                 let _ = event_tx.send(AppEvent::DesktopChanged);
                 // SAFETY: 投递轻量唤醒消息到主 UI 线程。
                 unsafe {
@@ -283,7 +310,13 @@ fn watch_loop(
                 logger::warn("FindNextChangeNotification 失败，桌面目录监听线程提前退出");
                 break;
             }
-            pending_debounce = true;
+            if on_debounce_event(&mut pending_since, Instant::now()) == DebounceDecision::EmitNow {
+                let _ = event_tx.send(AppEvent::DesktopChanged);
+                // SAFETY: 连续高频变更超出最大防抖窗口，立即派发并重置窗口防止饿死。
+                unsafe {
+                    let _ = PostMessageW(HWND(hwnd_raw as *mut _), wake_msg, WPARAM(0), LPARAM(0));
+                }
+            }
         } else {
             // SAFETY: WaitForMultipleObjects 异常返回后立即查询本线程最近错误码用于告警。
             let last_err = unsafe { GetLastError() };
@@ -336,5 +369,31 @@ mod tests {
         let started = Instant::now();
         assert!(!stuck.wait_exited(Duration::from_millis(40)));
         assert!(started.elapsed() < Duration::from_millis(500));
+    }
+
+    #[test]
+    fn debounce_max_window_emits_and_resets_under_continuous_events() {
+        let t0 = Instant::now();
+        let mut pending = None;
+
+        // 首个事件开启防抖窗口，返回标准 DEBOUNCE_MS
+        assert_eq!(on_debounce_event(&mut pending, t0), DebounceDecision::Wait(DEBOUNCE_MS));
+        assert_eq!(pending, Some(t0));
+
+        // 1800ms 时仍未满 2000ms，超时收敛为剩余 200ms
+        let t1800 = t0 + Duration::from_millis(1800);
+        assert_eq!(on_debounce_event(&mut pending, t1800), DebounceDecision::Wait(200));
+        assert_eq!(next_debounce_timeout_ms(pending, t1800), 200);
+
+        // 达到 2000ms 上限时立即派发并清空窗口，防止高频通知饿死
+        let t2000 = t0 + Duration::from_millis(2000);
+        assert_eq!(on_debounce_event(&mut pending, t2000), DebounceDecision::EmitNow);
+        assert_eq!(pending, None);
+        assert_eq!(next_debounce_timeout_ms(pending, t2000), INFINITE);
+
+        // 后续事件重新开启新窗口
+        let t2100 = t0 + Duration::from_millis(2100);
+        assert_eq!(on_debounce_event(&mut pending, t2100), DebounceDecision::Wait(DEBOUNCE_MS));
+        assert_eq!(pending, Some(t2100));
     }
 }

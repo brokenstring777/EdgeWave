@@ -24,6 +24,191 @@ fn f32_eq(a: f32, b: f32) -> bool {
     a == b || (a.is_nan() && b.is_nan())
 }
 
+#[inline]
+fn pick_eq<T: Clone + PartialEq>(old_b: &T, old_d: &T, live: &T) -> T {
+    if old_d != old_b && live == old_b {
+        old_d.clone()
+    } else {
+        live.clone()
+    }
+}
+
+#[inline]
+fn pick_f32(old_b: f32, old_d: f32, live: f32) -> f32 {
+    if !f32_eq(old_d, old_b) && f32_eq(live, old_b) {
+        old_d
+    } else {
+        live
+    }
+}
+
+#[inline]
+fn pick_by<T: Clone>(old_b: &T, old_d: &T, live: &T, eq: fn(&T, &T) -> bool) -> T {
+    if !eq(old_d, old_b) && eq(live, old_b) {
+        old_d.clone()
+    } else {
+        live.clone()
+    }
+}
+
+fn overrides_eq(
+    a: &std::collections::BTreeMap<String, OverrideEntry>,
+    b: &std::collections::BTreeMap<String, OverrideEntry>,
+) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .all(|((ka, va), (kb, vb))| ka == kb && override_eq(va, vb))
+}
+
+/// 基于 `baseline` 克隆，仅覆写 [`visual_config_diff`] 涵盖的 18 个纯视觉外观字段，
+/// 确保「预览效果」绝不混入未保存的触发区、过滤、收藏、自定义快捷方式、省电或语言草稿。
+pub fn build_visual_preview_config(baseline: &AppConfig, draft: &AppConfig) -> AppConfig {
+    let mut out = baseline.clone();
+    let (dst, src) = (&mut out.appearance, &draft.appearance);
+    dst.theme = src.theme.clone();
+    dst.scrim_max_opacity = src.scrim_max_opacity;
+    dst.normalize_icons = src.normalize_icons;
+    dst.icon_style = src.icon_style.clone();
+    dst.list_density = src.list_density.clone();
+    dst.glass_density = src.glass_density.clone();
+    dst.glass_reflection = src.glass_reflection.clone();
+    dst.reduce_motion = src.reduce_motion;
+    dst.desktop_ambient = src.desktop_ambient;
+    dst.ambient_clock_format = src.ambient_clock_format.clone();
+    dst.ambient_clock_only = src.ambient_clock_only;
+    dst.ambient_position = src.ambient_position.clone();
+    dst.follow_wallpaper_accent = src.follow_wallpaper_accent;
+    dst.live_backdrop_refresh = src.live_backdrop_refresh;
+    dst.live_backdrop_interval_ms = src.live_backdrop_interval_ms;
+    dst.rail_scrub_bubble = src.rail_scrub_bubble;
+    dst.wave_max_offset_px = src.wave_max_offset_px;
+    dst.wave_sigma_px = src.wave_sigma_px;
+    out
+}
+
+/// 三方字段级合并：若某字段在 `old_draft` 相对 `old_baseline` 已修改且在 `live_cfg` 中未修改，
+/// 则保留 `old_draft` 的值；若 `live_cfg` 相对 `old_baseline` 已修改该字段，则以最新 `live_cfg` 为准。
+pub fn merge_external_config_preserving_draft(
+    old_baseline: &AppConfig,
+    old_draft: &AppConfig,
+    live_cfg: &AppConfig,
+) -> AppConfig {
+    let custom_apps_eq = |a: &Vec<CustomAppConfig>, b: &Vec<CustomAppConfig>| {
+        slice_eq(a, b, custom_app_eq)
+    };
+    let folders_eq = |a: &Vec<FolderConfig>, b: &Vec<FolderConfig>| slice_eq(a, b, folder_eq);
+    let vr_eq = |a: &[f32; 2], b: &[f32; 2]| f32_eq(a[0], b[0]) && f32_eq(a[1], b[1]);
+    let (eb, ed, el) = (&old_baseline.edge, &old_draft.edge, &live_cfg.edge);
+    let (ab, ad, al) = (
+        &old_baseline.appearance,
+        &old_draft.appearance,
+        &live_cfg.appearance,
+    );
+    let (fb, fd, fl) = (&old_baseline.filters, &old_draft.filters, &live_cfg.filters);
+
+    AppConfig {
+        config_version: pick_eq(
+            &old_baseline.config_version,
+            &old_draft.config_version,
+            &live_cfg.config_version,
+        ),
+        onboarding_completed: pick_eq(
+            &old_baseline.onboarding_completed,
+            &old_draft.onboarding_completed,
+            &live_cfg.onboarding_completed,
+        ),
+        diagnostic_logging: pick_eq(
+            &old_baseline.diagnostic_logging,
+            &old_draft.diagnostic_logging,
+            &live_cfg.diagnostic_logging,
+        ),
+        edge: EdgeConfig {
+            side: pick_eq(&eb.side, &ed.side, &el.side),
+            primary_monitor_only: pick_eq(
+                &eb.primary_monitor_only,
+                &ed.primary_monitor_only,
+                &el.primary_monitor_only,
+            ),
+            trigger_width_px: pick_eq(&eb.trigger_width_px, &ed.trigger_width_px, &el.trigger_width_px),
+            vertical_range: pick_by(&eb.vertical_range, &ed.vertical_range, &el.vertical_range, vr_eq),
+            release_guard_ms: pick_eq(&eb.release_guard_ms, &ed.release_guard_ms, &el.release_guard_ms),
+            hover_delay_ms: pick_eq(&eb.hover_delay_ms, &ed.hover_delay_ms, &el.hover_delay_ms),
+            auto_hide_delay_ms: pick_eq(&eb.auto_hide_delay_ms, &ed.auto_hide_delay_ms, &el.auto_hide_delay_ms),
+            cooldown_after_launch_ms: pick_eq(
+                &eb.cooldown_after_launch_ms,
+                &ed.cooldown_after_launch_ms,
+                &el.cooldown_after_launch_ms,
+            ),
+            ignore_fullscreen: pick_eq(&eb.ignore_fullscreen, &ed.ignore_fullscreen, &el.ignore_fullscreen),
+            fullscreen_blacklist: pick_eq(
+                &eb.fullscreen_blacklist,
+                &ed.fullscreen_blacklist,
+                &el.fullscreen_blacklist,
+            ),
+            hotkey: pick_eq(&eb.hotkey, &ed.hotkey, &el.hotkey),
+            hotkey_enabled: pick_eq(&eb.hotkey_enabled, &ed.hotkey_enabled, &el.hotkey_enabled),
+            switch_to_running: pick_eq(&eb.switch_to_running, &ed.switch_to_running, &el.switch_to_running),
+        },
+        appearance: AppearanceConfig {
+            theme: pick_eq(&ab.theme, &ad.theme, &al.theme),
+            language: pick_eq(&ab.language, &ad.language, &al.language),
+            scrim_max_opacity: pick_f32(ab.scrim_max_opacity, ad.scrim_max_opacity, al.scrim_max_opacity),
+            normalize_icons: pick_eq(&ab.normalize_icons, &ad.normalize_icons, &al.normalize_icons),
+            icon_style: pick_eq(&ab.icon_style, &ad.icon_style, &al.icon_style),
+            list_density: pick_eq(&ab.list_density, &ad.list_density, &al.list_density),
+            glass_density: pick_eq(&ab.glass_density, &ad.glass_density, &al.glass_density),
+            glass_reflection: pick_eq(&ab.glass_reflection, &ad.glass_reflection, &al.glass_reflection),
+            reduce_motion: pick_eq(&ab.reduce_motion, &ad.reduce_motion, &al.reduce_motion),
+            desktop_ambient: pick_eq(&ab.desktop_ambient, &ad.desktop_ambient, &al.desktop_ambient),
+            ambient_clock_format: pick_eq(
+                &ab.ambient_clock_format,
+                &ad.ambient_clock_format,
+                &al.ambient_clock_format,
+            ),
+            ambient_clock_only: pick_eq(&ab.ambient_clock_only, &ad.ambient_clock_only, &al.ambient_clock_only),
+            ambient_position: pick_eq(&ab.ambient_position, &ad.ambient_position, &al.ambient_position),
+            follow_wallpaper_accent: pick_eq(
+                &ab.follow_wallpaper_accent,
+                &ad.follow_wallpaper_accent,
+                &al.follow_wallpaper_accent,
+            ),
+            live_backdrop_refresh: pick_eq(
+                &ab.live_backdrop_refresh,
+                &ad.live_backdrop_refresh,
+                &al.live_backdrop_refresh,
+            ),
+            live_backdrop_interval_ms: pick_eq(
+                &ab.live_backdrop_interval_ms,
+                &ad.live_backdrop_interval_ms,
+                &al.live_backdrop_interval_ms,
+            ),
+            auto_power_saver: pick_eq(&ab.auto_power_saver, &ad.auto_power_saver, &al.auto_power_saver),
+            rail_scrub_bubble: pick_eq(&ab.rail_scrub_bubble, &ad.rail_scrub_bubble, &al.rail_scrub_bubble),
+            wave_max_offset_px: pick_f32(ab.wave_max_offset_px, ad.wave_max_offset_px, al.wave_max_offset_px),
+            wave_sigma_px: pick_f32(ab.wave_sigma_px, ad.wave_sigma_px, al.wave_sigma_px),
+            folder_hover_delay_ms: pick_eq(
+                &ab.folder_hover_delay_ms,
+                &ad.folder_hover_delay_ms,
+                &al.folder_hover_delay_ms,
+            ),
+            exit_lock_ms: pick_eq(&ab.exit_lock_ms, &ad.exit_lock_ms, &al.exit_lock_ms),
+        },
+        favorites: FavoritesConfig {
+            apps: pick_eq(&old_baseline.favorites.apps, &old_draft.favorites.apps, &live_cfg.favorites.apps),
+        },
+        custom_apps: pick_by(&old_baseline.custom_apps, &old_draft.custom_apps, &live_cfg.custom_apps, custom_apps_eq),
+        folders: pick_by(&old_baseline.folders, &old_draft.folders, &live_cfg.folders, folders_eq),
+        filters: FiltersConfig {
+            source: pick_eq(&fb.source, &fd.source, &fl.source),
+            include_uwp: pick_eq(&fb.include_uwp, &fd.include_uwp, &fl.include_uwp),
+            exclude_keywords: pick_eq(&fb.exclude_keywords, &fd.exclude_keywords, &fl.exclude_keywords),
+            hidden_apps: pick_eq(&fb.hidden_apps, &fd.hidden_apps, &fl.hidden_apps),
+        },
+        overrides: pick_by(&old_baseline.overrides, &old_draft.overrides, &live_cfg.overrides, overrides_eq),
+    }
+}
+
 /// 判断两份配置在主面板可预览视觉项上是否存在差异（不含省电策略、触发区、热键、来源等）。
 pub fn visual_config_diff(a: &AppConfig, b: &AppConfig) -> bool {
     let (xa, xb) = (&a.appearance, &b.appearance);

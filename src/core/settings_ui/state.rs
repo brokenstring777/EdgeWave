@@ -7,7 +7,10 @@
 //! - 取消/关闭窗口丢弃 `draft`；若曾进入预览态，必产出 `RevertPreview(baseline)`。
 
 use super::activate::activate_control;
-pub use super::compare::{config_eq, needs_app_rescan, visual_config_diff};
+pub use super::compare::{
+    build_visual_preview_config, config_eq, merge_external_config_preserving_draft,
+    needs_app_rescan, visual_config_diff,
+};
 pub(super) use super::compare::clamp_scroll_value;
 use crate::core::config::{normalize_release_guard_ms, AppConfig};
 use crate::core::i18n::UiLang;
@@ -246,15 +249,15 @@ impl SettingsSession {
     }
 
     /// 外部流程直接改写了磁盘与宿主生效配置（如备份导入/恢复、失效路径修复、新增快捷方式、
-    /// 录键成功、别名编辑提交或 `config.toml` 热重载）时调用：同步更新 `baseline` / `draft`
-    /// 并清零 `previewed`，避免过期草稿在点保存时覆写外部新配置。
+    /// 录键成功、别名编辑提交或 `config.toml` 热重载）时调用：对未冲突的未保存草稿执行三方合并，
+    /// 外部已改动字段以最新 `live_cfg` 为准，并清空 `previewed`。
     pub fn sync_from_external_config(
         &mut self,
         live_cfg: AppConfig,
         external: SettingsExternalState,
     ) {
-        self.baseline = live_cfg.clone();
-        self.draft = live_cfg;
+        self.draft = merge_external_config_preserving_draft(&self.baseline, &self.draft, &live_cfg);
+        self.baseline = live_cfg;
         self.previewed = None;
         self.external = external;
     }
@@ -346,7 +349,7 @@ impl SettingsSession {
         if !self.can_preview() {
             return Vec::new();
         }
-        let snapshot = self.draft.clone();
+        let snapshot = build_visual_preview_config(&self.baseline, &self.draft);
         self.previewed = Some(snapshot.clone());
         vec![SettingsEffect::PreviewConfig(Box::new(snapshot))]
     }

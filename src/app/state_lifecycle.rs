@@ -227,6 +227,7 @@ impl AppState {
         self.clear_drag_state();
         self.close_context_menu();
         self.close_folder();
+        let _ = self.dismiss_indexed_top_bar_editors();
         self.rebuild_layout();
     }
 

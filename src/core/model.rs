@@ -262,7 +262,10 @@ pub enum AppEvent {
     WallpaperChanged,
     DesktopAmbientChanged(bool),
     BackdropSceneChanged,
-    SnapshotReady(LauncherSnapshot),
+    SnapshotReady {
+        generation: u64,
+        snapshot: LauncherSnapshot,
+    },
     FolderItemsReady {
         folder_id: String,
         request_id: u64,
@@ -271,6 +274,7 @@ pub enum AppEvent {
         read_error: Option<crate::core::folder_reader::FolderReadError>,
     },
     WallpaperThemeReady {
+        request_id: u64,
         samples: Vec<MonitorWallpaperSample>,
         fallback_is_light: bool,
         fallback_accent: Option<[u8; 3]>,
@@ -284,7 +288,10 @@ pub enum AppEvent {
 
 #[derive(Debug)]
 pub enum WorkerTask {
-    ScanApps(Box<AppConfig>),
+    ScanApps {
+        generation: u64,
+        config: Box<AppConfig>,
+    },
     ReadFolder {
         folder_id: String,
         request_id: u64,
@@ -294,6 +301,7 @@ pub enum WorkerTask {
         icon_style: IconStyle,
     },
     SampleWallpaper {
+        request_id: u64,
         is_right: bool,
         monitors: Vec<MonitorSampleTarget>,
     },

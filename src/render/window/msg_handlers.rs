@@ -66,19 +66,19 @@ unsafe fn handle_reentrant_message(
                 LRESULT(1)
             }
             PBT_APMSUSPEND => {
-                (*slot).mark_deferred(DEFERRED_POWER_SUSPEND);
+                (*slot).mark_deferred_power(DEFERRED_POWER_SUSPEND);
                 LRESULT(1)
             }
             PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => {
-                (*slot).mark_deferred(DEFERRED_POWER_RESUME);
+                (*slot).mark_deferred_power(DEFERRED_POWER_RESUME);
                 LRESULT(1)
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         },
         WM_WTSSESSION_CHANGE => {
             match wparam.0 {
-                WTS_SESSION_LOCK => (*slot).mark_deferred(DEFERRED_SESSION_LOCK),
-                WTS_SESSION_UNLOCK => (*slot).mark_deferred(DEFERRED_SESSION_UNLOCK),
+                WTS_SESSION_LOCK => (*slot).mark_deferred_session(DEFERRED_SESSION_LOCK),
+                WTS_SESSION_UNLOCK => (*slot).mark_deferred_session(DEFERRED_SESSION_UNLOCK),
                 _ => {}
             }
             LRESULT(0)

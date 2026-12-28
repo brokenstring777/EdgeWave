@@ -152,7 +152,12 @@ pub(super) unsafe fn handle_dpi_changed(hwnd: HWND) -> LRESULT {
             host.last_region_origin = None;
             host.sync_panel_geometry(false, None);
             if host.app.effective_glass_density().allows_backdrop_capture() {
-                let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
+                if !host.backdrop_matches_current_signature() {
+                    let _ = host.refresh_backdrop_if_visible_ex(true, true, false);
+                } else {
+                    host.dirty = true;
+                    host.request_frame();
+                }
             } else {
                 if let Some(glass) = &mut host.glass {
                     glass.clear_backdrop();
@@ -189,6 +194,9 @@ pub(super) unsafe fn handle_timer(
         if let Some(mut host) = try_borrow_host(hwnd) {
             if host.app.is_recording_hotkey() {
                 host.hide_panel_ex(0, true);
+                if let Some(win) = host.settings_window.as_ref().filter(|w| w.is_open()) {
+                    win.focus();
+                }
             }
         }
     } else if wparam.0 == TIMER_AMBIENT_CLOCK {
@@ -203,7 +211,7 @@ pub(super) unsafe fn handle_timer(
         }
     } else if wparam.0 == TIMER_WALLPAPER_DEBOUNCE {
         let _ = KillTimer(hwnd, TIMER_WALLPAPER_DEBOUNCE);
-        if let Some(host) = try_borrow_host(hwnd) {
+        if let Some(mut host) = try_borrow_host(hwnd) {
             host.request_wallpaper_sample();
         }
     } else if wparam.0 == TIMER_WALLPAPER_POLL {

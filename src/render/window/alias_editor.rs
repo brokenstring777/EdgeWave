@@ -43,6 +43,9 @@ impl WindowHost {
             });
         }
         self.exit_interactive_focus(true);
+        if let Some(win) = self.settings_window.as_ref().filter(|w| w.is_open()) {
+            win.focus();
+        }
         self.dirty = true;
         self.request_frame();
     }

@@ -61,14 +61,22 @@ impl WindowHost {
         let need_wallpaper_sample = config.appearance.theme.eq_ignore_ascii_case("auto")
             || config.appearance.follow_wallpaper_accent;
         let is_right = config.edge.side.eq_ignore_ascii_case("right");
-        worker.send(WorkerTask::ScanApps(Box::new(config.clone())));
-        if need_wallpaper_sample {
+        let scan_generation = 1u64;
+        worker.send(WorkerTask::ScanApps {
+            generation: scan_generation,
+            config: Box::new(config.clone()),
+        });
+        let wallpaper_sample_req_id = if need_wallpaper_sample {
             let targets = monitors.iter().map(|m| m.to_sample_target()).collect();
             worker.send(WorkerTask::SampleWallpaper {
+                request_id: 1,
                 is_right,
                 monitors: targets,
             });
-        }
+            1u64
+        } else {
+            0u64
+        };
 
         let now = Instant::now();
         let mut app = AppState::new(config, w_dip, h_dip, system_lang);
@@ -135,6 +143,8 @@ impl WindowHost {
             event_rx,
             settings_window: None,
             settings_preview_baseline: None,
+            scan_generation,
+            wallpaper_sample_req_id,
             worker,
             watcher,
             _desktop_watcher: desktop_watcher,

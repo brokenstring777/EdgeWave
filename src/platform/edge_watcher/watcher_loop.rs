@@ -113,13 +113,16 @@ pub(super) fn watcher_loop(
         }
         if now.duration_since(last_cfg_check) >= CONFIG_CHECK_INTERVAL {
             last_cfg_check = now;
-            let cur_mtime = read_mtime(&cfg_path);
-            let should_emit = if let Ok(mut g) = shared.lock() {
-                should_emit_config_change(
-                    cur_mtime,
-                    &mut last_cfg_mtime,
-                    &mut g.self_saved_cfg_mtime,
-                )
+            let should_emit = if snap.self_save_depth == 0 {
+                let cur_mtime = read_mtime(&cfg_path);
+                shared.lock().is_ok_and(|mut g| {
+                    should_emit_config_change_if_idle(
+                        g.self_save_depth,
+                        cur_mtime,
+                        &mut last_cfg_mtime,
+                        &mut g.self_saved_cfg_mtime,
+                    )
+                })
             } else {
                 false
             };
@@ -203,7 +206,7 @@ pub(super) fn watcher_loop(
             hide_sent_for_leave = false;
 
             let in_cooldown = snap.cooldown_until.is_some_and(|until| now < until);
-            if paused_now || in_cooldown || hover_blocked {
+            if paused_now || in_cooldown || hover_blocked || snap.pause_auto_hide {
                 hover_start = None;
                 trigger_sent_for_hover = false;
                 continue;
@@ -460,6 +463,18 @@ pub(super) fn apply_ambient_recheck_request(
     } else {
         false
     }
+}
+
+pub(super) fn should_emit_config_change_if_idle(
+    self_save_depth: u32,
+    cur_mtime: Option<SystemTime>,
+    last_cfg_mtime: &mut Option<SystemTime>,
+    self_saved_mtime: &mut Option<SystemTime>,
+) -> bool {
+    if self_save_depth > 0 {
+        return false;
+    }
+    should_emit_config_change(cur_mtime, last_cfg_mtime, self_saved_mtime)
 }
 
 pub(super) fn should_emit_config_change(

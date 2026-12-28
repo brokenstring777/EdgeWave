@@ -813,7 +813,8 @@ fn sync_from_external_config_resets_dirty_and_preview_while_update_external_keep
     assert_eq!(session.draft.edge.side, "right");
     assert_eq!(session.draft.appearance.theme, "dark");
 
-    // 外部导入/修复成功后调 sync_from_external_config：baseline 与 draft 同步更新、previewed 归零、is_dirty 为 false。
+    // 外部导入/修复成功后调 sync_from_external_config：baseline 更新、previewed 归零；
+    // 外部已改动字段（含冲突的 theme）以外部为准，未冲突的草稿（edge.side = right）得以保留。
     let mut imported = sample_config();
     imported.appearance.theme = "light".to_string();
     imported.appearance.language = "en-US".to_string();
@@ -825,16 +826,19 @@ fn sync_from_external_config_resets_dirty_and_preview_while_update_external_keep
     imported_ext.missing_custom_paths.clear();
 
     session.sync_from_external_config(imported.clone(), imported_ext);
-    assert!(!session.is_dirty());
+    assert!(session.is_dirty());
     assert!(!session.is_previewing());
     assert!(!session.is_preview_stale());
     assert!(config_eq(&session.baseline, &imported));
-    assert!(config_eq(&session.draft, &imported));
+    assert_eq!(session.draft.appearance.theme, "light");
+    assert_eq!(session.draft.appearance.language, "en-US");
+    assert_eq!(session.draft.edge.hotkey, "Ctrl+K");
+    assert_eq!(session.draft.edge.side, "right");
     assert_eq!(session.external.hotkey_label, "Ctrl+K");
     assert!(!session.external.hotkey_conflict);
     assert_eq!(session.external.missing_path_count, 0);
     assert_eq!(session.ui_lang(), UiLang::EnUs);
-    assert_eq!(session.footer_status(), FooterStatus::Synced);
+    assert_eq!(session.footer_status(), FooterStatus::Dirty);
 }
 
 #[test]
@@ -849,16 +853,19 @@ fn external_sync_during_preview_converges_baseline_and_never_reverts_to_old_prev
     assert_eq!(session.baseline.appearance.theme, original.appearance.theme);
     assert_eq!(session.draft.appearance.theme, "light");
 
-    // 预览期间发生外部旁路写盘（如托盘/右键/重排保存），基线与草稿必须一起收敛到新配置。
+    // 预览期间发生外部旁路写盘（如托盘/右键/重排保存），基线收敛到新配置且清空 previewed；
+    // 未冲突的草稿 theme=light 在新基线上保留。
     let mut saved_external = original.clone();
     saved_external.edge.side = "right".to_string();
     saved_external.favorites.apps.push("Code".to_string());
     session.sync_from_external_config(saved_external.clone(), sample_external());
 
     assert!(!session.is_previewing());
-    assert!(!session.is_dirty());
+    assert!(session.is_dirty());
     assert!(config_eq(&session.baseline, &saved_external));
-    assert!(config_eq(&session.draft, &saved_external));
+    assert_eq!(session.draft.edge.side, "right");
+    assert_eq!(session.draft.favorites.apps, saved_external.favorites.apps);
+    assert_eq!(session.draft.appearance.theme, "light");
 
     // 此后关闭窗口不得再发射携带旧预览或旧基线的 RevertPreview，只发 CloseWindow。
     let close_effects = session.dispatch(SettingsAction::RequestClose);
@@ -1761,4 +1768,80 @@ fn narrow_640_five_button_custom_row_stacks_without_overlap() {
             assert!(pair[0].rect.x + pair[0].rect.w <= pair[1].rect.x + 0.01);
         }
     }
+}
+
+#[test]
+fn visual_preview_excludes_non_visual_draft_changes() {
+    let baseline = AppConfig::default();
+    let mut session = SettingsSession::new(baseline.clone(), SettingsExternalState::default());
+
+    // 同时修改非视觉字段与纯视觉字段
+    session.draft.edge.side = "left".to_string();
+    session.draft.edge.hover_delay_ms = 999;
+    session.draft.filters.include_uwp = !baseline.filters.include_uwp;
+    session.draft.favorites.apps.push("FakeApp".to_string());
+    session.draft.appearance.auto_power_saver = !baseline.appearance.auto_power_saver;
+    session.draft.appearance.language = "en-US".to_string();
+    session.draft.appearance.theme = "light".to_string();
+    session.draft.appearance.glass_density = "crystal".to_string();
+    session.draft.appearance.ambient_position = "center".to_string();
+
+    let built = super::state::build_visual_preview_config(&session.baseline, &session.draft);
+    assert_eq!(built.appearance.theme, "light");
+    assert_eq!(built.appearance.glass_density, "crystal");
+    assert_eq!(built.appearance.ambient_position, "center");
+    assert_eq!(built.edge.side, baseline.edge.side);
+    assert_eq!(built.edge.hover_delay_ms, baseline.edge.hover_delay_ms);
+    assert_eq!(built.filters.include_uwp, baseline.filters.include_uwp);
+    assert_eq!(built.favorites.apps, baseline.favorites.apps);
+    assert_eq!(
+        built.appearance.auto_power_saver,
+        baseline.appearance.auto_power_saver
+    );
+    assert_eq!(built.appearance.language, baseline.appearance.language);
+
+    let effects = session.dispatch(SettingsAction::ClickPreview);
+    match effects.as_slice() {
+        [SettingsEffect::PreviewConfig(cfg)] => {
+            assert_eq!(cfg.appearance.theme, "light");
+            assert_eq!(cfg.edge.hover_delay_ms, baseline.edge.hover_delay_ms);
+            assert_eq!(cfg.favorites.apps, baseline.favorites.apps);
+        }
+        other => panic!("expected single PreviewConfig effect, got {other:?}"),
+    }
+    assert!(session.is_previewing());
+    assert!(!session.is_preview_stale());
+}
+
+#[test]
+fn sync_from_external_config_three_way_merge_preserves_unconflicted_draft() {
+    let baseline = AppConfig::default();
+    let mut session = SettingsSession::new(baseline.clone(), SettingsExternalState::default());
+
+    // 用户在第 1 页改了触发延迟与玻璃密度（尚未保存）
+    session.draft.edge.hover_delay_ms = 420;
+    session.draft.appearance.glass_density = "minimal".to_string();
+    // 同时也改了 theme，稍后模拟外部也改了 theme（冲突应以外部为准）
+    session.draft.appearance.theme = "light".to_string();
+
+    // 外部（如托盘/子编辑器）改了语言、新增了别名、并把 theme 改成 dark
+    let mut live_cfg = baseline.clone();
+    live_cfg.appearance.language = "en-US".to_string();
+    live_cfg.appearance.theme = "dark".to_string();
+    live_cfg.set_app_aliases("WeChat", &["wx".to_string()]);
+
+    session.sync_from_external_config(live_cfg.clone(), SettingsExternalState::default());
+
+    assert_eq!(session.baseline.appearance.language, "en-US");
+    assert_eq!(session.baseline.appearance.theme, "dark");
+    assert!(!session.is_previewing());
+
+    // 未冲突的草稿保留
+    assert_eq!(session.draft.edge.hover_delay_ms, 420);
+    assert_eq!(session.draft.appearance.glass_density, "minimal");
+    // 外部改动的字段（含冲突字段）以最新外部配置为准
+    assert_eq!(session.draft.appearance.language, "en-US");
+    assert_eq!(session.draft.appearance.theme, "dark");
+    assert_eq!(session.draft.app_aliases("WeChat"), vec!["wx".to_string()]);
+    assert!(session.is_dirty());
 }

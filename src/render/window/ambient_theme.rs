@@ -51,6 +51,7 @@ impl WindowHost {
     }
 
     pub(super) fn reset_wallpaper_theme_transient(&mut self) {
+        self.bump_wallpaper_sample_req_id();
         self.theme_cache.reset_all_transient();
         self.last_live_theme_samples.clear();
         self.update_wallpaper_poll_timer();
@@ -170,12 +171,14 @@ impl WindowHost {
         }
     }
 
-    pub(super) fn request_wallpaper_sample(&self) {
+    pub(super) fn request_wallpaper_sample(&mut self) {
         if self.app.config.appearance.theme.eq_ignore_ascii_case("auto")
             || self.app.config.appearance.follow_wallpaper_accent
         {
+            let request_id = self.bump_wallpaper_sample_req_id();
             let monitors = self.monitors.iter().map(|m| m.to_sample_target()).collect();
             self.worker.send(WorkerTask::SampleWallpaper {
+                request_id,
                 is_right: self.app.side == PanelSide::Right,
                 monitors,
             });

@@ -15,7 +15,8 @@ use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, BOOL, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_INFORMATION,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW,
@@ -101,9 +102,18 @@ struct WindowMatchProbe {
     candidates: Vec<WindowCandidate>,
 }
 
+/// 切回已有运行窗口的结果分类（区分同权限未确认前台锁与未命中/UIPI 拦截）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowSwitchOutcome {
+    Switched,
+    FocusedUnconfirmedSamePrivilege,
+    NotSwitched,
+}
+
 /// 按系统 Z 序收集全部匹配的运行中普通应用窗口，并通过轮切状态机激活目标窗口。
 ///
 /// 未命中、存在启动参数、或受 UIPI/系统前台限制无法激活时安全返回 `false` 且不污染 `cycle_state`。
+#[allow(dead_code)]
 pub fn try_switch_to_running_window(
     target: &str,
     cached_exe_key: Option<&str>,
@@ -111,11 +121,31 @@ pub fn try_switch_to_running_window(
     active_fg_hwnd: Option<HWND>,
     cycle_state: &mut WindowCycleState,
 ) -> bool {
+    try_switch_to_running_window_ex(
+        target,
+        cached_exe_key,
+        exclude_hwnds,
+        active_fg_hwnd,
+        cycle_state,
+        false,
+    ) == WindowSwitchOutcome::Switched
+}
+
+/// 与 [`try_switch_to_running_window`] 相同，但保留「同权限非最小化窗口前台锁未确认」状态，
+/// 供工作区齐发定时器驱动的后续项避免重复拉起新实例。
+pub fn try_switch_to_running_window_ex(
+    target: &str,
+    cached_exe_key: Option<&str>,
+    exclude_hwnds: &[HWND],
+    active_fg_hwnd: Option<HWND>,
+    cycle_state: &mut WindowCycleState,
+    allow_unconfirmed_switch: bool,
+) -> WindowSwitchOutcome {
     let Some(target_exe) = cached_exe_key
         .and_then(normalize_exe_path_key)
         .or_else(|| resolve_switchable_exe(target))
     else {
-        return false;
+        return WindowSwitchOutcome::NotSwitched;
     };
     let exclude_raw: Vec<isize> = exclude_hwnds.iter().map(|h| h.0 as isize).collect();
     let mut probe = WindowMatchProbe {
@@ -146,19 +176,19 @@ pub fn try_switch_to_running_window(
     let Some((hwnd_raw, next_cycle_state)) =
         cycle_state.plan_next_window(&target_exe, &probe.candidates, active_fg_raw)
     else {
-        return false;
+        return WindowSwitchOutcome::NotSwitched;
     };
     let total = probe.candidates.len();
     let hwnd = HWND(hwnd_raw as *mut c_void);
     let shown = logger::redact_path(target);
 
-    // SAFETY: 仅恢复并尝试激活命中的外部顶层应用窗口；高权限 UIPI 拒绝时返回 false 并安全回退。
+    // SAFETY: 仅恢复并尝试激活命中的外部顶层应用窗口；高权限 UIPI 拒绝时返回 NotSwitched 并安全回退。
     unsafe {
         let was_iconic = IsIconic(hwnd).as_bool();
         if was_iconic {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
-        let _ = BringWindowToTop(hwnd);
+        let bring_ok = BringWindowToTop(hwnd).is_ok();
         if SetForegroundWindow(hwnd).as_bool() {
             *cycle_state = next_cycle_state;
             if total > 1 {
@@ -166,7 +196,7 @@ pub fn try_switch_to_running_window(
             } else {
                 logger::info(&format!("已切回运行中窗口: {shown}"));
             }
-            true
+            WindowSwitchOutcome::Switched
         } else if was_iconic && !IsIconic(hwnd).as_bool() {
             *cycle_state = next_cycle_state;
             if total > 1 {
@@ -178,14 +208,36 @@ pub fn try_switch_to_running_window(
                     "运行中窗口已从最小化状态还原（前台激活未获确认）: {shown}"
                 ));
             }
-            true
+            WindowSwitchOutcome::Switched
+        } else if !was_iconic && bring_ok && can_open_process_same_privilege(hwnd) {
+            if allow_unconfirmed_switch {
+                *cycle_state = next_cycle_state;
+                logger::info(&format!(
+                    "运行中窗口已置顶（同权限前台激活未获确认，共 {total} 个窗口）: {shown}"
+                ));
+                WindowSwitchOutcome::FocusedUnconfirmedSamePrivilege
+            } else {
+                WindowSwitchOutcome::NotSwitched
+            }
         } else {
             logger::info(&format!(
                 "切回运行中窗口未获前台激活（可能受 UIPI 限制），已回退正常启动: {shown}"
             ));
-            false
+            WindowSwitchOutcome::NotSwitched
         }
     }
+}
+
+unsafe fn can_open_process_same_privilege(hwnd: HWND) -> bool {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == 0 {
+        return false;
+    }
+    OpenProcess(PROCESS_QUERY_INFORMATION, false, pid)
+        .ok()
+        .map(HandleGuard)
+        .is_some()
 }
 
 fn is_ignored_window_class(class_name: &str) -> bool {

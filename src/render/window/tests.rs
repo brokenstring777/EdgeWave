@@ -16,20 +16,17 @@ fn host_slot_blocks_reentrant_borrow_and_preserves_deferred_flags() {
             "重入期间必须拒绝第二次可变借用"
         );
 
-        // 重入期间记录的延后唤醒、电源挂起/唤醒、锁屏/解锁与退出标志应被保留，且不与外层 &mut 别名冲突
+        // 重入期间记录的延后唤醒、电源状态/挂起-唤醒、锁屏-解锁与退出标志应被保留，且不与外层 &mut 别名冲突
         use super::host_lifecycle::{
-            DEFERRED_POWER_RESUME, DEFERRED_POWER_STATUS, DEFERRED_POWER_SUSPEND,
-            DEFERRED_SESSION_LOCK, DEFERRED_SESSION_UNLOCK,
+            DEFERRED_POWER_NONE, DEFERRED_POWER_RESUME, DEFERRED_POWER_STATUS,
+            DEFERRED_POWER_SUSPEND, DEFERRED_SESSION_LOCK, DEFERRED_SESSION_NONE,
+            DEFERRED_SESSION_UNLOCK,
         };
-        slot.mark_deferred(
-            DEFERRED_WAKE
-                | DEFERRED_REPAINT
-                | DEFERRED_POWER_STATUS
-                | DEFERRED_POWER_SUSPEND
-                | DEFERRED_POWER_RESUME
-                | DEFERRED_SESSION_LOCK
-                | DEFERRED_SESSION_UNLOCK,
-        );
+        slot.mark_deferred(DEFERRED_WAKE | DEFERRED_REPAINT | DEFERRED_POWER_STATUS);
+        slot.mark_deferred_power(DEFERRED_POWER_SUSPEND);
+        slot.mark_deferred_power(DEFERRED_POWER_RESUME);
+        slot.mark_deferred_session(DEFERRED_SESSION_LOCK);
+        slot.mark_deferred_session(DEFERRED_SESSION_UNLOCK);
         slot.request_exit();
         *guard += 5;
         drop(guard);
@@ -40,6 +37,8 @@ fn host_slot_blocks_reentrant_borrow_and_preserves_deferred_flags() {
             0,
             "guard 析构应消费并清空 deferred 标志"
         );
+        assert_eq!(slot.take_deferred_power(), DEFERRED_POWER_NONE);
+        assert_eq!(slot.take_deferred_session(), DEFERRED_SESSION_NONE);
         assert!(slot.take_exit_requested());
         assert!(!slot.take_exit_requested());
 
@@ -47,6 +46,39 @@ fn host_slot_blocks_reentrant_borrow_and_preserves_deferred_flags() {
             HostSlot::try_borrow_ptr(slot_ptr, HWND::default()).expect("释放后应可再次借用");
         assert_eq!(*guard2, 15);
     }
+}
+
+#[test]
+fn host_slot_deferred_power_and_session_converge_to_last_state() {
+    use super::host_lifecycle::{
+        DEFERRED_POWER_NONE, DEFERRED_POWER_RESUME, DEFERRED_POWER_SUSPEND,
+        DEFERRED_SESSION_LOCK, DEFERRED_SESSION_NONE, DEFERRED_SESSION_UNLOCK,
+    };
+
+    let slot = HostSlot::new(0u32);
+    // 连续 Lock -> Unlock 仅保留最终状态 Unlock
+    slot.mark_deferred_session(DEFERRED_SESSION_LOCK);
+    slot.mark_deferred_session(DEFERRED_SESSION_UNLOCK);
+    assert_eq!(slot.take_deferred_session(), DEFERRED_SESSION_UNLOCK);
+    assert_eq!(slot.take_deferred_session(), DEFERRED_SESSION_NONE);
+
+    // 反向 Unlock -> Lock 仅保留最终状态 Lock
+    slot.mark_deferred_session(DEFERRED_SESSION_UNLOCK);
+    slot.mark_deferred_session(DEFERRED_SESSION_LOCK);
+    assert_eq!(slot.take_deferred_session(), DEFERRED_SESSION_LOCK);
+    assert_eq!(slot.take_deferred_session(), DEFERRED_SESSION_NONE);
+
+    // 连续 Suspend -> Resume 仅保留最终状态 Resume
+    slot.mark_deferred_power(DEFERRED_POWER_SUSPEND);
+    slot.mark_deferred_power(DEFERRED_POWER_RESUME);
+    assert_eq!(slot.take_deferred_power(), DEFERRED_POWER_RESUME);
+    assert_eq!(slot.take_deferred_power(), DEFERRED_POWER_NONE);
+
+    // 反向 Resume -> Suspend 仅保留最终状态 Suspend
+    slot.mark_deferred_power(DEFERRED_POWER_RESUME);
+    slot.mark_deferred_power(DEFERRED_POWER_SUSPEND);
+    assert_eq!(slot.take_deferred_power(), DEFERRED_POWER_SUSPEND);
+    assert_eq!(slot.take_deferred_power(), DEFERRED_POWER_NONE);
 }
 
 #[test]

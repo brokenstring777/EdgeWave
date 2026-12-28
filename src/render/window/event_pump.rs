@@ -2,7 +2,7 @@ use super::WindowHost;
 use crate::core::config;
 use crate::core::layout::PanelSide;
 use crate::core::logger;
-use crate::core::model::{AppEvent, FolderKind, WorkerTask};
+use crate::core::model::{AppEvent, FolderKind};
 use std::collections::HashSet;
 
 impl WindowHost {
@@ -10,6 +10,12 @@ impl WindowHost {
         while let Ok(ev) = self.event_rx.try_recv() {
             match ev {
                 AppEvent::EdgeHoverTriggered { monitor_index, .. } => {
+                    if self.watcher.is_paused()
+                        || self.watcher.is_pause_auto_hide()
+                        || self.app.context_menu.is_some()
+                    {
+                        continue;
+                    }
                     if self.app.is_expanded
                         && self.pending_hide.is_some()
                         && monitor_index == self.active_monitor
@@ -30,7 +36,11 @@ impl WindowHost {
                     }
                 }
                 AppEvent::AutoHideTriggered => {
-                    if !self.app.panel_pinned {
+                    if !self.app.panel_pinned
+                        && !self.watcher.is_pause_auto_hide()
+                        && self.app.context_menu.is_none()
+                        && !self.app.needs_interactive_top_bar()
+                    {
                         self.begin_hide_panel(0, false, true);
                     }
                 }
@@ -68,6 +78,9 @@ impl WindowHost {
                     let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
+                    if !self.app.needs_interactive_top_bar() && self.activatable_mode {
+                        self.exit_interactive_focus(false);
+                    }
                     self.sync_running_apps_snapshot();
                     let new_allows_capture =
                         self.app.effective_glass_density().allows_backdrop_capture();
@@ -106,7 +119,7 @@ impl WindowHost {
                     self.watcher
                         .update_config_and_monitors(new_cfg.clone(), self.monitors.clone());
                     self.update_live_backdrop_timer();
-                    self.worker.send(WorkerTask::ScanApps(Box::new(new_cfg)));
+                    self.enqueue_scan_apps(new_cfg);
                     if !ambient_on && self.app.is_ambient {
                         self.hide_ambient();
                     }
@@ -128,7 +141,7 @@ impl WindowHost {
                     logger::info("检测到桌面目录变化，后台自动同步图标");
                     if self.app.config.should_scan_desktop() {
                         let cfg = self.app.config.clone();
-                        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                        self.enqueue_scan_apps(cfg);
                     }
                     if self.app.open_folder_id.is_some() {
                         self.reload_current_popover();
@@ -142,7 +155,11 @@ impl WindowHost {
                 AppEvent::DesktopAmbientChanged(exposed) => {
                     self.desktop_exposed = exposed;
                     if exposed {
-                        if !self.app.is_expanded && self.app.config.appearance.desktop_ambient {
+                        if !self.app.is_expanded
+                            && self.app.config.appearance.desktop_ambient
+                            && !self.watcher.is_paused()
+                            && !self.watcher.is_pause_auto_hide()
+                        {
                             self.show_ambient_on_primary();
                         }
                     } else if self.app.is_ambient {
@@ -163,7 +180,17 @@ impl WindowHost {
                 AppEvent::SettingsEffects(effects) => {
                     self.handle_settings_effects(effects);
                 }
-                AppEvent::SnapshotReady(mut snap) => {
+                AppEvent::SnapshotReady {
+                    generation,
+                    snapshot: mut snap,
+                } => {
+                    if generation != self.scan_generation {
+                        logger::info(&format!(
+                            "忽略过期应用扫描结果 (generation={generation}, current={})",
+                            self.scan_generation
+                        ));
+                        continue;
+                    }
                     let predecoded = std::mem::take(&mut snap.predecoded_icons);
                     let mut keep: HashSet<String> = snap
                         .favorites
@@ -221,11 +248,15 @@ impl WindowHost {
                     }
                 }
                 AppEvent::WallpaperThemeReady {
+                    request_id,
                     samples,
                     fallback_is_light,
                     fallback_accent,
                     is_dynamic,
                 } => {
+                    if request_id != self.wallpaper_sample_req_id {
+                        continue;
+                    }
                     self.apply_wallpaper_batch(
                         samples,
                         fallback_is_light,

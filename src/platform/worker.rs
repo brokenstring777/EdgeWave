@@ -46,7 +46,14 @@ struct ReadFolderPayload {
 }
 
 #[derive(Debug)]
+struct ScanAppsPayload {
+    generation: u64,
+    config: Box<AppConfig>,
+}
+
+#[derive(Debug)]
 struct SampleWallpaperPayload {
+    request_id: u64,
     is_right: bool,
     monitors: Vec<MonitorSampleTarget>,
 }
@@ -56,7 +63,7 @@ struct SampleWallpaperPayload {
 #[derive(Debug, Default)]
 struct CoalescingQueue {
     order: VecDeque<TaskKind>,
-    scan_apps: Option<Box<AppConfig>>,
+    scan_apps: Option<ScanAppsPayload>,
     read_folder: Option<ReadFolderPayload>,
     sample_wallpaper: Option<SampleWallpaperPayload>,
     closed: bool,
@@ -76,11 +83,11 @@ impl CoalescingQueue {
             return;
         }
         match task {
-            WorkerTask::ScanApps(cfg) => {
+            WorkerTask::ScanApps { generation, config } => {
                 if self.scan_apps.is_none() {
                     self.order.push_back(TaskKind::ScanApps);
                 }
-                self.scan_apps = Some(cfg);
+                self.scan_apps = Some(ScanAppsPayload { generation, config });
             }
             WorkerTask::ReadFolder {
                 folder_id,
@@ -102,11 +109,19 @@ impl CoalescingQueue {
                     icon_style,
                 });
             }
-            WorkerTask::SampleWallpaper { is_right, monitors } => {
+            WorkerTask::SampleWallpaper {
+                request_id,
+                is_right,
+                monitors,
+            } => {
                 if self.sample_wallpaper.is_none() {
                     self.order.push_back(TaskKind::SampleWallpaper);
                 }
-                self.sample_wallpaper = Some(SampleWallpaperPayload { is_right, monitors });
+                self.sample_wallpaper = Some(SampleWallpaperPayload {
+                    request_id,
+                    is_right,
+                    monitors,
+                });
             }
             WorkerTask::Shutdown => {
                 self.closed = true;
@@ -122,8 +137,11 @@ impl CoalescingQueue {
         while let Some(kind) = self.order.pop_front() {
             match kind {
                 TaskKind::ScanApps => {
-                    if let Some(cfg) = self.scan_apps.take() {
-                        return Some(WorkerTask::ScanApps(cfg));
+                    if let Some(p) = self.scan_apps.take() {
+                        return Some(WorkerTask::ScanApps {
+                            generation: p.generation,
+                            config: p.config,
+                        });
                     }
                 }
                 TaskKind::ReadFolder => {
@@ -141,6 +159,7 @@ impl CoalescingQueue {
                 TaskKind::SampleWallpaper => {
                     if let Some(p) = self.sample_wallpaper.take() {
                         return Some(WorkerTask::SampleWallpaper {
+                            request_id: p.request_id,
                             is_right: p.is_right,
                             monitors: p.monitors,
                         });
@@ -269,14 +288,17 @@ impl StaWorker {
 
             while let Some(task) = worker_sync.recv() {
                 match task {
-                    WorkerTask::ScanApps(cfg) => {
+                    WorkerTask::ScanApps { generation, config } => {
                         let Some(snap) = app_scanner::scan_apps_in_current_sta_cancellable(
-                            &cfg,
+                            &config,
                             &worker_sync.shutdown,
                         ) else {
                             break;
                         };
-                        let _ = event_tx.send(AppEvent::SnapshotReady(snap));
+                        let _ = event_tx.send(AppEvent::SnapshotReady {
+                            generation,
+                            snapshot: snap,
+                        });
                         wake_ui(hwnd_raw, wake_msg);
                     }
                     WorkerTask::ReadFolder {
@@ -346,7 +368,11 @@ impl StaWorker {
                         });
                         wake_ui(hwnd_raw, wake_msg);
                     }
-                    WorkerTask::SampleWallpaper { is_right, monitors } => {
+                    WorkerTask::SampleWallpaper {
+                        request_id,
+                        is_right,
+                        monitors,
+                    } => {
                         let Some(batch) = wallpaper::sample_wallpapers_for_monitors(
                             &monitors,
                             is_right,
@@ -358,6 +384,7 @@ impl StaWorker {
                             continue;
                         };
                         let _ = event_tx.send(AppEvent::WallpaperThemeReady {
+                            request_id,
                             samples: batch.samples,
                             fallback_is_light: batch.fallback_is_light,
                             fallback_accent: batch.fallback_accent,

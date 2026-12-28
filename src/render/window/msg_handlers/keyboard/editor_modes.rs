@@ -16,6 +16,9 @@ pub(super) unsafe fn handle_hotkey_recording(host: &mut WindowHost, hwnd: HWND, 
     }
     if vk == u32::from(VK_ESCAPE.0) {
         host.hide_panel_ex(0, true);
+        if let Some(win) = host.settings_window.as_ref().filter(|w| w.is_open()) {
+            win.focus();
+        }
         return true;
     }
     let ctrl = GetKeyState(i32::from(VK_CONTROL.0)) < 0;
@@ -72,6 +75,9 @@ if !menu_open && (host.app.is_renaming_folder()
             host.sync_panel_geometry(false, None);
         }
         host.exit_interactive_focus(true);
+        if let Some(win) = host.settings_window.as_ref().filter(|w| w.is_open()) {
+            win.focus();
+        }
         host.dirty = true;
         host.request_frame();
     } else if vk == u32::from(VK_RETURN.0) {

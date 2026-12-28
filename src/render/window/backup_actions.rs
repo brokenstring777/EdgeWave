@@ -6,7 +6,6 @@ use crate::core::config_backup::{
     self, BackupImportPreview, MissingPathItem, MissingPathKind,
 };
 use crate::core::logger;
-use crate::core::model::WorkerTask;
 use crate::platform::backup_dialogs;
 use crate::platform::edge_watcher::{EdgeWatcherHandle, WatcherShared};
 use crate::platform::icon_cache;
@@ -62,6 +61,7 @@ fn display_file_name(path: &Path) -> String {
 
 impl WindowHost {
     pub(super) fn queue_icon_cache_invalidations(&mut self, sources: &[String]) {
+        self.bump_scan_generation();
         let mut seen = HashSet::new();
         for source in sources {
             let trimmed = source.trim();
@@ -77,17 +77,20 @@ impl WindowHost {
 
     /// 配置被导入/恢复/重定位整体替换后，完整同步运行态，防止状态撕裂。
     fn apply_replaced_config(&mut self, cfg: AppConfig, extra_invalidated_sources: &[String]) {
+        self.watcher.note_config_saved();
         let mut invalidated_sources = config_backup::custom_icon_expanded_paths(&self.app.config);
         invalidated_sources.extend(config_backup::custom_icon_expanded_paths(&cfg));
         invalidated_sources.extend(extra_invalidated_sources.iter().cloned());
         self.queue_icon_cache_invalidations(&invalidated_sources);
 
-        self.watcher.note_config_saved();
         logger::set_diagnostic_enabled(cfg.diagnostic_logging);
 
         let prev_side = self.app.side;
         let prev_power_tier = self.app.power_tier;
         self.app.apply_config(cfg.clone());
+        if !self.app.needs_interactive_top_bar() && self.activatable_mode {
+            self.exit_interactive_focus(false);
+        }
         let next_power_tier = self.app.power_tier;
         self.watcher
             .update_config_and_monitors(cfg.clone(), self.monitors.clone());
@@ -133,7 +136,7 @@ impl WindowHost {
         }
 
         self.sync_settings_from_live_config();
-        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+        self.enqueue_scan_apps(cfg);
     }
 
     pub(super) fn export_config_backup(&mut self) {
@@ -218,14 +221,19 @@ impl WindowHost {
         let live_path = config::config_path();
         let backup_dir = config_backup::pre_import_backup_dir();
         let stamp = unix_timestamp_secs();
+        let save_guard = self.watcher.begin_self_config_save();
         let receipt = match config_backup::import_config_transactional(
             &live_path,
             &backup_dir,
             &envelope.config,
             stamp,
         ) {
-            Ok(r) => r,
+            Ok(r) => {
+                drop(save_guard);
+                r
+            }
             Err(err) => {
+                drop(save_guard);
                 logger::error(&format!("事务性导入配置备份失败 ({src_shown}): {err}"));
                 let body = config_backup::format_import_failed(lang, &err);
                 backup_dialogs::show_warning_dialog(self.hwnd, title, &body);
@@ -286,7 +294,11 @@ impl WindowHost {
         }
 
         let bak_shown = logger::redact_path(&backup_file.to_string_lossy());
-        match config_backup::restore_from_pre_import_backup(&config::config_path(), &backup_file) {
+        let save_guard = self.watcher.begin_self_config_save();
+        let restore_res =
+            config_backup::restore_from_pre_import_backup(&config::config_path(), &backup_file);
+        drop(save_guard);
+        match restore_res {
             Ok(restored_cfg) => {
                 self.apply_replaced_config(restored_cfg, &[]);
                 // 恢复可能切换了界面语言，结果框须立即使用新语言。
@@ -372,7 +384,10 @@ impl WindowHost {
         }
 
         if fixed_count > 0 {
-            if let Err(err) = config::save_config(&next_cfg) {
+            let save_guard = self.watcher.begin_self_config_save();
+            let save_res = config::save_config(&next_cfg);
+            drop(save_guard);
+            if let Err(err) = save_res {
                 logger::error(&format!("保存重定位后的配置失败: {err}"));
                 let body = config_backup::format_relocate_save_failed(lang, &err);
                 backup_dialogs::show_warning_dialog(self.hwnd, title, &body);

@@ -21,12 +21,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 impl WindowHost {
     pub(super) fn save_config_noted(&self, cfg: &config::AppConfig, label: &str) -> bool {
+        let _save_guard = self.watcher.begin_self_config_save();
         match config::save_config(cfg) {
-            Ok(()) => {
-                self.watcher.note_config_saved();
-                true
-            }
+            Ok(()) => true,
             Err(err) => {
+                drop(_save_guard);
                 logger::error(&format!("保存{label}失败: {err}"));
                 let msg = match self.app.ui_lang {
                     crate::core::i18n::UiLang::ZhCn => format!("保存{label}失败：{err}"),

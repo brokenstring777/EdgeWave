@@ -3,7 +3,7 @@ use crate::core::config::AppConfig;
 use crate::core::context_menu::ContextMenuTarget;
 use crate::core::i18n;
 use crate::core::logger;
-use crate::core::model::{fnv1a64_hex, WorkerTask};
+use crate::core::model::fnv1a64_hex;
 use crate::core::window_switch::should_try_switch_to_running;
 use crate::core::workspace_launch::WorkspaceStepOutcome;
 use crate::platform::{launcher, window_switch};
@@ -40,7 +40,8 @@ impl WindowHost {
         as_admin: bool,
         force_new_instance: bool,
     ) {
-        let _ = self.launch_app_and_record_outcome(target, app_id, as_admin, force_new_instance);
+        let _ =
+            self.launch_app_and_record_outcome(target, app_id, as_admin, force_new_instance, false);
     }
 
     pub(super) fn launch_app_and_record_outcome(
@@ -49,6 +50,7 @@ impl WindowHost {
         app_id: Option<&str>,
         as_admin: bool,
         force_new_instance: bool,
+        allow_unconfirmed_switch: bool,
     ) -> WorkspaceStepOutcome {
         let trimmed = target.trim();
         let is_shell_uwp = trimmed.to_ascii_lowercase().starts_with("shell:");
@@ -86,7 +88,7 @@ impl WindowHost {
             .map(String::as_str);
         let active_fg = (self.activatable_mode && !self.prev_foreground_hwnd.0.is_null())
             .then_some(self.prev_foreground_hwnd);
-        let switched = should_try_switch_to_running(
+        let switched = if should_try_switch_to_running(
             self.app.config.edge.switch_to_running,
             effective_admin,
             force_new_instance,
@@ -94,13 +96,24 @@ impl WindowHost {
             is_dir,
             target,
             custom_args,
-        ) && window_switch::try_switch_to_running_window(
-            target,
-            cached_exe,
-            &[self.hwnd],
-            active_fg,
-            &mut self.app.window_cycle,
-        );
+        ) {
+            let res = window_switch::try_switch_to_running_window_ex(
+                target,
+                cached_exe,
+                &[self.hwnd],
+                active_fg,
+                &mut self.app.window_cycle,
+                allow_unconfirmed_switch,
+            );
+            matches!(res, window_switch::WindowSwitchOutcome::Switched)
+                || (allow_unconfirmed_switch
+                    && matches!(
+                        res,
+                        window_switch::WindowSwitchOutcome::FocusedUnconfirmedSamePrivilege
+                    ))
+        } else {
+            false
+        };
 
         let outcome = if switched {
             WorkspaceStepOutcome::Switched
@@ -116,6 +129,10 @@ impl WindowHost {
         } else {
             WorkspaceStepOutcome::Failed
         };
+
+        if outcome == WorkspaceStepOutcome::Switched && self.app.panel_pinned && self.activatable_mode {
+            self.exit_interactive_focus(false);
+        }
 
         if outcome != WorkspaceStepOutcome::Failed {
             let now_ts = SystemTime::now()
@@ -233,7 +250,7 @@ impl WindowHost {
                 .update_config_and_monitors(cfg.clone(), self.monitors.clone());
         }
         self.sync_settings_from_live_config();
-        self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+        self.enqueue_scan_apps(cfg);
         true
     }
 }

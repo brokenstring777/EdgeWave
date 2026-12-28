@@ -190,12 +190,14 @@ pub(super) const DEFERRED_DISPLAY_CHANGE: u16 = 1 << 1;
 pub(super) const DEFERRED_SETTING_CHANGE: u16 = 1 << 2;
 pub(super) const DEFERRED_REPAINT: u16 = 1 << 3;
 pub(super) const DEFERRED_POWER_STATUS: u16 = 1 << 4;
-pub(super) const DEFERRED_POWER_SUSPEND: u16 = 1 << 5;
-pub(super) const DEFERRED_POWER_RESUME: u16 = 1 << 6;
-pub(super) const DEFERRED_SESSION_LOCK: u16 = 1 << 7;
-pub(super) const DEFERRED_SESSION_UNLOCK: u16 = 1 << 8;
 pub(super) const DEFERRED_WORKAREA_CHANGE: u16 = 1 << 9;
 pub(super) const DEFERRED_WALLPAPER_CHANGE: u16 = 1 << 10;
+pub(super) const DEFERRED_POWER_NONE: u8 = 0;
+pub(super) const DEFERRED_POWER_SUSPEND: u8 = 1;
+pub(super) const DEFERRED_POWER_RESUME: u8 = 2;
+pub(super) const DEFERRED_SESSION_NONE: u8 = 0;
+pub(super) const DEFERRED_SESSION_LOCK: u8 = 1;
+pub(super) const DEFERRED_SESSION_UNLOCK: u8 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GetMessageOutcome {
@@ -217,6 +219,8 @@ pub(super) fn classify_get_message_result(ret: i32) -> GetMessageOutcome {
 pub(super) struct HostSlot<T> {
     borrowed: Cell<bool>,
     deferred: Cell<u16>,
+    deferred_power: Cell<u8>,
+    deferred_session: Cell<u8>,
     exit_requested: Cell<bool>,
     host: UnsafeCell<T>,
 }
@@ -226,6 +230,8 @@ impl<T> HostSlot<T> {
         Self {
             borrowed: Cell::new(false),
             deferred: Cell::new(0),
+            deferred_power: Cell::new(DEFERRED_POWER_NONE),
+            deferred_session: Cell::new(DEFERRED_SESSION_NONE),
             exit_requested: Cell::new(false),
             host: UnsafeCell::new(host),
         }
@@ -241,6 +247,22 @@ impl<T> HostSlot<T> {
 
     pub(super) fn take_deferred(&self) -> u16 {
         self.deferred.replace(0)
+    }
+
+    pub(super) fn mark_deferred_power(&self, state: u8) {
+        self.deferred_power.set(state);
+    }
+
+    pub(super) fn take_deferred_power(&self) -> u8 {
+        self.deferred_power.replace(DEFERRED_POWER_NONE)
+    }
+
+    pub(super) fn mark_deferred_session(&self, state: u8) {
+        self.deferred_session.set(state);
+    }
+
+    pub(super) fn take_deferred_session(&self) -> u8 {
+        self.deferred_session.replace(DEFERRED_SESSION_NONE)
     }
 
     pub(super) fn request_exit(&self) {
@@ -291,8 +313,15 @@ impl<T> Drop for HostBorrowGuard<T> {
         unsafe {
             (*self.slot).borrowed.set(false);
             let pending = (*self.slot).take_deferred();
-            if pending != 0 && !self.hwnd.0.is_null() && IsWindow(self.hwnd).as_bool() {
-                flush_deferred_messages(self.hwnd, pending);
+            let pending_power = (*self.slot).take_deferred_power();
+            let pending_session = (*self.slot).take_deferred_session();
+            if (pending != 0
+                || pending_power != DEFERRED_POWER_NONE
+                || pending_session != DEFERRED_SESSION_NONE)
+                && !self.hwnd.0.is_null()
+                && IsWindow(self.hwnd).as_bool()
+            {
+                flush_deferred_messages(self.hwnd, pending, pending_power, pending_session);
             }
         }
     }
@@ -320,7 +349,12 @@ impl Drop for DeferredHostDrop {
     }
 }
 
-unsafe fn flush_deferred_messages(hwnd: HWND, pending: u16) {
+unsafe fn flush_deferred_messages(
+    hwnd: HWND,
+    pending: u16,
+    pending_power: u8,
+    pending_session: u8,
+) {
     if (pending & DEFERRED_WAKE) != 0 {
         let _ = PostMessageW(hwnd, WM_APP_WAKE, WPARAM(0), LPARAM(0));
     }
@@ -349,17 +383,23 @@ unsafe fn flush_deferred_messages(hwnd: HWND, pending: u16) {
     if (pending & DEFERRED_POWER_STATUS) != 0 {
         let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMPOWERSTATUSCHANGE), LPARAM(0));
     }
-    if (pending & DEFERRED_POWER_SUSPEND) != 0 {
-        let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMSUSPEND), LPARAM(0));
+    match pending_power {
+        DEFERRED_POWER_SUSPEND => {
+            let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMSUSPEND), LPARAM(0));
+        }
+        DEFERRED_POWER_RESUME => {
+            let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMRESUMEAUTOMATIC), LPARAM(0));
+        }
+        _ => {}
     }
-    if (pending & DEFERRED_POWER_RESUME) != 0 {
-        let _ = PostMessageW(hwnd, WM_POWERBROADCAST, WPARAM(PBT_APMRESUMEAUTOMATIC), LPARAM(0));
-    }
-    if (pending & DEFERRED_SESSION_LOCK) != 0 {
-        let _ = PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WPARAM(WTS_SESSION_LOCK), LPARAM(0));
-    }
-    if (pending & DEFERRED_SESSION_UNLOCK) != 0 {
-        let _ = PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WPARAM(WTS_SESSION_UNLOCK), LPARAM(0));
+    match pending_session {
+        DEFERRED_SESSION_LOCK => {
+            let _ = PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WPARAM(WTS_SESSION_LOCK), LPARAM(0));
+        }
+        DEFERRED_SESSION_UNLOCK => {
+            let _ = PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WPARAM(WTS_SESSION_UNLOCK), LPARAM(0));
+        }
+        _ => {}
     }
     if (pending & DEFERRED_REPAINT) != 0 {
         let _ = InvalidateRect(hwnd, None, false);

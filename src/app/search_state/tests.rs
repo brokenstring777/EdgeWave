@@ -661,3 +661,36 @@ fn search_mode_popover_keyboard_flow_routes_to_popover_and_esc_keeps_query() {
     assert_eq!(app.search_query(), "work");
     assert!(!app.is_popover_keyboard_focused());
 }
+
+#[test]
+fn apply_config_dismisses_indexed_top_bar_editors_only() {
+    let cfg = AppConfig::default();
+    let mut app = AppState::new(cfg.clone(), 360.0, 800.0, UiLang::ZhCn);
+
+    app.enter_custom_args_editor(0, "Tool".to_string(), Some("--flag"));
+    assert!(app.is_editing_custom_args());
+    app.apply_config(cfg.clone());
+    assert!(!app.is_editing_custom_args());
+    assert!(!app.needs_interactive_top_bar());
+
+    app.enter_custom_link_editor(Some(0), "Docs", "https://example.com");
+    assert!(app.is_editing_custom_link());
+    app.apply_config(cfg.clone());
+    assert!(!app.is_editing_custom_link());
+    assert!(!app.needs_interactive_top_bar());
+
+    app.enter_folder_rename("f0".to_string(), "Old".to_string());
+    assert!(app.is_renaming_folder());
+    app.apply_config(cfg.clone());
+    assert!(!app.is_renaming_folder());
+    assert!(!app.needs_interactive_top_bar());
+
+    // 非裸下标模式（搜索/别名编辑）在 apply_config 后保持原样
+    app.enter_search_mode();
+    app.apply_config(cfg.clone());
+    assert!(app.is_search_active());
+
+    app.enter_app_alias_editor("WeChat".to_string(), &["wx".to_string()]);
+    app.apply_config(cfg);
+    assert!(app.is_editing_app_aliases());
+}

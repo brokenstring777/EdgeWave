@@ -20,6 +20,9 @@ pub(super) unsafe fn handle_keydown(
     lparam: LPARAM,
 ) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.pending_hide.is_some() {
+            return LRESULT(0);
+        }
         SUPPRESS_NEXT_FILTER_SLASH.store(false, Ordering::Relaxed);
         let vk = (wparam.0 & 0xFFFF) as u32;
         if vk == u32::from(VK_ESCAPE.0) && host.app.drag.is_active() {
@@ -90,6 +93,9 @@ pub(in crate::render::window::msg_handlers) enum KeydownVerdict {
 
 pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
+        if host.pending_hide.is_some() {
+            return LRESULT(0);
+        }
         if host.app.context_menu.is_some() {
             return LRESULT(0);
         }

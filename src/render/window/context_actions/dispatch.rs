@@ -2,7 +2,7 @@ use crate::core::config;
 use crate::core::context_menu::{ContextMenuAction, ContextMenuTarget};
 use crate::core::i18n;
 use crate::core::logger;
-use crate::core::model::{FolderKind, WorkerTask};
+use crate::core::model::FolderKind;
 use crate::core::settings_ui::state::SettingsPage;
 use crate::platform::{app_scanner, launcher, shell_menu};
 use crate::render::window::WindowHost;
@@ -302,7 +302,7 @@ pub(super) fn dispatch_context_menu_action(
                             host.open_folder_popover(&fid);
                         }
                         let cfg = host.app.config.clone();
-                        host.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                        host.enqueue_scan_apps(cfg);
                     } else {
                         host.dirty = true;
                         host.request_frame();
@@ -321,7 +321,7 @@ pub(super) fn dispatch_context_menu_action(
                                 host.open_folder_popover(&fid);
                             }
                             let cfg = host.app.config.clone();
-                            host.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                            host.enqueue_scan_apps(cfg);
                         }
                         shell_menu::ShellMenuOutcome::Failed => {
                             host.show_toast(i18n::texts(host.app.ui_lang).toast_shell_menu_failed);
@@ -345,7 +345,7 @@ pub(super) fn dispatch_context_menu_action(
                         host.app.config.clone()
                     }
                 };
-                host.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+                host.enqueue_scan_apps(cfg);
                 host.request_wallpaper_sample();
                 host.show_toast(i18n::texts(host.app.ui_lang).toast_refreshing);
                 host.dirty = true;

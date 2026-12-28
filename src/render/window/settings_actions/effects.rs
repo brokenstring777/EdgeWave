@@ -47,7 +47,8 @@ impl WindowHost {
                     self.open_custom_link_editor(Some(idx));
                 }
                 SettingsEffect::RequestEditCustomArgs(idx) => {
-                    if !self.app.is_expanded {
+                    if !self.app.is_expanded || self.pending_hide.is_some() {
+                        let _ = self.cancel_pending_hide();
                         let mon_idx = self.monitor_under_cursor();
                         self.show_panel_on_monitor(mon_idx, true);
                     }
@@ -66,7 +67,8 @@ impl WindowHost {
                     }
                 }
                 SettingsEffect::RequestEditAliases(app_name) => {
-                    if !self.app.is_expanded {
+                    if !self.app.is_expanded || self.pending_hide.is_some() {
+                        let _ = self.cancel_pending_hide();
                         let mon_idx = self.monitor_under_cursor();
                         self.show_panel_on_monitor(mon_idx, true);
                     }

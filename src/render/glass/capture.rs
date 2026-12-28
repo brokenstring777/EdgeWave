@@ -263,6 +263,14 @@ impl QyinGlassRenderer {
                 logger::warn(&format!("更新青音折射背景纹理失败: {err}"));
                 return (false, None);
             }
+            self.last_capture_sig = Some((
+                screen_x_px,
+                screen_y_px,
+                w,
+                h,
+                dpi.max(96.0).round() as u32,
+                anchor_right,
+            ));
             let thumb = if want_thumb_64x36 {
                 downsample_bgra_64x36(w, h, pixels)
             } else {
