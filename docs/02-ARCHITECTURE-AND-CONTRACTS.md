@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.6.0"
+version = "1.6.1"
 edition = "2021"
 
 [dependencies]
@@ -92,6 +92,7 @@ edgewave/
     ├── app/                         # drag_reorder / folders / group_picker / keyboard / micro_ui / motion / pointer / popover_filter / popover_nav / power_mode / search_state / shortcut_help / state_lifecycle / view_layout
     ├── app/pointer/middle_click.rs  # M7：中键强制新开实例判定
     ├── app/search_state/search_ops.rs # M19/M20：搜索态操作拆出子模块
+    ├── app/context_menu.rs          # v1.6.1：自绘右键菜单工作区夹紧滚动与键盘导航宿主状态（含 context_menu/tests.rs）
     │
     ├── core/                        # 【纯 Rust，零 unsafe，零 windows 导入，100% cargo test】
     │   ├── mod.rs
@@ -121,6 +122,7 @@ edgewave/
     │   ├── context_menu/builder.rs  # D3-A：右键菜单条目构建与动作裁剪实现
     │   ├── context_menu/builder/{app_items,common,folder_items}.rs # M19/M20：右键菜单构建拆出子模块
     │   ├── context_menu/tests.rs    # 右键菜单纯逻辑单测
+    │   ├── context_menu/scroll_tests.rs # v1.6.1：右键菜单工作区夹紧、滚动与 DIP 裁剪纯逻辑单测
     │   ├── drag_reorder.rs          # E4：有限拖拽排序纯状态机（8 DIP 死区/插入指示线/取消）
     │   ├── drop_import.rs           # M4：纯 Win32 WM_DROPFILES 拖放导入纯逻辑（64 项上限/去重）
     │   ├── edge_guard.rs            # E1：触发区范围预设与松手短缓冲纯逻辑
@@ -248,11 +250,12 @@ edgewave/
         ├── window/panel_lifecycle/init.rs # 宿主状态字段初始化拆出
         ├── window/host_actions/panel_ops.rs # M19/M20：面板宿主操作拆出
         ├── window/msg_handlers/keyboard/{editor_modes,navigation}.rs # M19/M20：键盘编辑模式与导航拆出
+        ├── window/msg_handlers/keyboard/context_menu.rs # v1.6.1：右键菜单键盘导航与 Shift+F10 / Apps 唤起拆出
         ├── window/text_input/popover_filter.rs # M19：弹出层快筛输入与 Ctrl+C 冲突保护拆出
         ├── window/workspace_launch.rs # M8：120ms 错峰齐发定时器接线
         ├── window/custom_app_editor.rs # M12/M13：自定义快捷方式参数/工作目录/提权 GUI 编辑
         ├── settings_window.rs       # F2：按需创建的独立纯色 Direct2D 设置窗口（WS_OVERLAPPEDWINDOW）门面
-        ├── settings_window/{surface,text,painter,wnd_proc,metrics,tests}.rs # F2：纯色 HwndRenderTarget、DirectWrite 缓存、绘制器、独立消息过程、窗口换算与单测
+        ├── settings_window/{surface,text,painter,wnd_proc,metrics,tests}.rs # F2：纯软件 ID2D1DCRenderTarget + 32bpp DIBSection 双缓冲、DirectWrite 缓存、绘制器、独立消息过程、窗口换算与单测
         ├── window/alias_editor.rs   # E2：自定义搜索别名编辑器（复用顶部玻璃胶囊）
         ├── window/backup_actions.rs # E6：备份导出/导入预览/恢复与失效路径重定位动作分发
         ├── window/context_actions.rs# C3：自绘右键菜单动作分发与 app_group 原位轻量管理
@@ -322,6 +325,13 @@ edgewave/
 - **0f829cf 目录打开防同级劫持**：`core/paths.rs::format_dir_path_for_shell_open` 规范化目录路径并补尾反斜杠；`platform/launcher/shell.rs::open_folder` 改走 `ShellExecuteExW` 显式 `folder` 壳类，失败再回退 `explore`，避免同级同名 `.lnk` / `.exe` 抢先匹配。
 - **d07e1c0 液态玻璃水珠气泡与显示/DPI 原地纹理复用**：有底图时字母轨水珠走 D3D11 真实折射透镜（降级 `draw_liquid_glass_pill`，`minimal` 保持轻透 `draw_pill`），气泡直径 32.0 / 半径 16.0、间距与字号 17.0 同步调整；`handle_display_change` / `handle_dpi_changed` 不再前置 `clear_backdrop()`，改为 `refresh_backdrop_if_visible_ex(true, true, false)` 原地更新 GPU 底图纹理。
 - 持续拆瘦后，全仓非测试生产文件除明确豁免的 `src/core/qyin_glass.rs` 外均保持 `<= 500` 行、纯 LF。
+
+### 2.7 v1.6.1 新增 / 拆出模块与契约（面板右键升级、焦点/视觉闭环与设置窗白屏根治）
+
+- **右键菜单工作区夹紧滚动与键盘 / ShellMenuOutcome 契约（8aa581c）**：`app/context_menu.rs` 按工作区安全高度（扣除上下任务栏）夹紧菜单位置与最大高度，溢出时启用菜单内滚轮滚动、右缘 3 DIP 滚动条及 D2D/D3D11 像素锁步裁剪；菜单打开期间截断按键 / 字符 / IME 防穿透，支持 `↑` / `↓` / `Home` / `End` / `Enter` / `Space` / `Esc` 与 `Shift+F10` / `Apps` 从当前焦点行唤起；`platform/shell_menu.rs` 的 `ShellMenuOutcome` 三态（`Executed` / `Cancelled` / `Failed`）区分命令已执行、用户取消与桥接失败，绑定 / 查询 / 执行失败记录中文脱敏日志并弹双语 Toast，仅 `Executed` 触发刷新。`core/context_menu/scroll_tests.rs` 与 `render/window/msg_handlers/keyboard/context_menu.rs` 分别承载纯逻辑与键盘消息接线。
+- **焦点与快筛 / 搜索弹出层状态机闭环（8aa581c、6fb5c68）**：钉住面板 `WA_INACTIVE` 失焦后重新点击顶栏输入框恢复键盘与中文 IME（失焦同时退出热键录制态），搜索态 `Ctrl+C` 不被快操吞掉，自定义链接编辑框接入 `?` 速查守卫与顶部确认按钮；搜索态打开弹出层后的键盘 / 快操 / `Shift+F10` 路由保持连续，弹出层快筛退出 / 钻取不抢回后台前台焦点，编辑器快捷键不误吞 `Alt` / `Win` 修饰键，热键录制入口受门禁保护；`panel_pinned` 与 watcher 跨屏 / 热键展开状态同步，热重载清除防收起保护，显示 / DPI / 工作区变化后右键菜单悬空即关闭。
+- **分档对比度与目录错误态 / 父路径面包屑（6fb5c68）**：`AmbientClockArea` 命中区与轻悬停微底支持纯时钟欣赏态点击展开，锁屏解锁 / 睡眠唤醒后仅通过 watcher 重置桌面露出检查标记自然恢复，严守 M23 解锁不抢跑重建 GPU 红线；`minimal` 静态行补纯 D2D 极轻衬底（零抓屏、零 `D3DCompile`），`crystal` / `balanced` HLSL 与深色中性壁纸 OKLCH 强调色调整可读性，全局 DirectWrite 启用 `CreateEllipsisTrimmingSign` 省略号截断，设置窗 640 DIP 窄宽 5 按钮自定义快捷方式行自动双层布局零重叠；`core/folder_reader.rs::FolderReadError`（`NotFound` / `PermissionDenied` / `IoError`）区分不可访问目录与空目录，底部微条未悬停条目时回退显示子目录父级面包屑，重命名根目录同步刷新导航栈根名。
+- **设置窗纯软件双缓冲与防重入契约（6fb5c68）**：`render/settings_window/surface.rs` 从 `ID2D1HwndRenderTarget` 切换为纯软件 `ID2D1DCRenderTarget` + RAII `DibBackBuffer`（32bpp `DIBSection` 离屏双缓冲），零 D3D11 / 显存 / 抓屏，GDI / COM 零泄漏，根治 Win11 Build 26300 / 双显卡客户区全白；`render/settings_window/wnd_proc.rs` 在转发 `DefWindowProcW` 前先释放 `SettingsSlot` 借用锁，修复 `WM_WINDOWPOSCHANGED` 同步派发 `WM_SIZE` 被吞导致缩放未重排的问题。
 
 ---
 

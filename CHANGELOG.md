@@ -4,6 +4,33 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.6.1] - 2026-12-29
+
+### 新增 Added
+
+- **面板自绘右键菜单可达性与键盘闭环（8aa581c）**：按工作区安全高度（扣除上下任务栏）夹紧菜单位置与最大高度，溢出时启用菜单内滚轮滚动、右缘 3 DIP 极细滚动条与 D2D/D3D11 像素锁步裁剪；菜单打开期间截断按键 / 字符 / IME 防穿透，支持 `↑` / `↓` / `Home` / `End` / `Enter` / `Space` / `Esc` 导航及 `Shift+F10` / `Apps` 键从当前焦点行唤起；面板空白右键补齐「添加链接...」与「设置...」，虚拟分组内应用按同源资格补齐「打开新实例」与「以管理员身份运行」；超过 6 个应用分组时追加「管理更多分组...」直达设置第 2 页。
+- **空桌面欣赏态纯时钟档点击展开与锁屏唤醒安全恢复（6fb5c68）**：新增 `AmbientClockArea` 命中区与轻悬停微底，点击时钟 / 日期可直接展开完整面板；锁屏解锁或睡眠唤醒后仅通过 watcher 重置桌面露出检查标记自然恢复欣赏态，严守 M23 解锁不抢跑重建 GPU 红线。
+- **真实目录弹出层错误态与父级路径面包屑（6fb5c68）**：新增 `FolderReadError`（`NotFound` / `PermissionDenied` / `IoError`）区分不可访问目录与空目录；底部微条未悬停条目时回退显示子目录父级面包屑（如「文档 › 项目」），重命名根目录同步刷新导航栈根名。
+
+### 优化与重构 Changed
+
+- **右键菜单 IA 整理与系统桥接反馈（8aa581c）**：自定义本地应用「属性」归位至红色移除项之前；收藏与文件夹边界排序去重（消除第 2 项置顶与倒数第 2 项置底重复）；已加入分组文案加 `✓` 标记；原生 `IContextMenu` 桥接改用三态 `ShellMenuOutcome`，绑定 / 查询 / 执行失败记录中文脱敏日志并弹双语 Toast（仅 `Executed` 触发刷新）。
+- **分档视觉可读性与排版打磨（6fb5c68）**：温和抬高羽化幕中后段渐变与浅色文字阴影；`minimal` 静态行补充纯 D2D 极轻衬底（零抓屏、零 `D3DCompile`）；`crystal` / `balanced` HLSL 调整极端亮 / 暗壁纸压暗与提亮补偿；深色中性壁纸强调色 OKLCH 明度提至 `0.88`，运行微点与焦点环补充反相托底 / 衬边；全局 DirectWrite 启用 `CreateEllipsisTrimmingSign` 省略号截断；设置窗 640 DIP 窄宽 5 按钮自定义快捷方式行自动切换双层布局零重叠。
+- **细节体验优化（8aa581c / 6fb5c68）**：非钉住一键齐发支持 Toast 缓存（下次展开补发且不覆盖节能 Toast）；拖放重开虚拟分组前原位同步快照；添加常用文件夹统一斜杠与尾斜杠归一化去重。
+
+### 修复 Fixed
+
+- **根治双显卡 Win11 原生设置窗白屏与缩放重入吞消息（6fb5c68）**：`SettingsSurface` 从 `ID2D1HwndRenderTarget` 切换为纯软件 `ID2D1DCRenderTarget` + RAII 32bpp `DIBSection` 离屏双缓冲，彻底消除 Win11 Build 26300 / 双显卡环境下客户区全白问题（零 D3D11 / 显存 / 抓屏，GDI / COM 零泄漏）；`wnd_proc` 在转发 `DefWindowProcW` 前先释放 `SettingsSlot` 借用锁，修复 `WM_WINDOWPOSCHANGED` 同步派发 `WM_SIZE` 被吞导致缩放未重排的问题。
+- **焦点、键盘与弹出层路由闭环（8aa581c / 6fb5c68）**：修复钉住面板失焦（`WA_INACTIVE`）后重新点击 7 种顶栏输入框无法恢复键盘与中文 IME（失焦同时退出热键录制态）、搜索态 `Ctrl+C` 被快操吞掉、自定义链接编辑框漏接 `?` 速查守卫与顶部确认按钮、搜索态打开弹出层后的键盘 / 快操 / `Shift+F10` 路由断链、弹出层快筛退出 / 钻取抢回后台前台焦点、编辑器快捷键误吞 `Alt` / `Win` 修饰键、热键录制入口漏门禁、跨屏 / 热键展开时 `panel_pinned` 与 watcher 失步、热重载清除防收起保护，以及显示 / DPI / 工作区变化后右键菜单悬空不关闭。
+- **视觉与交互细节修复（6fb5c68）**：修复右侧停靠开启水珠气泡时气泡侵入列表 15 DIP（右侧走廊对称扩至 38.0 DIP）、URI 占位图标画刷未重设导致的白底白标、同名应用拖拽重排误移首项，以及首次运行引导卡与零桌面图标空态叠压。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.6.0` 升至 `1.6.1`，直接依赖维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动。
+- **权威 CI MSVC 产物校验和、包体积与 R3 隔离性能实测留待 `v1.6.1` Release Build CI 完成后于 R4 回填**；本阶段绝不写入任何本机 GNU 构建体积、哈希或内存数字。
+
+**English summary**: v1.6.1 upgrades the self-drawn panel context menu with work-area clamping and scrolling, full keyboard navigation (`↑`/`↓`/`Home`/`End`/`Enter`/`Space`/`Esc`, `Shift+F10`/`Apps`), IME passthrough suppression, and expanded empty-space / virtual-group / group-management entries (8aa581c), alongside IA deduplication and three-state `ShellMenuOutcome` feedback. It also adds click-to-expand ambient clock handling with safe lock/wake recovery, `FolderReadError` states and parent-path breadcrumbs, and tiered readability / typography polish (6fb5c68). Fixes include eliminating the dual-GPU Windows 11 native settings window white screen via a pure-software `ID2D1DCRenderTarget` + 32bpp `DIBSection` double buffer, releasing the settings borrow before `DefWindowProcW` to prevent re-entrant `WM_SIZE` loss, and closing focus / IME / search / popover routing gaps plus bubble-corridor, URI placeholder, drag-reorder, and onboarding overlap issues. Authoritative CI MSVC checksums, package sizes, and isolated R3 performance measurements remain deferred to R4 after the v1.6.1 Release Build CI completes.
+
 ## [v1.6.0] - 2026-12-25
 
 ### 新增 Added
