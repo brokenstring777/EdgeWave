@@ -32,6 +32,7 @@ pub(super) unsafe fn handle_hotkey_recording(host: &mut WindowHost, hwnd: HWND, 
             );
             let _ = SetTimer(hwnd, TIMER_RECORD_DONE_HIDE, 750, None);
         } else {
+            host.cancel_record_done_timer();
             let ui_lang = host.app.ui_lang;
             host.app.set_hotkey_record_status(
                 ui_lang.hotkey_in_use(&spec.display_label()),

@@ -170,6 +170,11 @@ impl WindowHost {
     pub(super) fn render(&mut self) {
         if !self.ensure_graphics_ready() {
             self.stop_anim_timer();
+            if let Some(pending) = self.pending_hide.take() {
+                self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);
+            } else if self.app.is_visible() {
+                self.abort_visible_on_graphics_unavailable();
+            }
             return;
         }
         let draw_scrim = self.scrim.is_none();
@@ -197,6 +202,11 @@ impl WindowHost {
             Err(err) if DCompDevice::is_device_lost(&err) => {
                 if !self.recover_from_device_lost("渲染/Present 设备丢失") {
                     self.stop_anim_timer();
+                    if let Some(pending) = self.pending_hide.take() {
+                        self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);
+                    } else if self.app.is_visible() {
+                        self.abort_visible_on_graphics_unavailable();
+                    }
                     return;
                 }
                 let retry_draw_scrim = self.scrim.is_none();
@@ -224,6 +234,14 @@ impl WindowHost {
                         logger::error(&format!("设备自愈后重绘仍失败: {retry_err}"));
                         if DCompDevice::is_device_lost(&retry_err) {
                             self.stop_anim_timer();
+                            if let Some(pending) = self.pending_hide.take() {
+                                self.finish_hide_panel_now(
+                                    pending.cooldown_ms,
+                                    pending.restore_focus,
+                                );
+                            } else if self.app.is_visible() {
+                                self.abort_visible_on_graphics_unavailable();
+                            }
                         }
                         return;
                     }

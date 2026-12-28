@@ -126,8 +126,14 @@ impl WindowHost {
 
     /// 原位轻量保存（重命名/分组/排序/欢迎引导）后的收敛闭环：
     /// 若此前处于设置预览态，则按新落盘配置收敛主面板视觉、定时器与玻璃，并同步清空设置窗预览态与过期草稿。
-    pub(in crate::render::window) fn finish_inline_config_save(&mut self, cfg: AppConfig, label: &str) {
-        self.save_config_noted(&cfg, label);
+    pub(in crate::render::window) fn finish_inline_config_save(
+        &mut self,
+        cfg: AppConfig,
+        label: &str,
+    ) -> bool {
+        if !self.save_config_noted(&cfg, label) {
+            return false;
+        }
         if self.settings_preview_baseline.take().is_some() {
             self.apply_runtime_config_in_memory(cfg, false, false);
         } else {
@@ -136,6 +142,7 @@ impl WindowHost {
                 .update_config_and_monitors(cfg, self.monitors.clone());
         }
         self.sync_settings_from_live_config();
+        true
     }
 
     pub(in crate::render::window) fn apply_runtime_config_in_memory(

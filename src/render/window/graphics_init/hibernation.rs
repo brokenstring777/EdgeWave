@@ -3,8 +3,9 @@
 use super::super::{WindowHost, TIMER_GPU_HIBERNATE};
 use crate::core::gpu_lifecycle::{HibernationAction, RecoveryDecision};
 use crate::core::logger;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{SetWindowRgn, HRGN};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer, ShowWindow, SW_HIDE};
 
 /// 图形管线可卸载槽位集合，避免多参数传递并便于单测验证卸载顺序与幂等性。
 pub(super) struct PipelineSlots<'a, G, T, S, D> {
@@ -241,6 +242,46 @@ impl WindowHost {
         self.recover_from_device_lost_ex(reason, false)
     }
 
+    /// 可见态图形管线不可用/熔断/冷初始化失败时的安全隐藏收口，避免残留全透明置顶吃点击窗口。
+    pub(in crate::render::window) fn abort_visible_on_graphics_unavailable(&mut self) {
+        if !self.app.is_visible() {
+            return;
+        }
+        let was_expanded = self.app.is_expanded;
+        self.stop_anim_timer();
+        self.stop_ambient_clock_timer();
+        self.cancel_folder_hover_timer();
+        self.cancel_record_done_timer();
+        self.cancel_wallpaper_backdrop_timer();
+        self.cancel_toast_dismiss_timer();
+        self.cancel_list_scroll_cue_timer();
+        self.pending_hide = None;
+        self.dirty = false;
+        self.tracking_mouse = false;
+        self.unlock_drag_auto_hide();
+        self.app.on_hide();
+        self.app.panel_pinned = false;
+        self.watcher.set_panel_pinned(false);
+        if was_expanded {
+            self.watcher
+                .update_expanded(false, (0, 0, 0, 0), 0, Some(false));
+        }
+        self.update_wallpaper_poll_timer();
+        self.update_live_backdrop_timer();
+        self.last_region_rects.clear();
+        self.last_interactive_rects.clear();
+        self.last_region_origin = None;
+        self.set_window_activatable(false);
+        self.prev_foreground_hwnd = HWND::default();
+        if let Some(scrim) = &mut self.scrim {
+            scrim.hide();
+        }
+        // SAFETY: 图形管线不可用时强制隐藏主窗口，防止全透明置顶窗口持续拦截边缘鼠标点击。
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
+    }
+
     /// 内部自愈入口：`force_rebuild = true` 用于即将展开前的健康探针（此时 `app.is_visible()` 尚未置位）。
     pub(super) fn recover_from_device_lost_ex(&mut self, reason: &str, force_rebuild: bool) -> bool {
         let now = self.now_ms();
@@ -248,6 +289,9 @@ impl WindowHost {
             self.log_recovery_cooldown_if_due(now, reason);
             if self.device.is_some() {
                 self.teardown_graphics_pipeline("设备丢失熔断卸载");
+            }
+            if self.app.is_visible() {
+                self.abort_visible_on_graphics_unavailable();
             }
             return false;
         }
@@ -261,6 +305,9 @@ impl WindowHost {
             return false;
         }
         if !self.init_graphics_pipeline_cold() {
+            if self.app.is_visible() {
+                self.abort_visible_on_graphics_unavailable();
+            }
             return false;
         }
         let _ = self.ensure_glass_ready();

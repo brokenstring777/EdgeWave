@@ -312,7 +312,7 @@ impl WindowHost {
     }
 
     pub(super) fn on_wallpaper_poll_tick(&mut self) {
-        if !self.app.is_visible() {
+        if !self.app.is_visible() || self.app.effective_wallpaper_poll_ms().is_none() {
             return;
         }
         let active_key = self.active_monitor_key();

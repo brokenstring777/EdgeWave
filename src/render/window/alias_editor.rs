@@ -30,17 +30,18 @@ impl WindowHost {
         } else {
             cfg.set_app_aliases(&app_name, &aliases);
         }
-        logger::info(&format!(
-            "更新应用搜索别名: {app_name} -> {} 条",
-            aliases.len()
-        ));
-        self.persist_and_rescan(cfg);
-        let t = i18n::texts(self.app.ui_lang);
-        self.show_toast(if cleared {
-            t.toast_aliases_cleared
-        } else {
-            t.toast_aliases_updated
-        });
+        if self.persist_and_rescan(cfg) {
+            logger::info(&format!(
+                "更新应用搜索别名: {app_name} -> {} 条",
+                aliases.len()
+            ));
+            let t = i18n::texts(self.app.ui_lang);
+            self.show_toast(if cleared {
+                t.toast_aliases_cleared
+            } else {
+                t.toast_aliases_updated
+            });
+        }
         self.exit_interactive_focus(true);
         self.dirty = true;
         self.request_frame();

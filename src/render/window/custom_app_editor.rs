@@ -47,9 +47,8 @@ impl WindowHost {
             }
             ContextMenuAction::HideApp => {
                 let mut cfg = self.saved_config_for_mutation();
-                if cfg.hide_app(name) {
+                if cfg.hide_app(name) && self.persist_and_rescan(cfg) {
                     logger::info(&format!("已从 EdgeWave 隐藏应用: {name}"));
-                    self.persist_and_rescan(cfg);
                     self.show_toast(i18n::texts(self.app.ui_lang).toast_app_hidden);
                 }
             }
@@ -147,17 +146,18 @@ impl WindowHost {
         };
         match result {
             Ok(()) => {
-                logger::info(&format!(
-                    "{}白名单链接: {}",
-                    if edit_index.is_some() { "更新" } else { "添加" },
-                    redact_target_for_log(&normalized)
-                ));
-                self.persist_and_rescan(cfg);
-                self.show_toast(if edit_index.is_some() {
-                    t.toast_custom_link_updated
-                } else {
-                    t.toast_custom_link_added
-                });
+                if self.persist_and_rescan(cfg) {
+                    logger::info(&format!(
+                        "{}白名单链接: {}",
+                        if edit_index.is_some() { "更新" } else { "添加" },
+                        redact_target_for_log(&normalized)
+                    ));
+                    self.show_toast(if edit_index.is_some() {
+                        t.toast_custom_link_updated
+                    } else {
+                        t.toast_custom_link_added
+                    });
+                }
             }
             Err(_) => {
                 logger::warn("白名单链接提交被拒绝（重复或目标无效）");
@@ -191,11 +191,10 @@ impl WindowHost {
         };
         let cleared = raw_args.trim().is_empty();
         let mut cfg = self.saved_config_for_mutation();
-        if cfg.set_custom_app_args_at(idx, &raw_args) {
+        if cfg.set_custom_app_args_at(idx, &raw_args) && self.persist_and_rescan(cfg) {
             logger::info(&format!(
                 "更新自定义快捷方式启动参数: {app_name} (index={idx}, cleared={cleared})"
             ));
-            self.persist_and_rescan(cfg);
             let t = i18n::texts(self.app.ui_lang);
             self.show_toast(if cleared {
                 t.toast_custom_args_cleared
@@ -225,12 +224,13 @@ impl WindowHost {
         self.watcher.set_pause_auto_hide(false);
         if let Some((_, dir_path)) = picked {
             let mut cfg = self.saved_config_for_mutation();
-            if cfg.set_custom_app_working_dir_at(idx, Some(&dir_path)) {
+            if cfg.set_custom_app_working_dir_at(idx, Some(&dir_path))
+                && self.persist_and_rescan(cfg)
+            {
                 logger::info(&format!(
                     "更新自定义快捷方式工作目录: {app_name} (index={idx}) -> {}",
                     logger::redact_path(&dir_path)
                 ));
-                self.persist_and_rescan(cfg);
                 self.show_toast(i18n::texts(self.app.ui_lang).toast_working_dir_updated);
             }
         }
@@ -265,9 +265,8 @@ impl WindowHost {
         else {
             return;
         };
-        if cfg.set_custom_app_working_dir_at(idx, None) {
+        if cfg.set_custom_app_working_dir_at(idx, None) && self.persist_and_rescan(cfg) {
             logger::info(&format!("清除自定义快捷方式工作目录: {name} (index={idx})"));
-            self.persist_and_rescan(cfg);
             self.show_toast(i18n::texts(self.app.ui_lang).toast_working_dir_cleared);
         }
         self.dirty = true;
@@ -289,9 +288,8 @@ impl WindowHost {
         } else {
             cfg.remove_custom_app(target, name)
         };
-        if removed {
+        if removed && self.persist_and_rescan(cfg) {
             logger::info(&format!("移除自定义快捷方式: {name}"));
-            self.persist_and_rescan(cfg);
             self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_removed);
         }
     }
@@ -321,10 +319,12 @@ impl WindowHost {
         let Some(next_sort) = cfg.toggle_folder_sort_by_id(folder_id) else {
             return;
         };
+        if !self.finish_inline_config_save(cfg, "目录排序") {
+            return;
+        }
         logger::info(&format!(
             "切换常用文件夹排序 (id={folder_id}) -> {next_sort:?}"
         ));
-        self.finish_inline_config_save(cfg, "目录排序");
 
         if had_preview && was_open {
             // 若此前处于设置预览态，finish_inline_config_save 收敛时会关闭弹出层，

@@ -102,11 +102,22 @@ pub fn is_enabled() -> bool {
     false
 }
 
+/// 便携模式禁止修改宿主机开机自启的纯守卫逻辑。
+pub(crate) fn check_portable_autostart_guard(portable_mode: bool) -> Result<(), String> {
+    if portable_mode {
+        return Err("当前处于绿色便携模式（存在 portable.flag），已禁止修改系统开机自启，以免覆盖或影响宿主机安装".to_string());
+    }
+    Ok(())
+}
+
 /// 启动时自动校验与路径自愈：
 /// - 若用户从未开启自启，不做任何修改；
 /// - 若已被用户在 Windows 任务管理器/设置中禁用（`StartupApproved`），保持禁用状态；
 /// - 仅在已启用且未被禁用、且当前 `.exe` 路径变化时更新路径。
 pub fn sync_if_enabled() {
+    if crate::core::paths::is_portable_mode() {
+        return;
+    }
     let Ok(current_exe) = std::env::current_exe() else {
         return;
     };
@@ -175,6 +186,7 @@ pub fn sync_if_enabled() {
 ///   若写入被系统策略或权限拦截，立即返回明确错误，不静默回退绕过限制。
 /// - 关闭时：同时清理 `Run` 注册表项、Startup 目录快捷方式与两处 `StartupApproved` 记录。
 pub fn set_enabled(enabled: bool) -> Result<(), String> {
+    check_portable_autostart_guard(crate::core::paths::is_portable_mode())?;
     let lnk_name_wide = HSTRING::from(SHORTCUT_FILE_NAME);
 
     if !enabled {
@@ -460,5 +472,12 @@ mod tests {
             decide_sync_action(false, false, false, true, true, false),
             SyncDecision::None
         );
+    }
+
+    #[test]
+    fn portable_mode_guard_blocks_autostart_mutation() {
+        assert!(check_portable_autostart_guard(false).is_ok());
+        let err = check_portable_autostart_guard(true).expect_err("便携模式应拒绝修改开机自启");
+        assert!(err.contains("portable.flag"));
     }
 }

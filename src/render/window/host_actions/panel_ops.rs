@@ -16,13 +16,14 @@ impl WindowHost {
         if let Some((name, path)) = picked {
             let mut cfg = self.saved_config_for_mutation();
             cfg.add_custom_app(name.clone(), path.clone(), pin_to_favorites);
-            logger::info(&format!(
-                "用户手动添加快捷方式: {} -> {} (置顶★={})",
-                name,
-                logger::redact_path(&path),
-                pin_to_favorites
-            ));
-            self.persist_and_rescan(cfg);
+            if self.persist_and_rescan(cfg) {
+                logger::info(&format!(
+                    "用户手动添加快捷方式: {} -> {} (置顶★={})",
+                    name,
+                    logger::redact_path(&path),
+                    pin_to_favorites
+                ));
+            }
             if !self.app.is_expanded {
                 let primary = monitor::primary_index(&self.monitors);
                 self.show_panel_on_monitor(primary, true);
@@ -38,11 +39,12 @@ impl WindowHost {
         if let Some((name, path)) = picked {
             let mut cfg = self.saved_config_for_mutation();
             if cfg.add_custom_folder(name.clone(), path.clone()) {
-                logger::info(&format!(
-                    "用户添加常用文件夹: {name} -> {}",
-                    logger::redact_path(&path)
-                ));
-                self.persist_and_rescan(cfg);
+                if self.persist_and_rescan(cfg) {
+                    logger::info(&format!(
+                        "用户添加常用文件夹: {name} -> {}",
+                        logger::redact_path(&path)
+                    ));
+                }
             } else {
                 logger::info(&format!(
                     "常用文件夹已存在，跳过重复添加: {}",
@@ -71,9 +73,10 @@ impl WindowHost {
     pub(in crate::render::window) fn switch_to_apps_mode(&mut self) {
         let mut cfg = self.saved_config_for_mutation();
         cfg.set_source_preset(SourcePreset::Apps);
-        logger::info("切换应用来源预设: apps (应用模式)");
-        self.persist_and_rescan(cfg);
-        self.show_toast(i18n::texts(self.app.ui_lang).toast_switched_apps_mode);
+        if self.persist_and_rescan(cfg) {
+            logger::info("切换应用来源预设: apps (应用模式)");
+            self.show_toast(i18n::texts(self.app.ui_lang).toast_switched_apps_mode);
+        }
     }
 
     pub(in crate::render::window) fn show_toast(&mut self, text: &str) {
@@ -212,10 +215,11 @@ impl WindowHost {
         if self.app.config.edge.primary_monitor_only != primary_only {
             let mut cfg = self.saved_config_for_mutation();
             cfg.set_primary_monitor_only(primary_only);
-            self.apply_saved_config(cfg, "显示器触发策略");
-            logger::info(&format!(
-                "托盘切换触发显示器策略: primary_monitor_only={primary_only}"
-            ));
+            if self.apply_saved_config(cfg, "显示器触发策略") {
+                logger::info(&format!(
+                    "托盘切换触发显示器策略: primary_monitor_only={primary_only}"
+                ));
+            }
         }
     }
 
@@ -223,11 +227,12 @@ impl WindowHost {
         if self.app.config.sensitivity_preset() != Some(preset) {
             let mut cfg = self.saved_config_for_mutation();
             cfg.set_sensitivity_preset(preset);
-            self.apply_saved_config(cfg, "触发灵敏度预设");
-            logger::info(&format!(
-                "托盘切换触发灵敏度: hover_delay_ms={}",
-                preset.hover_delay_ms()
-            ));
+            if self.apply_saved_config(cfg, "触发灵敏度预设") {
+                logger::info(&format!(
+                    "托盘切换触发灵敏度: hover_delay_ms={}",
+                    preset.hover_delay_ms()
+                ));
+            }
         }
     }
 
@@ -235,11 +240,12 @@ impl WindowHost {
         if self.app.config.trigger_zone_preset() != Some(preset) {
             let mut cfg = self.saved_config_for_mutation();
             cfg.set_trigger_zone_preset(preset);
-            self.apply_saved_config(cfg, "触发区范围预设");
-            logger::info(&format!(
-                "托盘切换触发区范围: vertical_range={:?}",
-                preset.vertical_range()
-            ));
+            if self.apply_saved_config(cfg, "触发区范围预设") {
+                logger::info(&format!(
+                    "托盘切换触发区范围: vertical_range={:?}",
+                    preset.vertical_range()
+                ));
+            }
         }
     }
 
@@ -249,8 +255,8 @@ impl WindowHost {
         };
         let mut cfg = self.saved_config_for_mutation();
         if cfg.is_in_fullscreen_blacklist(exe) {
-            if cfg.remove_fullscreen_blacklist(exe) {
-                self.apply_saved_config(cfg, "免打扰名单");
+            if cfg.remove_fullscreen_blacklist(exe) && self.apply_saved_config(cfg, "免打扰名单")
+            {
                 logger::info(&format!("托盘移除免打扰应用: {exe}"));
             }
         } else if cfg.add_fullscreen_blacklist(exe) {
@@ -258,26 +264,27 @@ impl WindowHost {
             if auto_enabled {
                 cfg.edge.ignore_fullscreen = true;
             }
-            self.apply_saved_config(cfg, "免打扰名单");
-            logger::info(&format!(
-                "托盘添加免打扰应用: {exe} (auto_enable_quiet={auto_enabled})"
-            ));
+            if self.apply_saved_config(cfg, "免打扰名单") {
+                logger::info(&format!(
+                    "托盘添加免打扰应用: {exe} (auto_enable_quiet={auto_enabled})"
+                ));
+            }
         }
     }
 
     pub(in crate::render::window) fn remove_blacklist_item(&mut self, idx: usize) {
         let mut cfg = self.saved_config_for_mutation();
         if let Some(exe) = cfg.remove_fullscreen_blacklist_at(idx) {
-            self.apply_saved_config(cfg, "免打扰名单");
-            logger::info(&format!("托盘移除免打扰应用: {exe}"));
+            if self.apply_saved_config(cfg, "免打扰名单") {
+                logger::info(&format!("托盘移除免打扰应用: {exe}"));
+            }
         }
     }
 
     pub(in crate::render::window) fn clear_blacklist(&mut self) {
         let mut cfg = self.saved_config_for_mutation();
         let count = cfg.clear_fullscreen_blacklist();
-        if count > 0 {
-            self.apply_saved_config(cfg, "免打扰名单");
+        if count > 0 && self.apply_saved_config(cfg, "免打扰名单") {
             logger::info(&format!("托盘清空免打扰名单: {count} 项"));
         }
     }

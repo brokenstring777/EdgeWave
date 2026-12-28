@@ -26,7 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, GetWindowLongPtrW, IsWindow, LoadCursorW, LoadImageW, PostMessageW,
     RegisterClassExW, SetTimer, SetWindowLongPtrW, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
     GWLP_USERDATA, HICON, IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, MSG, SM_CXICON,
-    SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_DISPLAYCHANGE, WM_SETTINGCHANGE, WNDCLASSEXW,
+    SM_CXSMICON, SM_CYICON, SM_CYSMICON, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WM_DISPLAYCHANGE,
+    WM_SETTINGCHANGE, WNDCLASSEXW,
     WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
@@ -193,6 +194,8 @@ pub(super) const DEFERRED_POWER_SUSPEND: u16 = 1 << 5;
 pub(super) const DEFERRED_POWER_RESUME: u16 = 1 << 6;
 pub(super) const DEFERRED_SESSION_LOCK: u16 = 1 << 7;
 pub(super) const DEFERRED_SESSION_UNLOCK: u16 = 1 << 8;
+pub(super) const DEFERRED_WORKAREA_CHANGE: u16 = 1 << 9;
+pub(super) const DEFERRED_WALLPAPER_CHANGE: u16 = 1 << 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GetMessageOutcome {
@@ -323,6 +326,22 @@ unsafe fn flush_deferred_messages(hwnd: HWND, pending: u16) {
     }
     if (pending & DEFERRED_DISPLAY_CHANGE) != 0 {
         let _ = PostMessageW(hwnd, WM_DISPLAYCHANGE, WPARAM(0), LPARAM(0));
+    }
+    if (pending & DEFERRED_WORKAREA_CHANGE) != 0 {
+        let _ = PostMessageW(
+            hwnd,
+            WM_SETTINGCHANGE,
+            WPARAM(SPI_SETWORKAREA.0 as usize),
+            LPARAM(0),
+        );
+    }
+    if (pending & DEFERRED_WALLPAPER_CHANGE) != 0 {
+        let _ = PostMessageW(
+            hwnd,
+            WM_SETTINGCHANGE,
+            WPARAM(SPI_SETDESKWALLPAPER.0 as usize),
+            LPARAM(0),
+        );
     }
     if (pending & DEFERRED_SETTING_CHANGE) != 0 {
         let _ = PostMessageW(hwnd, WM_SETTINGCHANGE, WPARAM(0), LPARAM(0));

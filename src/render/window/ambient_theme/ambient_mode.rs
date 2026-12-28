@@ -94,6 +94,9 @@ impl WindowHost {
         self.capture_backdrop_if_hidden();
         self.sync_panel_geometry(false, None);
         self.render();
+        if !self.has_graphics_ready() || !self.app.is_visible() {
+            return;
+        }
         // SAFETY: 壁纸欣赏模式以非置顶无焦点方式安静贴附在桌面壁纸之上。
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);

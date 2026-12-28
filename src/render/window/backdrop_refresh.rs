@@ -333,6 +333,9 @@ impl WindowHost {
                 let captured = self.capture_backdrop_now(want_thumb_64x36, use_crossfade);
                 self.dirty = false;
                 self.render();
+                if !self.has_graphics_ready() || !self.app.is_visible() {
+                    return captured;
+                }
                 let z_insert = if self.app.is_ambient && !self.app.is_expanded {
                     HWND_NOTOPMOST
                 } else {

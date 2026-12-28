@@ -188,8 +188,10 @@ impl WindowHost {
         self.hide_panel_if_unpinned(cooldown);
     }
 
-    pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) {
-        self.save_config_noted(&cfg, "config.toml");
+    pub(super) fn persist_and_rescan(&mut self, cfg: AppConfig) -> bool {
+        if !self.save_config_noted(&cfg, "config.toml") {
+            return false;
+        }
         logger::set_diagnostic_enabled(cfg.diagnostic_logging);
         if self.settings_preview_baseline.take().is_some() {
             self.apply_runtime_config_in_memory(cfg.clone(), false, false);
@@ -232,5 +234,6 @@ impl WindowHost {
         }
         self.sync_settings_from_live_config();
         self.worker.send(WorkerTask::ScanApps(Box::new(cfg)));
+        true
     }
 }

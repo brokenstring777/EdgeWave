@@ -18,27 +18,31 @@ impl WindowHost {
                 .iter()
                 .any(|f| f.id == fid && f.kind == FolderKind::AppGroup);
             let kind = if is_group { "应用分组" } else { "常用文件夹" };
-            logger::info(&format!("重命名{kind} (id={fid} -> {new_id}): {new_name}"));
             // 轻量原位保存：不调用会关闭弹出层/全量重扫的 persist_and_rescan。
-            self.finish_inline_config_save(cfg, if is_group { "分组重命名" } else { "文件夹重命名" });
-            let new_name_ref = new_name.clone();
-            if let Some(spec) = self.app.snapshot.folders.iter_mut().find(|f| f.id == fid) {
-                spec.id = new_id.clone();
-                spec.name = new_name;
-            }
-            if self.app.open_folder_id.as_deref() == Some(fid.as_str()) {
-                self.app.open_folder_id = Some(new_id);
-                if !is_group {
-                    self.app.popover_nav.rename_root(&new_name_ref);
+            if self.finish_inline_config_save(
+                cfg,
+                if is_group { "分组重命名" } else { "文件夹重命名" },
+            ) {
+                logger::info(&format!("重命名{kind} (id={fid} -> {new_id}): {new_name}"));
+                let new_name_ref = new_name.clone();
+                if let Some(spec) = self.app.snapshot.folders.iter_mut().find(|f| f.id == fid) {
+                    spec.id = new_id.clone();
+                    spec.name = new_name;
                 }
+                if self.app.open_folder_id.as_deref() == Some(fid.as_str()) {
+                    self.app.open_folder_id = Some(new_id);
+                    if !is_group {
+                        self.app.popover_nav.rename_root(&new_name_ref);
+                    }
+                }
+                self.app.rebuild_layout();
+                let t = i18n::texts(self.app.ui_lang);
+                self.show_toast(if is_group {
+                    t.toast_group_renamed
+                } else {
+                    t.toast_folder_renamed
+                });
             }
-            self.app.rebuild_layout();
-            let t = i18n::texts(self.app.ui_lang);
-            self.show_toast(if is_group {
-                t.toast_group_renamed
-            } else {
-                t.toast_folder_renamed
-            });
         } else {
             self.show_toast(i18n::texts(self.app.ui_lang).toast_group_exists);
         }
@@ -52,10 +56,12 @@ impl WindowHost {
         let Some(added) = cfg.toggle_app_in_group_by_id(group_id, app_name) else {
             return;
         };
+        if !self.finish_inline_config_save(cfg, "更新应用分组") {
+            return;
+        }
         logger::info(&format!(
             "更新虚拟应用分组成员 (id={group_id}): {app_name} -> added={added}"
         ));
-        self.finish_inline_config_save(cfg, "更新应用分组");
         if let Some(spec) = self
             .app
             .snapshot
@@ -84,10 +90,12 @@ impl WindowHost {
         if !cfg.remove_app_from_group_by_id(group_id, app_name) {
             return;
         }
+        if !self.finish_inline_config_save(cfg, "移出应用分组") {
+            return;
+        }
         logger::info(&format!(
             "从当前虚拟应用分组移除成员 (id={group_id}): {app_name}"
         ));
-        self.finish_inline_config_save(cfg, "移出应用分组");
         if let Some(spec) = self
             .app
             .snapshot

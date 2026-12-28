@@ -81,14 +81,15 @@ pub(super) fn dispatch_context_menu_action(
                 ContextMenuTarget::App { name, .. } => {
                     let mut cfg = host.saved_config_for_mutation();
                     let pinned = cfg.toggle_favorite(&name);
-                    logger::info(&format!("切换 ★ 常用: {name} -> {pinned}"));
-                    host.persist_and_rescan(cfg);
-                    let t = i18n::texts(host.app.ui_lang);
-                    host.show_toast(if pinned {
-                        t.toast_pinned_favorite
-                    } else {
-                        t.toast_unpinned_favorite
-                    });
+                    if host.persist_and_rescan(cfg) {
+                        logger::info(&format!("切换 ★ 常用: {name} -> {pinned}"));
+                        let t = i18n::texts(host.app.ui_lang);
+                        host.show_toast(if pinned {
+                            t.toast_pinned_favorite
+                        } else {
+                            t.toast_unpinned_favorite
+                        });
+                    }
                 }
                 ContextMenuTarget::PopoverFile {
                     name,
@@ -102,40 +103,38 @@ pub(super) fn dispatch_context_menu_action(
                     } else {
                         cfg.add_custom_app(name, path, true);
                     }
-                    host.persist_and_rescan(cfg);
-                    let t = i18n::texts(host.app.ui_lang);
-                    host.show_toast(if is_favorite {
-                        t.toast_unpinned_favorite
-                    } else {
-                        t.toast_pinned_favorite
-                    });
+                    if host.persist_and_rescan(cfg) {
+                        let t = i18n::texts(host.app.ui_lang);
+                        host.show_toast(if is_favorite {
+                            t.toast_unpinned_favorite
+                        } else {
+                            t.toast_pinned_favorite
+                        });
+                    }
                 }
                 _ => {}
             },
             ContextMenuAction::MoveFavoriteUp => {
                 if let ContextMenuTarget::App { name, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.move_favorite_up(&name) {
+                    if cfg.move_favorite_up(&name) && host.persist_and_rescan(cfg) {
                         logger::info(&format!("上移 ★ 常用顺序: {name}"));
-                        host.persist_and_rescan(cfg);
                     }
                 }
             }
             ContextMenuAction::MoveFavoriteDown => {
                 if let ContextMenuTarget::App { name, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.move_favorite_down(&name) {
+                    if cfg.move_favorite_down(&name) && host.persist_and_rescan(cfg) {
                         logger::info(&format!("下移 ★ 常用顺序: {name}"));
-                        host.persist_and_rescan(cfg);
                     }
                 }
             }
             ContextMenuAction::MoveFavoriteToTop => {
                 if let ContextMenuTarget::App { name, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.move_favorite_to_top(&name) {
+                    if cfg.move_favorite_to_top(&name) && host.persist_and_rescan(cfg) {
                         logger::info(&format!("置顶 ★ 常用顺序: {name}"));
-                        host.persist_and_rescan(cfg);
                         host.show_toast(i18n::texts(host.app.ui_lang).toast_moved_to_top);
                     }
                 }
@@ -143,9 +142,8 @@ pub(super) fn dispatch_context_menu_action(
             ContextMenuAction::MoveFavoriteToBottom => {
                 if let ContextMenuTarget::App { name, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.move_favorite_to_bottom(&name) {
+                    if cfg.move_favorite_to_bottom(&name) && host.persist_and_rescan(cfg) {
                         logger::info(&format!("置底 ★ 常用顺序: {name}"));
-                        host.persist_and_rescan(cfg);
                         host.show_toast(i18n::texts(host.app.ui_lang).toast_moved_to_bottom);
                     }
                 }
@@ -195,12 +193,13 @@ pub(super) fn dispatch_context_menu_action(
                 if let ContextMenuTarget::PopoverFile { name, path, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
                     if cfg.add_custom_folder(name.clone(), path.clone()) {
-                        logger::info(&format!(
-                            "已将子目录固定为常用文件夹: {name} -> {}",
-                            logger::redact_path(&path)
-                        ));
-                        host.persist_and_rescan(cfg);
-                        host.show_toast(i18n::texts(host.app.ui_lang).toast_folder_pinned);
+                        if host.persist_and_rescan(cfg) {
+                            logger::info(&format!(
+                                "已将子目录固定为常用文件夹: {name} -> {}",
+                                logger::redact_path(&path)
+                            ));
+                            host.show_toast(i18n::texts(host.app.ui_lang).toast_folder_pinned);
+                        }
                     } else {
                         host.dirty = true;
                         host.request_frame();
@@ -238,10 +237,9 @@ pub(super) fn dispatch_context_menu_action(
                 if let ContextMenuTarget::Folder { id, path, .. } = target {
                     let is_group = path.is_none();
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.remove_folder_by_id(&id) {
+                    if cfg.remove_folder_by_id(&id) && host.persist_and_rescan(cfg) {
                         let kind = if is_group { "应用分组" } else { "常用文件夹" };
                         logger::info(&format!("已从 ★ 移除{kind} (id={id})"));
-                        host.persist_and_rescan(cfg);
                         let t = i18n::texts(host.app.ui_lang);
                         host.show_toast(if is_group {
                             t.toast_group_removed
@@ -255,7 +253,7 @@ pub(super) fn dispatch_context_menu_action(
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
                     if cfg.move_folder_by_id(&id, -1) {
-                        host.persist_and_rescan(cfg);
+                        let _ = host.persist_and_rescan(cfg);
                     }
                 }
             }
@@ -263,16 +261,15 @@ pub(super) fn dispatch_context_menu_action(
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
                     if cfg.move_folder_by_id(&id, 1) {
-                        host.persist_and_rescan(cfg);
+                        let _ = host.persist_and_rescan(cfg);
                     }
                 }
             }
             ContextMenuAction::MoveFolderToTop => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.move_folder_to_top_by_id(&id) {
+                    if cfg.move_folder_to_top_by_id(&id) && host.persist_and_rescan(cfg) {
                         logger::info(&format!("置顶常用文件夹 (id={id})"));
-                        host.persist_and_rescan(cfg);
                         host.show_toast(i18n::texts(host.app.ui_lang).toast_moved_to_top);
                     }
                 }
@@ -280,9 +277,8 @@ pub(super) fn dispatch_context_menu_action(
             ContextMenuAction::MoveFolderToBottom => {
                 if let ContextMenuTarget::Folder { id, .. } = target {
                     let mut cfg = host.saved_config_for_mutation();
-                    if cfg.move_folder_to_bottom_by_id(&id) {
+                    if cfg.move_folder_to_bottom_by_id(&id) && host.persist_and_rescan(cfg) {
                         logger::info(&format!("置底常用文件夹 (id={id})"));
-                        host.persist_and_rescan(cfg);
                         host.show_toast(i18n::texts(host.app.ui_lang).toast_moved_to_bottom);
                     }
                 }

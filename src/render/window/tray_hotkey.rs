@@ -20,19 +20,37 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 impl WindowHost {
-    pub(super) fn save_config_noted(&self, cfg: &config::AppConfig, label: &str) {
+    pub(super) fn save_config_noted(&self, cfg: &config::AppConfig, label: &str) -> bool {
         match config::save_config(cfg) {
-            Ok(()) => self.watcher.note_config_saved(),
-            Err(err) => logger::error(&format!("保存{label}失败: {err}")),
+            Ok(()) => {
+                self.watcher.note_config_saved();
+                true
+            }
+            Err(err) => {
+                logger::error(&format!("保存{label}失败: {err}"));
+                let msg = match self.app.ui_lang {
+                    crate::core::i18n::UiLang::ZhCn => format!("保存{label}失败：{err}"),
+                    crate::core::i18n::UiLang::EnUs => format!("Failed to save config: {err}"),
+                };
+                self.notify_warning(&msg);
+                false
+            }
         }
     }
 
-    pub(super) fn apply_saved_config(&mut self, cfg: config::AppConfig, label: &str) {
-        self.save_config_noted(&cfg, label);
+    pub(super) fn apply_saved_config(&mut self, cfg: config::AppConfig, label: &str) -> bool {
+        if !self.save_config_noted(&cfg, label) {
+            return false;
+        }
         if self.settings_preview_baseline.take().is_some() {
             self.apply_runtime_config_in_memory(cfg, false, false);
         } else {
+            let prev_power_tier = self.app.power_tier;
             self.app.apply_config(cfg.clone());
+            let next_power_tier = self.app.power_tier;
+            if next_power_tier != prev_power_tier {
+                self.apply_power_tier_transition(prev_power_tier, next_power_tier);
+            }
             self.watcher
                 .update_config_and_monitors(cfg, self.monitors.clone());
             // 托盘改玻璃档位等开关后同步边缘监视器的运行态抓屏资格，
@@ -40,6 +58,7 @@ impl WindowHost {
             self.sync_watcher_effective_backdrop();
         }
         self.sync_settings_from_live_config();
+        true
     }
 
     pub(super) fn hotkey_modifiers(spec: &HotkeySpec) -> HOT_KEY_MODIFIERS {
@@ -110,8 +129,11 @@ impl WindowHost {
         if ok {
             let mut cfg = self.saved_config_for_mutation();
             cfg.set_hotkey(spec);
+            if !self.apply_saved_config(cfg, "热键配置") {
+                self.sync_global_hotkey();
+                return false;
+            }
             self.hotkey_conflict = false;
-            self.apply_saved_config(cfg, "热键配置");
             logger::info(&format!("用户更换全局搜索热键成功: {}", spec.display_label()));
             true
         } else {

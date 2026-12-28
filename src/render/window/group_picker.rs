@@ -12,11 +12,16 @@ impl WindowHost {
         };
         let mut cfg = self.saved_config_for_mutation();
         if let Some(new_id) = cfg.add_app_group(group_name.clone(), initial_app.as_deref()) {
+            if !self.finish_inline_config_save(cfg, "新建应用分组") {
+                self.exit_interactive_focus(true);
+                self.dirty = true;
+                self.request_frame();
+                return;
+            }
             logger::info(&format!(
                 "新建虚拟应用分组 (id={new_id}): {group_name}, initial_app={:?}",
                 initial_app
             ));
-            self.finish_inline_config_save(cfg, "新建应用分组");
             let mut app_names = Vec::new();
             if let Some(app) = initial_app.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 app_names.push(app.to_string());
@@ -76,11 +81,13 @@ impl WindowHost {
         let Some(added) = cfg.toggle_app_in_group_by_id(&group_id, app_name) else {
             return;
         };
+        // 原位轻量保存：不退出勾选模式、不收起面板、不重扫全盘。
+        if !self.finish_inline_config_save(cfg, "更新应用分组") {
+            return;
+        }
         logger::info(&format!(
             "快速勾选更新虚拟分组成员 (id={group_id}): {app_name} -> added={added}"
         ));
-        // 原位轻量保存：不退出勾选模式、不收起面板、不重扫全盘。
-        self.finish_inline_config_save(cfg, "更新应用分组");
         self.app
             .apply_group_member_toggle(&group_id, app_name, added);
         self.dirty = true;

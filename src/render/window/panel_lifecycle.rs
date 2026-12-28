@@ -97,7 +97,9 @@ impl WindowHost {
         }
         let mut cfg = self.saved_config_for_mutation();
         cfg.onboarding_completed = true;
-        self.finish_inline_config_save(cfg, "欢迎引导状态");
+        if !self.finish_inline_config_save(cfg, "欢迎引导状态") {
+            return;
+        }
         logger::info("用户已完成首次运行欢迎引导");
     }
 
@@ -131,6 +133,9 @@ impl WindowHost {
         self.watcher.set_pause_leave_timer(false);
         self.sync_panel_geometry(false, Some(wait_for_entry));
         self.render();
+        if !self.has_graphics_ready() || !self.app.is_visible() {
+            return;
+        }
 
         // SAFETY: SW_SHOWNOACTIVATE 展开面板且不抢占前台键盘焦点。
         unsafe {
@@ -240,6 +245,9 @@ impl WindowHost {
         self.watcher.set_pause_leave_timer(true);
         self.sync_panel_geometry(false, Some(true));
         self.render();
+        if !self.has_graphics_ready() || !self.app.is_visible() {
+            return;
+        }
 
         // SAFETY: 仅热键搜索或改键录制时激活窗口以接收按键与中文输入法。
         unsafe {
@@ -279,8 +287,25 @@ impl WindowHost {
             return self.finish_hide_panel_now(cooldown_ms, restore_focus);
         }
         if let Some(p) = &mut self.pending_hide {
+            let was_cancelable = p.cancelable_by_pointer_move;
             p.restore_focus |= restore_focus;
             p.cancelable_by_pointer_move &= cancelable_by_pointer_move;
+            let now_cancelable = p.cancelable_by_pointer_move;
+            let merged_restore = p.restore_focus;
+            let exit_focus_now = was_cancelable && !now_cancelable && self.activatable_mode;
+            if exit_focus_now {
+                p.restore_focus = false;
+            }
+            if exit_focus_now {
+                self.exit_interactive_focus(merged_restore);
+            }
+            if !self.anim_running {
+                if self.has_graphics_ready() {
+                    self.request_frame();
+                } else if let Some(pending) = self.pending_hide.take() {
+                    self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);
+                }
+            }
             return;
         }
         self.app.close_context_menu();
@@ -288,7 +313,7 @@ impl WindowHost {
         self.app.pending_hover_folder = None;
         self.cancel_folder_hover_timer();
         self.cancel_record_done_timer();
-        let pending_restore = if self.activatable_mode {
+        let pending_restore = if !cancelable_by_pointer_move && self.activatable_mode {
             self.exit_interactive_focus(restore_focus);
             false
         } else {

@@ -187,7 +187,9 @@ pub(super) unsafe fn handle_timer(
     } else if wparam.0 == TIMER_RECORD_DONE_HIDE {
         let _ = KillTimer(hwnd, TIMER_RECORD_DONE_HIDE);
         if let Some(mut host) = try_borrow_host(hwnd) {
-            host.hide_panel_ex(0, true);
+            if host.app.is_recording_hotkey() {
+                host.hide_panel_ex(0, true);
+            }
         }
     } else if wparam.0 == TIMER_AMBIENT_CLOCK {
         if let Some(mut host) = try_borrow_host(hwnd) {

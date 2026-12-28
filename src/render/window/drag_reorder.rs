@@ -92,8 +92,10 @@ impl WindowHost {
         if !changed {
             return false;
         }
+        if !self.finish_inline_config_save(cfg, source_tag) {
+            return false;
+        }
         logger::info(&desc);
-        self.finish_inline_config_save(cfg, source_tag);
         let _ = self.app.apply_reorder_in_memory(&cmd);
         self.dirty = true;
         self.request_frame();

@@ -133,24 +133,29 @@ pub(super) unsafe fn handle_drop_files(hwnd: HWND, wparam: WPARAM) -> LRESULT {
 
     let mut cfg = host.saved_config_for_mutation();
     let summary = drop_import::apply_drop_import(&mut cfg, &items, &existing_apps, &zone);
-    if host.app.onboarding_active && summary.changed {
+    let completing_onboarding = host.app.onboarding_active && summary.changed;
+    if completing_onboarding {
         cfg.onboarding_completed = true;
-        let _ = host.app.dismiss_onboarding();
-        logger::info("用户通过外部拖放完成首次运行欢迎引导");
     }
     if summary.changed {
-        logger::info(&format!(
-            "外部拖放导入完成: 新增文件夹={}, 新增应用={}, 入组={}, 置顶已有={}, 跳过重复={}",
-            summary.folders_added, summary.apps_added, summary.group_added,
-            summary.pinned_existing, summary.skipped_duplicates
-        ));
         let reopen_names = reopen_group_id.as_deref().and_then(|gid| {
             cfg.resolved_folders()
                 .into_iter()
                 .find(|f| f.id == gid && f.kind == FolderKind::AppGroup)
                 .map(|f| f.app_names)
         });
-        host.persist_and_rescan(cfg);
+        if !host.persist_and_rescan(cfg) {
+            return LRESULT(0);
+        }
+        if completing_onboarding {
+            let _ = host.app.dismiss_onboarding();
+            logger::info("用户通过外部拖放完成首次运行欢迎引导");
+        }
+        logger::info(&format!(
+            "外部拖放导入完成: 新增文件夹={}, 新增应用={}, 入组={}, 置顶已有={}, 跳过重复={}",
+            summary.folders_added, summary.apps_added, summary.group_added,
+            summary.pinned_existing, summary.skipped_duplicates
+        ));
         if let Some(gid) = reopen_group_id {
             if let Some(names) = reopen_names {
                 if let Some(spec) = host.app.snapshot.folders.iter_mut().find(|f| f.id == gid) {

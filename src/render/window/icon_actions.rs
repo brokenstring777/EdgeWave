@@ -51,12 +51,13 @@ impl WindowHost {
             sources.push(config::expand_custom_icon_path(&old));
         }
         self.invalidate_icon_artifacts(old_icon_path.as_deref(), &sources);
-        logger::info(&format!(
-            "已设置自选图标: {app_name} -> {}",
-            logger::redact_path(&expanded)
-        ));
-        self.persist_and_rescan(cfg);
-        self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_icon_updated);
+        if self.persist_and_rescan(cfg) {
+            logger::info(&format!(
+                "已设置自选图标: {app_name} -> {}",
+                logger::redact_path(&expanded)
+            ));
+            self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_icon_updated);
+        }
         self.dirty = true;
         self.request_frame();
     }
@@ -71,9 +72,10 @@ impl WindowHost {
             sources.push(config::expand_custom_icon_path(&old));
         }
         self.invalidate_icon_artifacts(old_icon_path.as_deref(), &sources);
-        logger::info(&format!("已恢复默认图标（清理自选图标与旧缓存）: {app_name}"));
-        self.persist_and_rescan(cfg);
-        self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_icon_restored);
+        if self.persist_and_rescan(cfg) {
+            logger::info(&format!("已恢复默认图标（清理自选图标与旧缓存）: {app_name}"));
+            self.show_toast(i18n::texts(self.app.ui_lang).toast_custom_icon_restored);
+        }
         self.dirty = true;
         self.request_frame();
     }

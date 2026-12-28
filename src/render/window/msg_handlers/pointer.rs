@@ -109,8 +109,8 @@ pub(super) unsafe fn handle_capture_changed(hwnd: HWND) -> LRESULT {
 }
 
 pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
-    let _ = ReleaseCapture();
     if let Some(mut host) = try_borrow_host(hwnd) {
+        let _ = ReleaseCapture();
         host.unlock_drag_auto_hide();
         if guard_pending_hide(&mut host) {
             return LRESULT(0);

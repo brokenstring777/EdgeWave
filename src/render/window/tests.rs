@@ -58,6 +58,43 @@ fn host_slot_null_ptr_returns_none() {
 }
 
 #[test]
+fn host_slot_tracks_setting_change_subtypes_independently_and_combined() {
+    use super::host_lifecycle::{
+        DEFERRED_SETTING_CHANGE, DEFERRED_WALLPAPER_CHANGE, DEFERRED_WORKAREA_CHANGE,
+    };
+
+    // 三者位标志必须互不重叠
+    assert_eq!(DEFERRED_WORKAREA_CHANGE & DEFERRED_WALLPAPER_CHANGE, 0);
+    assert_eq!(DEFERRED_WORKAREA_CHANGE & DEFERRED_SETTING_CHANGE, 0);
+    assert_eq!(DEFERRED_WALLPAPER_CHANGE & DEFERRED_SETTING_CHANGE, 0);
+
+    let slot = HostSlot::new(0u32);
+
+    // 独立置位与清零
+    slot.mark_deferred(DEFERRED_WORKAREA_CHANGE);
+    assert_eq!(slot.take_deferred(), DEFERRED_WORKAREA_CHANGE);
+    assert_eq!(slot.take_deferred(), 0);
+
+    slot.mark_deferred(DEFERRED_WALLPAPER_CHANGE);
+    assert_eq!(slot.take_deferred(), DEFERRED_WALLPAPER_CHANGE);
+    assert_eq!(slot.take_deferred(), 0);
+
+    slot.mark_deferred(DEFERRED_SETTING_CHANGE);
+    assert_eq!(slot.take_deferred(), DEFERRED_SETTING_CHANGE);
+    assert_eq!(slot.take_deferred(), 0);
+
+    // 组合置位与一次性 take_deferred 清零
+    slot.mark_deferred(DEFERRED_WORKAREA_CHANGE);
+    slot.mark_deferred(DEFERRED_WALLPAPER_CHANGE);
+    slot.mark_deferred(DEFERRED_SETTING_CHANGE);
+    assert_eq!(
+        slot.take_deferred(),
+        DEFERRED_WORKAREA_CHANGE | DEFERRED_WALLPAPER_CHANGE | DEFERRED_SETTING_CHANGE
+    );
+    assert_eq!(slot.take_deferred(), 0);
+}
+
+#[test]
 fn get_message_return_code_is_classified_explicitly() {
     assert_eq!(classify_get_message_result(0), GetMessageOutcome::Quit);
     assert_eq!(classify_get_message_result(-1), GetMessageOutcome::Error);

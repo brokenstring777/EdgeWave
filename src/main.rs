@@ -114,7 +114,7 @@ fn main() {
     };
 
     // 若已启用开机自启，启动时校验路径与 StartupApproved 状态，防止移动 exe 后失效
-    if cli.smoke_ms.is_none() {
+    if cli.smoke_ms.is_none() && !crate::core::paths::is_portable_mode() {
         platform::autostart::sync_if_enabled();
     }
 
