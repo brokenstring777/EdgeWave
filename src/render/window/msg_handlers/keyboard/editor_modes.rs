@@ -48,19 +48,26 @@ pub(super) unsafe fn handle_hotkey_recording(host: &mut WindowHost, hwnd: HWND, 
     true
 }
 
-pub(super) unsafe fn handle_onboarding(host: &mut WindowHost, vk: u32) -> bool {
-    if host.app.onboarding_active
-        && (vk == u32::from(VK_ESCAPE.0)
+pub(super) unsafe fn handle_onboarding(
+    host: &mut WindowHost,
+    vk: u32,
+    alt: bool,
+    win: bool,
+) -> bool {
+    if host.app.onboarding_active {
+        if vk == u32::from(VK_ESCAPE.0)
             || vk == u32::from(VK_RETURN.0)
-            || vk == u32::from(VK_SPACE.0))
-    {
-        host.complete_onboarding();
-        host.dirty = true;
-        host.request_frame();
-        return true;
+            || vk == u32::from(VK_SPACE.0)
+        {
+            host.complete_onboarding();
+            host.dirty = true;
+            host.request_frame();
+            return true;
+        }
+        return !(alt || win);
     }
-        false
-    }
+    false
+}
 
 pub(super) unsafe fn handle_editor_modes(host: &mut WindowHost, vk: u32) -> KeydownVerdict {
 let menu_open = host.app.context_menu.is_some();

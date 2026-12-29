@@ -1740,6 +1740,27 @@ fn toggle_favorite_matching_removes_override_original_key_instead_of_duplicating
 }
 
 #[test]
+fn is_favorite_matching_uses_override_display_name_like_toggle() {
+    let mut cfg = AppConfig::default();
+    cfg.favorites.apps.push("Notepad".to_string());
+    cfg.overrides.insert(
+        "Notepad".to_string(),
+        OverrideEntry {
+            display_name: Some("记事本".to_string()),
+            ..Default::default()
+        },
+    );
+
+    assert!(cfg.is_favorite_matching("记事本"));
+    assert!(cfg.is_favorite_matching("notepad"));
+    assert!(!cfg.is_favorite_matching("Other"));
+    assert!(!cfg.toggle_favorite_matching("记事本"));
+    assert!(!cfg.is_favorite_matching("记事本"));
+    assert!(cfg.toggle_favorite_matching("记事本"));
+    assert!(cfg.is_favorite_matching("记事本"));
+}
+
+#[test]
 fn rename_app_references_migrates_favorites_folders_and_overrides_with_dedup() {
     let mut cfg = AppConfig::default();
     cfg.favorites.apps = vec!["OldLink".to_string(), "Keep".to_string()];

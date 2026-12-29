@@ -150,7 +150,9 @@ impl AppState {
     }
 
     pub fn on_keyboard_home_end(&mut self, to_end: bool) -> bool {
-        if self.is_search_active() || self.is_editing_app_group() {
+        if (self.is_search_active() || self.is_editing_app_group())
+            && !self.is_popover_keyboard_active()
+        {
             let total = if self.is_search_active() {
                 self.search_results.len() + self.search_folder_results.len()
             } else {
@@ -229,13 +231,16 @@ impl AppState {
         if self.is_ambient && !self.is_expanded {
             return self.on_keyboard_move_vertical(if reverse { -1 } else { 1 });
         }
-        let mut zones: Vec<HitTarget> = vec![HitTarget::RailSlot(self.active_slot)];
+        let mut zones: Vec<(u8, HitTarget)> = vec![(0, HitTarget::RailSlot(self.active_slot))];
         if let Some(first) = self.layout.rows.first() {
-            zones.push(if first.is_folder {
-                HitTarget::FolderRow(first.id.clone())
-            } else {
-                HitTarget::AppRow(first.id.clone())
-            });
+            zones.push((
+                1,
+                if first.is_folder {
+                    HitTarget::FolderRow(first.id.clone())
+                } else {
+                    HitTarget::AppRow(first.id.clone())
+                },
+            ));
         }
         if let Some(pop) = self
             .layout
@@ -243,27 +248,30 @@ impl AppState {
             .as_ref()
             .filter(|_| !self.popover_anim.is_closing())
         {
-            if pop.back_btn.is_some() {
-                zones.push(HitTarget::PopoverBackButton);
+            let popover_target = if pop.back_btn.is_some() {
+                Some(HitTarget::PopoverBackButton)
             } else if pop.sort_toggle_btn.is_some() {
-                zones.push(HitTarget::PopoverSortToggleButton);
+                Some(HitTarget::PopoverSortToggleButton)
             } else if pop.open_dir_btn.is_some() {
-                zones.push(HitTarget::PopoverOpenDirButton);
+                Some(HitTarget::PopoverOpenDirButton)
             } else if pop.launch_group_btn.is_some() {
-                zones.push(HitTarget::PopoverLaunchGroupButton);
+                Some(HitTarget::PopoverLaunchGroupButton)
             } else if pop.manage_group_btn.is_some() {
-                zones.push(HitTarget::PopoverManageGroupButton);
+                Some(HitTarget::PopoverManageGroupButton)
             } else if pop.filter_btn.is_some() {
-                zones.push(HitTarget::PopoverFilterButton);
-            } else if let Some(r0) = pop.rows.first() {
-                zones.push(HitTarget::PopoverFileRow(r0.index));
+                Some(HitTarget::PopoverFilterButton)
+            } else {
+                pop.rows.first().map(|r0| HitTarget::PopoverFileRow(r0.index))
+            };
+            if let Some(target) = popover_target {
+                zones.push((2, target));
             }
         }
         if zones.is_empty() {
             return false;
         }
-        let cur_zone = match &self.keyboard_focus {
-            Some(HitTarget::RailSlot(_)) => Some(0),
+        let cur_tag = match &self.keyboard_focus {
+            Some(HitTarget::RailSlot(_)) => Some(0u8),
             Some(HitTarget::AppRow(_) | HitTarget::FolderRow(_)) => Some(1),
             Some(
                 HitTarget::PopoverBackButton
@@ -276,14 +284,15 @@ impl AppState {
             ) => Some(2),
             _ => None,
         };
-        let next_zone = match cur_zone {
+        let cur_idx = cur_tag.and_then(|tag| zones.iter().position(|(t, _)| *t == tag));
+        let next_idx = match cur_idx {
             Some(i) => {
                 let step = if reverse { -1 } else { 1 };
                 (i as isize + step).rem_euclid(zones.len() as isize) as usize
             }
             None => 0,
         };
-        self.keyboard_focus = Some(zones[next_zone.min(zones.len() - 1)].clone());
+        self.keyboard_focus = Some(zones[next_idx].1.clone());
         true
     }
 

@@ -125,6 +125,14 @@ pub(super) unsafe fn handle_search_navigation(host: &mut WindowHost, vk: u32) ->
         GetKeyState(i32::from(VK_LWIN.0)) < 0 || GetKeyState(i32::from(VK_RWIN.0)) < 0;
 
     if popover_kb_active {
+        if !host.ime_composing()
+            && (vk == u32::from(VK_HOME.0) || vk == u32::from(VK_END.0))
+        {
+            host.app.on_keyboard_home_end(vk == u32::from(VK_END.0));
+            host.dirty = true;
+            host.request_frame();
+            return true;
+        }
         if vk == u32::from(VK_UP.0) || vk == u32::from(VK_DOWN.0) {
             let delta = if vk == u32::from(VK_UP.0) { -1 } else { 1 };
             if host.app.on_keyboard_move_vertical(delta) {

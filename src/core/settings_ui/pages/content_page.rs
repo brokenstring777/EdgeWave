@@ -31,10 +31,11 @@ pub(in crate::core::settings_ui) fn build_page_content(
     } else {
         for (idx, entry) in s.draft.custom_apps.iter().enumerate() {
             let is_uri = entry.allowed_uri_scheme().is_some();
+            let invalid_uri = !is_uri && entry.is_external_uri();
             let missing = !is_uri && s.external.is_custom_path_missing(&entry.path);
             let badge = Some(if is_uri {
                 t.p2_badge_link
-            } else if missing {
+            } else if missing || invalid_uri {
                 t.p2_path_missing
             } else if entry.run_as_admin {
                 t.p2_badge_admin
@@ -97,7 +98,13 @@ pub(in crate::core::settings_ui) fn build_page_content(
                 ButtonTone::Danger,
                 true,
             ));
-            b2 = b2.entry(custom_app_display_name(entry), subtitle, badge, missing, actions);
+            b2 = b2.entry(
+                custom_app_display_name(entry),
+                subtitle,
+                badge,
+                missing || invalid_uri,
+                actions,
+            );
         }
     }
     b2 = b2.action(t.p2_add_link, None, None, false, SettingsHitId::AddCustomLink, t.p2_add_link, ButtonTone::Secondary, true);

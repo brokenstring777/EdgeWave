@@ -1323,3 +1323,134 @@ fn ambient_clock_area_hits_when_empty_and_prefers_app_rows_when_present() {
         HitTarget::AmbientClockArea
     );
 }
+
+#[test]
+fn very_short_layout_keeps_list_below_search_icon() {
+    let apps = vec!["a1".to_string()];
+    let frame = LayoutFrame::compute(
+        360.0,
+        300.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &[],
+        0.0,
+        None,
+        false,
+        false,
+    );
+    let icon = frame.search_icon_rect.expect("search icon");
+    assert!(frame.list_clip_rect.y >= icon.y + icon.h);
+}
+
+#[test]
+fn clamp_vertical_safe_insets_clamps_rail_and_recomputes_slot_centers() {
+    let apps = vec!["a1".to_string()];
+    let mut top = LayoutFrame::compute(
+        360.0,
+        500.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &[],
+        0.0,
+        None,
+        false,
+        false,
+    );
+    top.clamp_vertical_safe_insets(96.0, 0.0);
+    assert!(top.rail_rect.y >= 96.0 + 8.0 - 1e-3);
+    assert!(top.rail_rect.y + top.rail_rect.h <= 500.0 + 1e-3);
+    for i in 1..RAIL_COUNT {
+        assert!(top.rail_slot_centers[i] > top.rail_slot_centers[i - 1]);
+        assert!(top.rail_slot_centers[i] >= top.rail_rect.y);
+        assert!(top.rail_slot_centers[i] <= top.rail_rect.y + top.rail_rect.h);
+    }
+
+    let mut bottom = LayoutFrame::compute(
+        360.0,
+        500.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &[],
+        0.0,
+        None,
+        false,
+        false,
+    );
+    bottom.clamp_vertical_safe_insets(0.0, 180.0);
+    let rail_bot_limit = 500.0 - 180.0 - 8.0;
+    assert!(bottom.rail_rect.h >= 28.0);
+    assert!(bottom.rail_rect.y + bottom.rail_rect.h <= rail_bot_limit + 1e-3);
+    for i in 1..RAIL_COUNT {
+        assert!(bottom.rail_slot_centers[i] > bottom.rail_slot_centers[i - 1]);
+        assert!(bottom.rail_slot_centers[i] <= bottom.rail_rect.y + bottom.rail_rect.h + 1e-3);
+    }
+
+    // 常规高度未越界时保持原值不变
+    let base = LayoutFrame::compute(
+        360.0,
+        800.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &apps,
+        &[],
+        0.0,
+        None,
+        false,
+        false,
+    );
+    let mut normal = base.clone();
+    normal.clamp_vertical_safe_insets(0.0, 48.0);
+    assert_eq!(normal.rail_rect, base.rail_rect);
+    assert_eq!(normal.rail_slot_centers, base.rail_slot_centers);
+}
+
+#[test]
+fn clamp_vertical_safe_insets_drops_footer_and_clips_extreme_short_popover() {
+    let folders = vec!["dir1".to_string()];
+    let mut frame = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        320.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 12,
+            has_back_btn: true,
+            has_open_dir: true,
+            has_sort_toggle: false,
+            has_footer: true,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: true,
+            has_filter_bar: true,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    frame.clamp_vertical_safe_insets(100.0, 100.0);
+    let pop = frame.popover.as_ref().expect("clamped popover");
+    assert!(pop.footer_rect.is_none());
+    assert!(pop.list_clip_rect.h >= 0.0);
+    assert!(
+        pop.list_clip_rect.y + pop.list_clip_rect.h
+            <= pop.panel_rect.y + pop.panel_rect.h + 1e-3
+    );
+}

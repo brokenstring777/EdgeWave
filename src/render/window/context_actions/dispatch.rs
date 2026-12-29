@@ -95,10 +95,11 @@ pub(super) fn dispatch_context_menu_action(
                     name,
                     path,
                     is_favorite,
+                    parent_app_group_id,
                     ..
                 } => {
                     let mut cfg = host.saved_config_for_mutation();
-                    if is_favorite {
+                    if is_favorite || parent_app_group_id.is_some() {
                         cfg.toggle_favorite_matching(&name);
                     } else {
                         cfg.add_custom_app(name, path, true);

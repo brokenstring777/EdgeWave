@@ -453,6 +453,8 @@ fn keyboard_anchor_and_app_selection_helpers_cover_search_rows_and_focus_rows() 
     assert!(app.dismiss_shortcut_help());
     app.show_onboarding();
     assert!(!app.can_invoke_context_menu_from_keyboard());
+    assert!(!app.open_context_menu_at(20.0, 100.0), "引导态下禁止弹出底层右键菜单");
+    assert!(app.dismiss_onboarding());
 
     // select_edge / move_selection 在 AppState 侧可用
     assert!(app.open_context_menu_at(20.0, 100.0));
@@ -509,4 +511,70 @@ fn search_popover_escape_restores_keyboard_anchor_to_search_row() {
     assert!((after_x - search_x).abs() < 1e-4);
     assert!((after_y - search_y).abs() < 1e-4);
     assert!((after_x - before_x).abs() > 1.0 || (after_y - before_y).abs() > 1.0);
+}
+
+#[test]
+fn keyboard_tab_cycles_rail_and_popover_when_main_list_empty() {
+    let mut app = app_with_group_members();
+    app.enter_search_mode();
+    for ch in "zzzz-no-match".chars() {
+        app.on_search_char(ch);
+    }
+    let _ = app.open_folder("grp1");
+    assert!(app.layout.rows.is_empty());
+    assert!(app.layout.popover.is_some());
+
+    app.keyboard_focus = Some(HitTarget::PopoverFileRow(0));
+    assert!(app.on_keyboard_tab(false));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::RailSlot(app.active_slot)));
+    assert!(app.on_keyboard_tab(false));
+    assert!(matches!(
+        app.keyboard_focus,
+        Some(HitTarget::PopoverLaunchGroupButton)
+    ));
+    assert!(app.on_keyboard_tab(true));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::RailSlot(app.active_slot)));
+    assert!(app.on_keyboard_tab(true));
+    assert!(matches!(
+        app.keyboard_focus,
+        Some(HitTarget::PopoverLaunchGroupButton)
+    ));
+}
+
+#[test]
+fn keyboard_home_end_stays_in_popover_when_search_background_active() {
+    let mut app = app_with_group_members();
+    app.enter_search_mode();
+    for ch in "alpha".chars() {
+        app.on_search_char(ch);
+    }
+    let _ = app.open_folder("grp1");
+    assert!(app.is_search_active());
+    assert!(!app.search_results.is_empty());
+    app.keyboard_focus = Some(HitTarget::PopoverFileRow(0));
+    assert!(app.is_popover_keyboard_active());
+
+    assert!(app.on_keyboard_home_end(true));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverFileRow(4)));
+    assert_eq!(app.search_selected, 0);
+
+    app.keyboard_focus = Some(HitTarget::PopoverFileRow(3));
+    assert!(app.on_keyboard_home_end(false));
+    assert_eq!(app.keyboard_focus, Some(HitTarget::PopoverFileRow(0)));
+    assert_eq!(app.search_selected, 0);
+}
+
+#[test]
+fn launch_targets_match_compares_uri_case_sensitively_and_paths_ignore_case() {
+    use crate::app::view_layout::launch_targets_match;
+    assert!(!launch_targets_match(
+        "https://example.com/Docs",
+        "https://example.com/docs"
+    ));
+    assert!(launch_targets_match(
+        "HTTPS://Example.com/Docs",
+        "https://example.com/Docs"
+    ));
+    assert!(launch_targets_match(r"C:\Apps\Tool.exe", r" c:\apps\tool.exe "));
+    assert!(!launch_targets_match("https://example.com/Docs", r"C:\Docs"));
 }

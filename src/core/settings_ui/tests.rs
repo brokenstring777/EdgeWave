@@ -1220,6 +1220,46 @@ fn oklch_accent_sync_keeps_neutrals_and_enforces_wcag_aa_across_extreme_hues() {
 }
 
 #[test]
+fn invalid_external_uri_custom_shortcut_shows_warning_badge() {
+    let cfg = AppConfig {
+        custom_apps: vec![CustomAppConfig {
+            name: "Bad Link".to_string(),
+            path: "file:///C:/a".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let session = SettingsSession::new(cfg, SettingsExternalState::default());
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        let frame = build_layout(
+            760.0,
+            600.0,
+            SettingsPage::ContentShortcuts,
+            0.0,
+            &session,
+            lang,
+        );
+        let sec = frame
+            .sections
+            .iter()
+            .find(|s| s.title == t.p2_sec_custom)
+            .expect("custom shortcuts section");
+        match &sec.rows[0].kind {
+            SettingsControlKind::ListEntryRow {
+                badge,
+                badge_warning,
+                ..
+            } => {
+                assert_eq!(badge.as_deref(), Some(t.p2_path_missing));
+                assert!(*badge_warning);
+            }
+            other => panic!("expected ListEntryRow, got {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn custom_shortcuts_v2_and_portable_mode_display_and_draft_isolation() {
     let cfg = AppConfig {
         custom_apps: vec![

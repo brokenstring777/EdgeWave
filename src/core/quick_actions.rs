@@ -81,6 +81,12 @@ fn non_empty(value: &str) -> Option<&str> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
+fn is_non_fs_target(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    matches!(classify_custom_target(trimmed), Ok(CustomTargetKind::AllowedUri(_)))
+        || trimmed.to_ascii_lowercase().starts_with("shell:appsfolder\\")
+}
+
 /// 快操作用的目标类型（无路径的虚拟分组 `path = None`，AppGroup 即使误填路径也被门禁拒绝）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuickTarget<'a> {
@@ -117,18 +123,28 @@ pub fn plan_quick_action<'a>(
     action: QuickAction,
     target: QuickTarget<'a>,
 ) -> Option<QuickEffect<'a>> {
-    if let QuickTarget::App { target: raw, .. } = &target {
-        if matches!(
-            classify_custom_target(raw),
-            Ok(CustomTargetKind::AllowedUri(_))
-        ) {
-            return match action {
-                QuickAction::CopyPath => non_empty(raw).map(QuickEffect::CopyPath),
-                QuickAction::RunAsAdmin | QuickAction::RevealInExplorer | QuickAction::CopyFile => {
-                    None
-                }
-            };
+    match &target {
+        QuickTarget::App { kind, target: raw } => {
+            if is_non_fs_target(raw) || **kind == AppKind::Uwp {
+                return match action {
+                    QuickAction::CopyPath => non_empty(raw).map(QuickEffect::CopyPath),
+                    QuickAction::RunAsAdmin
+                    | QuickAction::RevealInExplorer
+                    | QuickAction::CopyFile => None,
+                };
+            }
         }
+        QuickTarget::PopoverFile { path, .. } => {
+            if is_non_fs_target(path) {
+                return match action {
+                    QuickAction::CopyPath => non_empty(path).map(QuickEffect::CopyPath),
+                    QuickAction::RunAsAdmin
+                    | QuickAction::RevealInExplorer
+                    | QuickAction::CopyFile => None,
+                };
+            }
+        }
+        QuickTarget::Folder { .. } => {}
     }
     match (action, target) {
         (QuickAction::RunAsAdmin, QuickTarget::App { kind, target }) => {
@@ -391,6 +407,27 @@ mod tests {
         assert_eq!(parse_search_quick_slot(true, false, true, 0x31, false), None);
         assert_eq!(parse_search_quick_slot(true, false, false, 0x31, true), None);
         assert_eq!(parse_search_quick_slot(true, false, false, 0x61, true), None);
+    }
+
+    #[test]
+    fn non_fs_uri_and_uwp_targets_only_allow_copy_path() {
+        let uri = "https://example.com/a?x=1";
+        let uwp = r"shell:AppsFolder\Calc!App";
+        for path in [uri, uwp] {
+            let target = QuickTarget::PopoverFile { path, is_dir: false };
+            assert_eq!(plan_quick_action(QuickAction::RevealInExplorer, target), None);
+            assert_eq!(
+                plan_quick_action(QuickAction::CopyPath, target),
+                Some(QuickEffect::CopyPath(path))
+            );
+        }
+        let kind = AppKind::Uwp;
+        let target = QuickTarget::App { kind: &kind, target: uwp };
+        assert_eq!(plan_quick_action(QuickAction::RevealInExplorer, target), None);
+        assert_eq!(
+            plan_quick_action(QuickAction::CopyPath, target),
+            Some(QuickEffect::CopyPath(uwp))
+        );
     }
 
     #[test]

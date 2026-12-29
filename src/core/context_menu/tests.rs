@@ -844,6 +844,53 @@ fn open_in_terminal_only_shows_for_real_folders_and_popover_subdirs_and_blank_ha
 }
 
 #[test]
+fn popover_virtual_group_uri_and_uwp_hide_filesystem_only_actions() {
+    let cases = [
+        ("https://example.com/Docs?a=1", true),
+        (
+            r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+            false,
+        ),
+    ];
+    for (path, is_uri) in cases {
+        let target = ContextMenuTarget::PopoverFile {
+            name: "Member".to_string(),
+            path: path.to_string(),
+            is_dir: false,
+            is_favorite: false,
+            parent_app_group_id: Some("g1".to_string()),
+            can_run_as_admin: false,
+            show_open_new_instance: false,
+        };
+        for lang in [UiLang::ZhCn, UiLang::EnUs] {
+            let menu = ContextMenuState::open(target.clone(), 40.0, 40.0, 360.0, 800.0, lang);
+            let t = crate::core::i18n::texts(lang);
+            for hidden in [
+                ContextMenuAction::RevealInExplorer,
+                ContextMenuAction::Properties,
+                ContextMenuAction::MoreSystemOptions,
+                ContextMenuAction::MoveToRecycleBin,
+                ContextMenuAction::CopyFile,
+            ] {
+                assert!(
+                    !menu.items.iter().any(|i| i.action == hidden),
+                    "non-fs popover item must hide {hidden:?}"
+                );
+            }
+            let copy = menu
+                .items
+                .iter()
+                .find(|i| i.action == ContextMenuAction::CopyPath)
+                .expect("CopyPath menu item");
+            assert_eq!(
+                copy.label,
+                if is_uri { t.menu_copy_link } else { t.menu_copy_app_path }
+            );
+        }
+    }
+}
+
+#[test]
 fn popover_file_menus_place_copy_file_directly_above_copy_path() {
     let file = ContextMenuTarget::PopoverFile {
         name: "readme.md".to_string(),

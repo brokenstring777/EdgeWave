@@ -7,6 +7,7 @@ pub(super) fn build_popover_file_items(target: &ContextMenuTarget, lang: UiLang)
     let t = i18n::texts(lang);
     match target {
         ContextMenuTarget::PopoverFile {
+            path,
             is_dir,
             is_favorite,
             parent_app_group_id,
@@ -14,6 +15,15 @@ pub(super) fn build_popover_file_items(target: &ContextMenuTarget, lang: UiLang)
             show_open_new_instance,
             ..
         } => {
+            let is_virtual_group_file = parent_app_group_id.is_some() && !*is_dir;
+            let is_uri = is_virtual_group_file
+                && matches!(
+                    crate::core::custom_target::classify_custom_target(path),
+                    Ok(crate::core::custom_target::CustomTargetKind::AllowedUri(_))
+                );
+            let is_uwp = is_virtual_group_file
+                && path.trim().to_ascii_lowercase().starts_with("shell:appsfolder\\");
+            let non_fs = is_uri || is_uwp;
             let mut out = vec![item(t.menu_open, ContextMenuAction::Open, false, false, false)];
             if *show_open_new_instance {
                 out.push(item(
@@ -64,14 +74,16 @@ pub(super) fn build_popover_file_items(target: &ContextMenuTarget, lang: UiLang)
                     false,
                 ));
             }
-            out.push(item(
-                t.menu_reveal_in_explorer,
-                ContextMenuAction::RevealInExplorer,
-                false,
-                false,
-                false,
-            ));
-            if parent_app_group_id.is_none() {
+            if !non_fs {
+                out.push(item(
+                    t.menu_reveal_in_explorer,
+                    ContextMenuAction::RevealInExplorer,
+                    false,
+                    false,
+                    false,
+                ));
+            }
+            if !non_fs && parent_app_group_id.is_none() {
                 out.push(item(
                     if *is_dir {
                         t.menu_copy_folder
@@ -84,9 +96,23 @@ pub(super) fn build_popover_file_items(target: &ContextMenuTarget, lang: UiLang)
                     false,
                 ));
             }
-            out.push(item(t.menu_copy_path, ContextMenuAction::CopyPath, false, false, false));
-            out.push(item(t.menu_properties, ContextMenuAction::Properties, true, false, false));
-            if parent_app_group_id.is_none() {
+            out.push(item(
+                if is_uri {
+                    t.menu_copy_link
+                } else if is_uwp {
+                    t.menu_copy_app_path
+                } else {
+                    t.menu_copy_path
+                },
+                ContextMenuAction::CopyPath,
+                false,
+                false,
+                false,
+            ));
+            if !non_fs {
+                out.push(item(t.menu_properties, ContextMenuAction::Properties, true, false, false));
+            }
+            if !non_fs && parent_app_group_id.is_none() {
                 out.push(item(
                     t.menu_move_to_recycle,
                     ContextMenuAction::MoveToRecycleBin,
@@ -95,13 +121,15 @@ pub(super) fn build_popover_file_items(target: &ContextMenuTarget, lang: UiLang)
                     false,
                 ));
             }
-            out.push(item(
-                t.menu_more_system_options,
-                ContextMenuAction::MoreSystemOptions,
-                true,
-                false,
-                true,
-            ));
+            if !non_fs {
+                out.push(item(
+                    t.menu_more_system_options,
+                    ContextMenuAction::MoreSystemOptions,
+                    true,
+                    false,
+                    true,
+                ));
+            }
             out
         }
         _ => unreachable!(),

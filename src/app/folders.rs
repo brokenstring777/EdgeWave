@@ -8,6 +8,9 @@ use crate::core::model::{AppKind, FolderItem, FolderKind, WorkerTask};
 impl AppState {
     /// 根据右键坐标自动识别目标并弹出自绘磨砂右键菜单。
     pub fn open_context_menu_at(&mut self, x: f32, y: f32) -> bool {
+        if self.onboarding_active {
+            return false;
+        }
         if self.dismiss_shortcut_help() {
             return false;
         }
@@ -81,12 +84,7 @@ impl AppState {
                 let Some(item) = self.popover_items.get(idx).cloned() else {
                     return false;
                 };
-                let is_favorite = self
-                    .config
-                    .favorites
-                    .apps
-                    .iter()
-                    .any(|f| f.eq_ignore_ascii_case(&item.name));
+                let is_favorite = self.config.is_favorite_matching(&item.name);
                 let parent_app_group_id = self
                     .open_folder_spec()
                     .filter(|spec| spec.kind == FolderKind::AppGroup)

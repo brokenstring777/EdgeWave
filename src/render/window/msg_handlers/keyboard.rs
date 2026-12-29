@@ -36,7 +36,11 @@ pub(super) unsafe fn handle_keydown(
         if editor_modes::handle_hotkey_recording(&mut host, hwnd, vk) {
             return LRESULT(0);
         }
-        if editor_modes::handle_onboarding(&mut host, vk) {
+        if host.app.context_menu.is_some() {
+            context_menu::handle_menu_keydown(&mut host, vk);
+            return LRESULT(0);
+        }
+        if editor_modes::handle_onboarding(&mut host, vk, a, w) {
             return LRESULT(0);
         }
         if context_menu::handle_invoke_shortcut(&mut host, vk, c, a, s, w) {
@@ -53,10 +57,6 @@ pub(super) unsafe fn handle_keydown(
                 };
             }
             KeydownVerdict::Continue => {}
-        }
-        if host.app.context_menu.is_some() {
-            context_menu::handle_menu_keydown(&mut host, vk);
-            return LRESULT(0);
         }
         if vk == u32::from(VK_ESCAPE.0) && navigation::handle_escape(&mut host, vk) {
             return LRESULT(0);

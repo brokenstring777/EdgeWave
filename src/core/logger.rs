@@ -52,13 +52,29 @@ pub fn redact_path_with(raw: &str, diagnostic: bool) -> String {
     if trimmed.len() == 2 && trimmed.as_bytes()[1] == b':' {
         return "[已脱敏]".to_string();
     }
+    if trimmed.len() > 2
+        && trimmed.as_bytes()[0].is_ascii_alphabetic()
+        && trimmed.as_bytes()[1] == b':'
+        && !trimmed.contains('\\')
+        && !trimmed.contains('/')
+    {
+        return "[已脱敏]".to_string();
+    }
     if !trimmed.contains('\\') && !trimmed.contains('/') {
         return trimmed.to_string();
     }
-    let leaf = trimmed
+    let segs: Vec<&str> = trimmed
         .split(['\\', '/'])
-        .rfind(|seg| !seg.is_empty())
-        .unwrap_or("");
+        .filter(|seg| !seg.is_empty())
+        .collect();
+    if segs.len() == 3
+        && segs[0].len() == 2
+        && segs[0].as_bytes()[1] == b':'
+        && segs[1].eq_ignore_ascii_case("users")
+    {
+        return "[已脱敏]".to_string();
+    }
+    let leaf = segs.last().copied().unwrap_or("");
     if leaf.is_empty() || (leaf.len() == 2 && leaf.as_bytes()[1] == b':') {
         "[已脱敏]".to_string()
     } else {
@@ -230,6 +246,17 @@ mod tests {
         assert_eq!(
             redact_path_with(r"C:\Users\Alice\Desktop\微信.lnk", true),
             r"C:\Users\Alice\Desktop\微信.lnk"
+        );
+    }
+
+    #[test]
+    fn redact_path_hides_user_root_and_drive_relative_secret() {
+        assert_eq!(redact_path_with(r"C:\Users\Alice", false), "[已脱敏]");
+        assert_eq!(redact_path_with("C:/Users/Bob/", false), "[已脱敏]");
+        assert_eq!(redact_path_with("C:secret.txt", false), "[已脱敏]");
+        assert_eq!(
+            redact_path_with(r"C:\Users\Alice\Desktop\微信.lnk", false),
+            "[已脱敏] 微信.lnk"
         );
     }
 

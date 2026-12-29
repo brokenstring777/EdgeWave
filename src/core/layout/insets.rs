@@ -1,4 +1,5 @@
 use super::{popover, LayoutFrame, RectF, TOP_BAR_GAP_DIP};
+use crate::core::wave_physics::RAIL_COUNT;
 
 impl LayoutFrame {
     /// 按显示器上下工作区缩进（如顶部或厚底部任务栏）安全避让放大镜、图钉按钮、顶栏胶囊与列表裁剪区。
@@ -8,6 +9,29 @@ impl LayoutFrame {
         let bot = bottom_inset_dip.max(0.0);
         if top <= 0.0 && bot <= 0.0 {
             return;
+        }
+        let rail_top_limit = if top > 0.0 { top + 8.0 } else { self.rail_rect.y };
+        let rail_bot_limit = if bot > 0.0 {
+            (self.height_dip - bot - 8.0).max(rail_top_limit + 28.0)
+        } else {
+            self.rail_rect.y + self.rail_rect.h
+        };
+        let rail_cur_top = self.rail_rect.y;
+        let rail_cur_bot = rail_cur_top + self.rail_rect.h;
+        if rail_cur_top < rail_top_limit || rail_cur_bot > rail_bot_limit {
+            let new_y = rail_cur_top.clamp(
+                rail_top_limit,
+                (rail_bot_limit - 28.0).max(rail_top_limit),
+            );
+            let max_h = (rail_bot_limit - new_y).max(28.0);
+            let new_h = self.rail_rect.h.min(max_h).max(28.0);
+            self.rail_rect.y = new_y;
+            self.rail_rect.h = new_h;
+            let slot_h = new_h / (RAIL_COUNT as f32 + 1.0);
+            self.rail_slot_height = slot_h;
+            for (i, center) in self.rail_slot_centers.iter_mut().enumerate() {
+                *center = new_y + (i as f32 + 1.0) * slot_h;
+            }
         }
         let min_two_rows_h = self.row_height_dip.max(1.0) * 2.0;
         let orig_clip_h = self.list_clip_rect.h;

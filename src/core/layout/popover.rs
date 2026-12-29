@@ -352,20 +352,24 @@ pub(super) fn clamp_popover_vertical(
     } else {
         0.0
     };
-    let footer_extra = if pop.footer_rect.is_some() {
+    let row_h = pop.row_height_dip.max(1.0);
+    let icon_sz = pop.icon_size_dip.max(1.0);
+    let mut footer_extra = if pop.footer_rect.is_some() {
         POPOVER_FOOTER_RESERVE_DIP
     } else {
         0.0
     };
+    if new_h < POPOVER_HEADER_H_DIP + filter_extra + row_h + 12.0 + footer_extra {
+        pop.footer_rect = None;
+        footer_extra = 0.0;
+    }
     if let Some(ref mut footer) = pop.footer_rect {
         footer.y = new_y + new_h - 24.0;
     }
-    let row_h = pop.row_height_dip.max(1.0);
-    let icon_sz = pop.icon_size_dip.max(1.0);
     let was_at_bottom = pop.max_scroll > 0.0 && pop.scroll_offset >= pop.max_scroll - 0.5;
     let list_top = divider_y + 6.0 + filter_extra;
-    let list_bottom = (new_y + new_h - 8.0 - footer_extra).max(list_top + row_h);
-    let viewport_h = (list_bottom - list_top).max(row_h);
+    let list_bottom = (new_y + new_h - 8.0 - footer_extra).max(list_top);
+    let viewport_h = (list_bottom - list_top).max(1.0);
     let content_h = pop.rows.len() as f32 * row_h;
     pop.max_scroll = (content_h - viewport_h).max(0.0);
     // 若调整前已处于底部，视口收紧时同步跟随新的 max_scroll，避免末尾项被提前截停。
@@ -376,7 +380,7 @@ pub(super) fn clamp_popover_vertical(
     };
     let clip_top = divider_y + 4.0 + filter_extra;
     pop.list_clip_rect.y = clip_top;
-    pop.list_clip_rect.h = (new_y + new_h - 6.0 - footer_extra - clip_top).max(row_h);
+    pop.list_clip_rect.h = (new_y + new_h - 6.0 - footer_extra - clip_top).max(0.0);
 
     for (vis_i, row) in pop.rows.iter_mut().enumerate() {
         let ry = list_top + (vis_i as f32) * row_h - pop.scroll_offset;

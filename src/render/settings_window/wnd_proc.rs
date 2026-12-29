@@ -17,7 +17,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, GetClientRect, SetWindowLongPtrW, SetWindowPos, GWLP_USERDATA,
     MINMAXINFO, SWP_NOACTIVATE, SWP_NOZORDER, WM_CAPTURECHANGED, WM_CLOSE, WM_DPICHANGED,
-    WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_SIZE,
 };
 
@@ -72,6 +72,7 @@ pub(super) unsafe extern "system" fn settings_wnd_proc(
             | WM_LBUTTONUP
             | WM_MOUSEWHEEL
             | WM_KEYDOWN
+            | WM_KILLFOCUS
             | WM_CLOSE
     ) {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
@@ -181,10 +182,16 @@ pub(super) unsafe extern "system" fn settings_wnd_proc(
         }
         WM_MOUSELEAVE => {
             inner.tracking_mouse = false;
+            inner.pressed_id = None;
             if inner.session.hovered_id.is_some() {
                 let _ = inner.session.dispatch(SettingsAction::SetHover(None));
                 request_repaint(hwnd);
             }
+            LRESULT(0)
+        }
+        WM_KILLFOCUS => {
+            inner.dragging_scrollbar = None;
+            inner.pressed_id = None;
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {

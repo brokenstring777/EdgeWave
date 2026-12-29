@@ -61,10 +61,7 @@ impl AppConfig {
         }
     }
 
-    /// 切换 ★ 常用并兼容 `overrides.display_name` 反查：
-    /// 若 `favorites.apps` 中存在 `display_name` 或任何 `overrides` 里 `display_name` 等于该值的原键名（大小写无关），
-    /// 全部移除并返回 `false`；否则追加 `display_name` 并返回 `true`。
-    pub fn toggle_favorite_matching(&mut self, display_name: &str) -> bool {
+    fn favorite_match_keys(&self, display_name: &str) -> Vec<String> {
         let needle = display_name.trim();
         let mut match_keys: Vec<String> = vec![needle.to_string()];
         for (key, entry) in &self.overrides {
@@ -77,6 +74,23 @@ impl AppConfig {
                 match_keys.push(key.trim().to_string());
             }
         }
+        match_keys
+    }
+
+    /// 判断 `display_name`（含 `overrides.display_name` 反查键）是否已收藏，与切换口径一致。
+    pub fn is_favorite_matching(&self, display_name: &str) -> bool {
+        let match_keys = self.favorite_match_keys(display_name);
+        self.favorites.apps.iter().any(|fav| {
+            let f = fav.trim();
+            match_keys.iter().any(|k| !k.is_empty() && f.eq_ignore_ascii_case(k))
+        })
+    }
+
+    /// 切换 ★ 常用并兼容 `overrides.display_name` 反查：
+    /// 若 `favorites.apps` 中存在 `display_name` 或任何 `overrides` 里 `display_name` 等于该值的原键名（大小写无关），
+    /// 全部移除并返回 `false`；否则追加 `display_name` 并返回 `true`。
+    pub fn toggle_favorite_matching(&mut self, display_name: &str) -> bool {
+        let match_keys = self.favorite_match_keys(display_name);
         let before = self.favorites.apps.len();
         self.favorites.apps.retain(|fav| {
             let f = fav.trim();

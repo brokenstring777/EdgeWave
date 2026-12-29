@@ -9,6 +9,20 @@ use crate::core::model::{AppEntry, FolderKind, FolderSpec, RectF};
 use crate::core::qyin_glass::{GlassMotion, MotionKind};
 use crate::core::wave_physics::{RAIL_COUNT, RAIL_LABELS};
 
+/// 目标匹配：任一为白名单 URI 时要求双方均为 URI 且规范化结果大小写敏感相等；
+/// 否则按本地路径忽略 ASCII 大小写与首尾空白比较。
+pub(in crate::app) fn launch_targets_match(a: &str, b: &str) -> bool {
+    let uri_a = crate::core::custom_target::parse_allowed_uri(a);
+    let uri_b = crate::core::custom_target::parse_allowed_uri(b);
+    if uri_a.is_ok() || uri_b.is_ok() {
+        return match (uri_a, uri_b) {
+            (Ok((_, norm_a)), Ok((_, norm_b))) => norm_a == norm_b,
+            _ => false,
+        };
+    }
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
 impl AppState {
     pub fn home_header_label(&self) -> &'static str {
         if self.active_slot == 0 && !self.is_search_active() {
@@ -58,7 +72,7 @@ impl AppState {
             .iter()
             .find(|a| {
                 a.name.trim().eq_ignore_ascii_case(trimmed_name)
-                    && a.target.trim().eq_ignore_ascii_case(trimmed_target)
+                    && launch_targets_match(&a.target, trimmed_target)
             })
             .map(|a| a.id.clone())
     }

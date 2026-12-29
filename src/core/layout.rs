@@ -273,6 +273,8 @@ impl LayoutFrame {
         });
         let list_top_safe = if top_bar_active {
             top_safe + TOP_BAR_HEIGHT_DIP + TOP_BAR_GAP_DIP
+        } else if let Some(icon) = search_icon_rect {
+            top_safe.max(icon.y + icon.h + 8.0)
         } else {
             top_safe
         };

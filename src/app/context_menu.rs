@@ -33,7 +33,7 @@ impl AppState {
             .iter()
             .find(|a| {
                 a.name.trim().eq_ignore_ascii_case(item.name.trim())
-                    && a.target.trim().eq_ignore_ascii_case(target)
+                    && super::view_layout::launch_targets_match(&a.target, target)
             })
             .map(|a| a.kind.clone())
             .or_else(|| {
