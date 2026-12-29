@@ -1,7 +1,35 @@
 //! 应用层 M9 动效协调：惯性阻尼平滑滚动与弹出层进出动画状态流转。
 
 use super::AppState;
+use crate::core::drag_reorder::{DragSession, DragZone};
 use crate::core::layout::HitTarget;
+
+pub const DRAG_AUTOSCROLL_EDGE_DIP: f32 = 34.0;
+pub const DRAG_AUTOSCROLL_MAX_SPEED: f32 = 420.0;
+
+/// 根据指针纵坐标与列表裁剪视口边界计算拖拽边缘自动滚动速度（DIP/s，向上为负，向下为正）。
+pub fn drag_autoscroll_velocity_dip_per_sec(
+    cursor_y: f32,
+    clip_top: f32,
+    clip_bottom: f32,
+    scroll: f32,
+    max_scroll: f32,
+) -> f32 {
+    if max_scroll <= 0.5 || clip_bottom - clip_top <= 8.0 {
+        return 0.0;
+    }
+    if cursor_y < clip_top + DRAG_AUTOSCROLL_EDGE_DIP && scroll > 0.5 {
+        let depth = (clip_top + DRAG_AUTOSCROLL_EDGE_DIP - cursor_y)
+            .clamp(0.0, DRAG_AUTOSCROLL_EDGE_DIP);
+        -(depth / DRAG_AUTOSCROLL_EDGE_DIP) * DRAG_AUTOSCROLL_MAX_SPEED
+    } else if cursor_y > clip_bottom - DRAG_AUTOSCROLL_EDGE_DIP && scroll < max_scroll - 0.5 {
+        let depth = (cursor_y - (clip_bottom - DRAG_AUTOSCROLL_EDGE_DIP))
+            .clamp(0.0, DRAG_AUTOSCROLL_EDGE_DIP);
+        (depth / DRAG_AUTOSCROLL_EDGE_DIP) * DRAG_AUTOSCROLL_MAX_SPEED
+    } else {
+        0.0
+    }
+}
 
 impl AppState {
     /// 立即将主列表滚动位置与阻尼目标同步吸附到 `offset`。
@@ -146,6 +174,48 @@ impl AppState {
     /// 推进主列表滚动、弹出层滚动与弹出层进出动画；返回是否仍需动画帧循环。
     pub(super) fn tick_smooth_motion(&mut self, dt_sec: f32) -> bool {
         let reduced = self.glass_style.reduce_motion;
+        let mut drag_scrolling = false;
+
+        if let DragSession::Active(active) = self.drag.clone() {
+            let (clip, scroll, max_scroll, is_popover) = match active.zone {
+                DragZone::Favorites | DragZone::Folders => (
+                    self.layout.list_clip_rect,
+                    self.list_scroll.value(),
+                    self.layout.max_scroll,
+                    false,
+                ),
+                DragZone::AppGroupItems { .. } => match self.layout.popover.as_ref() {
+                    Some(pop) => (pop.list_clip_rect, self.popover_scroll.value(), pop.max_scroll, true),
+                    None => (self.layout.list_clip_rect, 0.0, 0.0, true),
+                },
+            };
+            let velocity = drag_autoscroll_velocity_dip_per_sec(
+                active.cursor_y_dip,
+                clip.y,
+                clip.y + clip.h,
+                scroll,
+                max_scroll,
+            );
+            if velocity.abs() > 0.01 {
+                let delta = velocity * dt_sec.clamp(0.0, 0.05);
+                let moved = if is_popover {
+                    self.popover_scroll.add_delta(delta, max_scroll, true)
+                } else {
+                    self.list_scroll.add_delta(delta, max_scroll, true)
+                };
+                if moved {
+                    if is_popover {
+                        self.popover_scroll_offset = self.popover_scroll.value();
+                    } else {
+                        self.scroll_offset = self.list_scroll.value();
+                    }
+                    self.rebuild_layout();
+                    self.sync_drag_indicator();
+                    self.motion_render_pending = true;
+                    drag_scrolling = true;
+                }
+            }
+        }
 
         let prev_list = self.list_scroll.value();
         let list_moving = self.list_scroll.tick(dt_sec, self.layout.max_scroll, reduced);
@@ -188,7 +258,7 @@ impl AppState {
             self.popover_geometry_sync_requested = true;
         }
 
-        list_moving || popover_moving || pop_out.animating
+        drag_scrolling || list_moving || popover_moving || pop_out.animating
     }
 
     /// 消费一次“弹出层关闭动画完成、需要缩回窗口宽度”的几何同步请求。

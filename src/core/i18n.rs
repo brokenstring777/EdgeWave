@@ -248,6 +248,7 @@ define_ui_texts! {
     popover_launch_group: ("齐发", "Launch"),
     popover_manage_group: ("管理", "Manage"),
     popover_manage_group_short: ("管理", "Edit"),
+    group_member_missing_suffix: ("（已失效）", " (Missing)"),
     group_picker_done: ("完成", "Done"),
     popover_loading: ("正在读取目录内容...", "Reading folder..."),
     popover_empty: ("此文件夹暂无可展示项目", "This folder is empty"),
@@ -255,6 +256,10 @@ define_ui_texts! {
     popover_err_permission: ("无权限访问此目录", "Permission denied"),
     popover_err_io: ("无法读取此目录", "Could not read folder"),
     popover_empty_group: ("分组暂无应用，点右上「管理」添加", "No apps yet. Click Manage to add."),
+    popover_group_all_missing: (
+        "分组内应用已失效或不在当前来源，点右上「管理」清理",
+        "Apps in this group are missing or outside current source. Click Manage to clean up."
+    ),
     popover_filter_placeholder: ("筛选此列表...", "Filter items..."),
     popover_filter_empty: ("没有匹配的条目", "No matching items"),
     badge_folder: ("目", "D"),

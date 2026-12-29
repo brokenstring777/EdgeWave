@@ -135,7 +135,11 @@ unsafe fn draw_popover_inner(
         } else if app.has_active_popover_filter_query() {
             t.popover_filter_empty
         } else if is_group {
-            t.popover_empty_group
+            if app.open_folder_spec().is_some_and(|f| !f.app_names.is_empty()) {
+                t.popover_group_all_missing
+            } else {
+                t.popover_empty_group
+            }
         } else {
             t.popover_empty
         };

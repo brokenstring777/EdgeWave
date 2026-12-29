@@ -620,3 +620,34 @@ fn ambient_clock_area_click_expands_panel_and_prefers_app_row() {
         ClickOutcome::ExpandFromAmbient
     ));
 }
+
+#[test]
+fn dragging_rail_with_diagonal_exit_lock_preserves_active_slot() {
+    let mut app = make_app_state();
+    let alpha = app.snapshot.favorites[0].clone();
+    let mut beta = alpha.clone();
+    beta.id = "app2".to_string();
+    beta.name = "Beta".to_string();
+    beta.letter = "B".to_string();
+    app.snapshot.groups.insert("A".to_string(), vec![alpha]);
+    app.snapshot.groups.insert("B".to_string(), vec![beta]);
+    app.on_snapshot(app.snapshot.clone());
+    app.on_show();
+
+    let rx = app.layout.rail_rect.x + 10.0;
+    let y_a = app.layout.rail_slot_centers[1];
+    let y_b = app.layout.rail_slot_centers[2];
+    assert!(app.on_pointer_down(rx, y_a));
+    // 先按住拖到 A 槽位（垂直拖动，正常切换 active_slot = 1）
+    let _ = app.on_pointer_move(rx, y_a, 1000);
+    assert_eq!(app.active_slot, 1);
+
+    // 16ms 内快速斜向甩出（沿面板内侧方向触发 exit_lock_ms）
+    let exit_x = rx + 14.0 * app.side.dir();
+    let _ = app.on_pointer_move(exit_x, y_a + 2.0, 1016);
+    assert!(app.wave.is_exit_locked(1016));
+    // 锁定期内继续拖到 B 槽位纵坐标：active_slot 与 rail_tab_motion 目标不得误切换
+    let _ = app.on_pointer_move(exit_x, y_b, 1032);
+    assert_eq!(app.active_slot, 1);
+    assert_eq!(app.rail_tab_motion.position.t, 1.0);
+}

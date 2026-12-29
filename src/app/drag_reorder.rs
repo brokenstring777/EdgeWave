@@ -112,13 +112,13 @@ impl AppState {
                 self.reset_pressed_motion_for_drag();
                 let (insert_before, indicator_y_dip) = compute_insertion_slot(&rects, y);
                 self.drag = DragSession::Active(DragActive {
-                    zone: cand.zone,
+                    zone: cand.zone.clone(),
                     source_index: cand.source_index,
                     source_id: cand.source_id,
                     origin_dip: cand.origin_dip,
                     cursor_y_dip: y,
                     insert_before,
-                    indicator_y_dip,
+                    indicator_y_dip: self.clamp_indicator_y(&cand.zone, indicator_y_dip),
                     row_count: rects.len(),
                 });
                 Some((true, false))
@@ -136,7 +136,7 @@ impl AppState {
                 let (insert_before, indicator_y_dip) = compute_insertion_slot(&rects, y);
                 active.cursor_y_dip = y;
                 active.insert_before = insert_before;
-                active.indicator_y_dip = indicator_y_dip;
+                active.indicator_y_dip = self.clamp_indicator_y(&active.zone, indicator_y_dip);
                 active.row_count = rects.len();
                 self.pending_hover_folder = None;
                 self.hover = HitTarget::None;
@@ -159,7 +159,7 @@ impl AppState {
         let (insert_before, indicator_y_dip) =
             compute_insertion_slot(&rects, active.cursor_y_dip);
         active.insert_before = insert_before;
-        active.indicator_y_dip = indicator_y_dip;
+        active.indicator_y_dip = self.clamp_indicator_y(&active.zone, indicator_y_dip);
         active.row_count = rects.len();
         self.drag = DragSession::Active(active);
     }
@@ -422,6 +422,10 @@ impl AppState {
         }
     }
 
+    fn clamp_indicator_y(&self, zone: &DragZone, y: f32) -> f32 {
+        let clip = if matches!(zone, DragZone::AppGroupItems { .. }) { self.layout.popover.as_ref().map(|p| p.list_clip_rect) } else { Some(self.layout.list_clip_rect) };
+        clip.filter(|r| r.h >= 6.0).map_or(y, |r| y.clamp(r.y + 3.0, r.y + r.h - 3.0))
+    }
     fn zone_row_rects(&self, zone: &DragZone) -> Vec<(f32, f32)> {
         match zone {
             DragZone::Favorites => self

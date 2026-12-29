@@ -78,7 +78,7 @@ unsafe fn paint_sidebar(
         } else if is_hover {
             fill_rounded(t, b, nav.rect, CONTROL_RADIUS_DIP, th.nav_hover);
         }
-        let label_rect = RectF { x: nav.rect.x + 14.0, y: nav.rect.y, w: (nav.rect.w - 20.0).max(0.0), h: nav.rect.h };
+        let label_rect = RectF { x: nav.rect.x + 12.0, y: nav.rect.y, w: (nav.rect.w - 16.0).max(0.0), h: nav.rect.h };
         let fmt = if nav.active { &tx.nav_item_active } else { &tx.nav_item };
         let color = if nav.active { th.text_primary } else { th.text_secondary };
         draw_text(t, b, nav.label, fmt, label_rect, color);

@@ -361,9 +361,20 @@ pub(super) unsafe fn draw_list_area(
                 row_rect, text_rect, is_group_picker, show_running_dot, show_slot_badge,
             );
             let ranges = if highlight_active { app.highlight_ranges_for(&entry.id) } else { &[] };
+            let is_missing_member = is_group_picker && entry.target.is_empty();
+            let display_name: std::borrow::Cow<'_, str> = if is_missing_member {
+                std::borrow::Cow::Owned(format!("{}{}", entry.name, t.group_member_missing_suffix))
+            } else {
+                std::borrow::Cow::Borrowed(&entry.name)
+            };
+            let name_fg = if is_missing_member {
+                with_alpha(palette.text_secondary, alpha * 0.85)
+            } else {
+                with_alpha(palette.text_primary, alpha)
+            };
             draw_text_with_highlights(
-                ctx, sb, highlight_brush.as_ref(), &entry.name, &text.row_name, text,
-                drawn_text_rect, ranges, with_alpha(palette.text_primary, alpha),
+                ctx, sb, highlight_brush.as_ref(), &display_name, &text.row_name, text,
+                drawn_text_rect, ranges, name_fg,
                 with_alpha(palette.accent, alpha), with_alpha(palette.text_shadow, alpha),
             );
             if let Some(br) = badge_rect {

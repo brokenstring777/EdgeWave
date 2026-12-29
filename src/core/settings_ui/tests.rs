@@ -1845,3 +1845,51 @@ fn sync_from_external_config_three_way_merge_preserves_unconflicted_draft() {
     assert_eq!(session.draft.app_aliases("WeChat"), vec!["wx".to_string()]);
     assert!(session.is_dirty());
 }
+
+#[test]
+fn narrow_and_default_widths_keep_trigger_zone_and_sidebar_labels_untruncated() {
+    let session = SettingsSession::new(sample_config(), sample_external());
+    for (w, h) in [(760.0, 580.0), (640.0, 520.0)] {
+        for lang in [UiLang::ZhCn, UiLang::EnUs] {
+            let frame = build_layout(w, h, SettingsPage::TriggerQuiet, 0.0, &session, lang);
+            for (name, rect) in collect_all_rects(&frame) {
+                assert_rect_valid(rect, &format!("{w}x{h} {lang:?} {name}"));
+            }
+            for pair in frame.nav_items.windows(2) {
+                assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none());
+            }
+            if w <= 640.0 {
+                assert_eq!(frame.nav_items.len(), 3);
+                for nav in &frame.nav_items {
+                    // painter.rs uses left=12.0, right=4.0 => net width = nav.rect.w - 16.0
+                    let net_text_w = nav.rect.w - 16.0;
+                    assert!(
+                        net_text_w >= 148.0,
+                        "{w}x{h} {lang:?} nav '{}' net_text_w={net_text_w:.1} < 148.0",
+                        nav.label
+                    );
+                }
+                assert!(frame.nav_items.iter().any(|n| n.label == settings_texts(UiLang::EnUs).nav_appearance_backup || lang != UiLang::EnUs));
+            }
+            let zone_row = frame.sections[0]
+                .rows
+                .iter()
+                .find(|r| matches!(&r.kind, SettingsControlKind::SegmentedChoice { options, .. } if options.iter().any(|o| matches!(o.id, SettingsHitId::TriggerZone(_)))))
+                .expect("TriggerZone segmented row");
+            let SettingsControlKind::SegmentedChoice { options, .. } = &zone_row.kind else {
+                unreachable!();
+            };
+            assert_eq!(options.len(), 2);
+            for opt in options {
+                let need_w = super::pages::btn_width_for(opt.label);
+                assert!(
+                    opt.rect.w + 0.01 >= need_w,
+                    "{w}x{h} {lang:?} opt '{}' w={:.1} < need={need_w:.1}",
+                    opt.label,
+                    opt.rect.w
+                );
+            }
+            assert!(rect_intersect(options[0].rect, options[1].rect).is_none());
+        }
+    }
+}

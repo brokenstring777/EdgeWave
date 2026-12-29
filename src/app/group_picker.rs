@@ -139,6 +139,57 @@ impl AppState {
             )
         };
 
+        let missing_entries: Vec<AppEntry> = {
+            let mut seen = std::collections::HashSet::new();
+            member_names
+                .iter()
+                .filter_map(|member| {
+                    let trimmed = member.trim();
+                    if trimmed.is_empty() {
+                        return None;
+                    }
+                    let key = trimmed.to_ascii_lowercase();
+                    if !seen.insert(key.clone()) {
+                        return None;
+                    }
+                    let exists = self
+                        .all_apps_cache
+                        .iter()
+                        .any(|a| a.name.trim().eq_ignore_ascii_case(trimmed));
+                    if exists {
+                        return None;
+                    }
+                    let (letter, pinyin_full, pinyin_initials) =
+                        crate::core::pinyin_index::build_index(member);
+                    Some(AppEntry {
+                        id: format!("missing_member:{}", crate::core::model::fnv1a64_hex(&key)),
+                        name: member.clone(),
+                        target: String::new(),
+                        kind: crate::core::model::AppKind::File,
+                        letter,
+                        pinyin_initials,
+                        pinyin_full,
+                        aliases: Vec::new(),
+                        icon_path: None,
+                        is_favorite: false,
+                        is_custom: false,
+                    })
+                })
+                .collect()
+        };
+        if !missing_entries.is_empty() {
+            if query.trim().is_empty() {
+                items.extend(missing_entries);
+            } else {
+                items.extend(search::filter_apps_with_recency_and_options(
+                    &missing_entries,
+                    query,
+                    &self.recent_launches,
+                    &self.snapshot.custom_launch_options,
+                ));
+            }
+        }
+
         let member_rank = |name: &str| -> Option<usize> {
             let needle = name.trim();
             member_names
@@ -373,5 +424,50 @@ mod tests {
         let names: Vec<&str> = app.visible_apps().iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, vec!["微信", "哔哩哔哩", "Visual Studio Code", "Zoom"]);
         assert_eq!(app.layout.rows.len(), 4);
+    }
+
+    #[test]
+    fn group_picker_surfaces_missing_members_filters_and_removes_them() {
+        let mut cfg = AppConfig::default();
+        let gid = cfg.add_app_group("清理测试".to_string(), Some("OldGhostApp")).unwrap();
+        let mut app = AppState::new(cfg, 360.0, 800.0, UiLang::ZhCn);
+        let mut groups = std::collections::BTreeMap::new();
+        groups.insert("W".to_string(), vec![entry("wx", "微信", "wx", "weixin", "W")]);
+        app.on_snapshot(LauncherSnapshot {
+            groups,
+            folders: vec![FolderSpec {
+                id: gid.clone(), name: "清理测试".to_string(), kind: FolderKind::AppGroup,
+                path: None, app_names: vec!["OldGhostApp".to_string()], max_items: 15, sort_by: FolderSort::Modified,
+            }],
+            total_apps: 1,
+            ..LauncherSnapshot::default()
+        });
+        app.on_show();
+        app.enter_group_picker(gid.clone(), "清理测试".to_string());
+
+        let first = &app.visible_apps()[0];
+        assert_eq!(first.name, "OldGhostApp");
+        assert!(first.target.is_empty());
+        assert!(first.id.starts_with("missing_member:"));
+        assert!(app.is_app_in_active_group(&first.name));
+        assert_eq!(app.active_group_picker_info().unwrap().2, 1);
+
+        for ch in "ghost".chars() { assert!(app.on_search_char(ch)); }
+        assert_eq!(app.visible_apps().len(), 1);
+        assert_eq!(app.visible_apps()[0].name, "OldGhostApp");
+        assert!(app.clear_group_picker_filter_if_non_empty());
+
+        let row = app.layout.rows.iter().find(|r| r.id.starts_with("missing_member:")).unwrap().rect;
+        assert!(app.on_pointer_down(row.x + 12.0, row.y + 12.0));
+        match app.on_left_click(row.x + 12.0, row.y + 12.0) {
+            ClickOutcome::ToggleGroupMember(name) => assert_eq!(name, "OldGhostApp"),
+            other => panic!("expected ToggleGroupMember, got {other:?}"),
+        }
+        let added = app.config.toggle_app_in_group_by_id(&gid, "OldGhostApp").unwrap();
+        assert!(!added);
+        app.apply_group_member_toggle(&gid, "OldGhostApp", added);
+        assert_eq!(app.active_group_picker_info().unwrap().2, 0);
+        assert!(app.visible_apps().iter().all(|a| !a.id.starts_with("missing_member:")));
+        assert_eq!(app.exit_group_picker(), Some(0));
     }
 }

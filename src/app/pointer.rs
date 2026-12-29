@@ -94,12 +94,12 @@ impl AppState {
             let style = self.glass_style;
             if matches!(pressed, HitTarget::RailSlot(_)) {
                 let centers = self.layout.rail_slot_centers;
-                let _ = self.wave.on_rail_pointer(x, y, now_ms, &centers);
+                let allow_switch = self.wave.on_rail_pointer(x, y, now_ms, &centers);
                 let slot = self.layout.rail_slot_for_y(y);
-                let continuous = self.continuous_rail_slot_for_y(y);
+                let target_slot = if allow_switch { self.continuous_rail_slot_for_y(y) } else { self.active_slot as f64 };
                 self.rail_tab_motion
-                    .set_position_target(continuous, 1.0, style.reduce_motion);
-                if self.wave.slot_has_items(slot) && slot != self.active_slot {
+                    .set_position_target(target_slot, 1.0, style.reduce_motion);
+                if allow_switch && self.wave.slot_has_items(slot) && slot != self.active_slot {
                     self.active_slot = slot;
                     self.snap_main_scroll(0.0);
                     self.cancel_list_scroll_cue();

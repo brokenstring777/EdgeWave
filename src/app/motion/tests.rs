@@ -318,3 +318,38 @@ fn compact_density_aligns_wheel_steps_and_keyboard_search_scroll_visibility() {
     assert!(expected_search_target > 0.0);
     assert!((app.list_scroll.target() - expected_search_target).abs() < 0.05);
 }
+
+#[test]
+fn drag_autoscroll_velocity_handles_zones_deadband_and_bounds() {
+    let top = 100.0;
+    let bottom = 500.0;
+    assert_eq!(drag_autoscroll_velocity_dip_per_sec(105.0, top, bottom, 50.0, 0.0), 0.0);
+    assert!(drag_autoscroll_velocity_dip_per_sec(105.0, top, bottom, 50.0, 200.0) < 0.0);
+    assert_eq!(drag_autoscroll_velocity_dip_per_sec(105.0, top, bottom, 0.0, 200.0), 0.0);
+    assert_eq!(drag_autoscroll_velocity_dip_per_sec(300.0, top, bottom, 50.0, 200.0), 0.0);
+    assert!(drag_autoscroll_velocity_dip_per_sec(495.0, top, bottom, 50.0, 200.0) > 0.0);
+    assert_eq!(drag_autoscroll_velocity_dip_per_sec(495.0, top, bottom, 200.0, 200.0), 0.0);
+    assert_eq!(drag_autoscroll_velocity_dip_per_sec(100.0, 100.0, 106.0, 50.0, 200.0), 0.0);
+    assert!((drag_autoscroll_velocity_dip_per_sec(top, top, bottom, 50.0, 200.0) + DRAG_AUTOSCROLL_MAX_SPEED).abs() < 1e-3);
+    assert!((drag_autoscroll_velocity_dip_per_sec(bottom, top, bottom, 50.0, 200.0) - DRAG_AUTOSCROLL_MAX_SPEED).abs() < 1e-3);
+}
+
+#[test]
+fn long_list_drag_at_edge_autoscrolls_and_clamps_indicator_inside_clip() {
+    let mut app = make_motion_app(360.0, 520.0, 30);
+    assert!(app.layout.max_scroll > 100.0);
+    let r0 = app.layout.rows[0].rect;
+    let clip = app.layout.list_clip_rect;
+    assert!(app.on_pointer_down(r0.x + 16.0, r0.y + 12.0));
+    let _ = app.on_pointer_move(r0.x + 16.0, clip.y + clip.h + 40.0, 100);
+    assert!(app.drag.is_active());
+    let ind0 = app.drag.active().unwrap().indicator_y_dip;
+    assert!(ind0 >= clip.y + 3.0 && ind0 <= clip.y + clip.h - 3.0);
+
+    let scroll_before = app.scroll_offset;
+    assert!(app.tick_smooth_motion(0.05));
+    assert!(app.scroll_offset > scroll_before);
+    assert!(app.take_motion_render_pending());
+    let ind1 = app.drag.active().unwrap().indicator_y_dip;
+    assert!(ind1 >= clip.y + 3.0 && ind1 <= clip.y + clip.h - 3.0);
+}

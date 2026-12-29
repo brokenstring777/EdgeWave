@@ -30,7 +30,7 @@ pub(super) fn build_nav_items(
     active: SettingsPage,
     t: &SettingsTexts,
 ) -> Vec<NavItemLayout> {
-    let pad = 12.0;
+    let pad = 10.0;
     let item_h = 38.0;
     let gap = 6.0;
     let w = (sidebar.w - pad * 2.0).max(0.0);
@@ -263,10 +263,12 @@ impl SectionBuilder {
     pub(super) fn segmented(mut self, label: &'static str, desc: Option<&'static str>, note: Option<String>, items: &[(SettingsHitId, &'static str)], selected_index: Option<usize>) -> Self {
         let (ix, iw) = self.inner();
         let count = items.len().max(1);
-        let inline = count == 2 && iw >= 460.0;
         let gap = 6.0;
+        let max_opt_w = items.iter().map(|(_, lbl)| btn_width_for(lbl)).fold(0.0_f32, f32::max);
+        let need_seg_w = max_opt_w * 2.0 + gap;
+        let inline = count == 2 && iw >= 460.0 && (iw - need_seg_w - 14.0 >= 170.0);
         let (h, options) = if inline {
-            let seg_w = 216.0_f32.min(iw * 0.5);
+            let seg_w = need_seg_w.max(216.0);
             let text_w = (iw - seg_w - 14.0).max(40.0);
             let rh = text_block_h(label, desc, note.as_deref(), text_w).max(52.0);
             let oy = self.row_y + (rh - 30.0) * 0.5;
@@ -409,7 +411,7 @@ impl SectionBuilder {
     }
 }
 
-fn btn_width_for(label: &str) -> f32 {
+pub(super) fn btn_width_for(label: &str) -> f32 {
     let text_w: f32 = label.chars().map(|c| if c.is_ascii() { 7.0 } else { 13.0 }).sum();
     (text_w + 20.0).clamp(46.0, 180.0)
 }
