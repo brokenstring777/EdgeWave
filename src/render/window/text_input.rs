@@ -159,6 +159,7 @@ impl WindowHost {
 
     /// 切换弹出层原地快筛（含交互焦点进出与重绘调度），供鼠标点击与键盘激活共用。
     pub(super) fn toggle_popover_filter(&mut self) {
+        self.pending_high_surrogate = None;
         if self.app.is_popover_filter_active() {
             if self.app.exit_popover_filter() {
                 if self.app.open_folder_id.is_some() && !self.app.popover_anim.is_closing() {
@@ -178,6 +179,7 @@ impl WindowHost {
 
     /// 清除弹出层快筛词或退出快筛态（弹出层仍展开时保留窗口键盘焦点，避免把焦点弹回后台窗口）。
     pub(super) fn clear_or_close_popover_filter(&mut self) {
+        self.pending_high_surrogate = None;
         if self.app.clear_popover_filter_or_exit() {
             self.sync_ime_anchor();
         } else if self.app.open_folder_id.is_some() && !self.app.popover_anim.is_closing() {
@@ -238,6 +240,7 @@ impl WindowHost {
 
     /// 点击顶部胶囊输入区或弹出层快筛条：恢复键盘焦点并按 DirectWrite 命中结果精准落光标。
     pub(super) fn handle_top_bar_click(&mut self, click_x_dip: f32) {
+        self.pending_high_surrogate = None;
         if self.activatable_mode {
             // SAFETY: 仅恢复键盘与 IME 焦点到当前输入框，不清空草稿。
             unsafe {
@@ -250,6 +253,9 @@ impl WindowHost {
         let Some((bar, in_left, in_w)) = self.active_editor_bar_bounds() else {
             return;
         };
+        if self.ime_composing() {
+            return;
+        }
         let byte_idx = {
             let (Some(ed), Some(tc)) = (self.app.active_editor(), self.text.as_ref()) else {
                 return;
@@ -370,6 +376,9 @@ impl WindowHost {
             }
         }
 
+        if handled {
+            self.pending_high_surrogate = None;
+        }
         if content_changed {
             if self.app.is_popover_filter_active() {
                 self.app.refresh_popover_filter();

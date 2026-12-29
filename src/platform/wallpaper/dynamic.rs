@@ -178,6 +178,18 @@ unsafe fn find_render_child_under(parent: HWND) -> Option<HWND> {
     None
 }
 
+const MAX_DYNAMIC_CAPTURE_W: i32 = 7680;
+const MAX_DYNAMIC_CAPTURE_H: i32 = 4320;
+const MAX_DYNAMIC_CAPTURE_PIXELS: i64 = 7680 * 2160;
+
+/// 按宽高上限与总像素预算钳制动态壁纸抓帧尺寸，保持临时位图内存有界。
+pub(super) fn clamp_dynamic_capture_size(raw_w: i32, raw_h: i32) -> (i32, i32) {
+    let w = raw_w.clamp(1, MAX_DYNAMIC_CAPTURE_W);
+    let max_h = (MAX_DYNAMIC_CAPTURE_PIXELS / i64::from(w))
+        .clamp(1, i64::from(MAX_DYNAMIC_CAPTURE_H)) as i32;
+    (w, raw_h.clamp(1, max_h))
+}
+
 /// 一次有界 `PrintWindow` 捕获到的动态壁纸宿主流缩略帧及其物理桌面边界矩形。
 pub(super) struct CapturedDynamicFrame {
     pub(super) rect: (i32, i32, i32, i32),
@@ -203,8 +215,7 @@ pub(super) fn capture_window_frame_bgra(
             return None;
         }
         // 支持双 4K / 异形拼接宽虚拟桌面，同时保持临时抓帧内存有界并在作用域结束立刻释放。
-        let src_w = (rc.right - rc.left).clamp(1, 7680);
-        let src_h = (rc.bottom - rc.top).clamp(1, 2160);
+        let (src_w, src_h) = clamp_dynamic_capture_size(rc.right - rc.left, rc.bottom - rc.top);
 
         let screen_dc = ScreenDcGuard(GetDC(None));
         if screen_dc.0.is_invalid() {

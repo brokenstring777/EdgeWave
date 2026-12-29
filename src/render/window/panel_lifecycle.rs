@@ -190,6 +190,7 @@ impl WindowHost {
     }
 
     pub(super) fn enter_interactive_focus(&mut self) {
+        self.pending_high_surrogate = None;
         self.remember_foreground_window();
         self.set_window_activatable(true);
         self.watcher.set_pause_leave_timer(true);
@@ -202,6 +203,7 @@ impl WindowHost {
     }
 
     pub(super) fn exit_interactive_focus(&mut self, restore_focus: bool) {
+        self.pending_high_surrogate = None;
         // 先恢复无焦点标志与防收起状态，避免 SetForegroundWindow 触发的 WM_ACTIVATE 重入误判隐藏。
         self.set_window_activatable(false);
         self.watcher

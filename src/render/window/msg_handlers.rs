@@ -5,8 +5,8 @@ mod system;
 use super::host_lifecycle::{
     host_slot_ptr, try_borrow_host, HostSlot, DEFERRED_DISPLAY_CHANGE, DEFERRED_POWER_RESUME,
     DEFERRED_POWER_STATUS, DEFERRED_POWER_SUSPEND, DEFERRED_REPAINT, DEFERRED_SESSION_LOCK,
-    DEFERRED_SESSION_UNLOCK, DEFERRED_SETTING_CHANGE, DEFERRED_WAKE, DEFERRED_WALLPAPER_CHANGE,
-    DEFERRED_WORKAREA_CHANGE,
+    DEFERRED_SESSION_UNLOCK, DEFERRED_SETTING_CHANGE, DEFERRED_TASKBAR_CREATED, DEFERRED_WAKE,
+    DEFERRED_WALLPAPER_CHANGE, DEFERRED_WORKAREA_CHANGE,
 };
 use super::{
     WindowHost, HOTKEY_ID_SEARCH, TIMER_LIVE_BACKDROP, TIMER_SMOKE_EXIT, TIMER_WALLPAPER_POLL,
@@ -39,6 +39,7 @@ unsafe fn handle_reentrant_message(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let taskbar_created = super::host_lifecycle::taskbar_created_msg();
     match msg {
         WM_APP_WAKE => {
             (*slot).mark_deferred(DEFERRED_WAKE);
@@ -136,6 +137,10 @@ unsafe fn handle_reentrant_message(
         | WM_IME_STARTCOMPOSITION
         | WM_IME_COMPOSITION
         | WM_IME_ENDCOMPOSITION => DefWindowProcW(hwnd, msg, wparam, lparam),
+        _ if taskbar_created != 0 && msg == taskbar_created => {
+            (*slot).mark_deferred(DEFERRED_TASKBAR_CREATED);
+            LRESULT(0)
+        }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
@@ -146,6 +151,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let taskbar_created = super::host_lifecycle::taskbar_created_msg();
     match msg {
         WM_ERASEBKGND => return LRESULT(1),
         WM_DESTROY => {
@@ -239,6 +245,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
             let state = (wparam.0 & 0xFFFF) as u32;
             if state == WA_INACTIVE {
                 if let Some(mut host) = try_borrow_host(hwnd) {
+                    host.pending_high_surrogate = None;
                     if host.activatable_mode
                         && host.app.is_expanded
                         && !host.watcher.is_pause_auto_hide()
@@ -335,6 +342,13 @@ pub(super) unsafe extern "system" fn wnd_proc(
         WM_TIMER => system::handle_timer(hwnd, slot, wparam),
         WM_CLOSE => {
             let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        _ if taskbar_created != 0 && msg == taskbar_created => {
+            if let Some(mut host) = try_borrow_host(hwnd) {
+                let ui_lang = host.app.ui_lang;
+                let _ = host.tray.re_register(ui_lang);
+            }
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),

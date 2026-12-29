@@ -94,12 +94,15 @@ pub(in crate::render::window::msg_handlers) enum KeydownVerdict {
 pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
         if host.pending_hide.is_some() {
+            host.pending_high_surrogate = None;
             return LRESULT(0);
         }
         if host.app.context_menu.is_some() {
+            host.pending_high_surrogate = None;
             return LRESULT(0);
         }
         if host.app.is_recording_hotkey() || host.take_suppress_shortcut_help_char() {
+            host.pending_high_surrogate = None;
             return LRESULT(0);
         }
         if msg == WM_CHAR
@@ -159,6 +162,7 @@ pub(super) unsafe fn handle_char(hwnd: HWND, msg: u32, wparam: WPARAM) -> LRESUL
             }
             return LRESULT(0);
         }
+        host.pending_high_surrogate = None;
     }
     LRESULT(0)
 }

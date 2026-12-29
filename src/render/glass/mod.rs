@@ -12,4 +12,5 @@ mod shaders;
 #[cfg(test)]
 mod tests;
 
+pub use capture::clamp_capture_size_px;
 pub use pipeline::{GlassLensDraw, QyinGlassRenderer};

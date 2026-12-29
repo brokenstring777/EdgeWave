@@ -172,6 +172,7 @@ impl WindowHost {
 
     pub(super) fn backdrop_matches_current_signature(&self) -> bool {
         let (sx, sy, sw, sh, dpi, anchor_right) = self.backdrop_strip_params();
+        let (sw, sh) = crate::render::glass_renderer::clamp_capture_size_px(sw, sh);
         let sig = (sx, sy, sw, sh, dpi.max(96.0).round() as u32, anchor_right);
         self.glass
             .as_ref()

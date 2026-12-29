@@ -23,6 +23,10 @@ use windows::Win32::Graphics::Gdi::{
     HGDIOBJ, SRCCOPY,
 };
 
+pub const MAX_BACKDROP_CAPTURE_W_PX: u32 = 2048;
+pub const MAX_BACKDROP_CAPTURE_H_PX: u32 = 4320;
+pub fn clamp_capture_size_px(w: u32, h: u32) -> (u32, u32) { (w.clamp(1, MAX_BACKDROP_CAPTURE_W_PX), h.clamp(1, MAX_BACKDROP_CAPTURE_H_PX)) }
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct BackdropGeometry {
     pub(super) screen_x_px: i32,
@@ -181,8 +185,7 @@ impl QyinGlassRenderer {
         want_thumb_64x36: bool,
         crossfade: bool,
     ) -> (bool, Option<Vec<u8>>) {
-        let w = width_px.clamp(1, 2048);
-        let h = height_px.clamp(1, 2560);
+        let (w, h) = clamp_capture_size_px(width_px, height_px);
         let byte_len = (w as usize) * (h as usize) * 4;
 
         // SAFETY: 声明顺序保证先析构 DibSectionGuard（恢复旧对象+删 DIB），再删 MemDcGuard，最后 ReleaseDC。

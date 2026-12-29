@@ -5,4 +5,4 @@
  */
 
 // 原路径对外 API 兼容门面；实现位于 `render::glass` 子模块。
-pub use crate::render::glass::{GlassLensDraw, QyinGlassRenderer};
+pub use crate::render::glass::{clamp_capture_size_px, GlassLensDraw, QyinGlassRenderer};

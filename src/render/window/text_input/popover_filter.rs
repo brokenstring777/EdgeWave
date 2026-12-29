@@ -119,6 +119,7 @@ impl WindowHost {
 
     /// 处理 `WM_IME_ENDCOMPOSITION`：安全清空未提交预编辑文本。
     pub(in crate::render::window) fn handle_ime_end_composition(&mut self) {
+        self.pending_high_surrogate = None;
         if let Some(ed) = self.app.active_editor_mut() {
             if ed.clear_ime_preedit() {
                 self.dirty = true;

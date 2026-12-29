@@ -1,10 +1,20 @@
 use super::bounded::{run_bounded_with_cancel, BoundedOutcome};
 use super::compute_wallpaper_fingerprint_from_paths;
+use super::dynamic::clamp_dynamic_capture_size;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[test]
+fn clamp_dynamic_capture_size_preserves_portrait_and_dual_4k_within_pixel_budget() {
+    assert_eq!(clamp_dynamic_capture_size(2160, 3840), (2160, 3840));
+    assert_eq!(clamp_dynamic_capture_size(7680, 2160), (7680, 2160));
+    assert_eq!(clamp_dynamic_capture_size(3840, 4320), (3840, 4320));
+    assert_eq!(clamp_dynamic_capture_size(7680, 4320), (7680, 2160));
+    assert_eq!(clamp_dynamic_capture_size(0, 0), (1, 1));
+}
 
 #[test]
 fn bounded_capture_completes_fast_and_resets_gate() {

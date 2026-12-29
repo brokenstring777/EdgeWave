@@ -127,6 +127,47 @@ fn host_slot_tracks_setting_change_subtypes_independently_and_combined() {
 }
 
 #[test]
+fn host_slot_tracks_taskbar_created_flag_without_overlap() {
+    use super::host_lifecycle::{
+        DEFERRED_DISPLAY_CHANGE, DEFERRED_POWER_STATUS, DEFERRED_REPAINT,
+        DEFERRED_SETTING_CHANGE, DEFERRED_TASKBAR_CREATED, DEFERRED_WAKE,
+        DEFERRED_WALLPAPER_CHANGE, DEFERRED_WORKAREA_CHANGE,
+    };
+
+    let existing = [
+        DEFERRED_WAKE,
+        DEFERRED_DISPLAY_CHANGE,
+        DEFERRED_SETTING_CHANGE,
+        DEFERRED_REPAINT,
+        DEFERRED_POWER_STATUS,
+        DEFERRED_WORKAREA_CHANGE,
+        DEFERRED_WALLPAPER_CHANGE,
+    ];
+    for flag in existing {
+        assert_eq!(
+            DEFERRED_TASKBAR_CREATED & flag,
+            0,
+            "bit 11 不得与既有延后位标志重叠"
+        );
+    }
+    assert_eq!(DEFERRED_TASKBAR_CREATED, 1 << 11);
+
+    let slot = HostSlot::new(0u32);
+    // 独立置位与一次性清零
+    slot.mark_deferred(DEFERRED_TASKBAR_CREATED);
+    assert_eq!(slot.take_deferred(), DEFERRED_TASKBAR_CREATED);
+    assert_eq!(slot.take_deferred(), 0);
+
+    // 与既有标志组合置位与清零
+    slot.mark_deferred(DEFERRED_TASKBAR_CREATED | DEFERRED_WAKE | DEFERRED_WALLPAPER_CHANGE);
+    assert_eq!(
+        slot.take_deferred(),
+        DEFERRED_TASKBAR_CREATED | DEFERRED_WAKE | DEFERRED_WALLPAPER_CHANGE
+    );
+    assert_eq!(slot.take_deferred(), 0);
+}
+
+#[test]
 fn get_message_return_code_is_classified_explicitly() {
     assert_eq!(classify_get_message_result(0), GetMessageOutcome::Quit);
     assert_eq!(classify_get_message_result(-1), GetMessageOutcome::Error);

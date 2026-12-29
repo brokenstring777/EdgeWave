@@ -15,6 +15,7 @@ use std::cell::{Cell, UnsafeCell};
 use std::mem::size_of;
 use std::ops::{Deref, DerefMut};
 use std::ptr::null_mut;
+use std::sync::OnceLock;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GetLastError, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{InvalidateRect, HBRUSH};
@@ -24,7 +25,8 @@ use windows::Win32::UI::Shell::DragAcceptFiles;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
     GetSystemMetrics, GetWindowLongPtrW, IsWindow, LoadCursorW, LoadImageW, PostMessageW,
-    RegisterClassExW, SetTimer, SetWindowLongPtrW, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
+    RegisterClassExW, RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, TranslateMessage,
+    CS_HREDRAW, CS_VREDRAW,
     GWLP_USERDATA, HICON, IDC_ARROW, IMAGE_ICON, LR_DEFAULTCOLOR, LR_SHARED, MSG, SM_CXICON,
     SM_CXSMICON, SM_CYICON, SM_CYSMICON, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WM_DISPLAYCHANGE,
     WM_SETTINGCHANGE, WNDCLASSEXW,
@@ -192,12 +194,22 @@ pub(super) const DEFERRED_REPAINT: u16 = 1 << 3;
 pub(super) const DEFERRED_POWER_STATUS: u16 = 1 << 4;
 pub(super) const DEFERRED_WORKAREA_CHANGE: u16 = 1 << 9;
 pub(super) const DEFERRED_WALLPAPER_CHANGE: u16 = 1 << 10;
+pub(super) const DEFERRED_TASKBAR_CREATED: u16 = 1 << 11;
 pub(super) const DEFERRED_POWER_NONE: u8 = 0;
 pub(super) const DEFERRED_POWER_SUSPEND: u8 = 1;
 pub(super) const DEFERRED_POWER_RESUME: u8 = 2;
 pub(super) const DEFERRED_SESSION_NONE: u8 = 0;
 pub(super) const DEFERRED_SESSION_LOCK: u8 = 1;
 pub(super) const DEFERRED_SESSION_UNLOCK: u8 = 2;
+
+/// 缓存 `RegisterWindowMessageW("TaskbarCreated")` 的进程唯一消息号；0 表示注册失败。
+pub(super) fn taskbar_created_msg() -> u32 {
+    static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
+    *TASKBAR_CREATED.get_or_init(|| {
+        // SAFETY: 仅注册系统广播消息名，不触碰窗口或全局状态。
+        unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GetMessageOutcome {
@@ -357,6 +369,12 @@ unsafe fn flush_deferred_messages(
 ) {
     if (pending & DEFERRED_WAKE) != 0 {
         let _ = PostMessageW(hwnd, WM_APP_WAKE, WPARAM(0), LPARAM(0));
+    }
+    if (pending & DEFERRED_TASKBAR_CREATED) != 0 {
+        let tc = taskbar_created_msg();
+        if tc != 0 {
+            let _ = PostMessageW(hwnd, tc, WPARAM(0), LPARAM(0));
+        }
     }
     if (pending & DEFERRED_DISPLAY_CHANGE) != 0 {
         let _ = PostMessageW(hwnd, WM_DISPLAYCHANGE, WPARAM(0), LPARAM(0));

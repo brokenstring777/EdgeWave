@@ -1,5 +1,6 @@
 use super::capture::{
-    can_crossfade_backdrop, downsample_bgra_64x36, release_prev_if_settled, BackdropGeometry,
+    can_crossfade_backdrop, clamp_capture_size_px, downsample_bgra_64x36, release_prev_if_settled,
+    BackdropGeometry,
 };
 use super::d3d_helpers::{compile_hlsl, create_tex2d};
 use super::pipeline::{BackdropCrossfadeClock, GlassCB, QyinGlassRenderer, CROSSFADE_DONE_EPS};
@@ -63,6 +64,13 @@ fn downsample_bgra_64x36_samples_quadrants_and_rejects_invalid_input() {
     assert_eq!(&thumb[bl..bl + 4], &[70, 80, 90, 255]);
     let br = (35 * 64 + 63) * 4;
     assert_eq!(&thumb[br..br + 4], &[100, 110, 120, 255]);
+}
+
+#[test]
+fn clamp_capture_size_px_keeps_portrait_4k_and_bounds_extremes() {
+    assert_eq!(clamp_capture_size_px(1240, 3840), (1240, 3840));
+    assert_eq!(clamp_capture_size_px(4096, 6000), (2048, 4320));
+    assert_eq!(clamp_capture_size_px(0, 0), (1, 1));
 }
 
 #[test]

@@ -111,6 +111,7 @@ pub enum TrayAction {
 /// 纯 Win32 系统托盘图标封装，析构时可靠执行 `NIM_DELETE` 与 `DestroyIcon`。
 pub struct TrayIcon {
     hwnd: HWND,
+    callback_msg: u32,
     custom_icon: Option<HICON>,
     added: bool,
 }
@@ -122,28 +123,53 @@ impl TrayIcon {
             // SAFETY: 回退加载系统默认应用图标。
             unsafe { LoadIconW(None, IDI_APPLICATION).unwrap_or_default() }
         });
-
-        let mut nid = NOTIFYICONDATAW {
-            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: hwnd,
-            uID: TRAY_UID,
-            uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
-            uCallbackMessage: callback_msg,
-            hIcon: hicon,
-            ..Default::default()
-        };
-        write_wide_buf(&mut nid.szTip, i18n::texts(ui_lang).tray_tooltip);
-
-        // SAFETY: 注册系统托盘图标至当前主窗口。
-        let added = unsafe { Shell_NotifyIconW(NIM_ADD, &nid).as_bool() };
+        let added = register_notify_icon(hwnd, callback_msg, hicon, ui_lang);
         if !added {
             logger::warn("Shell_NotifyIconW(NIM_ADD) 注册托盘图标失败");
         }
         Self {
             hwnd,
+            callback_msg,
             custom_icon,
             added,
         }
+    }
+
+    /// Explorer 重启（TaskbarCreated）后重建托盘图标：先 NIM_ADD，失败再回退 NIM_MODIFY。
+    pub fn re_register(&mut self, ui_lang: UiLang) -> bool {
+        let new_icon = icon::load_embedded_tray_icon().or_else(icon::create_wave_tray_icon);
+        let mut replaced_old = None;
+        let hicon = match new_icon {
+            Some(new_icon) => {
+                replaced_old = self.custom_icon.replace(new_icon);
+                new_icon
+            }
+            None => self.custom_icon.unwrap_or_else(|| {
+                // SAFETY: 回退加载系统默认应用图标。
+                unsafe { LoadIconW(None, IDI_APPLICATION).unwrap_or_default() }
+            }),
+        };
+        let added = register_notify_icon(self.hwnd, self.callback_msg, hicon, ui_lang);
+        let modified = if added {
+            false
+        } else {
+            let nid = notify_icon_data(self.hwnd, self.callback_msg, hicon, ui_lang);
+            // SAFETY: 旧图标仍在时以相同的 NIF_MESSAGE | NIF_ICON | NIF_TIP 更新绑定。
+            unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid).as_bool() }
+        };
+        if let Some(old) = replaced_old {
+            // SAFETY: Shell_NotifyIconW 调用完成后再释放被替换下来的旧 HICON。
+            unsafe {
+                let _ = DestroyIcon(old);
+            }
+        }
+        self.added = added || modified;
+        if self.added {
+            logger::info("TaskbarCreated 后已自动重建系统托盘图标");
+        } else {
+            logger::warn("TaskbarCreated 后重建系统托盘图标失败");
+        }
+        self.added
     }
 
     pub fn update_tooltip(&self, ui_lang: UiLang) {
@@ -188,6 +214,26 @@ impl Drop for TrayIcon {
             }
         }
     }
+}
+
+fn notify_icon_data(hwnd: HWND, callback_msg: u32, hicon: HICON, ui_lang: UiLang) -> NOTIFYICONDATAW {
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: TRAY_UID,
+        uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+        uCallbackMessage: callback_msg,
+        hIcon: hicon,
+        ..Default::default()
+    };
+    write_wide_buf(&mut nid.szTip, i18n::texts(ui_lang).tray_tooltip);
+    nid
+}
+
+fn register_notify_icon(hwnd: HWND, callback_msg: u32, hicon: HICON, ui_lang: UiLang) -> bool {
+    let nid = notify_icon_data(hwnd, callback_msg, hicon, ui_lang);
+    // SAFETY: 注册系统托盘图标至当前主窗口。
+    unsafe { Shell_NotifyIconW(NIM_ADD, &nid).as_bool() }
 }
 
 fn write_wide_buf(dst: &mut [u16], text: &str) {
