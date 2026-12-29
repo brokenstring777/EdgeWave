@@ -4,6 +4,24 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.6.2] - 2026-12-29
+
+### 修复 Fixed
+
+- **第 1 批（23a231f）窗口、拖拽与配置保存稳健性**：修复 `WM_LBUTTONUP` 提前 `ReleaseCapture` 击穿拖拽重排（P0）；GPU 熔断 / 卸载后隐藏主窗与 `ScrimOverlay` 并守卫 `ShowWindow`；`HostSlot` 拆分 `DEFERRED_WORKAREA_CHANGE` / `DEFERRED_WALLPAPER_CHANGE` 保留 `wparam`；`pending_hide` 停帧兜底与可取消退场保留交互焦点；便携模式（`portable.flag`）双层拦截自启同步 / 修改；`save_config_noted` 等失败传播与双语告警；录键冲突撤定时器、壁纸轮询节能早退与托盘省电去重。
+- **第 2 批（d42d0d8）设置窗草稿、跨屏与异步代数**：新增设置窗纯视觉预览（`build_visual_preview_config`）与三方字段级草稿合并（外部写入不清空未保存草稿、欣赏态原地预览、子动作结束回焦）；跨屏底图强制重抓与混合 DPI `WM_DPICHANGED` 签名去重；钉住态切窗退出交互焦点；工作区齐发区分同权限未确认前台锁防重复拉起；`ScanApps` generation 与 `SampleWallpaper` `request_id` 异步代数；`event_pump` / `watcher_loop` 二次守门；热重载退出裸下标编辑器；`SelfConfigSaveGuard` 防 TOCTOU；`pending_hide` 拦按键；延后电源 / 会话收敛最终态；`EdgeWatcherHandle` 1.5 s 有界退出与 `desktop_watcher` 2 s 防抖上限。
+- **第 3A 批（a5c6dd5）数据与全屏过滤**：白名单 URI 保留大小写去重与定位；带外层双引号本地路径全链路 `strip_outer_quotes`；`overrides.display_name` 与 `favorites.apps` 对称（`toggle_favorite_matching`）与重命名迁移引用 / 清理自动命名孤儿收藏；磁盘图标缓存键归一化 + PNG 头校验自愈 + pid/seq 防撞名临时文件 + 弹出层位图保留；多 Profile `recent_launches` 哈希隔离；UWP 自定义项清空 `args` / `working_dir` / `admin` 与 `supports_run_as_admin` 对齐可执行 / 脚本扩展名；拖放隐藏去重收窄至桌面目录；KnownFolder 体检对齐与目录型自定义项兼容；0 字节 `config.toml` 允许事务导入；`config_version` 上限护栏与 `sync_all` 错误传播；托盘豁免 URI；`ApplicationFrameHost` 穿透 `CoreWindow` 与 Z 序黑名单 / `quns_fullscreen` 对齐；`GW_OWNER` 过滤及半成品 GPU 清理。
+- **第 3B 批（98aed36）虚拟分组、波浪锁与窄宽布局**：虚拟分组失效成员显式占位展示与一键清理（及全失效分组提示）；`WavePhysics` 160 ms 斜向锁时间窗（拆出 `wave_physics/tests.rs` 并转纯 LF）与按住拖轨尊重 `exit_lock_ms`；长列表 / 弹出层拖拽边缘自动滚动与指示线视口夹紧；设置窗 640/760 DIP 二选分段动态并排 / 双层与紧凑侧栏扩至 184 DIP 防英文截断。
+- **第 4A 批（7ad5473）托盘重建、竖屏 4K 与输入边界**：监听并延后处理 `TaskbarCreated` 支持 Explorer 重启后自动重建托盘图标（P0，`NIM_ADD` 失败回退 `NIM_MODIFY` + 安全替换 `HICON`）；折射抓屏高度上限放开至 4320 px 并对齐签名校验；动态壁纸按 7680×2160 总像素预算动态限高兼容竖屏 4K 与双 4K 纵向；`pending_high_surrogate` 失焦 / 切模式 / 早退清零；IME preedit 组合期间跳过点击重定位光标。
+- **第 4B 批（4f5010a）菜单、焦点、极矮屏与日志脱敏**：虚拟分组弹出层 URI/UWP 隐藏文件系统菜单项与快操拦截 `RevealInExplorer` / `CopyFile`；`is_favorite_matching` 反查收藏防重复追加自定义项；修复 `on_keyboard_tab` 空主列表死锁与 home/end 弹出层守卫；引导态与右键菜单 / 普通导航键互斥；`launch_targets_match` URI 大小写敏感；设置页非法外部 URI 显示警告徽标；极矮屏列表避让图标 / 任务栏夹紧字母轨 / 极矮弹出层隐藏底栏与裁剪保护；`logger` 脱敏用户根目录与盘符相对路径；设置窗 `WM_MOUSELEAVE` / `WM_KILLFOCUS` 对称清理 `pressed_id` 与 `dragging_scrollbar`。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.6.1` 升至 `1.6.2`，直接依赖维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动。
+- 权威 CI MSVC 产物校验和、包体积与 R3 隔离性能实测留待 `v1.6.2` Release Build CI 完成后于 R4 回填；本阶段不写入任何本机 GNU 构建体积、哈希或内存数字。
+
+**English summary**: v1.6.2 is a pure bug-fix and robustness hardening release spanning six batches of commits (`23a231f..4f5010a`) with zero new features and zero new dependencies: it closes drag-reorder capture races and GPU circuit-breaker hiding gaps, adds `TaskbarCreated` tray-icon rebuilding, hardens settings drafts (three-way merge and pure visual preview), cross-monitor/high-DPI and portrait 4K capture, URI/icon-cache/KnownFolder validation, focus/keyboard mutual exclusion, extremely short/narrow layouts, and log path redaction. Version bumped from `1.6.1` to `1.6.2` while the 5 direct dependencies and their features remain unchanged; authoritative CI MSVC checksums, package sizes, and isolated R3 measurements are deferred to R4 after the v1.6.2 Release Build CI completes.
+
 ## [v1.6.1] - 2026-12-29
 
 ### 新增 Added

@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.6.1"
+version = "1.6.2"
 edition = "2021"
 
 [dependencies]
@@ -171,6 +171,7 @@ edgewave/
     │   ├── theme_luminance/per_monitor_tests.rs # M21：多屏取色纯逻辑单测
     │   ├── toast.rs                 # C2：轻量 Toast 状态机（FadeIn/Holding/FadeOut）与定位
     │   ├── wave_physics.rs          # 高斯波浪状态机、帧率无关指数阻尼、斜向移出安全通道锁
+    │   ├── wave_physics/tests.rs   # v1.6.2：波浪物理斜向锁定、阻尼与拖轨时间窗纯逻辑单测
     │   ├── workspace_launch.rs      # M8：120ms 错峰场景工作区齐发状态机（上限 12 项）
     │   ├── layout.rs                # 纯数学布局计算（左右镜像、垂直锚定、命中测试、弹出层滚动视口）
     │   ├── layout/insets.rs         # M7/M14：安全区工作区避让与空态布局（已适配 Cozy/Compact 动态行高）
@@ -332,6 +333,16 @@ edgewave/
 - **焦点与快筛 / 搜索弹出层状态机闭环（8aa581c、6fb5c68）**：钉住面板 `WA_INACTIVE` 失焦后重新点击顶栏输入框恢复键盘与中文 IME（失焦同时退出热键录制态），搜索态 `Ctrl+C` 不被快操吞掉，自定义链接编辑框接入 `?` 速查守卫与顶部确认按钮；搜索态打开弹出层后的键盘 / 快操 / `Shift+F10` 路由保持连续，弹出层快筛退出 / 钻取不抢回后台前台焦点，编辑器快捷键不误吞 `Alt` / `Win` 修饰键，热键录制入口受门禁保护；`panel_pinned` 与 watcher 跨屏 / 热键展开状态同步，热重载保留防收起保护，显示 / DPI / 工作区变化后右键菜单悬空即关闭。
 - **分档对比度与目录错误态 / 父路径面包屑（6fb5c68）**：`AmbientClockArea` 命中区与轻悬停微底支持纯时钟欣赏态点击展开，锁屏解锁 / 睡眠唤醒后仅通过 watcher 重置桌面露出检查标记自然恢复，严守 M23 解锁不抢跑重建 GPU 红线；`minimal` 静态行补纯 D2D 极轻衬底（零抓屏、零 `D3DCompile`），`crystal` / `balanced` HLSL 与深色中性壁纸 OKLCH 强调色调整可读性，全局 DirectWrite 启用 `CreateEllipsisTrimmingSign` 省略号截断，设置窗 640 DIP 窄宽 5 按钮自定义快捷方式行自动双层布局零重叠；`core/folder_reader.rs::FolderReadError`（`NotFound` / `PermissionDenied` / `IoError`）区分不可访问目录与空目录，底部微条未悬停条目时回退显示子目录父级面包屑，重命名根目录同步刷新导航栈根名。
 - **设置窗纯软件双缓冲与防重入契约（6fb5c68）**：`render/settings_window/surface.rs` 从 `ID2D1HwndRenderTarget` 切换为纯软件 `ID2D1DCRenderTarget` + RAII `DibBackBuffer`（32bpp `DIBSection` 离屏双缓冲），零 D3D11 / 显存 / 抓屏，GDI / COM 零泄漏，根治 Win11 Build 26300 / 双显卡客户区全白；`render/settings_window/wnd_proc.rs` 在转发 `DefWindowProcW` 前先释放 `SettingsSlot` 借用锁，修复 `WM_WINDOWPOSCHANGED` 同步派发 `WM_SIZE` 被吞导致缩放未重排的问题。
+
+### 2.8 v1.6.2 纯 Bug 修复与稳健性加固契约
+
+- **第 1 批（23a231f）窗口 / 拖拽 / 配置稳健性**：拖拽重排不再被 `WM_LBUTTONUP` 提前 `ReleaseCapture` 击穿；GPU 熔断或卸载后隐藏主窗与 `ScrimOverlay` 并守卫 `ShowWindow`；`HostSlot` 以独立的 `DEFERRED_WORKAREA_CHANGE` / `DEFERRED_WALLPAPER_CHANGE` 保留 `wparam`；`pending_hide` 停帧兜底与可取消退场保留交互焦点；便携模式 `portable.flag` 双层拦截自启同步 / 修改；`save_config_noted` 等失败传播与双语告警；录键冲突撤定时器、壁纸轮询节能早退与托盘省电去重。
+- **第 2 批（d42d0d8）草稿合并 / 跨屏 / 异步代数**：设置窗以 `build_visual_preview_config` 提供纯视觉预览并做三方字段级草稿合并，外部写入不清空未保存草稿、欣赏态原地预览、子动作结束回焦；跨屏底图强制重抓与混合 DPI `WM_DPICHANGED` 签名去重；钉住态切窗退出交互焦点；工作区齐发区分同权限未确认前台锁；`ScanApps` generation 与 `SampleWallpaper` `request_id` 异步代数及 `event_pump` / `watcher_loop` 二次守门；热重载退出裸下标编辑器、`SelfConfigSaveGuard` 防 TOCTOU、`pending_hide` 拦按键、延后电源 / 会话收敛最终态、`EdgeWatcherHandle` 1.5 s 有界退出与 `desktop_watcher` 2 s 防抖上限。
+- **第 3A 批（a5c6dd5）数据与全屏过滤契约**：白名单 URI 保留大小写去重定位，本地路径全链路 `strip_outer_quotes`；`overrides.display_name` 与 `favorites.apps` 通过 `toggle_favorite_matching` 对称并随重命名迁移 / 清理孤儿收藏；图标缓存键归一化、PNG 头校验自愈、pid/seq 临时文件防撞与弹出层位图保留；多 Profile `recent_launches` 哈希隔离；UWP 自定义项清空 `args` / `working_dir` / `admin` 且 `supports_run_as_admin` 对齐可执行 / 脚本扩展名；拖放隐藏去重收窄至桌面目录、KnownFolder 体检对齐并兼容目录型自定义项；0 字节 `config.toml` 允许事务导入、`config_version` 上限护栏与 `sync_all` 错误传播；托盘豁免 URI，`ApplicationFrameHost` 穿透 `CoreWindow`、Z 序黑名单与 `quns_fullscreen` 对齐，`GW_OWNER` 过滤及半成品 GPU 清理。
+- **第 3B 批（98aed36）虚拟分组 / 波浪锁 / 窄宽布局**：虚拟分组失效成员显式占位与一键清理（含全失效分组提示）；`WavePhysics` 160 ms 斜向锁时间窗（拆出 `wave_physics/tests.rs` 并保持纯 LF）与按住拖轨尊重 `exit_lock_ms`；长列表 / 弹出层拖拽边缘自动滚动与指示线视口夹紧；设置窗 640/760 DIP 二选分段动态并排 / 双层与紧凑侧栏扩至 184 DIP 防英文截断。
+- **第 4A 批（7ad5473）托盘重建 / 竖屏 4K / 输入边界**：通过 `RegisterWindowMessageW("TaskbarCreated")` 与 `HostSlot` bit 11 延后处理，`TrayIcon::re_register` 先 `NIM_ADD` 失败回退 `NIM_MODIFY` 并安全替换 `HICON`（P0）；折射抓屏高度上限放开至 4320 px 且签名以同一 `clamp_capture_size_px` 对齐；动态壁纸按 7680×2160 总像素预算动态限高兼容竖屏 4K 与双 4K 纵向；`pending_high_surrogate` 在失焦 / 进出交互焦点 / 模式切换 / 按键消费 / IME 结束与早退前清零；IME preedit 组合期间跳过点击重定位光标。
+- **第 4B 批（4f5010a）菜单 / 焦点 / 极矮屏 / 脱敏**：虚拟分组弹出层对 URI / UWP 隐藏文件系统菜单项并在快操拦截 `RevealInExplorer` / `CopyFile`（仅放行 `CopyPath`）；`is_favorite_matching` 反查收藏阻止虚拟分组成员重复追加自定义项；`on_keyboard_tab` 以区域 tag 查真实下标修复空主列表死锁，`on_keyboard_home_end` 与弹出层 Home/End 路由对称；引导态与右键菜单 / 普通导航键互斥并放行 Alt/Win；`launch_targets_match` 对白名单 URI 大小写敏感；设置页非法外部 URI 显示警告徽标；极矮屏列表避让搜索图标、顶部 / 厚底部任务栏夹紧字母轨与 slot centers、极矮弹出层隐藏底栏并保证裁剪区不越界；`logger::redact_path_with` 脱敏用户根目录与盘符相对路径；设置窗 `WM_MOUSELEAVE` / `WM_KILLFOCUS` 对称清理 `pressed_id` / `dragging_scrollbar`。
+- 持续保持运行时非测试生产文件除明确豁免的 `src/core/qyin_glass.rs` 外均 `<= 500` 行、纯 LF，零新增依赖与 `src/core/` 零 `unsafe` / `windows::`。
 
 ---
 

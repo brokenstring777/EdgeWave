@@ -8,7 +8,7 @@
 
 Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.17%20MiB-0F766E?style=flat-square" alt="Size: 3.17 MiB" /> <img src="https://img.shields.io/badge/Release-v1.6.1-1E40AF?style=flat-square" alt="Release: v1.6.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.17%20MiB-0F766E?style=flat-square" alt="Size: 3.17 MiB" /> <img src="https://img.shields.io/badge/Release-v1.6.2-1E40AF?style=flat-square" alt="Release: v1.6.2" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,23 +37,23 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 ## Quick Start
 
-**Three steps**: get `EdgeWave-v1.6.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
+**Three steps**: get `EdgeWave-v1.6.2-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
 
 > **Trust at a glance**　`3.17 MiB` single-file, portable, extract-and-run · 100% local and offline, zero telemetry · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
 
-1. Download `EdgeWave-v1.6.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.6.1-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
+1. Download `EdgeWave-v1.6.2-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.6.2-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.6.1-windows-x64/
+   EdgeWave-v1.6.2-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.6.1-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search shortcut are both off by default.
+   Launch `D:\Apps\EdgeWave-v1.6.2-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start and the global search shortcut are both off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"开机自动启动" (Start with Windows)**.
 
 > **Package-manager manifest templates**: The `packaging/` directory ships Scoop and WinGet 1.9.0 manifest templates validated by `scripts/validate-manifests.ps1`. EdgeWave itself has **no built-in network updater**; the templates and published manifests are strictly bound to the `SHA256SUMS.txt` checksums produced by the Release Build CI (MSVC), never local build hashes.
@@ -81,6 +81,7 @@ If you are here to check whether EdgeWave is genuinely native, how the glass is 
 
 | Feature | Highlight |
 | :--- | :--- |
+| **Pure Bug Fixes & Robustness Hardening (v1.6.2)** | Six feature-frozen batches of pure bug fixes covering 50+ defects and logic/usability hardening: drag-capture race and GPU circuit-breaker hiding, `TaskbarCreated` tray rebuild after Explorer restart, three-way settings draft merge and pure visual preview, cross-monitor/mixed-DPI and portrait 4K capture, URI/icon-cache/KnownFolder validation loops, plus extremely short/narrow layout clamping and log path redaction. |
 | **Work-Area-Clamped Context Menu & Keyboard Loop (v1.6.1)** | The self-drawn menu clamps its position and maximum height to the safe work area (minus top/bottom taskbars), enabling in-menu wheel scrolling, a 3 DIP right-edge scrollbar, and D2D/D3D11 pixel-locked clipping on overflow; keys, characters, and IME are suppressed while the menu is open, with `↑` / `↓` / `Home` / `End` / `Enter` / `Space` / `Esc` navigation and `Shift+F10` / `Apps` invocation from the current focused row; empty-panel right-click adds "Add link..." and "Settings...", virtual-group apps gain "Open New Instance" and "Run as administrator" where eligible, and "Manage more groups..." opens Settings page 2 when more than 6 app groups exist. |
 | **Native Settings White-Screen Fix, Click-to-Expand Ambient Clock & Readability Polish (v1.6.1)** | The native settings surface switches to a pure-software `ID2D1DCRenderTarget` + 32bpp `DIBSection` offscreen double buffer, eliminating the dual-GPU Windows 11 white screen and re-entrant resize message loss, while the 640 DIP narrow-width 5-button custom-shortcut row switches to a two-tier overlap-free layout; clicking the clock/date in the pure-clock ambient mode expands the full panel, and lock/wake recovery happens safely via the watcher without prematurely rebuilding the GPU. Extreme bright/dark wallpaper compensation, a pure-D2D ultra-light `minimal` row backing, OKLCH accent lightness `0.88` on dark neutral wallpapers, a dedicated 38.0 DIP right-side bubble corridor, global ellipsis trimming, and directory error states with parent-path breadcrumbs complete the polish. |
 | **Pop-Out File-Body Copy & Allowlisted URI Shortcuts (v1.6.0)** | In real-directory popovers, `Ctrl+C` (without conflicting with quick-filter select-all or IME composition) and the right-click "Copy file" action copy file bodies as `CF_HDROP`; pure logic encodes the 20-byte `DROPFILES` UTF-16LE header and rejects empty strings / embedded NUL / `..` (M19). Custom shortcuts allow only `https://`, `http://`, and `ms-settings:`; disallowed schemes warn, skip, and never rewrite config; `http(s)` logs strip path / query / fragment; URI items disallow default elevation, Explorer reveal, and file-body copy, and receive a placeholder icon (M20). |
@@ -266,7 +267,7 @@ Reclaimed at +10.0 s after collapse vs. the expanded baseline: working set 12,50
 
 ## Unsigned Binary Notice
 
-The `v1.6.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.6.2` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets (the hash of the extracted `EdgeWave.exe` is listed in the same file); for full verification steps, PE version-property checks, and scope notes, see the [Release Verification guide](./docs/RELEASE-VERIFICATION.md).
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -309,13 +310,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.6.1`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.6.2`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.6.1-windows-x64.zip`
-- `dist/EdgeWave-v1.6.1-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.6.2-windows-x64.zip`
+- `dist/EdgeWave-v1.6.2-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>
