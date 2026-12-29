@@ -190,10 +190,13 @@ impl WindowHost {
                     .custom_apps
                     .iter()
                     .map(|c| {
-                        let expanded = config::expand_env_vars(&c.path);
-                        let is_missing = !expanded
-                            .to_ascii_lowercase()
-                            .starts_with("shell:appsfolder\\")
+                        let expanded = config::expand_env_vars(
+                            crate::core::custom_target::strip_outer_quotes(&c.path),
+                        );
+                        let is_missing = !c.is_external_uri()
+                            && !expanded
+                                .to_ascii_lowercase()
+                                .starts_with("shell:appsfolder\\")
                             && !std::path::Path::new(&expanded).exists();
                         let display = config::custom_app_display_name(c);
                         (display, is_missing)

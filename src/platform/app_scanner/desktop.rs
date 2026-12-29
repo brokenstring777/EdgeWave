@@ -31,6 +31,25 @@ fn known_folder_path(folder_id: &GUID) -> Option<PathBuf> {
     }
 }
 
+/// 将默认常用目录占位路径（`%USERPROFILE%\Downloads|Documents|Pictures`，兼容斜杠与大小写）
+/// 映射为 Windows KnownFolder 真实路径（兼容 OneDrive 与目录重定向）。
+pub fn resolve_known_folder_placeholder(raw_path: &str) -> Option<PathBuf> {
+    let norm = raw_path
+        .trim()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase();
+    match norm.as_str() {
+        "%userprofile%\\downloads" => known_folder_path(&FOLDERID_Downloads)
+            .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Downloads"))),
+        "%userprofile%\\documents" => known_folder_path(&FOLDERID_Documents)
+            .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Documents"))),
+        "%userprofile%\\pictures" => known_folder_path(&FOLDERID_Pictures)
+            .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Pictures"))),
+        _ => None,
+    }
+}
+
 /// 将默认常用目录占位路径映射为 Windows KnownFolder 真实路径（兼容 OneDrive 与自定义目录迁移）。
 pub(super) fn resolve_folders_with_known_paths(config: &AppConfig) -> Vec<crate::core::model::FolderSpec> {
     let mut folders = config.resolved_folders();
@@ -38,17 +57,7 @@ pub(super) fn resolve_folders_with_known_paths(config: &AppConfig) -> Vec<crate:
         let Some(raw_path) = raw_cfg.path.as_deref() else {
             continue;
         };
-        let norm = raw_path.trim().replace('/', "\\").to_ascii_lowercase();
-        let real = match norm.as_str() {
-            "%userprofile%\\downloads" => known_folder_path(&FOLDERID_Downloads)
-                .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Downloads"))),
-            "%userprofile%\\documents" => known_folder_path(&FOLDERID_Documents)
-                .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Documents"))),
-            "%userprofile%\\pictures" => known_folder_path(&FOLDERID_Pictures)
-                .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Pictures"))),
-            _ => None,
-        };
-        if let Some(p) = real {
+        if let Some(p) = resolve_known_folder_placeholder(raw_path) {
             spec.path = Some(p.to_string_lossy().into_owned());
         }
     }

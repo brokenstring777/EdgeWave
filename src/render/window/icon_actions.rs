@@ -82,7 +82,10 @@ impl WindowHost {
 
     pub(super) fn reextract_icon_for_app(&mut self, app_name: &str, target: &str) {
         let old_icon_path = self.app.app_icon_path_for(app_name, target);
-        let sources = vec![target.to_string()];
+        let mut sources = vec![target.to_string()];
+        if let Some(custom) = self.saved_config_for_mutation().app_custom_icon(app_name) {
+            sources.push(config::expand_custom_icon_path(&custom));
+        }
         self.invalidate_icon_artifacts(old_icon_path.as_deref(), &sources);
         logger::info(&format!("已清理目标图标单项缓存并触发重新提取: {app_name}"));
         let cfg = self.app.config.clone();

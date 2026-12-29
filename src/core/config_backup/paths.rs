@@ -1,17 +1,29 @@
 use super::{custom_app_display_name, is_uwp_shell_path, validate_custom_icon_path, MissingPathItem, MissingPathKind};
 use crate::core::config::{self, AppConfig, expand_env_vars};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 扫描配置中的失效路径（使用真实文件系统检查，不修改或删除任何条目）。
+#[allow(dead_code)]
 pub fn find_missing_paths(cfg: &AppConfig) -> Vec<MissingPathItem> {
-    find_missing_paths_with(cfg, |p| p.is_file(), |p| p.is_dir())
+    find_missing_paths_with_folder_resolver(cfg, |p| p.exists(), |p| p.is_dir(), |_| None)
 }
 
 /// 扫描配置中的失效路径（可注入存在性判断回调，便于离线单测）。
+#[allow(dead_code)]
 pub fn find_missing_paths_with(
     cfg: &AppConfig,
-    file_exists: impl Fn(&Path) -> bool,
+    path_exists: impl Fn(&Path) -> bool,
     dir_exists: impl Fn(&Path) -> bool,
+) -> Vec<MissingPathItem> {
+    find_missing_paths_with_folder_resolver(cfg, path_exists, dir_exists, |_| None)
+}
+
+/// 扫描配置中的失效路径，并允许宿主注入 KnownFolder 占位符解析器（兼容 OneDrive / 目录重定向）。
+pub fn find_missing_paths_with_folder_resolver(
+    cfg: &AppConfig,
+    path_exists: impl Fn(&Path) -> bool,
+    dir_exists: impl Fn(&Path) -> bool,
+    resolve_folder: impl Fn(&str) -> Option<PathBuf>,
 ) -> Vec<MissingPathItem> {
     let mut missing = Vec::new();
 
@@ -20,11 +32,11 @@ pub fn find_missing_paths_with(
         if entry.is_external_uri() {
             continue;
         }
-        let expanded = expand_env_vars(raw);
+        let expanded = expand_env_vars(crate::core::custom_target::strip_outer_quotes(raw));
         if is_uwp_shell_path(raw) || is_uwp_shell_path(&expanded) {
             continue;
         }
-        if !file_exists(Path::new(&expanded)) {
+        if !path_exists(Path::new(&expanded)) {
             missing.push(MissingPathItem {
                 kind: MissingPathKind::CustomApp {
                     index,
@@ -43,7 +55,11 @@ pub fn find_missing_paths_with(
         let Some(raw) = folder.path.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
             continue;
         };
-        let expanded = expand_env_vars(raw);
+        let resolved = resolve_folder(raw);
+        let expanded = match resolved {
+            Some(ref p) => p.to_string_lossy().into_owned(),
+            None => expand_env_vars(raw),
+        };
         if !dir_exists(Path::new(&expanded)) {
             missing.push(MissingPathItem {
                 kind: MissingPathKind::DirectoryFolder {
@@ -66,7 +82,7 @@ pub fn find_missing_paths_with(
             continue;
         };
         let expanded = expand_env_vars(raw);
-        if !file_exists(Path::new(&expanded)) {
+        if !path_exists(Path::new(&expanded)) {
             missing.push(MissingPathItem {
                 kind: MissingPathKind::CustomIcon {
                     app_name: app_name.clone(),

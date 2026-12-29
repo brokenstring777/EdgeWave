@@ -131,3 +131,20 @@ fn redaction_strips_userinfo_and_backslash_tail() {
 
     assert_eq!(redact_target_for_log("https://user:pass@/path"), "https://[redacted]");
 }
+
+#[test]
+fn outer_quoted_local_paths_are_accepted_while_quoted_uris_stay_rejected() {
+    assert_eq!(strip_outer_quotes(r#" "C:\Program Files\App\app.exe" "#), r"C:\Program Files\App\app.exe");
+    assert_eq!(strip_outer_quotes(r#""C:\foo\"bar.exe""#), r#""C:\foo\"bar.exe""#);
+
+    assert_eq!(
+        classify_custom_target(r#""C:\Program Files\App\app.exe""#),
+        Ok(CustomTargetKind::LocalPath)
+    );
+    assert!(is_local_path_target(r#""D:/Tools/my app.exe""#));
+    assert!(is_local_path_target(r#""\\server\share\tool.exe""#));
+    assert!(classify_custom_target(r#""C:\foo\"bar.exe""#).is_err());
+    assert!(classify_custom_target(r#""""#).is_err());
+    assert!(classify_custom_target(r#""https://example.com""#).is_err());
+    assert!(parse_allowed_uri(r#""https://example.com""#).is_err());
+}

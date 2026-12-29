@@ -360,13 +360,27 @@ impl CustomAppConfig {
             .filter(|s| !s.is_empty())
     }
 
-    /// 排除 UWP (`shell:...`) 与 `.url` 网络快捷方式，仅普通可执行程序与本地快捷方式支持默认提权。
+    /// 排除 UWP (`shell:...`)、外部 URI、普通文档与目录路径，仅可执行程序/脚本/快捷方式支持默认提权。
     pub fn supports_run_as_admin(&self) -> bool {
-        let lower = self.path.trim().to_ascii_lowercase();
-        !lower.is_empty()
-            && !lower.starts_with("shell:")
-            && !lower.ends_with(".url")
-            && crate::core::custom_target::is_local_path_target(&self.path)
+        let trimmed = crate::core::custom_target::strip_outer_quotes(&self.path).trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.is_empty()
+            || lower.starts_with("shell:")
+            || lower.ends_with('\\')
+            || lower.ends_with('/')
+            || !crate::core::custom_target::is_local_path_target(trimmed)
+        {
+            return false;
+        }
+        std::path::Path::new(trimmed)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "exe" | "lnk" | "bat" | "cmd" | "com" | "msc" | "ps1"
+                )
+            })
     }
 }
 

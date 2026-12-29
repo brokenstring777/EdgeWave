@@ -166,8 +166,9 @@ impl AppState {
             .and_then(|a| a.icon_path.clone())
     }
 
-    pub fn record_launch(&mut self, target: &str, now_ts: u64) {
-        self.recent_launches.record_launch(target, now_ts);
+    pub fn record_launch_with_args(&mut self, target: &str, args: Option<&str>, now_ts: u64) {
+        self.recent_launches
+            .record_launch_with_args(target, args, now_ts);
     }
 
     pub fn show_onboarding(&mut self) {

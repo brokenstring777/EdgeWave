@@ -1,7 +1,8 @@
-use crate::core::model::AppEntry;
+use crate::core::model::{AppEntry, CustomLaunchOptions};
 use crate::core::recent_launches::RecentLaunches;
 use crate::core::search_match::collect_candidates;
 use std::cmp::Reverse;
+use std::collections::HashMap;
 
 pub use crate::core::folder_search::filter_folders;
 
@@ -182,12 +183,29 @@ pub fn filter_apps_with_recency(
     query: &str,
     recent: &RecentLaunches,
 ) -> Vec<AppEntry> {
+    let empty = HashMap::new();
+    filter_apps_with_recency_and_options(all_apps, query, recent, &empty)
+}
+
+/// 即时过滤并结合最近启动哈希记录（含自定义启动参数）加权排序。
+pub fn filter_apps_with_recency_and_options(
+    all_apps: &[AppEntry],
+    query: &str,
+    recent: &RecentLaunches,
+    custom_launch_options: &HashMap<String, CustomLaunchOptions>,
+) -> Vec<AppEntry> {
+    let recency_for = |app: &AppEntry| {
+        let args = custom_launch_options
+            .get(&app.id)
+            .and_then(|o| o.args.as_deref());
+        recent.recency_key_with_args(&app.target, args)
+    };
     let trimmed = query.trim();
     if trimmed.is_empty() {
         let mut out = all_apps.to_vec();
         out.sort_by(|a, b| {
-            let (a_ts, a_cnt) = recent.recency_key(&a.target);
-            let (b_ts, b_cnt) = recent.recency_key(&b.target);
+            let (a_ts, a_cnt) = recency_for(a);
+            let (b_ts, b_cnt) = recency_for(b);
             b.is_favorite
                 .cmp(&a.is_favorite)
                 .then_with(|| b_ts.cmp(&a_ts))
@@ -209,7 +227,7 @@ pub fn filter_apps_with_recency(
             match_tier(app, &q_lower, &q_compact, q_is_ascii)
         };
         if let Some(tier) = tier {
-            let (last_used_ts, count) = recent.recency_key(&app.target);
+            let (last_used_ts, count) = recency_for(app);
             let fav_rank = if app.is_favorite { 0u8 } else { 1u8 };
             scored.push((
                 tier,

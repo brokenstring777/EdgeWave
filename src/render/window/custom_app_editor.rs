@@ -129,21 +129,34 @@ impl WindowHost {
             });
             if duplicate {
                 Err("该链接已存在".to_string())
-            } else if let Some(entry) = cfg.custom_apps.get_mut(idx) {
-                if entry.allowed_uri_scheme().is_none() {
-                    Err("仅可编辑白名单链接".to_string())
-                } else {
-                    if !name.is_empty() {
-                        entry.name = name.clone();
-                    }
-                    entry.path = normalized.clone();
-                    entry.args = None;
-                    entry.working_dir = None;
-                    entry.run_as_admin = false;
-                    Ok(())
-                }
             } else {
-                Err("目标不存在".to_string())
+                let rename_pair = if let Some(entry) = cfg.custom_apps.get_mut(idx) {
+                    if entry.allowed_uri_scheme().is_none() {
+                        Err("仅可编辑白名单链接".to_string())
+                    } else {
+                        let old_display = config::custom_app_display_name(entry);
+                        if !name.is_empty() {
+                            entry.name = name.clone();
+                        }
+                        entry.path = normalized.clone();
+                        entry.args = None;
+                        entry.working_dir = None;
+                        entry.run_as_admin = false;
+                        let new_display = config::custom_app_display_name(entry);
+                        Ok((old_display, new_display))
+                    }
+                } else {
+                    Err("目标不存在".to_string())
+                };
+                match rename_pair {
+                    Ok((old_display, new_display)) => {
+                        if !old_display.eq_ignore_ascii_case(&new_display) {
+                            cfg.rename_app_references(&old_display, &new_display);
+                        }
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                }
             }
         } else {
             cfg.add_custom_link(name, &normalized, false)

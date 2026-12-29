@@ -31,7 +31,11 @@ use serde::{Deserialize, Serialize};
 mod paths;
 #[cfg(test)]
 pub use paths::find_missing_paths_with;
-pub use paths::{apply_relocated_path, custom_icon_expanded_paths, find_missing_paths};
+#[allow(unused_imports)]
+pub use paths::find_missing_paths;
+pub use paths::{
+    apply_relocated_path, custom_icon_expanded_paths, find_missing_paths_with_folder_resolver,
+};
 
 /// 当前备份文件格式版本号。
 pub const CURRENT_BACKUP_FORMAT_VERSION: u32 = 1;

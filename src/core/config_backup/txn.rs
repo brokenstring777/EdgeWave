@@ -254,8 +254,12 @@ where
     toml::from_str::<AppConfig>(&preflight)
         .map_err(|e| format!("待导入配置往返校验失败: {e}"))?;
 
-    // 2. 若原文件存在，必须先成功生成非空留底备份；留底失败立即中止导入。
-    let pre_import_backup = if live_config_path.exists() {
+    // 2. 若原文件存在且非空，必须先成功生成非空留底备份；留底失败立即中止导入（允许 0 字节空文件直接导入）。
+    let pre_import_backup = if live_config_path.exists()
+        && fs::metadata(live_config_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(true)
+    {
         Some(create_verified_pre_import_backup(
             live_config_path,
             backup_dir,

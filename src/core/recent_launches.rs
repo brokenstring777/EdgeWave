@@ -34,6 +34,24 @@ fn target_hash(target: &str) -> Option<String> {
     Some(fnv1a64_hex(&normalized))
 }
 
+/// 生成带可选启动参数的隐私哈希键：
+/// `args` 为空/`None` 时与 `target_hash(target)` 逐字节完全一致（100% 兼容既有哈希文件）；
+/// `args` 非空时按 `normalized_target|normalized_args` 计算，避免同 EXE 多 Profile 启动权重串台。
+pub fn target_hash_with_args(target: &str, args: Option<&str>) -> Option<String> {
+    let normalized_target = target.trim().to_ascii_lowercase();
+    if normalized_target.is_empty() {
+        return None;
+    }
+    let norm_args = args
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase());
+    match norm_args {
+        Some(a) => Some(fnv1a64_hex(&format!("{normalized_target}|{a}"))),
+        None => target_hash(target),
+    }
+}
+
 fn tmp_path_for(path: &Path) -> PathBuf {
     let mut tmp_name = path
         .file_name()
@@ -136,7 +154,7 @@ impl RecentLaunches {
         let write_res = (|| -> std::io::Result<()> {
             let mut file = File::create(&tmp)?;
             file.write_all(body.as_bytes())?;
-            let _ = file.sync_all();
+            file.sync_all()?;
             Ok(())
         })();
         if let Err(err) = write_res {
@@ -150,8 +168,13 @@ impl RecentLaunches {
         }
     }
 
+    #[allow(dead_code)]
     pub fn record_launch(&mut self, target: &str, now_ts: u64) {
-        let Some(key) = target_hash(target) else {
+        self.record_launch_with_args(target, None, now_ts);
+    }
+
+    pub fn record_launch_with_args(&mut self, target: &str, args: Option<&str>, now_ts: u64) {
+        let Some(key) = target_hash_with_args(target, args) else {
             return;
         };
         let entry = self.entries.entry(key).or_default();
@@ -160,8 +183,13 @@ impl RecentLaunches {
         self.prune_to_limit();
     }
 
+    #[allow(dead_code)]
     pub fn recency_key(&self, target: &str) -> (u64, u32) {
-        let Some(key) = target_hash(target) else {
+        self.recency_key_with_args(target, None)
+    }
+
+    pub fn recency_key_with_args(&self, target: &str, args: Option<&str>) -> (u64, u32) {
+        let Some(key) = target_hash_with_args(target, args) else {
             return (0, 0);
         };
         self.entries
@@ -305,5 +333,26 @@ mod tests {
 
         // 二次调用同样幂等成功
         assert!(recent.clear_and_remove_file_at(&path).is_ok());
+    }
+
+    #[test]
+    fn hash_with_args_keeps_legacy_hash_and_separates_profiles() {
+        let exe = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        let legacy = target_hash(exe);
+        assert_eq!(target_hash_with_args(exe, None), legacy);
+        assert_eq!(target_hash_with_args(exe, Some("   ")), legacy);
+
+        let mut recent = RecentLaunches::default();
+        recent.record_launch_with_args(exe, Some("--profile-directory=Work"), 100);
+        recent.record_launch_with_args(exe, Some("--profile-directory=Personal"), 200);
+        assert_eq!(
+            recent.recency_key_with_args(exe, Some("--profile-directory=Work")),
+            (100, 1)
+        );
+        assert_eq!(
+            recent.recency_key_with_args(exe, Some("--profile-directory=Personal")),
+            (200, 1)
+        );
+        assert_eq!(recent.recency_key(exe), (0, 0));
     }
 }

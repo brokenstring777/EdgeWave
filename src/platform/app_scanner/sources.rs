@@ -184,7 +184,7 @@ pub(super) fn collect_custom_items(config: &AppConfig, out: &mut Vec<RawItem>) {
             }
             _ => {}
         }
-        let expanded = expand_env_vars(&custom.path);
+        let expanded = expand_env_vars(crate::core::custom_target::strip_outer_quotes(&custom.path));
         let lower_expanded = expanded.to_ascii_lowercase();
         let is_shell_uri = lower_expanded.starts_with("shell:appsfolder\\");
         let p = Path::new(&expanded);
@@ -207,16 +207,21 @@ pub(super) fn collect_custom_items(config: &AppConfig, out: &mut Vec<RawItem>) {
             } else {
                 super::classify_path(p)
             };
-            let args = custom.trimmed_args().map(str::to_string);
-            let working_dir = custom
-                .trimmed_working_dir()
-                .map(expand_env_vars)
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let run_as_admin = custom.run_as_admin
-                && custom.supports_run_as_admin()
-                && !lower_expanded.starts_with("shell:")
-                && !lower_expanded.ends_with(".url");
+            let (args, working_dir, run_as_admin) = if is_shell_uri {
+                (None, None, false)
+            } else {
+                let args = custom.trimmed_args().map(str::to_string);
+                let working_dir = custom
+                    .trimmed_working_dir()
+                    .map(expand_env_vars)
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let run_as_admin = custom.run_as_admin
+                    && custom.supports_run_as_admin()
+                    && !lower_expanded.starts_with("shell:")
+                    && !lower_expanded.ends_with(".url");
+                (args, working_dir, run_as_admin)
+            };
             let opts = CustomLaunchOptions {
                 args,
                 working_dir,

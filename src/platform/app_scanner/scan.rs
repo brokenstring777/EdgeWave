@@ -92,7 +92,9 @@ pub fn scan_apps_in_current_sta_cancellable(
         if shutdown.load(Ordering::Acquire) {
             return None;
         }
-        let ov = config.overrides.get(&raw.name);
+        let ov = config
+            .override_key_for_app(&raw.name)
+            .and_then(|k| config.overrides.get(&k));
         let display_name = ov
             .and_then(|o| o.display_name.clone())
             .filter(|s| !s.trim().is_empty())
@@ -129,6 +131,7 @@ pub fn scan_apps_in_current_sta_cancellable(
 
     let deduped = deduplicate_entries(candidates);
     let mut apps = Vec::with_capacity(deduped.len());
+    let mut raw_names = Vec::with_capacity(deduped.len());
     let mut switch_exe_keys = HashMap::new();
     let mut custom_launch_options = HashMap::new();
     let mut stats = IconCacheStats::default();
@@ -140,7 +143,9 @@ pub fn scan_apps_in_current_sta_cancellable(
         }
         let display_name = entry.display_name;
         let raw = entry.payload;
-        let ov = config.overrides.get(&raw.name);
+        let ov = config
+            .override_key_for_app(&raw.name)
+            .and_then(|k| config.overrides.get(&k));
 
         let (auto_letter, pinyin_full, pinyin_initials) = pinyin_index::build_index(&display_name);
         let letter = ov
@@ -226,6 +231,7 @@ pub fn scan_apps_in_current_sta_cancellable(
                 switch_exe_keys.insert(id.clone(), key);
             }
         }
+        raw_names.push(raw.name);
         apps.push(AppEntry {
             id,
             name: display_name,
@@ -243,10 +249,11 @@ pub fn scan_apps_in_current_sta_cancellable(
 
     let mut favorites = Vec::new();
     for fav in &config.favorites.apps {
-        if let Some(entry) = apps
-            .iter()
-            .find(|a| a.name.eq_ignore_ascii_case(fav) || a.id.eq_ignore_ascii_case(fav))
-        {
+        if let Some((entry, _)) = apps.iter().zip(raw_names.iter()).find(|(a, raw_name)| {
+            a.name.eq_ignore_ascii_case(fav)
+                || a.id.eq_ignore_ascii_case(fav)
+                || raw_name.eq_ignore_ascii_case(fav)
+        }) {
             if !favorites.iter().any(|f: &AppEntry| f.id == entry.id) {
                 favorites.push(entry.clone());
             }

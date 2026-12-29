@@ -6,6 +6,7 @@ use crate::core::config_backup::{
     self, BackupImportPreview, MissingPathItem, MissingPathKind,
 };
 use crate::core::logger;
+use crate::platform::app_scanner;
 use crate::platform::backup_dialogs;
 use crate::platform::edge_watcher::{EdgeWatcherHandle, WatcherShared};
 use crate::platform::icon_cache;
@@ -205,7 +206,12 @@ impl WindowHost {
         };
 
         let base_cfg = self.saved_config_for_mutation();
-        let missing_paths = config_backup::find_missing_paths(&envelope.config);
+        let missing_paths = config_backup::find_missing_paths_with_folder_resolver(
+            &envelope.config,
+            |p| p.exists(),
+            |p| p.is_dir(),
+            app_scanner::resolve_known_folder_placeholder,
+        );
         let preview = BackupImportPreview::build(
             &base_cfg,
             &envelope,
@@ -322,7 +328,12 @@ impl WindowHost {
         let title = config_backup::backup_dialog_title(lang);
 
         let base_cfg = self.saved_config_for_mutation();
-        let missing = config_backup::find_missing_paths(&base_cfg);
+        let missing = config_backup::find_missing_paths_with_folder_resolver(
+            &base_cfg,
+            |p| p.exists(),
+            |p| p.is_dir(),
+            app_scanner::resolve_known_folder_placeholder,
+        );
         if missing.is_empty() {
             let body = config_backup::format_all_paths_valid(lang);
             backup_dialogs::show_info_dialog(self.hwnd, title, &body);

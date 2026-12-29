@@ -585,10 +585,10 @@ fn remove_custom_app_at_handles_favorites_duplicates_and_bounds() {
     assert_eq!(cfg.remove_custom_app_at(0).as_deref(), Some("同名工具"));
     assert!(!cfg.favorites.apps.iter().any(|f| f == "同名工具"));
 
-    // 空名称项：仅返回文件名 stem（不返回完整路径），且不按空名误删 favorites.apps。
+    // 空名称项：返回文件名 stem 并同步清理 favorites.apps 中的自动命名项，不误删无关条目。
     assert_eq!(cfg.remove_custom_app_at(0).as_deref(), Some("only_stem"));
     assert!(cfg.custom_apps.is_empty());
-    assert!(cfg.favorites.apps.iter().any(|f| f == "only_stem"));
+    assert!(!cfg.favorites.apps.iter().any(|f| f == "only_stem"));
     assert!(cfg.favorites.apps.iter().any(|f| f == "未命名快捷方式"));
     assert_eq!(
         custom_app_display_name(&CustomAppConfig {
@@ -1697,4 +1697,157 @@ run_as_admin = true
     assert_eq!(reparsed.custom_apps.len(), 4);
     assert_eq!(reparsed.custom_apps[0].path, "https://example.com/a?X=1");
     assert_eq!(reparsed.custom_apps[1].path, "ms-settings:sound");
+}
+
+#[test]
+fn find_custom_app_index_for_uri_is_case_sensitive_on_path() {
+    use crate::core::model::app_entry_id;
+
+    let mut cfg = AppConfig::default();
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "Wiki".to_string(),
+        path: "HTTPS://EXAMPLE.COM/Docs/Alpha/".to_string(),
+        ..Default::default()
+    });
+    let upper_id = app_entry_id("https://example.com/Docs/Alpha/", None);
+    let lower_id = app_entry_id("https://example.com/docs/alpha/", None);
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry(&upper_id, "Wiki", "https://example.com/Docs/Alpha/"),
+        Some(0)
+    );
+    assert_eq!(
+        cfg.find_custom_app_index_for_entry(&lower_id, "Wiki", "https://example.com/docs/alpha/"),
+        None
+    );
+}
+
+#[test]
+fn toggle_favorite_matching_removes_override_original_key_instead_of_duplicating() {
+    let mut cfg = AppConfig::default();
+    cfg.favorites.apps.push("Notepad".to_string());
+    cfg.overrides.insert(
+        "Notepad".to_string(),
+        OverrideEntry {
+            display_name: Some("记事本".to_string()),
+            ..Default::default()
+        },
+    );
+
+    assert!(!cfg.toggle_favorite_matching("记事本"));
+    assert!(cfg.favorites.apps.is_empty());
+    assert!(cfg.toggle_favorite_matching("记事本"));
+    assert_eq!(cfg.favorites.apps, vec!["记事本".to_string()]);
+}
+
+#[test]
+fn rename_app_references_migrates_favorites_folders_and_overrides_with_dedup() {
+    let mut cfg = AppConfig::default();
+    cfg.favorites.apps = vec!["OldLink".to_string(), "Keep".to_string()];
+    cfg.folders.push(FolderConfig {
+        name: "Work".to_string(),
+        kind: "app_group".to_string(),
+        path: None,
+        app_names: vec!["OldLink".to_string(), "Other".to_string()],
+        max_items: 15,
+        sort_by: String::new(),
+    });
+    cfg.overrides.insert(
+        "OldLink".to_string(),
+        OverrideEntry {
+            aliases: vec!["ol".to_string()],
+            ..Default::default()
+        },
+    );
+
+    cfg.rename_app_references("OldLink", "NewLink");
+    assert_eq!(cfg.favorites.apps, vec!["NewLink", "Keep"]);
+    assert_eq!(cfg.folders[0].app_names, vec!["NewLink", "Other"]);
+    assert!(!cfg.overrides.contains_key("OldLink"));
+    assert_eq!(cfg.overrides["NewLink"].aliases, vec!["ol"]);
+
+    // 若目标名已存在于 favorites / folder / overrides，则去重并保留目标条目
+    cfg.favorites.apps.push("DupOld".to_string());
+    cfg.folders[0].app_names.push("DupOld".to_string());
+    cfg.overrides.insert("DupOld".to_string(), OverrideEntry::default());
+    cfg.rename_app_references("DupOld", "NewLink");
+    assert_eq!(cfg.favorites.apps, vec!["NewLink", "Keep"]);
+    assert_eq!(cfg.folders[0].app_names, vec!["NewLink", "Other"]);
+    assert!(cfg.overrides.contains_key("DupOld"));
+    assert_eq!(cfg.overrides["NewLink"].aliases, vec!["ol"]);
+}
+
+#[test]
+fn add_custom_app_normalizes_slashes_quotes_and_env_vars_for_dedup() {
+    let mut cfg = AppConfig::default();
+    let userprofile = std::env::var("USERPROFILE").unwrap_or_else(|_| r"C:\Users\Demo".to_string());
+    let path_a = format!(r#""{userprofile}/Desktop/tool.exe""#);
+    let path_b = r"%USERPROFILE%\Desktop\TOOL.EXE".to_string();
+    cfg.add_custom_app("Tool A".to_string(), path_a, false);
+    cfg.add_custom_app("Tool B".to_string(), path_b, false);
+    assert_eq!(cfg.custom_apps.len(), 1);
+}
+
+#[test]
+fn supports_run_as_admin_allows_only_executables_scripts_and_shortcuts() {
+    for allowed in [
+        r"C:\Apps\tool.exe",
+        r"C:\Apps\tool.LNK",
+        r"C:\Scripts\run.bat",
+        r"C:\Scripts\run.cmd",
+        r"C:\Tools\old.com",
+        r"C:\Windows\System32\services.msc",
+        r"C:\Scripts\job.ps1",
+        r#""C:\Program Files\App\app.exe""#,
+    ] {
+        let entry = CustomAppConfig { path: allowed.to_string(), ..Default::default() };
+        assert!(entry.supports_run_as_admin(), "should allow: {allowed}");
+    }
+    for denied in [
+        r"C:\Docs\plan.pdf",
+        r"C:\Docs\note.txt",
+        r"C:\Docs\report.docx",
+        r"C:\Projects\MyFolder\",
+        r"C:\Projects\NoExt",
+        r"C:\Links\site.url",
+        "https://example.com",
+        r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+    ] {
+        let entry = CustomAppConfig { path: denied.to_string(), ..Default::default() };
+        assert!(!entry.supports_run_as_admin(), "should deny: {denied}");
+    }
+}
+
+#[test]
+fn expand_custom_icon_path_expands_env_after_unknown_var() {
+    let userprofile = std::env::var("USERPROFILE").unwrap_or_else(|_| r"C:\Users\Demo".to_string());
+    let out = expand_custom_icon_path(r"%EDGEWAVE_UNKNOWN_XYZ%\%USERPROFILE%\icon.png");
+    assert_eq!(out, format!(r"%EDGEWAVE_UNKNOWN_XYZ%\{userprofile}\icon.png"));
+    let adjacent = expand_custom_icon_path(r"%EDGEWAVE_UNKNOWN_XYZ%%USERPROFILE%\icon.png");
+    assert_eq!(adjacent, format!(r"%EDGEWAVE_UNKNOWN_XYZ%{userprofile}\icon.png"));
+}
+
+#[test]
+fn config_version_above_limit_is_rejected_by_try_load_and_backed_up_on_startup() {
+    let dir = std::env::temp_dir().join(format!(
+        "edgewave_cfg_ver_test_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.toml");
+    let future_toml = format!("config_version = {}\n", CURRENT_CONFIG_VERSION + 1);
+    std::fs::write(&path, &future_toml).unwrap();
+
+    let err = try_load_at(&path).expect_err("高于上限版本必须拒绝加载");
+    assert!(err.contains("高于当前支持上限"), "{err}");
+
+    let loaded = load_or_create_at_with_stamp_for_lang(&path, 12345, UiLang::ZhCn);
+    assert_eq!(loaded.config_version, CURRENT_CONFIG_VERSION);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), future_toml);
+    assert!(dir.join("config.toml.broken.12345").exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -6,7 +6,7 @@ use crate::core::i18n::UiLang;
 use crate::core::logger;
 use crate::core::settings_ui::{config_eq, needs_app_rescan, SettingsExternalState};
 use crate::core::settings_ui::state::SettingsPage;
-use crate::platform::{autostart, monitor};
+use crate::platform::{app_scanner, autostart, monitor};
 use crate::render::settings_window::SettingsWindow;
 use crate::render::window::{WindowHost, WM_APP_WAKE};
 use std::collections::BTreeSet;
@@ -34,7 +34,12 @@ impl WindowHost {
             .settings_preview_baseline
             .as_ref()
             .unwrap_or(&self.app.config);
-        let missing = config_backup::find_missing_paths(live_cfg);
+        let missing = config_backup::find_missing_paths_with_folder_resolver(
+            live_cfg,
+            |p| p.exists(),
+            |p| p.is_dir(),
+            app_scanner::resolve_known_folder_placeholder,
+        );
         let mut missing_custom_paths = BTreeSet::new();
         let mut missing_folder_paths = BTreeSet::new();
         for item in &missing {

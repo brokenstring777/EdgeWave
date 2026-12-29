@@ -9,6 +9,7 @@ use std::fs::{self, File};
 use std::io::BufWriter;
 use std::mem::size_of;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use windows::core::{Interface, HSTRING};
 use windows::Win32::Foundation::SIZE;
@@ -42,12 +43,33 @@ fn source_mtime_secs(source: &str) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
+static TMP_PNG_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn normalize_cache_source(source: &str) -> String {
+    source.trim().replace('/', "\\").to_lowercase()
+}
+
 fn cache_path_for_source(source: &str, mtime_secs: u64, style: IconStyle) -> std::path::PathBuf {
+    let norm = normalize_cache_source(source);
     let key = fnv1a64_hex(&format!(
-        "{source}|{mtime_secs}|sz={NORMALIZED_SIZE}|style={}",
+        "{norm}|{mtime_secs}|sz={NORMALIZED_SIZE}|style={}",
         style.cache_tag()
     ));
     icon_cache_dir().join(format!("{key}.png"))
+}
+
+/// 轻量校验磁盘缓存 PNG：文件非空且能用 `png::Decoder` 正常读取 PNG 头信息。
+pub(crate) fn is_valid_cached_png(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() == 0 {
+        return false;
+    }
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    png::Decoder::new(file).read_info().is_ok()
 }
 
 /// 该源在全部 IconStyle 下可能对应的磁盘缓存 PNG 路径（供单项 GPU 位图失效使用）。
@@ -98,13 +120,12 @@ pub fn extract_or_load_custom_icon(
     let cache_dir = icon_cache_dir();
     fs::create_dir_all(&cache_dir).map_err(|e| format!("创建图标缓存目录失败: {e}"))?;
     let png_path = cache_path_for_source(&expanded, mtime_secs, style);
-    if png_path.exists()
-        && fs::metadata(&png_path)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
-    {
-        stats.cache_hits += 1;
-        return Ok(png_path.to_string_lossy().into_owned());
+    if png_path.exists() {
+        if is_valid_cached_png(&png_path) {
+            stats.cache_hits += 1;
+            return Ok(png_path.to_string_lossy().into_owned());
+        }
+        let _ = fs::remove_file(&png_path);
     }
     let ext = std::path::Path::new(&expanded)
         .extension()
@@ -168,13 +189,12 @@ pub fn extract_or_load_icon(
     let mtime_secs = source_mtime_secs(target).unwrap_or(0);
     let png_path = cache_path_for_source(target, mtime_secs, style);
 
-    if png_path.exists()
-        && fs::metadata(&png_path)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
-    {
-        stats.cache_hits += 1;
-        return Some(png_path.to_string_lossy().into_owned());
+    if png_path.exists() {
+        if is_valid_cached_png(&png_path) {
+            stats.cache_hits += 1;
+            return Some(png_path.to_string_lossy().into_owned());
+        }
+        let _ = fs::remove_file(&png_path);
     }
 
     let (w, h, straight_rgba) = match extract_shell_icon_rgba(target, NORMALIZED_SIZE as i32) {
@@ -280,8 +300,15 @@ fn extract_shell_icon_rgba(target: &str, size_px: i32) -> Result<(u32, u32, Vec<
 }
 
 fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
-    let tmp_path = path.with_extension("png.tmp");
-    {
+    let pid = std::process::id();
+    let seq = TMP_PNG_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut tmp_name = path
+        .file_name()
+        .map(std::ffi::OsString::from)
+        .unwrap_or_else(|| std::ffi::OsString::from("icon.png"));
+    tmp_name.push(format!(".tmp.{pid}.{seq}"));
+    let tmp_path = path.with_file_name(tmp_name);
+    let write_res = (|| -> Result<(), String> {
         let file = File::create(&tmp_path).map_err(|e| format!("创建临时 PNG 失败: {e}"))?;
         let writer = BufWriter::new(file);
         let mut encoder = png::Encoder::new(writer, width, height);
@@ -292,7 +319,11 @@ fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(
             .map_err(|e| format!("写入 PNG 头失败: {e}"))?;
         png_writer
             .write_image_data(rgba)
-            .map_err(|e| format!("写入 PNG 数据失败: {e}"))?;
+            .map_err(|e| format!("写入 PNG 数据失败: {e}"))
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
     fs::rename(&tmp_path, path).or_else(|_| {
         let _ = fs::remove_file(path);
@@ -301,4 +332,44 @@ fn write_png_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(
             format!("替换缓存 PNG 失败: {e}")
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    #[test]
+    fn cache_key_normalizes_case_slashes_and_whitespace() {
+        let p1 = cache_path_for_source(r"  C:/Apps/Foo/Bar.exe ", 42, IconStyle::LiquidGlass);
+        let p2 = cache_path_for_source(r"c:\apps\foo\bar.exe", 42, IconStyle::LiquidGlass);
+        assert_eq!(p1, p2);
+    }
+
+    #[test]
+    fn is_valid_cached_png_rejects_empty_and_corrupt_and_accepts_valid_png() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "edgewave_icon_cache_test_{}_{stamp}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+
+        let empty = dir.join("empty.png");
+        fs::write(&empty, []).unwrap();
+        assert!(!is_valid_cached_png(&empty));
+
+        let corrupt = dir.join("corrupt.png");
+        fs::write(&corrupt, b"not a real png file at all").unwrap();
+        assert!(!is_valid_cached_png(&corrupt));
+
+        let valid = dir.join("valid.png");
+        write_png_rgba(&valid, 1, 1, &[255, 0, 0, 255]).expect("write 1x1 png");
+        assert!(is_valid_cached_png(&valid));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

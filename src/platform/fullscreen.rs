@@ -13,9 +13,9 @@ use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION,
-    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GWL_STYLE,
+    WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 mod backdrop_scene;
@@ -214,7 +214,7 @@ pub fn query_app_exe_for_hwnd(hwnd_raw: isize, self_hwnd_raw: isize) -> Option<S
         if pid == 0 || pid == std::process::id() || is_non_app_foreground_window(hwnd) {
             return None;
         }
-        process_name_by_pid(pid)
+        process_name_by_pid(resolve_real_window_pid(hwnd, pid))
     }
 }
 
@@ -257,14 +257,42 @@ unsafe extern "system" fn enum_topmost_app_proc(hwnd: HWND, lparam: LPARAM) -> B
 pub(super) unsafe fn foreground_process_name(hwnd: HWND) -> Option<String> {
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    (pid != 0).then(|| process_name_by_pid(pid)).flatten()
+    (pid != 0)
+        .then(|| process_name_by_pid(resolve_real_window_pid(hwnd, pid)))
+        .flatten()
+}
+
+pub(super) unsafe fn resolve_real_window_pid(hwnd: HWND, pid: u32) -> u32 {
+    if !process_name_by_pid(pid)
+        .is_some_and(|n| n.eq_ignore_ascii_case("ApplicationFrameHost.exe"))
+    {
+        return pid;
+    }
+    let mut found: (u32, u32) = (pid, pid);
+    let _ = EnumChildWindows(hwnd, Some(enum_uwp_child_proc), LPARAM(&mut found as *mut _ as isize));
+    found.1
+}
+
+unsafe extern "system" fn enum_uwp_child_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let found = &mut *(lparam.0 as *mut (u32, u32));
+    let mut buf = [0u16; 40];
+    let len = GetClassNameW(hwnd, &mut buf);
+    if len > 0 && String::from_utf16_lossy(&buf[..len as usize]) == "Windows.UI.Core.CoreWindow" {
+        let mut cpid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut cpid));
+        if cpid != 0 && cpid != found.0 {
+            found.1 = cpid;
+            return BOOL(0);
+        }
+    }
+    BOOL(1)
 }
 
 pub(super) unsafe fn process_name_by_pid(pid: u32) -> Option<String> {
     let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
     let guard = HandleGuard(handle);
 
-    let mut buf = [0u16; 260];
+    let mut buf = [0u16; 1024];
     let mut size = buf.len() as u32;
     QueryFullProcessImageNameW(
         guard.0,

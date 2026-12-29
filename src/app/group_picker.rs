@@ -131,7 +131,12 @@ impl AppState {
             });
             all
         } else {
-            search::filter_apps_with_recency(&self.all_apps_cache, query, &self.recent_launches)
+            search::filter_apps_with_recency_and_options(
+                &self.all_apps_cache,
+                query,
+                &self.recent_launches,
+                &self.snapshot.custom_launch_options,
+            )
         };
 
         let member_rank = |name: &str| -> Option<usize> {

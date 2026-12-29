@@ -7,33 +7,7 @@ pub const CUSTOM_ICON_EXTENSIONS: [&str; 3] = ["png", "ico", "exe"];
 
 /// 展开 `%ENV_NAME%` 形式的环境变量；未知变量与不成对的 `%` 原样保留。
 pub fn expand_custom_icon_path(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
-    while let Some(start) = rest.find('%') {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 1..];
-        if let Some(end) = after.find('%') {
-            let name = &after[..end];
-            let expanded = if name.is_empty() {
-                None
-            } else {
-                std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
-            };
-            if let Some(value) = expanded {
-                out.push_str(&value);
-            } else {
-                out.push('%');
-                out.push_str(name);
-                out.push('%');
-            }
-            rest = &after[end + 1..];
-        } else {
-            out.push_str(&rest[start..]);
-            rest = "";
-        }
-    }
-    out.push_str(rest);
-    out
+    super::expand_env_vars(raw)
 }
 
 /// 校验并展开自选图标路径：仅接受 `.png` / `.ico` / `.exe`（大小写无关），合法时返回展开后的路径。

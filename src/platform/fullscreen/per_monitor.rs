@@ -1,6 +1,6 @@
 use super::{
     foreground_process_name, is_dwm_cloaked, is_non_app_ex_style, is_shell_desktop_window,
-    is_thin_edge_bar_rect, process_name_by_pid, window_and_monitor_rect,
+    is_thin_edge_bar_rect, process_name_by_pid, resolve_real_window_pid, window_and_monitor_rect,
 };
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
 use windows::Win32::UI::Shell::{
@@ -160,8 +160,11 @@ fn decide_z_order_window(
     candidate: MonitorWindowCandidate,
     target_mon_rc: RectPx,
 ) -> Option<bool> {
+    if candidate.blacklisted {
+        return Some(true);
+    }
     if covers_monitor(candidate.win_rc, target_mon_rc) {
-        Some(!candidate.has_caption || candidate.blacklisted)
+        Some(!candidate.has_caption)
     } else if is_substantial_normal_window(
         candidate.win_rc,
         target_mon_rc,
@@ -171,6 +174,14 @@ fn decide_z_order_window(
     } else {
         None
     }
+}
+
+pub(super) fn resolve_fallback_block(
+    quns_fullscreen: bool,
+    has_valid_fg: bool,
+    z_order_decision: Option<bool>,
+) -> bool {
+    z_order_decision.unwrap_or(!has_valid_fg && quns_fullscreen)
 }
 
 #[cfg(test)]
@@ -216,14 +227,14 @@ pub(super) fn is_blocked_for_monitor(
         self_pid,
         target_mon_rc,
         blacklist,
-        blocked: false,
+        decision: None,
     };
     // SAFETY: EnumWindows 同步回调，probe 在调用期间保持有效且仅在当前线程访问。
     unsafe {
         let ptr = &mut probe as *mut MonitorFullscreenProbe<'_> as isize;
         let _ = EnumWindows(Some(enum_monitor_fullscreen_proc), LPARAM(ptr));
     }
-    probe.blocked
+    resolve_fallback_block(quns_fullscreen, fg_snapshot.is_some(), probe.decision)
 }
 
 fn query_foreground_snapshot(
@@ -274,7 +285,7 @@ struct MonitorFullscreenProbe<'a> {
     self_pid: u32,
     target_mon_rc: RectPx,
     blacklist: &'a [String],
-    blocked: bool,
+    decision: Option<bool>,
 }
 
 unsafe extern "system" fn enum_monitor_fullscreen_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -312,18 +323,18 @@ unsafe extern "system" fn enum_monitor_fullscreen_proc(hwnd: HWND, lparam: LPARA
     {
         return BOOL(1);
     }
-    let covers = covers_monitor(win_rc, probe.target_mon_rc);
-    let blacklisted = covers
-        && has_caption
-        && !probe.blacklist.is_empty()
-        && matches_blacklist(process_name_by_pid(pid).as_deref(), probe.blacklist);
+    let blacklisted = !probe.blacklist.is_empty()
+        && matches_blacklist(
+            process_name_by_pid(resolve_real_window_pid(hwnd, pid)).as_deref(),
+            probe.blacklist,
+        );
     let candidate = MonitorWindowCandidate {
         win_rc,
         has_caption,
         blacklisted,
     };
     if let Some(decision) = decide_z_order_window(candidate, probe.target_mon_rc) {
-        probe.blocked = decision;
+        probe.decision = Some(decision);
         return BOOL(0);
     }
     BOOL(1)

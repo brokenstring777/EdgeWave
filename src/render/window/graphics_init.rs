@@ -243,10 +243,16 @@ impl WindowHost {
         }
         let now = self.now_ms();
         if self.device_recovery.is_in_cooldown(now) {
+            if self.device.is_some() {
+                self.teardown_graphics_pipeline("冷初始化失败清理半成品设备");
+            }
             self.log_recovery_cooldown_if_due(now, "按需初始化冷却拦截");
             return false;
         }
         if !self.init_graphics_pipeline_cold() {
+            if self.device.is_some() {
+                self.teardown_graphics_pipeline("冷初始化失败清理半成品设备");
+            }
             if record_cold_init_failure(&mut self.device_recovery, now) {
                 self.log_recovery_cooldown_if_due(now, "按需初始化连续失败熔断");
             }

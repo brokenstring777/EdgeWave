@@ -388,3 +388,32 @@ fn per_monitor_non_app_foreground_falls_through_to_z_order() {
     );
     assert!(per_monitor::evaluate_z_order_candidates(&[game], primary));
 }
+
+#[test]
+fn per_monitor_z_order_windowed_blacklisted_app_stays_blocked() {
+    let (primary, _) = primary_and_secondary();
+    let windowed_bl = per_monitor::MonitorWindowCandidate {
+        win_rc: per_monitor::RectPx::from_tuple((200, 150, 1200, 850)),
+        has_caption: true,
+        blacklisted: true,
+    };
+    let tiny_bl = per_monitor::MonitorWindowCandidate {
+        win_rc: per_monitor::RectPx::from_tuple((200, 150, 500, 350)),
+        has_caption: true,
+        blacklisted: true,
+    };
+    assert!(per_monitor::evaluate_z_order_candidates(&[windowed_bl], primary));
+    assert!(per_monitor::evaluate_z_order_candidates(&[tiny_bl], primary));
+}
+
+#[test]
+fn per_monitor_quns_fullscreen_fallback_without_valid_foreground() {
+    // 无有效前台 + quns_fullscreen + Z 序未命中普通非全屏窗口 => 兜底拦截
+    assert!(per_monitor::resolve_fallback_block(true, false, None));
+    // 无有效前台 + quns_fullscreen + Z 序明确命中普通非全屏应用 => 放行
+    assert!(!per_monitor::resolve_fallback_block(true, false, Some(false)));
+    // 有他屏前台窗口时，不把 quns_fullscreen 误算到空的目标屏
+    assert!(!per_monitor::resolve_fallback_block(true, true, None));
+    // 非 quns_fullscreen 且 Z 序未命中 => 放行
+    assert!(!per_monitor::resolve_fallback_block(false, false, None));
+}

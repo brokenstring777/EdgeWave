@@ -52,6 +52,23 @@ fn resolve_drop_zone(host: &WindowHost, x_dip: f32, y_dip: f32) -> DropTargetZon
     }
 }
 
+/// 判断路径是否位于指定目录之下（统一分隔符并忽略大小写，仅比较父路径层级）。
+fn path_within_dir(path: &Path, dir: &Path) -> bool {
+    let norm = |p: &Path| {
+        p.to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_ascii_lowercase()
+    };
+    let dir_norm = norm(dir);
+    if dir_norm.is_empty() {
+        return false;
+    }
+    let path_norm = norm(path);
+    path_norm.starts_with(&format!("{dir_norm}\\"))
+        || path.parent().map(norm).is_some_and(|parent| parent == dir_norm)
+}
+
 /// 读取 `HDROP` 中的最多 `MAX_DROP_BATCH_ITEMS` 条有效本地路径。
 ///
 /// # Safety
@@ -118,7 +135,7 @@ pub(super) unsafe fn handle_drop_files(hwnd: HWND, wparam: WPARAM) -> LRESULT {
     if items.is_empty() {
         return LRESULT(0);
     }
-    let existing_apps: Vec<(String, String)> = host
+    let mut existing_apps: Vec<(String, String)> = host
         .app
         .snapshot
         .all_apps_flat()
@@ -132,6 +149,42 @@ pub(super) unsafe fn handle_drop_files(hwnd: HWND, wparam: WPARAM) -> LRESULT {
     };
 
     let mut cfg = host.saved_config_for_mutation();
+    let desktop_dirs = if cfg.should_scan_desktop() {
+        crate::platform::app_scanner::collect_desktop_dirs()
+    } else {
+        Vec::new()
+    };
+    for item in &items {
+        if item.is_dir {
+            continue;
+        }
+        let p = Path::new(&item.path);
+        if desktop_dirs.is_empty() || !desktop_dirs.iter().any(|d| path_within_dir(p, d)) {
+            continue;
+        }
+        let file_name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let override_display = [file_name, stem].iter().find_map(|name| {
+            if name.is_empty() {
+                return None;
+            }
+            cfg.override_key_for_app(name)
+                .and_then(|key| cfg.overrides.get(&key))
+                .and_then(|entry| entry.display_name.as_deref())
+                .map(str::trim)
+                .filter(|display| !display.is_empty())
+        });
+        let hidden = cfg.filters.hidden_apps.iter().find(|h| {
+            let ht = h.trim();
+            !ht.is_empty()
+                && (( !file_name.is_empty() && ht.eq_ignore_ascii_case(file_name))
+                    || (!stem.is_empty() && ht.eq_ignore_ascii_case(stem))
+                    || override_display.is_some_and(|dn| ht.eq_ignore_ascii_case(dn)))
+        });
+        if let Some(hidden) = hidden {
+            existing_apps.push((hidden.clone(), item.path.clone()));
+        }
+    }
     let summary = drop_import::apply_drop_import(&mut cfg, &items, &existing_apps, &zone);
     let completing_onboarding = host.app.onboarding_active && summary.changed;
     if completing_onboarding {

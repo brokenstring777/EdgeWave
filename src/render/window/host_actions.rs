@@ -139,7 +139,7 @@ impl WindowHost {
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs();
-            self.app.record_launch(target, now_ts);
+            self.app.record_launch_with_args(target, custom_args, now_ts);
             self.app.recent_launches.save();
         }
         outcome

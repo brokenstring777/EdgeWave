@@ -35,7 +35,7 @@ pub fn custom_app_display_name(entry: &CustomAppConfig) -> String {
             leaf.to_string()
         };
     }
-    let expanded = expand_env_vars(raw_path);
+    let expanded = expand_env_vars(crate::core::custom_target::strip_outer_quotes(raw_path));
     let path = Path::new(&expanded);
     path.file_stem()
         .or_else(|| path.file_name())

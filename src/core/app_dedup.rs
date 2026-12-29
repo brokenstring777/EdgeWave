@@ -76,6 +76,14 @@ pub fn compute_dedup_key(
     let resolved = resolved_target
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    if let Ok((_, normalized)) = crate::core::custom_target::parse_allowed_uri(target_trim)
+        .or_else(|e| match resolved {
+            Some(r) => crate::core::custom_target::parse_allowed_uri(r),
+            None => Err(e),
+        })
+    {
+        return format!("uri:{normalized}");
+    }
     let chosen = resolved.unwrap_or(target_trim);
     let norm_path = normalize_target_path(chosen);
     if !norm_path.is_empty() {
@@ -309,5 +317,31 @@ mod tests {
             chrome,
             Some("--profile-directory=Work")
         ));
+    }
+
+    #[test]
+    fn allowed_uri_dedup_preserves_path_and_query_case_and_trailing_slash() {
+        let k_upper = compute_dedup_key("Doc A", "HTTPS://Example.COM/Wiki/Foo/", None, None, false);
+        let k_lower = compute_dedup_key("Doc B", "https://example.com/wiki/foo/", None, None, false);
+        let k_no_slash = compute_dedup_key("Doc C", "https://example.com/Wiki/Foo", None, None, false);
+        let k_same_host_case = compute_dedup_key("Doc D", "httpS://EXAMPLE.com/Wiki/Foo/", None, None, false);
+        let k_query_a = compute_dedup_key("Doc E", "https://example.com/p?K=AbC", None, None, false);
+        let k_query_b = compute_dedup_key("Doc F", "https://example.com/p?K=abc", None, None, false);
+
+        assert_eq!(k_upper, "uri:https://example.com/Wiki/Foo/");
+        assert_eq!(k_upper, k_same_host_case);
+        assert_ne!(k_upper, k_lower);
+        assert_ne!(k_upper, k_no_slash);
+        assert_ne!(k_query_a, k_query_b);
+
+        // resolved_target 为白名单 URI 时同样保留大小写
+        let k_resolved = compute_dedup_key(
+            "Doc R",
+            r"C:\Dummy\link.txt",
+            Some("HTTPS://Example.COM/Path/Case/"),
+            None,
+            false,
+        );
+        assert_eq!(k_resolved, "uri:https://example.com/Path/Case/");
     }
 }

@@ -30,10 +30,25 @@ pub enum CustomTargetKind {
     AllowedUri(AllowedUriScheme),
 }
 
-/// 先拦脏输入，再精确识别本地路径，最后按白名单严格校验 URI。
+/// 仅当首尾成对为 `"` 且内部不含其他 `"` 时剥离外层双引号（兼容 Windows「复制为路径」）。
+pub fn strip_outer_quotes(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if let Some(inner) = trimmed
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+    {
+        if !inner.contains('"') {
+            return inner;
+        }
+    }
+    trimmed
+}
+
+/// 先拦脏输入，再精确识别本地路径（允许外层成对双引号），最后按白名单严格校验 URI（严格拒绝引号）。
 pub fn classify_custom_target(raw: &str) -> Result<CustomTargetKind, String> {
-    let trimmed = check_common_target(raw)?;
-    if is_local_path(trimmed) {
+    let trimmed = check_common_target_base(raw)?;
+    let unquoted = strip_outer_quotes(trimmed).trim();
+    if !unquoted.is_empty() && !unquoted.contains('"') && !unquoted.contains('`') && is_local_path(unquoted) {
         return Ok(CustomTargetKind::LocalPath);
     }
     let (scheme, _) = parse_allowed_uri(trimmed)?;
@@ -117,7 +132,7 @@ fn is_ascii_control(ch: char) -> bool {
     code <= 0x1F || code == 0x7F
 }
 
-fn check_common_target(raw: &str) -> Result<&str, String> {
+fn check_common_target_base(raw: &str) -> Result<&str, String> {
     if raw.len() > MAX_CUSTOM_TARGET_BYTES {
         return Err("目标超出 2048 字节上限".to_string());
     }
@@ -128,15 +143,20 @@ fn check_common_target(raw: &str) -> Result<&str, String> {
     if trimmed.is_empty() {
         return Err("目标为空".to_string());
     }
+    Ok(trimmed)
+}
+
+fn check_common_target(raw: &str) -> Result<&str, String> {
+    let trimmed = check_common_target_base(raw)?;
     if trimmed.contains('"') || trimmed.contains('`') {
         return Err("目标包含非法引号".to_string());
     }
     Ok(trimmed)
 }
 
-/// Windows 盘符路径（`C:\...` / `D:/...`）、UNC（`\\server\share`）与无 `:` 的本地路径。
+/// Windows 盘符路径（`C:\...` / `D:/...`）、UNC（`\\server\share`）与无 `:` 的本地路径（支持外层成对双引号）。
 pub fn is_local_path_target(raw: &str) -> bool {
-    is_local_path(raw.trim())
+    is_local_path(strip_outer_quotes(raw).trim())
 }
 
 fn is_local_path(raw: &str) -> bool {

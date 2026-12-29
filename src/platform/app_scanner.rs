@@ -2,7 +2,10 @@ mod desktop;
 mod scan;
 mod sources;
 
-pub use desktop::{collect_desktop_dirs, localized_display_name, user_desktop_dir};
+pub use desktop::{
+    collect_desktop_dirs, localized_display_name, resolve_known_folder_placeholder,
+    user_desktop_dir,
+};
 pub(in crate::platform::app_scanner) use desktop::classify_path;
 pub use scan::scan_apps_in_current_sta_cancellable;
 pub(super) use sources::resolve_shortcut_target;

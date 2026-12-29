@@ -80,7 +80,7 @@ pub(super) fn dispatch_context_menu_action(
             ContextMenuAction::ToggleFavorite => match target {
                 ContextMenuTarget::App { name, .. } => {
                     let mut cfg = host.saved_config_for_mutation();
-                    let pinned = cfg.toggle_favorite(&name);
+                    let pinned = cfg.toggle_favorite_matching(&name);
                     if host.persist_and_rescan(cfg) {
                         logger::info(&format!("切换 ★ 常用: {name} -> {pinned}"));
                         let t = i18n::texts(host.app.ui_lang);
@@ -99,7 +99,7 @@ pub(super) fn dispatch_context_menu_action(
                 } => {
                     let mut cfg = host.saved_config_for_mutation();
                     if is_favorite {
-                        cfg.toggle_favorite(&name);
+                        cfg.toggle_favorite_matching(&name);
                     } else {
                         cfg.add_custom_app(name, path, true);
                     }

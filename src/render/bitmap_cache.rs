@@ -109,8 +109,16 @@ impl BitmapCache {
 
     pub fn get_or_load(&mut self, ctx: &ID2D1DeviceContext, path: &str) -> Option<&ID2D1Bitmap1> {
         if !self.entries.contains_key(path) {
-            let loaded = decode_png_to_premul_bgra(Path::new(path))
-                .and_then(|(w, h, bgra)| upload_bgra_bitmap(ctx, w, h, &bgra));
+            let file_path = Path::new(path);
+            let loaded = match decode_png_to_premul_bgra(file_path) {
+                Ok((w, h, bgra)) => upload_bgra_bitmap(ctx, w, h, &bgra),
+                Err(err) => {
+                    if is_inside_icon_cache_dir(file_path) {
+                        let _ = std::fs::remove_file(file_path);
+                    }
+                    Err(err)
+                }
+            };
             if let Err(err) = &loaded {
                 logger::warn(&format!(
                     "加载图标位图失败 ({}): {err}",
@@ -121,6 +129,20 @@ impl BitmapCache {
         }
         self.entries.get(path).and_then(|opt| opt.as_ref())
     }
+}
+
+fn is_inside_icon_cache_dir(path: &Path) -> bool {
+    let cache_dir = crate::core::paths::icon_cache_dir();
+    let norm = |p: &Path| {
+        let s = p.to_string_lossy().replace('/', "\\").to_lowercase();
+        s.trim_end_matches('\\').to_string()
+    };
+    let dir_key = norm(&cache_dir);
+    let file_key = norm(path);
+    !dir_key.is_empty()
+        && file_key
+            .strip_prefix(&dir_key)
+            .is_some_and(|rest| rest.starts_with('\\'))
 }
 
 fn should_skip_predecoded<V>(entry: Option<&Option<V>>) -> bool {

@@ -95,6 +95,13 @@ pub fn try_load_at(path: &Path) -> Result<AppConfig, String> {
             logger::redact_path(&path.to_string_lossy())
         )
     })?;
+    if cfg.config_version > CURRENT_CONFIG_VERSION {
+        return Err(format!(
+            "配置文件版本高于当前支持上限 ({} > {CURRENT_CONFIG_VERSION}): {}",
+            cfg.config_version,
+            logger::redact_path(&path.to_string_lossy())
+        ));
+    }
     warn_invalid_glass_config(&cfg);
     warn_invalid_language_config(&cfg);
     warn_invalid_list_density_config(&cfg);
@@ -154,6 +161,24 @@ pub fn load_or_create_at_with_stamp_for_lang(path: &Path, stamp: u64, lang: UiLa
     match fs::read_to_string(path) {
         Ok(content) => match toml::from_str::<AppConfig>(&content) {
             Ok(cfg) => {
+                if cfg.config_version > CURRENT_CONFIG_VERSION {
+                    let broken = next_broken_backup_path(path, stamp);
+                    let broken_shown = logger::redact_path(&broken.to_string_lossy());
+                    match fs::copy(path, &broken) {
+                        Ok(_) => logger::warn(&format!(
+                            "配置文件版本高于当前支持上限 ({} > {CURRENT_CONFIG_VERSION}, {shown})；已备份原文件至 {broken_shown}，本次仅在内存使用默认配置且未覆盖原文件",
+                            cfg.config_version
+                        )),
+                        Err(bak_err) => logger::error(&format!(
+                            "配置文件版本高于当前支持上限 ({} > {CURRENT_CONFIG_VERSION}, {shown})；备份至 {broken_shown} 也失败: {bak_err}，本次仅在内存使用默认配置且未覆盖原文件",
+                            cfg.config_version
+                        )),
+                    }
+                    let mut fallback: AppConfig =
+                        toml::from_str(&default_config_toml_for_lang(lang)).unwrap_or_default();
+                    fallback.onboarding_completed = true;
+                    return fallback;
+                }
                 warn_unknown_config_keys(&content);
                 warn_invalid_glass_config(&cfg);
                 warn_invalid_language_config(&cfg);
@@ -233,7 +258,10 @@ where
             let _ = fs::remove_file(&tmp);
             format!("写入临时配置失败: {e}")
         })?;
-        let _ = file.sync_all();
+        file.sync_all().map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("同步临时配置到磁盘失败: {e}")
+        })?;
     }
 
     // 严禁在替换失败时先删除唯一有效的原 config.toml

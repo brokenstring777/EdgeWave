@@ -3,7 +3,10 @@
 use super::ops::custom_app_display_name;
 use super::schema::{AppConfig, CustomAppConfig};
 use super::expand_env_vars;
-use crate::core::custom_target::{classify_custom_target, parse_allowed_uri, AllowedUriScheme, CustomTargetKind};
+use crate::core::custom_target::{
+    classify_custom_target, parse_allowed_uri, strip_outer_quotes, AllowedUriScheme,
+    CustomTargetKind,
+};
 use crate::core::model::app_entry_id;
 
 impl CustomAppConfig {
@@ -33,7 +36,7 @@ impl CustomAppConfig {
     }
 
     fn is_local_target_text(&self) -> bool {
-        let raw = self.path.trim();
+        let raw = strip_outer_quotes(&self.path).trim();
         raw.starts_with("\\\\")
             || (!raw.contains(':') && !raw.to_ascii_lowercase().starts_with("shell:"))
             || (raw.len() >= 3
@@ -96,9 +99,14 @@ impl AppConfig {
         let trimmed_id = app_id.trim();
         if !trimmed_id.is_empty() {
             if let Some(pos) = self.custom_apps.iter().position(|c| {
-                let expanded = expand_env_vars(&c.path);
-                app_entry_id(&expanded, c.trimmed_args()) == trimmed_id
-                    || app_entry_id(&c.path, c.trimmed_args()) == trimmed_id
+                if let Some(norm) = uri_dedup_key(&c.path) {
+                    app_entry_id(&norm, None) == trimmed_id
+                } else {
+                    let unquoted = strip_outer_quotes(&c.path);
+                    let expanded = expand_env_vars(unquoted);
+                    app_entry_id(&expanded, c.trimmed_args()) == trimmed_id
+                        || app_entry_id(unquoted, c.trimmed_args()) == trimmed_id
+                }
             }) {
                 return Some(pos);
             }
@@ -109,10 +117,18 @@ impl AppConfig {
         if trimmed_target.is_empty() || trimmed_name.is_empty() {
             return None;
         }
+        let target_uri = uri_dedup_key(trimmed_target);
         self.custom_apps.iter().position(|c| {
-            let expanded = expand_env_vars(&c.path);
-            let path_match = expanded.eq_ignore_ascii_case(trimmed_target)
-                || c.path.eq_ignore_ascii_case(trimmed_target);
+            let path_match = match (target_uri.as_deref(), uri_dedup_key(&c.path)) {
+                (Some(expected), Some(actual)) => actual == expected,
+                (Some(_), None) | (None, Some(_)) => false,
+                (None, None) => {
+                    let unquoted = strip_outer_quotes(&c.path);
+                    let expanded = expand_env_vars(unquoted);
+                    expanded.eq_ignore_ascii_case(trimmed_target)
+                        || unquoted.eq_ignore_ascii_case(trimmed_target)
+                }
+            };
             path_match && custom_app_display_name(c).eq_ignore_ascii_case(trimmed_name)
         })
     }

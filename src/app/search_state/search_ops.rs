@@ -87,10 +87,11 @@ impl AppState {
     }
 
     pub fn refresh_search_results(&mut self) {
-        self.search_results = search::filter_apps_with_recency(
+        self.search_results = search::filter_apps_with_recency_and_options(
             &self.all_apps_cache,
             self.search_editor.text(),
             &self.recent_launches,
+            &self.snapshot.custom_launch_options,
         );
         self.search_folder_results =
             search::filter_folders(&self.snapshot.folders, self.search_editor.text());

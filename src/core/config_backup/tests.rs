@@ -675,3 +675,86 @@ fn missing_path_check_skips_allowed_uri_custom_apps() {
     assert_eq!(missing.len(), 1);
     assert_eq!(missing[0].raw_path, r"Z:\Missing\app.exe");
 }
+
+#[test]
+fn empty_live_config_allows_transactional_import() {
+    let dir = TempDirGuard::new("empty-live");
+    let live = dir.path().join("config.toml");
+    let backups = dir.path().join("backups");
+    fs::write(&live, "").unwrap();
+
+    let incoming = rich_config();
+    let receipt = import_config_transactional(&live, &backups, &incoming, 777)
+        .expect("0 字节 config.toml 必须允许事务性导入");
+    assert_eq!(receipt.pre_import_backup, None);
+    let reparsed: AppConfig = toml::from_str(&fs::read_to_string(&live).unwrap()).unwrap();
+    assert_config_fields_eq(&reparsed, &incoming);
+}
+
+#[test]
+fn find_missing_paths_accepts_existing_directory_custom_app_and_uses_folder_resolver() {
+    let dir = TempDirGuard::new("dir-and-knownfolder");
+    let custom_dir = dir.path().join("MyToolDir");
+    let redirected_downloads = dir.path().join("OneDriveDownloads");
+    fs::create_dir_all(&custom_dir).unwrap();
+    fs::create_dir_all(&redirected_downloads).unwrap();
+
+    let mut cfg = AppConfig::default();
+    cfg.custom_apps.push(CustomAppConfig {
+        name: "ToolDir".to_string(),
+        path: custom_dir.to_string_lossy().into_owned(),
+        ..Default::default()
+    });
+    cfg.folders.push(FolderConfig {
+        name: "Downloads".to_string(),
+        kind: "directory".to_string(),
+        path: Some(r"%USERPROFILE%\Downloads".to_string()),
+        max_items: 20,
+        ..Default::default()
+    });
+
+    // find_missing_paths 使用 exists()，目录型自定义快捷方式不得被误报
+    let real_missing = find_missing_paths(&cfg);
+    assert!(
+        !real_missing.iter().any(|m| matches!(m.kind, MissingPathKind::CustomApp { .. })),
+        "目录型自定义项不应被误报失效: {real_missing:?}"
+    );
+
+    // 注入 KnownFolder 解析器后，重定向的 Downloads 目录正确判定为有效
+    let resolved_missing = find_missing_paths_with_folder_resolver(
+        &cfg,
+        |p| p.exists(),
+        |p| p.is_dir(),
+        |raw| {
+            raw.eq_ignore_ascii_case(r"%USERPROFILE%\Downloads")
+                .then(|| redirected_downloads.clone())
+        },
+    );
+    assert!(resolved_missing.is_empty(), "应零误报: {resolved_missing:?}");
+}
+
+#[test]
+fn quoted_local_path_is_unquoted_for_display_name_and_missing_path_check() {
+    let mut cfg = AppConfig::default();
+    cfg.custom_apps.push(CustomAppConfig {
+        name: String::new(),
+        path: r#""C:\Tools\demo.exe""#.to_string(),
+        ..Default::default()
+    });
+
+    assert_eq!(custom_app_display_name(&cfg.custom_apps[0]), "demo");
+
+    let probed = std::cell::RefCell::new(Vec::new());
+    let missing = find_missing_paths_with(
+        &cfg,
+        |p| {
+            probed.borrow_mut().push(p.to_string_lossy().into_owned());
+            true
+        },
+        |_| false,
+    );
+    let probed = probed.into_inner();
+    assert_eq!(probed, vec![r"C:\Tools\demo.exe".to_string()]);
+    assert!(probed.iter().all(|p| !p.contains('"')));
+    assert!(missing.is_empty());
+}

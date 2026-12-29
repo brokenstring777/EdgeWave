@@ -204,6 +204,11 @@ impl WindowHost {
                             }
                         }
                     }
+                    for item in &self.app.popover_items {
+                        if let Some(ref p) = item.icon_path {
+                            keep.insert(p.clone());
+                        }
+                    }
                     let _ = self.bitmaps.retain_keys(&keep);
                     for path in self.pending_bitmap_invalidations.drain() {
                         self.bitmaps.invalidate_path(&path);
