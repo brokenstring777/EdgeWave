@@ -92,7 +92,7 @@ pub(super) fn build_popover(
             .max(1);
     let visible_rows = visual_count.min(max_visible_rows);
     let body_h = if visible_rows == 0 {
-        48.0
+        64.0
     } else {
         visible_rows as f32 * row_h
     };

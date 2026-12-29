@@ -6,9 +6,11 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
     DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_WEIGHT_MEDIUM,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_HIT_TEST_METRICS,
-    DWRITE_PARAGRAPH_ALIGNMENT, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT,
-    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_METRICS,
-    DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWRITE_PARAGRAPH_ALIGNMENT, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_METRICS, DWRITE_TRIMMING,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWRITE_WORD_WRAPPING_WRAP,
 };
 
 pub struct TextCache {
@@ -21,6 +23,7 @@ pub struct TextCache {
     pub menu_item: IDWriteTextFormat,
     pub badge: IDWriteTextFormat,
     pub subtitle: IDWriteTextFormat,
+    pub subtitle_wrap: IDWriteTextFormat,
     pub ambient_clock: IDWriteTextFormat,
     pub ambient_date: IDWriteTextFormat,
 }
@@ -98,6 +101,15 @@ impl TextCache {
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
             )?;
+            let subtitle_wrap = create_format_with_wrap(
+                &factory,
+                locale_ptr,
+                11.5,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+                DWRITE_WORD_WRAPPING_WRAP,
+            )?;
             let ambient_clock = create_format(
                 &factory,
                 locale_ptr,
@@ -125,6 +137,7 @@ impl TextCache {
                 menu_item,
                 badge,
                 subtitle,
+                subtitle_wrap,
                 ambient_clock,
                 ambient_date,
             })
@@ -239,6 +252,26 @@ unsafe fn create_format(
     text_align: DWRITE_TEXT_ALIGNMENT,
     para_align: DWRITE_PARAGRAPH_ALIGNMENT,
 ) -> Result<IDWriteTextFormat, String> {
+    create_format_with_wrap(
+        factory,
+        locale,
+        size_dip,
+        weight,
+        text_align,
+        para_align,
+        DWRITE_WORD_WRAPPING_NO_WRAP,
+    )
+}
+
+unsafe fn create_format_with_wrap(
+    factory: &IDWriteFactory,
+    locale: PCWSTR,
+    size_dip: f32,
+    weight: DWRITE_FONT_WEIGHT,
+    text_align: DWRITE_TEXT_ALIGNMENT,
+    para_align: DWRITE_PARAGRAPH_ALIGNMENT,
+    wrapping: DWRITE_WORD_WRAPPING,
+) -> Result<IDWriteTextFormat, String> {
     let format = factory
         .CreateTextFormat(
             w!("Segoe UI Variable Text"),
@@ -263,7 +296,7 @@ unsafe fn create_format(
         .map_err(|e| format!("CreateTextFormat 失败: {e}"))?;
 
     format
-        .SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)
+        .SetWordWrapping(wrapping)
         .map_err(|e| format!("SetWordWrapping 失败: {e}"))?;
     format
         .SetTextAlignment(text_align)

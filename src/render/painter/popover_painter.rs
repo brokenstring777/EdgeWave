@@ -146,20 +146,24 @@ unsafe fn draw_popover_inner(
         let empty_top = pop
             .filter_bar_rect
             .map_or(pop.divider_y + 12.0, |bar| bar.y + bar.h + 10.0);
+        let empty_bottom = (card_rect.bottom - 10.0).max(empty_top + 28.0);
+        let empty_rect = D2D_RECT_F {
+            left: card_rect.left + 16.0,
+            top: empty_top,
+            right: card_rect.right - 16.0,
+            bottom: empty_bottom,
+        };
+        ctx.PushAxisAlignedClip(&empty_rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         draw_text_with_shadow(
             ctx,
             sb,
             empty_text,
-            &text.subtitle,
-            D2D_RECT_F {
-                left: card_rect.left + 16.0,
-                top: empty_top,
-                right: card_rect.right - 16.0,
-                bottom: empty_top + 28.0,
-            },
+            &text.subtitle_wrap,
+            empty_rect,
             with_alpha(palette.text_secondary, panel_alpha),
             with_alpha(palette.text_shadow, panel_alpha),
         );
+        ctx.PopAxisAlignedClip();
         return 0;
     }
 

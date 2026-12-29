@@ -24,12 +24,12 @@ use windows::Win32::UI::Shell::DragAcceptFiles;
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetWindowLongPtrW,
     GWLP_USERDATA, SPI_SETDESKWALLPAPER, SPI_SETWORKAREA, WA_INACTIVE, WM_ACTIVATE,
-    WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DROPFILES, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND,
-    WM_HOTKEY, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
-    WM_NULL, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR,
-    WM_SYSKEYDOWN, WM_TIMER,
+    WM_CAPTURECHANGED, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_DRAWITEM, WM_DROPFILES, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ERASEBKGND, WM_HOTKEY,
+    WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_INITMENUPOPUP,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MEASUREITEM, WM_MENUCHAR,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_NULL, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCHAR, WM_SYSKEYDOWN, WM_TIMER,
 };
 
 unsafe fn handle_reentrant_message(
@@ -137,6 +137,15 @@ unsafe fn handle_reentrant_message(
         | WM_IME_STARTCOMPOSITION
         | WM_IME_COMPOSITION
         | WM_IME_ENDCOMPOSITION => DefWindowProcW(hwnd, msg, wparam, lparam),
+        WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR => {
+            if let Some(res) =
+                crate::platform::shell_menu::handle_shell_menu_message(msg, wparam, lparam)
+            {
+                res
+            } else {
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+        }
         _ if taskbar_created != 0 && msg == taskbar_created => {
             (*slot).mark_deferred(DEFERRED_TASKBAR_CREATED);
             LRESULT(0)
@@ -343,6 +352,15 @@ pub(super) unsafe extern "system" fn wnd_proc(
         WM_CLOSE => {
             let _ = DestroyWindow(hwnd);
             LRESULT(0)
+        }
+        WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR => {
+            if let Some(res) =
+                crate::platform::shell_menu::handle_shell_menu_message(msg, wparam, lparam)
+            {
+                res
+            } else {
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
         }
         _ if taskbar_created != 0 && msg == taskbar_created => {
             if let Some(mut host) = try_borrow_host(hwnd) {

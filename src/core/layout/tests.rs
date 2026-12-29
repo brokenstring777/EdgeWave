@@ -1454,3 +1454,55 @@ fn clamp_vertical_safe_insets_drops_footer_and_clips_extreme_short_popover() {
             <= pop.panel_rect.y + pop.panel_rect.h + 1e-3
     );
 }
+
+#[test]
+fn empty_popover_reserves_three_line_height_and_stays_within_work_area() {
+    let folders = vec!["dir1".to_string()];
+    let mut frame = LayoutFrame::compute(
+        POPOVER_PANEL_WIDTH_DIP,
+        800.0,
+        PanelSide::Left,
+        0,
+        false,
+        0.0,
+        &[],
+        &folders,
+        0.0,
+        Some(PopoverInput {
+            folder_id: "dir1",
+            item_count: 0,
+            has_back_btn: false,
+            has_open_dir: false,
+            has_sort_toggle: false,
+            has_footer: false,
+            has_manage_group: false,
+            has_launch_group: false,
+            has_filter_btn: false,
+            has_filter_bar: false,
+            row_indices: None,
+            scroll_offset: 0.0,
+        }),
+        false,
+        false,
+    );
+    let pop = frame.popover.as_ref().expect("empty popover");
+    assert!(pop.rows.is_empty());
+    assert!(pop.filter_bar_rect.is_none());
+    assert!(pop.footer_rect.is_none());
+    assert!(pop.panel_rect.h >= POPOVER_HEADER_H_DIP + 64.0 + 16.0);
+
+    // 常规任务栏安全缩进下弹出层保持在可用工作区内
+    frame.clamp_vertical_safe_insets(120.0, 96.0);
+    let clamped = frame.popover.as_ref().expect("clamped empty popover");
+    assert!(clamped.panel_rect.y >= 120.0 + 8.0 - 1e-3);
+    assert!(clamped.panel_rect.y + clamped.panel_rect.h <= 800.0 - 96.0 - 8.0 + 1e-3);
+    assert!(clamped.panel_rect.y >= 0.0);
+    assert!(clamped.panel_rect.y + clamped.panel_rect.h <= 800.0);
+
+    // 极紧上下安全缩进触发高度压缩时，仍严格受限于工作区高度且不越界
+    frame.clamp_vertical_safe_insets(340.0, 340.0);
+    let tight = frame.popover.as_ref().expect("tight empty popover");
+    assert!(tight.panel_rect.y >= 340.0 + 8.0 - 1e-3);
+    assert!(tight.panel_rect.y + tight.panel_rect.h <= 800.0 - 340.0 - 8.0 + 1e-3);
+    assert!(tight.panel_rect.h <= 800.0 - 340.0 * 2.0 + 1e-3);
+}
