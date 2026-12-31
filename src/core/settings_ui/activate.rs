@@ -267,6 +267,44 @@ pub(super) fn activate_control(
         }
         SettingsHitId::OpenDataDir => vec![SettingsEffect::RequestOpenDataDir],
         SettingsHitId::OpenLogsDir => vec![SettingsEffect::RequestOpenLogsDir],
+        SettingsHitId::UpdateAutoCheckToggle => {
+            session.draft.updates.auto_check = !session.draft.updates.auto_check;
+            Vec::new()
+        }
+        SettingsHitId::CheckUpdates => {
+            if session.external.update_status.is_busy()
+                || matches!(
+                    session.external.update_status,
+                    crate::core::updater::UpdateStatus::Available { .. }
+                        | crate::core::updater::UpdateStatus::FallbackDownloaded { .. }
+                )
+            {
+                Vec::new()
+            } else {
+                vec![SettingsEffect::RequestCheckUpdates]
+            }
+        }
+        SettingsHitId::ApplyUpdate => {
+            if matches!(
+                session.external.update_status,
+                crate::core::updater::UpdateStatus::Available { .. }
+            ) {
+                vec![SettingsEffect::RequestApplyUpdate]
+            } else {
+                Vec::new()
+            }
+        }
+        SettingsHitId::RevealUpdateFile => {
+            if matches!(
+                session.external.update_status,
+                crate::core::updater::UpdateStatus::FallbackDownloaded { .. }
+            ) {
+                vec![SettingsEffect::RequestRevealUpdateFile]
+            } else {
+                Vec::new()
+            }
+        }
+        SettingsHitId::OpenReleasesPage => vec![SettingsEffect::RequestOpenReleasesPage],
     }
 }
 

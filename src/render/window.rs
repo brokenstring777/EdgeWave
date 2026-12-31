@@ -23,6 +23,7 @@ mod settings_actions;
 mod text_input;
 mod tray_actions;
 mod tray_hotkey;
+mod updater_actions;
 mod workspace_launch;
 
 pub use self::host_lifecycle::run_app;
@@ -43,6 +44,7 @@ use crate::core::model::{AppEvent, DecodedIcon, MonitorKey, WorkerTask};
 use crate::core::spectrum::SpectrumRenderState;
 use crate::core::theme_luminance::PerMonitorThemeCache;
 use crate::core::theme_transition::{ThemeTransitionState, DEFAULT_THEME_TRANSITION_SEC};
+use crate::core::updater::UpdateStatus;
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::audio_loopback::AudioLoopbackHandle;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
@@ -51,6 +53,7 @@ use crate::platform::monitor::MonitorInfo;
 use crate::platform::session_watch::SessionWatchGuard;
 use crate::platform::smtc::SmtcHandle;
 use crate::platform::tray::TrayIcon;
+use crate::platform::updater::UpdaterHandle;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::dcomp_device::DCompDevice;
@@ -81,6 +84,7 @@ const TIMER_LIST_SCROLL_CUE: usize = 10;
 const TIMER_WALLPAPER_DEBOUNCE: usize = 11;
 const TIMER_WORKSPACE_LAUNCH: usize = 12;
 const TIMER_GPU_HIBERNATE: usize = 13;
+const TIMER_UPDATE_AUTO_CHECK: usize = 14;
 const WALLPAPER_CHANGE_DEBOUNCE_MS: u32 = 450;
 const PALETTE_TRANSITION_MANUAL_SEC: f32 = 0.22;
 const PALETTE_TRANSITION_AUTO_SEC: f32 = DEFAULT_THEME_TRANSITION_SEC;
@@ -177,6 +181,10 @@ struct WindowHost {
     worker: StaWorker,
     watcher: EdgeWatcherHandle,
     _desktop_watcher: DesktopWatcherHandle,
+    updater: UpdaterHandle,
+    update_status: UpdateStatus,
+    update_manual_active: bool,
+    pending_update_toast: Option<String>,
 }
 
 impl WindowHost {

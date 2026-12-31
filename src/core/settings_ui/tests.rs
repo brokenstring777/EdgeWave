@@ -2058,3 +2058,238 @@ fn page3_live_backdrop_five_segments_fit_narrow_640_without_overlap() {
         }
     }
 }
+
+#[test]
+fn page3_version_updates_card_bilingual_layout_and_primary_button_state_machine() {
+    use crate::core::settings_ui::texts::update_status_note;
+    use crate::core::updater::{FallbackReason, SemVer, UpdateErrorKind, UpdateStatus};
+    use super::state::{build_visual_preview_config, merge_external_config_preserving_draft};
+
+    let version = SemVer::new(1, 8, 0);
+    let mut session = SettingsSession::new(sample_config(), sample_external());
+    let toggle_before = session.draft.updates.auto_check;
+    let effects = session.dispatch(SettingsAction::ClickControl(
+        SettingsHitId::UpdateAutoCheckToggle,
+    ));
+    assert!(effects.is_empty());
+    assert_eq!(session.draft.updates.auto_check, !toggle_before);
+    assert_eq!(session.baseline.updates.auto_check, toggle_before);
+    assert!(session.is_dirty());
+    assert!(!needs_app_rescan(&session.baseline, &session.draft));
+    assert!(!session.can_preview(), "updates.auto_check 不是视觉预览项");
+
+    // 状态矩阵：主操作钮标签/启用态与点击副作用严格对应。
+    let cases = [
+        (
+            UpdateStatus::Idle,
+            SettingsHitId::CheckUpdates,
+            true,
+            false,
+        ),
+        (
+            UpdateStatus::Checking { manual: true },
+            SettingsHitId::CheckUpdates,
+            false,
+            false,
+        ),
+        (
+            UpdateStatus::Downloading {
+                version,
+                progress_pct: Some(45),
+            },
+            SettingsHitId::CheckUpdates,
+            false,
+            false,
+        ),
+        (
+            UpdateStatus::Verifying { version },
+            SettingsHitId::CheckUpdates,
+            false,
+            false,
+        ),
+        (
+            UpdateStatus::Restarting { version },
+            SettingsHitId::CheckUpdates,
+            false,
+            false,
+        ),
+        (
+            UpdateStatus::UpToDate { latest: version },
+            SettingsHitId::CheckUpdates,
+            true,
+            false,
+        ),
+        (
+            UpdateStatus::Failed {
+                kind: UpdateErrorKind::Network,
+            },
+            SettingsHitId::CheckUpdates,
+            true,
+            false,
+        ),
+        (
+            UpdateStatus::Available { version },
+            SettingsHitId::ApplyUpdate,
+            true,
+            true,
+        ),
+        (
+            UpdateStatus::FallbackDownloaded {
+                version,
+                zip_path: "C:\\Users\\Alice\\Downloads\\EdgeWave-v1.8.0-windows-x64.zip".to_string(),
+                reason: FallbackReason::ReadOnlyDir,
+            },
+            SettingsHitId::RevealUpdateFile,
+            true,
+            false,
+        ),
+    ];
+
+    for (status, want_id, want_enabled, want_apply_ready) in &cases {
+        for lang in [UiLang::ZhCn, UiLang::EnUs] {
+            let t = settings_texts(lang);
+            session.external.update_status = status.clone();
+            let frame = build_layout(
+                640.0,
+                520.0,
+                SettingsPage::AppearanceBackup,
+                0.0,
+                &session,
+                lang,
+            );
+            // 所有矩形有限、非负，卡片/行/按钮之间零重叠且按钮完全留在卡片内。
+            for (label, rect) in collect_all_rects(&frame) {
+                assert_rect_valid(rect, &format!("640x520 {lang:?} {label}"));
+            }
+            let s5 = frame
+                .sections
+                .iter()
+                .find(|s| s.title == t.p3_sec_updates)
+                .expect("版本与更新卡片必须存在");
+            assert_eq!(s5.rows.len(), 2);
+            assert!(rect_intersect(s5.rows[0].rect, s5.rows[1].rect).is_none());
+            let auto = &s5.rows[0];
+            assert_eq!(auto.label, t.p3_updates_auto_title);
+            match &auto.kind {
+                SettingsControlKind::ToggleSwitch { id, checked, .. } => {
+                    assert_eq!(id, &SettingsHitId::UpdateAutoCheckToggle);
+                    assert_eq!(*checked, session.draft.updates.auto_check);
+                }
+                other => panic!("auto check row must be toggle, got {other:?}"),
+            }
+            let version_row = &s5.rows[1];
+            assert_eq!(version_row.label, t.p3_updates_version_title);
+            assert_eq!(
+                version_row.description,
+                Some(match lang {
+                    UiLang::ZhCn => concat!("当前版本 v", env!("CARGO_PKG_VERSION")),
+                    UiLang::EnUs => concat!("Current version v", env!("CARGO_PKG_VERSION")),
+                })
+            );
+            assert_eq!(
+                version_row.note.as_deref(),
+                Some(update_status_note(status, lang).as_str())
+            );
+            let SettingsControlKind::ActionGroup { buttons } = &version_row.kind else {
+                panic!("version row must be ActionGroup");
+            };
+            assert_eq!(buttons.len(), 2);
+            assert!(rect_intersect(buttons[0].rect, buttons[1].rect).is_none());
+            for b in buttons {
+                assert!(b.rect.x >= s5.card_rect.x);
+                assert!(
+                    b.rect.x + b.rect.w <= s5.card_rect.x + s5.card_rect.w + 0.01,
+                    "button {:?} overflows card at 640x520",
+                    b.label
+                );
+            }
+            assert_eq!(buttons[0].id, *want_id);
+            assert_eq!(buttons[0].enabled, *want_enabled);
+            assert_eq!(buttons[0].tone, ButtonTone::Primary);
+            assert_eq!(buttons[1].id, SettingsHitId::OpenReleasesPage);
+            assert_eq!(buttons[1].tone, ButtonTone::Secondary);
+            assert!(buttons[1].enabled);
+
+            // 滚到底部使卡片 5 进入 640×520 视口后验证命中测试：禁用主钮阻断命中防重入。
+            let bottom = build_layout(
+                640.0,
+                520.0,
+                SettingsPage::AppearanceBackup,
+                frame.max_scroll,
+                &session,
+                lang,
+            );
+            let bottom_s5 = bottom
+                .sections
+                .iter()
+                .find(|s| s.title == t.p3_sec_updates)
+                .expect("底部滚动帧版本与更新卡片");
+            let SettingsControlKind::ActionGroup {
+                buttons: bottom_buttons,
+            } = &bottom_s5.rows[1].kind
+            else {
+                panic!("version row must be ActionGroup in scrolled frame");
+            };
+            let primary_rect = bottom_buttons[0].rect;
+            let frame_hit = bottom
+                .hit_test(
+                    primary_rect.x + primary_rect.w * 0.5,
+                    primary_rect.y + primary_rect.h * 0.5,
+                );
+            if *want_enabled {
+                assert_eq!(frame_hit.map(|h| h.id), Some((*want_id).clone()));
+            } else {
+                assert!(frame_hit.is_none(), "busy primary button must be non-clickable");
+            }
+            // 主钮点击（状态机独立于布局）只在该状态允许时产出对应副作用。
+            let mut probe = session.clone();
+            probe.external.update_status = status.clone();
+            let effects = probe.dispatch(SettingsAction::ClickControl((*want_id).clone()));
+            match want_id {
+                SettingsHitId::ApplyUpdate => {
+                    assert!(matches!(effects.as_slice(), [SettingsEffect::RequestApplyUpdate]));
+                    assert!(*want_apply_ready);
+                }
+                SettingsHitId::RevealUpdateFile => {
+                    assert!(matches!(effects.as_slice(), [SettingsEffect::RequestRevealUpdateFile]));
+                }
+                SettingsHitId::CheckUpdates => {
+                    if *want_enabled {
+                        assert!(matches!(effects.as_slice(), [SettingsEffect::RequestCheckUpdates]));
+                    } else {
+                        assert!(effects.is_empty());
+                    }
+                }
+                _ => {}
+            }
+            // 「打开发布页」始终可用且产出白名单打开副作用。
+            let open_effects =
+                probe.dispatch(SettingsAction::ClickControl(SettingsHitId::OpenReleasesPage));
+            assert!(matches!(
+                open_effects.as_slice(),
+                [SettingsEffect::RequestOpenReleasesPage]
+            ));
+        }
+    }
+
+    // Available 状态外的 ApplyUpdate / FallbackDownloaded 外的 RevealUpdateFile 点击均安全忽略。
+    session.external.update_status = UpdateStatus::Idle;
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::ApplyUpdate))
+        .is_empty());
+    assert!(session
+        .dispatch(SettingsAction::ClickControl(SettingsHitId::RevealUpdateFile))
+        .is_empty());
+
+    // 三方合并保留未保存的 updates.auto_check 草稿，且不会把它塞进视觉预览配置。
+    let base = AppConfig::default();
+    let mut draft = base.clone();
+    draft.updates.auto_check = true;
+    let mut live = base.clone();
+    live.edge.side = "right".to_string();
+    let merged = merge_external_config_preserving_draft(&base, &draft, &live);
+    assert!(merged.updates.auto_check);
+    assert_eq!(merged.edge.side, "right");
+    let preview = build_visual_preview_config(&base, &draft);
+    assert!(!preview.updates.auto_check, "视觉预览不包含 updates 项");
+}

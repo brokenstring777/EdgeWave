@@ -309,6 +309,8 @@ pub enum AppEvent {
         height: u32,
         bgra: Vec<u8>,
     },
+    /// 更新流程状态变更（由 `ew-updater` 后台线程经事件通道回传主 UI 线程）。
+    UpdateStatusChanged(crate::core::updater::UpdateStatus),
 }
 
 #[derive(Debug)]

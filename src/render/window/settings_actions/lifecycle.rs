@@ -71,6 +71,7 @@ impl WindowHost {
             missing_custom_paths,
             missing_folder_paths,
             system_lang: self.app.system_lang,
+            update_status: self.update_status.clone(),
         }
     }
 

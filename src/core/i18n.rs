@@ -156,6 +156,7 @@ define_ui_texts! {
     tray_language_zh: ("简体中文", "简体中文"),
     tray_language_en: ("English", "English"),
     tray_refresh: ("刷新应用与图标", "Refresh Apps & Icons"),
+    tray_check_updates: ("检查更新...", "Check for Updates..."),
     tray_open_config: ("打开配置文件", "Open Config File"),
     tray_open_logs: ("打开日志目录", "Open Logs Folder"),
     tray_backup_submenu: ("配置备份与迁移", "Config Backup & Migration"),

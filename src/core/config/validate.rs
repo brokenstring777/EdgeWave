@@ -18,6 +18,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "filters",
     "overrides",
     "music",
+    "updates",
 ];
 const EDGE_KEYS: &[&str] = &[
     "side",
@@ -70,6 +71,7 @@ const MUSIC_KEYS: &[&str] = &[
     "paused_hide_minutes",
     "ignored_apps",
 ];
+const UPDATES_KEYS: &[&str] = &["auto_check"];
 
 fn collect_unknown_table_keys(
     table: &toml::Table,
@@ -117,6 +119,7 @@ pub fn find_unknown_config_keys(content: &str) -> Option<Vec<String>> {
         ("favorites", FAVORITES_KEYS),
         ("filters", FILTERS_KEYS),
         ("music", MUSIC_KEYS),
+        ("updates", UPDATES_KEYS),
     ] {
         if let Some(table) = root.get(name).and_then(toml::Value::as_table) {
             collect_unknown_table_keys(table, name, known, &mut out);

@@ -7,7 +7,8 @@ use crate::core::i18n::{LanguagePref, UiLang};
 use crate::core::icon_normalize::IconStyle;
 use crate::core::qyin_glass::{GlassDensity, GlassReflection};
 use crate::core::settings_ui::state::{SettingsHitId, SettingsSession, ThemeChoice};
-use crate::core::settings_ui::texts::{custom_live_interval_note, settings_texts};
+use crate::core::settings_ui::texts::{custom_live_interval_note, settings_texts, update_status_note};
+use crate::core::updater::UpdateStatus;
 
 pub(in crate::core::settings_ui) fn build_page_appearance(
     x: f32,
@@ -112,5 +113,65 @@ pub(in crate::core::settings_ui) fn build_page_appearance(
             (SettingsHitId::OpenLogsDir, t.p3_open_logs_dir, ButtonTone::Secondary, true),
         ])
         .finish(cy);
-    vec![s1, s2, s3, s4]
+
+    let update_status = &s.external.update_status;
+    let version_desc = match lang {
+        UiLang::ZhCn => concat!("当前版本 v", env!("CARGO_PKG_VERSION")),
+        UiLang::EnUs => concat!("Current version v", env!("CARGO_PKG_VERSION")),
+    };
+    let (upd_primary_id, upd_primary_label, upd_primary_enabled) = match update_status {
+        UpdateStatus::Available { .. } => (
+            SettingsHitId::ApplyUpdate,
+            t.p3_updates_apply_btn,
+            true,
+        ),
+        UpdateStatus::FallbackDownloaded { .. } => (
+            SettingsHitId::RevealUpdateFile,
+            t.p3_updates_reveal_btn,
+            true,
+        ),
+        UpdateStatus::Checking { .. }
+        | UpdateStatus::Downloading { .. }
+        | UpdateStatus::Verifying { .. }
+        | UpdateStatus::Restarting { .. } => (
+            SettingsHitId::CheckUpdates,
+            t.p3_updates_check_btn,
+            false,
+        ),
+        _ => (
+            SettingsHitId::CheckUpdates,
+            t.p3_updates_check_btn,
+            true,
+        ),
+    };
+    let s5 = SectionBuilder::new(t.p3_sec_updates, x, w, *cy)
+        .toggle(
+            t.p3_updates_auto_title,
+            t.p3_updates_auto_desc,
+            None,
+            false,
+            SettingsHitId::UpdateAutoCheckToggle,
+            s.draft.updates.auto_check,
+        )
+        .action_group(
+            t.p3_updates_version_title,
+            version_desc,
+            Some(update_status_note(update_status, lang)),
+            vec![
+                (
+                    upd_primary_id,
+                    upd_primary_label,
+                    ButtonTone::Primary,
+                    upd_primary_enabled,
+                ),
+                (
+                    SettingsHitId::OpenReleasesPage,
+                    t.p3_updates_releases_btn,
+                    ButtonTone::Secondary,
+                    true,
+                ),
+            ],
+        )
+        .finish(cy);
+    vec![s1, s2, s3, s4, s5]
 }

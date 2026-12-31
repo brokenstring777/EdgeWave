@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use crate::core::music::MusicConfig;
+use crate::core::updater::UpdateConfig;
 
 /// 当前配置文件结构版本号（缺省该字段的旧配置自动按版本 1 兼容）。
 pub const CURRENT_CONFIG_VERSION: u32 = 1;
@@ -184,6 +185,7 @@ pub struct AppConfig {
     pub filters: FiltersConfig,
     pub overrides: BTreeMap<String, OverrideEntry>,
     pub music: MusicConfig,
+    pub updates: UpdateConfig,
 }
 
 impl Default for AppConfig {
@@ -200,6 +202,7 @@ impl Default for AppConfig {
             filters: FiltersConfig::default(),
             overrides: BTreeMap::new(),
             music: MusicConfig::default(),
+            updates: UpdateConfig::default(),
         }
     }
 }

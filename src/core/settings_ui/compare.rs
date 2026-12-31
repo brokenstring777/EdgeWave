@@ -209,6 +209,7 @@ pub fn merge_external_config_preserving_draft(
         },
         overrides: pick_by(&old_baseline.overrides, &old_draft.overrides, &live_cfg.overrides, overrides_eq),
         music: pick_eq(&old_baseline.music, &old_draft.music, &live_cfg.music),
+        updates: pick_eq(&old_baseline.updates, &old_draft.updates, &live_cfg.updates),
     }
 }
 
@@ -271,6 +272,7 @@ pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
         filters: fi_a,
         overrides: ov_a,
         music: mu_a,
+        updates: up_a,
     } = a;
     let AppConfig {
         config_version: cv_b,
@@ -284,6 +286,7 @@ pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
         filters: fi_b,
         overrides: ov_b,
         music: mu_b,
+        updates: up_b,
     } = b;
     cv_a == cv_b
         && ob_a == ob_b
@@ -295,6 +298,7 @@ pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
         && slice_eq(fl_a, fl_b, folder_eq)
         && filters_eq(fi_a, fi_b)
         && mu_a == mu_b
+        && up_a == up_b
         && ov_a.len() == ov_b.len()
         && ov_a
             .iter()

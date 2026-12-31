@@ -212,6 +212,7 @@ unsafe fn populate_content_submenu(
 unsafe fn populate_system_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
     let t = i18n::texts(state.ui_lang);
     append_item(sub, CMD_RESCAN, t.tray_refresh);
+    append_item(sub, CMD_CHECK_UPDATES, t.tray_check_updates);
     let _ = AppendMenuW(sub, MF_SEPARATOR, 0, None);
     append_item(sub, CMD_OPEN_CONFIG, t.tray_open_config);
     append_item(sub, CMD_OPEN_LOGS_DIR, t.tray_open_logs);

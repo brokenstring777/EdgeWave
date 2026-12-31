@@ -10,7 +10,7 @@ use super::host_lifecycle::{
 };
 use super::{
     WindowHost, HOTKEY_ID_SEARCH, TIMER_LIVE_BACKDROP, TIMER_SMOKE_EXIT, TIMER_WALLPAPER_POLL,
-    WM_APP_SHOW_EXISTING, WM_APP_TRAY, WM_APP_WAKE, WM_MOUSELEAVE,
+    TIMER_UPDATE_AUTO_CHECK, WM_APP_SHOW_EXISTING, WM_APP_TRAY, WM_APP_WAKE, WM_MOUSELEAVE,
 };
 use crate::platform::monitor;
 use crate::platform::session_watch::{
@@ -176,6 +176,8 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 host.cancel_list_scroll_cue_timer();
                 host.cancel_workspace_launch_timer();
                 host.cancel_gpu_hibernate_timer();
+                let _ = KillTimer(hwnd, TIMER_UPDATE_AUTO_CHECK);
+                host.updater.shutdown();
                 host.stop_music_service();
                 host.session_watch = None;
                 host.unlock_drag_auto_hide();

@@ -1909,3 +1909,34 @@ fn config_version_above_limit_is_rejected_by_try_load_and_backed_up_on_startup()
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn updates_section_defaults_false_and_is_whitelisted_without_unknown_keys() {
+    let legacy: AppConfig = toml::from_str("[edge]\nside = \"left\"\n").expect("旧版缺省配置应兼容");
+    assert!(!legacy.updates.auto_check);
+    let explicit: AppConfig =
+        toml::from_str("[updates]\nauto_check = true\n").expect("updates 表应可解析");
+    assert!(explicit.updates.auto_check);
+
+    let defaults: AppConfig = toml::from_str(DEFAULT_CONFIG_TOML).expect("默认模板可解析");
+    assert!(!defaults.updates.auto_check);
+    assert_eq!(defaults.updates, UpdateConfig::default());
+    let unknown = find_unknown_config_keys(DEFAULT_CONFIG_TOML).expect("默认模板键名可遍历");
+    assert!(unknown.is_empty(), "默认模板不应有未知键: {unknown:?}");
+
+    let unknown = find_unknown_config_keys("[updates]\nauto_check = true\nunknown_flag = true\n")
+        .expect("原始 TOML 可遍历");
+    assert_eq!(unknown, vec!["updates.unknown_flag".to_string()]);
+
+    let mut cfg = AppConfig::default();
+    cfg.updates.auto_check = true;
+    let text = toml::to_string_pretty(&cfg).expect("序列化 config.toml");
+    assert!(text.contains("[updates]"));
+    let reparsed: AppConfig = toml::from_str(&text).expect("往返反序列化");
+    assert!(reparsed.updates.auto_check);
+    assert!(
+        find_unknown_config_keys(&text)
+            .expect("往返文本键名可遍历")
+            .is_empty()
+    );
+}

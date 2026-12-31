@@ -38,12 +38,14 @@ struct CliArgs {
     smoke_ms: Option<u32>,
     show_on_start: bool,
     smoke_uwp: bool,
+    wait_pid: Option<u32>,
 }
 
 fn parse_cli() -> CliArgs {
     let mut smoke_ms = None;
     let mut show_on_start = false;
     let mut smoke_uwp = false;
+    let mut wait_pid = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--smoke-ms" {
@@ -56,12 +58,21 @@ fn parse_cli() -> CliArgs {
             show_on_start = true;
         } else if arg == "--smoke-uwp" {
             smoke_uwp = true;
+        } else if arg == "--wait-pid" {
+            if let Some(val) = args.next() {
+                if let Ok(pid) = val.parse::<u32>() {
+                    if pid != 0 {
+                        wait_pid = Some(pid);
+                    }
+                }
+            }
         }
     }
     CliArgs {
         smoke_ms,
         show_on_start,
         smoke_uwp,
+        wait_pid,
     }
 }
 
@@ -112,6 +123,28 @@ fn main() {
             return;
         }
     };
+
+    // 更新接管：等待旧进程完全退出（在 FindWindowW 单实例检测之前），随后清理同目录 .old/.new 残留。
+    if let Some(pid) = cli.wait_pid {
+        logger::info(&format!(
+            "检测到更新接管参数 --wait-pid，等待旧进程退出 (pid={pid})"
+        ));
+        platform::updater::wait_for_parent_pid(
+            pid,
+            platform::updater::WAIT_PARENT_DEFAULT_TIMEOUT_MS,
+        );
+    }
+    if cli.smoke_ms.is_none() {
+        let attempts = if cli.wait_pid.is_some() { 5 } else { 1 };
+        for attempt in 0..attempts {
+            if platform::updater::cleanup_old_binary() {
+                break;
+            }
+            if attempt + 1 < attempts {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    }
 
     // 若已启用开机自启，启动时校验路径与 StartupApproved 状态，防止移动 exe 后失效
     if cli.smoke_ms.is_none() && !crate::core::paths::is_portable_mode() {

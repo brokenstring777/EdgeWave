@@ -3,7 +3,7 @@ use super::super::{
     query_system_reduce_motion, WindowHost, TIMER_AMBIENT_CLOCK, TIMER_ANIM, TIMER_FOLDER_HOVER,
     TIMER_GPU_HIBERNATE, TIMER_LIST_SCROLL_CUE, TIMER_LIVE_BACKDROP, TIMER_RECORD_DONE_HIDE,
     TIMER_SMOKE_EXIT, TIMER_TOAST_DISMISS, TIMER_WALLPAPER_BACKDROP, TIMER_WALLPAPER_DEBOUNCE,
-    TIMER_WALLPAPER_POLL, TIMER_WORKSPACE_LAUNCH,
+    TIMER_WALLPAPER_POLL, TIMER_WORKSPACE_LAUNCH, TIMER_UPDATE_AUTO_CHECK,
 };
 use crate::core::logger;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -260,6 +260,10 @@ pub(super) unsafe fn handle_timer(
     } else if wparam.0 == TIMER_GPU_HIBERNATE {
         if let Some(mut host) = try_borrow_host(hwnd) {
             host.on_gpu_hibernate_timer();
+        }
+    } else if wparam.0 == TIMER_UPDATE_AUTO_CHECK {
+        if let Some(mut host) = try_borrow_host(hwnd) {
+            host.on_update_auto_check_timer();
         }
     } else if wparam.0 == TIMER_SMOKE_EXIT {
         let _ = KillTimer(hwnd, TIMER_SMOKE_EXIT);

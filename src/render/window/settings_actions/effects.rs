@@ -133,6 +133,10 @@ impl WindowHost {
                 SettingsEffect::RequestOpenLogsDir => {
                     self.open_local_dir_from_settings(crate::core::paths::logs_dir(), "日志目录");
                 }
+                SettingsEffect::RequestCheckUpdates => self.start_update_check(true),
+                SettingsEffect::RequestApplyUpdate => self.start_update_apply(),
+                SettingsEffect::RequestRevealUpdateFile => self.reveal_update_zip(),
+                SettingsEffect::RequestOpenReleasesPage => self.open_releases_page(),
             }
         }
     }

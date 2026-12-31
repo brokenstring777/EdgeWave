@@ -34,6 +34,8 @@ pub use self::schema::{
 #[allow(unused_imports)]
 pub use crate::core::music::MusicConfig;
 #[allow(unused_imports)]
+pub use crate::core::updater::UpdateConfig;
+#[allow(unused_imports)]
 pub use self::validate::{
     find_unknown_config_keys, invalid_glass_config_warnings, invalid_language_config_warnings,
     invalid_list_density_config_warnings, warn_invalid_glass_config, warn_invalid_language_config,

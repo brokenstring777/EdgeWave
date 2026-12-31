@@ -169,6 +169,7 @@ impl WindowHost {
         let energy_toast = self.pending_energy_saver_toast;
         self.flush_pending_energy_saver_toast();
         if !energy_toast { self.flush_pending_workspace_toast(); }
+        self.flush_pending_update_toast();
         self.request_frame();
     }
 
@@ -239,6 +240,7 @@ impl WindowHost {
             let energy_toast = self.pending_energy_saver_toast;
             self.flush_pending_energy_saver_toast();
             if !energy_toast { self.flush_pending_workspace_toast(); }
+            self.flush_pending_update_toast();
             self.request_frame();
             return;
         }
@@ -304,6 +306,7 @@ impl WindowHost {
         let energy_toast = self.pending_energy_saver_toast;
         self.flush_pending_energy_saver_toast();
         if !energy_toast { self.flush_pending_workspace_toast(); }
+        self.flush_pending_update_toast();
         self.request_frame();
     }
 

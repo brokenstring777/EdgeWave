@@ -16,6 +16,8 @@ pub struct AppPaths {
     pub icon_cache_dir: PathBuf,
     pub log_file: PathBuf,
     pub recent_launches_file: PathBuf,
+    /// 更新检查时间戳（仅十进制 Unix 秒，绝不写入 `config.toml`）。
+    pub update_state_file: PathBuf,
 }
 
 impl AppPaths {
@@ -52,6 +54,7 @@ pub fn resolve_app_paths(
             icon_cache_dir: root.join("icon-cache"),
             log_file: root.join("logs").join("edgewave.log"),
             recent_launches_file: root.join("recent_launches.toml"),
+            update_state_file: root.join("update_state.txt"),
         };
     }
 
@@ -64,6 +67,7 @@ pub fn resolve_app_paths(
         icon_cache_dir: local.join("icon-cache"),
         log_file: local.join("logs").join("edgewave.log"),
         recent_launches_file: local.join("recent_launches.toml"),
+        update_state_file: local.join("update_state.txt"),
     }
 }
 
@@ -117,6 +121,12 @@ pub fn logs_dir() -> PathBuf {
 
 pub fn recent_launches_path() -> PathBuf {
     resolve_runtime_paths().recent_launches_file
+}
+
+/// 更新检查时间戳状态文件路径（标准模式 `%LOCALAPPDATA%\EdgeWave\update_state.txt`，
+/// 便携模式 `exe_dir/data/update_state.txt`）。
+pub fn update_state_path() -> PathBuf {
+    resolve_runtime_paths().update_state_file
 }
 
 /// 为 Windows Terminal (`wt.exe`) 安全构造 `-d "<dir>"` 参数串：

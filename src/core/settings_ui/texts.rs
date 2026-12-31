@@ -243,6 +243,22 @@ define_settings_texts! {
     p3_open_data_dir: ("打开数据目录", "Open Data Folder"),
     p3_open_logs_dir: ("打开日志目录", "Open Logs Folder"),
 
+    // 版本与更新卡片
+    p3_sec_updates: ("版本与更新", "Version & Updates"),
+    p3_updates_auto_title: (
+        "自动检查更新（每 24 小时）",
+        "Auto-Check for Updates (Every 24 h)"
+    ),
+    p3_updates_auto_desc: (
+        "启动后静默检查 GitHub 发布页，仅发现新版本时提示",
+        "Silently check GitHub releases after startup; notify only when an update is available"
+    ),
+    p3_updates_version_title: ("软件版本", "App Version"),
+    p3_updates_check_btn: ("检查更新", "Check for Updates"),
+    p3_updates_apply_btn: ("下载并更新", "Download & Update"),
+    p3_updates_reveal_btn: ("定位压缩包", "Show in Explorer"),
+    p3_updates_releases_btn: ("打开发布页", "Releases Page"),
+
     // 底部固定栏
     footer_synced: ("已与当前配置同步", "All changes saved"),
     footer_dirty: ("有未保存更改", "Unsaved changes"),
@@ -380,3 +396,9 @@ pub fn format_ms_value(ms: u64, lang: UiLang) -> String {
         (_, n) => format!("{n} ms"),
     }
 }
+
+mod updates;
+pub use self::updates::{
+    update_available_toast, update_error_text, update_fallback_toast, update_status_note,
+    update_uptodate_toast,
+};

@@ -39,6 +39,7 @@ pub mod text_edit;
 pub mod theme_luminance;
 pub mod theme_transition;
 pub mod toast;
+pub mod updater;
 pub mod wave_physics;
 pub mod window_switch;
 pub mod workspace_launch;

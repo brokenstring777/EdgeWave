@@ -105,6 +105,7 @@ pub enum TrayAction {
     RemoveCustomApp(usize),
     ToggleAutostart,
     OpenSettings,
+    CheckUpdates,
     Exit,
 }
 

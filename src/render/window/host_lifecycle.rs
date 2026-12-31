@@ -133,6 +133,10 @@ pub fn run_app(config: AppConfig, smoke_ms: Option<u32>, show_on_start: bool) ->
             session_watch,
         )?;
 
+        if smoke_ms.is_none() {
+            host.arm_update_auto_check_timer();
+        }
+
         if show_on_start {
             host.show_panel_on_monitor(primary_idx, true);
         } else if smoke_ms.is_none() && !host.app.config.onboarding_completed {

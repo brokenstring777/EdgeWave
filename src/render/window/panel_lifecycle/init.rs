@@ -6,6 +6,7 @@ use crate::core::recent_launches::RecentLaunches;
 use crate::core::spectrum::SpectrumRenderState;
 use crate::core::theme_luminance::PerMonitorThemeCache;
 use crate::core::theme_transition::ThemeTransitionState;
+use crate::core::updater::UpdateStatus;
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
 use crate::platform::app_scanner;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
@@ -14,6 +15,7 @@ use crate::platform::monitor::MonitorInfo;
 use crate::platform::session_watch::SessionWatchGuard;
 use crate::platform::smtc::SmtcHandle;
 use crate::platform::tray::TrayIcon;
+use crate::platform::updater::UpdaterHandle;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::Palette;
@@ -171,6 +173,10 @@ impl WindowHost {
             worker,
             watcher,
             _desktop_watcher: desktop_watcher,
+            updater: UpdaterHandle::new(),
+            update_status: UpdateStatus::Idle,
+            update_manual_active: false,
+            pending_update_toast: None,
         };
         host.sync_global_hotkey();
         host.apply_power_tier_transition(prev_power_tier, next_power_tier);

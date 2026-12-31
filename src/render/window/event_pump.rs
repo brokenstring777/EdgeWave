@@ -324,6 +324,9 @@ impl WindowHost {
                         self.request_frame();
                     }
                 }
+                AppEvent::UpdateStatusChanged(status) => {
+                    self.on_update_status_changed(status);
+                }
             }
         }
     }

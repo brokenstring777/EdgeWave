@@ -89,6 +89,9 @@ spectrum_enabled = true           # 按需 WASAPI 音频频谱丝带波浪开关
 show_in_ambient = false           # 壁纸欣赏态是否显示（本阶段默认不显示）
 paused_hide_minutes = 5           # 隐藏态持续暂停达到该分钟数后，下次展开自动隐匿
 ignored_apps = []                 # 忽略的进程名/路径或 AUMID
+
+[updates]
+auto_check = false                # 启动后静默检查更新（每 24 小时一次；默认关闭）
 "#;
 
 /// 按界面语言生成首次启动的默认配置 TOML（仅在 `config.toml` 不存在时调用）。

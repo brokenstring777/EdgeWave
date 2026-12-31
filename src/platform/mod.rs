@@ -16,6 +16,7 @@ pub mod smtc;
 pub mod shell_menu;
 pub mod tray;
 mod tray_zone;
+pub mod updater;
 pub mod wallpaper;
 pub mod window_switch;
 pub mod worker;

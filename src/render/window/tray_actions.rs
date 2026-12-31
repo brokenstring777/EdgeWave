@@ -371,6 +371,10 @@ impl WindowHost {
                 self.sync_settings_external_only();
             }
             TrayAction::OpenSettings => self.open_settings_window(),
+            TrayAction::CheckUpdates => {
+                self.open_settings_page(crate::core::settings_ui::state::SettingsPage::AppearanceBackup);
+                self.start_update_check(true);
+            }
             TrayAction::Exit => {
                 // 不在持 &mut WindowHost 借用期间同步调 DestroyWindow，交由 WM_APP_TRAY 后的 slot.request_exit() 触发。
                 self.exit_requested = true;

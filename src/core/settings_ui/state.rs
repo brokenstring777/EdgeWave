@@ -14,6 +14,7 @@ pub use super::compare::{
 pub(super) use super::compare::clamp_scroll_value;
 use crate::core::config::{normalize_release_guard_ms, AppConfig};
 use crate::core::i18n::UiLang;
+use crate::core::updater::UpdateStatus;
 use std::collections::BTreeSet;
 mod ids;
 pub use ids::{SettingsAction, SettingsEffect, SettingsHitId};
@@ -130,6 +131,8 @@ pub struct SettingsExternalState {
     /// 小写原始路径集合，用于在无磁盘 IO 的前提下标记缺失弹出目录。
     pub missing_folder_paths: BTreeSet<String>,
     pub system_lang: UiLang,
+    /// 宿主更新流程的只读状态镜像（不进入 `config.toml` 草稿）。
+    pub update_status: UpdateStatus,
 }
 
 impl Default for SettingsExternalState {
@@ -145,6 +148,7 @@ impl Default for SettingsExternalState {
             missing_custom_paths: BTreeSet::new(),
             missing_folder_paths: BTreeSet::new(),
             system_lang: UiLang::ZhCn,
+            update_status: UpdateStatus::Idle,
         }
     }
 }

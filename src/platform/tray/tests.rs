@@ -528,3 +528,35 @@ fn map_command_covers_open_settings_without_id_overlap() {
     assert_eq!(en, "Settings...");
     assert!(!has_cjk_or_fullwidth(en));
 }
+
+#[test]
+fn map_command_covers_check_updates_with_unique_1079() {
+    use crate::core::i18n::{texts, UiLang};
+    assert_eq!(
+        map_command(CMD_CHECK_UPDATES, 0, 0, 0),
+        Some(TrayAction::CheckUpdates)
+    );
+    assert_eq!(tray_cmd_id(CMD_CHECK_UPDATES), 1079);
+    assert_eq!(
+        map_command(CMD_CHECK_UPDATES, 10, 10, 10),
+        Some(TrayAction::CheckUpdates)
+    );
+    let mut ids = vec![
+        CMD_OPEN_SETTINGS,
+        CMD_CHECK_UPDATES,
+        CMD_LIVE_INT_ULTRA,
+        CMD_AUTOSTART,
+        CMD_EXIT,
+        CMD_UNHIDE_BASE,
+        CMD_REMOVE_CUSTOM_BASE,
+        CMD_BLACKLIST_REMOVE_BASE,
+    ];
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 8, "check updates command id must stay unique");
+    let zh = texts(UiLang::ZhCn).tray_check_updates;
+    let en = texts(UiLang::EnUs).tray_check_updates;
+    assert_eq!(zh, "检查更新...");
+    assert_eq!(en, "Check for Updates...");
+    assert!(!has_cjk_or_fullwidth(en));
+}
