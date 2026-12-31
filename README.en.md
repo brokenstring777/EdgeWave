@@ -8,7 +8,7 @@
 
 Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.42%20MiB-0F766E?style=flat-square" alt="Size: 3.42 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.0-1E40AF?style=flat-square" alt="Release: v1.8.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.52%20MiB-0F766E?style=flat-square" alt="Size: 3.52 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.0-1E40AF?style=flat-square" alt="Release: v1.8.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -39,7 +39,7 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 **Three steps**: get `EdgeWave-v1.8.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
 
-> **Trust at a glance**　~`3.4 MiB` (`3.42 MiB` for the authoritative `v1.7.1` CI build) single-file, portable, extract-and-run · Local-first by default, zero telemetry (opt-in native update check) · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
+> **Trust at a glance**　`3.52 MiB` single-file, portable, extract-and-run · Local-first by default, zero telemetry (opt-in native update check) · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
 
 1. Download `EdgeWave-v1.8.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
 2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.8.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
@@ -68,12 +68,12 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 If you are here to check whether EdgeWave is genuinely native, how the glass is built, or why the binary is so small, start with these four points:
 
-- **Pure-Rust native pipeline**: Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite behind a `WS_EX_NOREDIRECTIONBITMAP` frameless transparent window; no WebView2 or Electron. The `EdgeWave.exe` inside the authoritative `v1.7.1` CI package is only `3.42 MiB` (`3,584,512` bytes).
+- **Pure-Rust native pipeline**: Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite behind a `WS_EX_NOREDIRECTIONBITMAP` frameless transparent window; no WebView2 or Electron. The `EdgeWave.exe` inside the authoritative `v1.8.0` CI package is only `3.52 MiB` (`3,691,520` bytes).
 - **Qyin Liquid Glass 2.0**: native D3D11 / HLSL optical refraction and crisp highlights, with three visual densities (`crystal`, the default; `balanced`; `minimal` plain solid) and three reflection levels (`crystal`, `soft` — the default — and `subtle`); `minimal` performs zero refraction capture and never triggers `D3DCompile`.
 - **Restrained runtime**: frame rendering sleeps while the panel is hidden, and the lightweight glass toast and scroll indicator fade out on one-shot timers only; edge activation polls `GetCursorPos` at 30 Hz — never `WH_MOUSE_LL` or keyboard hooks.
 - **Publicly checkable build chain**: official Release zips are built from public source with `--locked` dependencies by the Release Build workflow on GitHub Actions `windows-latest`, together with `SHA256SUMS.txt`; see [Release Verification](./docs/RELEASE-VERIFICATION.md) for the path-scrubbed packaging boundary and verification steps.
 
-> Just want to use it? Jump to [Controls & Shortcuts](#controls--shortcuts). Want real resource numbers? See [Measured Performance](#measured-performance): with M6 lazy cold-start GPU initialization, M23 tiered hibernation, and `v1.7.0`'s offline SMTC music pulse strip, on-demand WASAPI spectrum, and jelly-spring motion, hidden cold-start idle is about `39.74 MiB` working set (`9.36 MiB` private), and the expanded panel uses about `114.50 MiB` — every number is published below.
+> Just want to use it? Jump to [Controls & Shortcuts](#controls--shortcuts). Want real resource numbers? See [Measured Performance](#measured-performance): with M6 lazy cold-start GPU initialization, M23 tiered hibernation, offline SMTC/WASAPI, and `v1.8.0`'s opt-in native WinHTTP updater (off by default), hidden cold-start idle is about `40.13 MiB` working set (`9.68 MiB` private, `0` updater threads, `0` background requests), and the expanded panel uses about `111.27 MiB` — every number is published below.
 
 ---
 
@@ -223,52 +223,52 @@ Right-click the EdgeWave blue wave badge in the notification area. Since `v1.2.1
 
 ## Measured Performance
 
-> Pure Rust native pipeline (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) behind a `WS_EX_NOREDIRECTIONBITMAP` transparent window. These are isolated measurements of the **authoritative `v1.7.0` Release Build CI MSVC artifact** (run `52972297576`, job `164010982383`, artifact `18331618980`, CI Runs `52971694387` (main) and `52972297611` (tag `v1.7.0`); `EdgeWave-v1.7.0-windows-x64.zip`, SHA-256 `1e672b18261cd8bb29dfe454b39087b23f65a55ed7b1359cdc995cb4da9d07ef`, re-downloaded from the published Release and byte-for-byte identical). No local build is mixed in. Building on `v1.5.0` M6 lazy cold-start GPU / DirectWrite / ScrimOverlay initialization and `v1.6.0` M23 tiered hibernation, `v1.7.0` adds the offline SMTC music pulse strip, on-demand WASAPI spectrum ribbon, and jelly-spring motion. Run B hidden cold-start idle uses **`39.74 MiB`** working set (`41,668,608 B`) and **`9.36 MiB`** private (`9,809,920 B`): down about `36.02%` / `84.41%` from `v1.4.0` (`62.11` / `59.99 MiB`). Run B's `GetProcessTimes` CPU delta over `12.000 s` is `0.000 ms` (0 accounting ticks of 15.625 ms, `0.000%` observed single-core; theoretical one-tick ceiling `15.625 ms` / `0.130%`). The independent edge monitor still polls at about 30 Hz: **this is an accounting-quantum measurement, not literally 0% CPU/GPU**.
+> Pure Rust native pipeline (Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite) behind a `WS_EX_NOREDIRECTIONBITMAP` transparent window. These are isolated measurements of the **authoritative `v1.8.0` Release Build CI MSVC artifact** (run `53020815691`, job `164173326982`, artifact `18351484118`, CI Runs `53020757640` (main) and `53020815246` (tag `v1.8.0`); `EdgeWave-v1.8.0-windows-x64.zip`, SHA-256 `b193e7b77124994cfc88a9ccbb98740773417911d6a43952740034d16a6c2845`, re-downloaded from the published Release and byte-for-byte identical). No local build is mixed in. Building on `v1.5.0` M6 lazy cold-start GPU / DirectWrite / ScrimOverlay initialization and `v1.6.0` M23 tiered hibernation, `v1.8.0` adds the opt-in native WinHTTP updater (`updates.auto_check = false` by default). Run B hidden cold-start idle uses **`40.13 MiB`** working set (`42,082,304 B`) and **`9.68 MiB`** private (`10,153,984 B`): down about `35.38%` / `83.86%` from `v1.4.0` (`62.11` / `59.99 MiB`). Run B's `GetProcessTimes` CPU delta over `12.029 s` is `15.625 ms` (1 accounting tick of 15.625 ms, `0.130%` observed single-core; theoretical two-tick ceiling `31.250 ms` / `0.260%`). The independent edge monitor still polls at about 30 Hz: **this is an accounting-quantum measurement, not literally 0% CPU/GPU**.
 
 - **Test environment**: Windows 11 Home x64 (Build 26300) · 2560×1600 @ 192 DPI (200%, single display) · AMD Ryzen 7 8845H (8 cores, 16 logical processors) · D3D11 hardware acceleration (Radeon 780M / RTX 4070 Laptop GPU, live wallpaper active).
-- **Isolation**: Each of runs A / B / C / D had its own fresh isolated `APPDATA` / `LOCALAPPDATA` under `%TEMP%`, with no access to the daily profile. All launched with `--smoke-ms`; cursor position was restored afterwards. A: `4000 --show`, normal timer exit (42 desktop icons scanned, 42 extracted, 0 failures, 6 predecoded). B: `30000`, no `--show` (fresh default `config.toml` `5,625 B`, SHA-256 `e8d681ed6c4f26e62ee7de4d6619a012c2de861a97ad39ff77855bb402e89b80`), closed via `PostMessageW(WM_CLOSE)` after T1. C: `25000 --show`, `VK_ESCAPE` posted to the main window after the expanded +3.0 s baseline, then `WM_CLOSE` at +10.0 s after collapse. D: `25000 --show`, dark theme + `en-US`, blank-area right-click opened Settings and checked page 1, page 3 (Appearance & Backup with music toggles), scrolled page 3, and narrow-width resize. Live audio playback was not injected during automated R3, so playing-state SMTC hover expansion and live WASAPI ribbon visuals remain for a quick manual spot-check.
+- **Isolation**: Each of runs A / B / C / D had its own fresh isolated `APPDATA` / `LOCALAPPDATA` under `%TEMP%`, with no access to the daily profile. All launched with `--smoke-ms`; cursor position was restored afterwards. A: `4000 --show`, normal timer exit (42 desktop icons scanned, 42 extracted, 0 failures, 6 predecoded). B: `30000`, no `--show` (fresh default `config.toml` `5,773 B`, SHA-256 `d07b781c6d45c166f9b8ad1fba4bd13e2588fc36ad47210dd43b8b0c68890d0c`), closed via `PostMessageW(WM_CLOSE)` after T1. C: `25000 --show`, `VK_ESCAPE` posted to the main window after the expanded +3.0 s baseline, then `WM_CLOSE` at +10.0 s after collapse. D: `35000 --show`, dark theme + `en-US`, blank-area right-click opened Settings, verified page 1, page 3, exact `640×520 DIP` scrolled to the bottom "Version & Updates" card, and clicked to run a live WinHTTP HTTPS update check.
 
-> **Size vs. residency**: The authoritative `v1.7.0` executable is `3.40 MiB` (`3,561,472 B`); the ZIP is `1,461,702 B` (≈`1.39 MiB`); `SHA256SUMS.txt` is `205 B`. Hidden cold-start idle is about `39.74 MiB` working set / `9.36 MiB` private (`408` handles, `14` threads), first-show lazy graphics initialization takes `299.2–316.6 ms`, the expanded panel uses about `114.50 MiB`, and collapsing retains the reusable graphics device at about `89.13 MiB`.
+> **Size vs. residency**: The authoritative `v1.8.0` executable is `3.52 MiB` (`3,691,520 B`); the ZIP is `1,511,938 B` (≈`1.44 MiB`); `SHA256SUMS.txt` is `205 B`. Hidden cold-start idle is about `40.13 MiB` working set / `9.68 MiB` private (`411` handles, `14` threads, `0` `ew-updater` threads, `0` background requests), first-show lazy graphics initialization takes `296.6–310.9 ms`, the expanded panel uses about `111.27 MiB`, and collapsing retains the reusable graphics device at about `97.82 MiB`.
 
 | Metric | Measured | Notes |
 | :--- | :--- | :--- |
-| Single `.exe` size | `3.40 MiB` (`3,561,472 B`) | Authoritative MSVC `EdgeWave.exe`, SHA-256 `40735307e9316bc525d2a4f6e943e2c1d1823b91a0d6f133a66ce0bb7cf78874`; `opt-level = "s"`, `lto = true`, `strip = true`; PE `FileVersion = 1.7.0.0`, `ProductVersion = 1.7.0`, `IsPreRelease = False`, Authenticode `NotSigned` |
-| Release `.zip` size | ≈`1.39 MiB` (`1,461,702 B`) | Contains `EdgeWave.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`; SHA-256 `1e672b18261cd8bb29dfe454b39087b23f65a55ed7b1359cdc995cb4da9d07ef`. `SHA256SUMS.txt`: `205 B`, SHA-256 `9efee3e38a325f36a0b0569d0fa33803dbab8b18f767b8e0aa8f14c87e779ac6` |
-| Hidden idle (Run B, `--smoke-ms 30000`) | T0 / T1: `41,668,608 B` (**`39.74 MiB`**) working set / `9,809,920 B` (**`9.36 MiB`**) private | Main window invisible; `ScrimOverlay` not created; 0 GPU initializations and 0 WASAPI starts; T0→T1 memory, GDI, USER, handles and threads show zero growth; `-36.02%` WS / `-84.41%` private vs `v1.4.0`; GDI/USER `50/13`, Handles `408`, Threads `14`; `WM_CLOSE` `45.92 ms`, ExitCode `0` |
-| Hidden idle CPU delta (Run B) | `0.000 ms / 12.000 s` (`0` ticks, `0.000%` observed single-core; theoretical 1-tick upper bound `15.625 ms` / `0.130%`) | `GetProcessTimes` kernel + user delta; **not evidence of absolute 0% CPU/GPU**; the independent edge monitor still polls at about 30 Hz |
-| First-show lazy GPU initialization | Run A `299.2 ms` / Run C `316.6 ms` | DComp/D2D `294.8 / 311.7 ms`, DirectWrite `2.0 / 2.2 ms`, Scrim `2.3 / 2.8 ms`; `720×1600 px @ 192 DPI` (`360×800 DIP`) |
-| Expanded smoke (Run A, `--smoke-ms 4000 --show`) | +2.0 s main value `114.50 / 97.79 MiB` (WorkingSet / Private) | First visible `747.03 ms`; +1.0 s `113.76 / 96.99 MiB`, +3.0 s `114.12 / 97.53 MiB`; GDI/USER `55/20`, Handles `640`, Threads `35` at all three samples; both windows visible; normal timer exit, ExitCode `0`, `4,835.49 ms` |
-| Expand and collapse recovery (Run C, `--smoke-ms 25000 --show`) | Expanded +3.0 s `114.18 / 98.38 MiB` → collapsed +10.0 s `89.13 / 72.03 MiB`; reclaimed `26,267,648 B` (`25.05 MiB`) WS / `27,631,616 B` (`26.35 MiB`) private | Esc hides main in `148.34 ms` and Scrim in `138.64 ms`; both invisible at +0.5 s (`89.28 / 72.18 MiB`) and +10.0 s; reusable graphics device retained; `WM_CLOSE` `67.31 ms`, ExitCode `0` |
-| GDI / USER and threads | Run A +2.0 s `55 / 20`, `35` threads; Run B `50 / 13`, `14`; Run C collapsed +10.0 s `54 / 17`, `36` | Run B `12.000 s`: zero delta for every counter; Run C both windows hidden after collapse |
-| `WM_CLOSE` exit | Run B `45.92 ms`, Run C `67.31 ms`, Run D `92.59 ms`, Run A normal timer exit | All `ExitCode = 0`; no leftover test process |
-| Default-log and privacy health | A/B/C/D: `0` WARN, `0` ERROR | All four valid UTF-8 (B `993 B / 9`, A `1,312 B / 12`, C `1,312 B / 12`, D `1,238 B / 12`); zero local-path leakage, zero device loss / `0x88980800`, zero WASAPI abnormal alerts; daily config SHA-256 unchanged (`2,077 B`); cursor restored |
-| Native Settings dark page 1 → page 3 (Run D) | Page 1, page 3, scrolled page 3, and narrow `1286×1047 px`: `0/42` pure-white `PrintWindow(2)` samples | Dark + `en-US` (`sidebar 25,25,25` / `win 32,32,32` / `card 43,43,46`); opened in `614.15 ms` including menu waits (`1520×1160 px @ 192 DPI`); page-3 diff ratio `0.2564`, scroll diff ratio `0.3983`; GDI `64→60` (`-4`) / USER `27→26` (`-1`) on close |
+| Single `.exe` size | `3.52 MiB` (`3,691,520 B`) | Authoritative MSVC `EdgeWave.exe`, SHA-256 `4e94c827e49eaadf73c2e2ba959fc438d95d5a7101346bbd3faa7d01bb4287bd`; `opt-level = "s"`, `lto = true`, `strip = true`; PE `FileVersion = 1.8.0.0`, `ProductVersion = 1.8.0`, `IsPreRelease = False`, Authenticode `NotSigned` |
+| Release `.zip` size | ≈`1.44 MiB` (`1,511,938 B`) | Contains `EdgeWave.exe`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`; SHA-256 `b193e7b77124994cfc88a9ccbb98740773417911d6a43952740034d16a6c2845`. `SHA256SUMS.txt`: `205 B`, SHA-256 `5c06a66219a63a135000c9a204fbc46369fd9ea27a9ba69c60f1ac11d533570b` |
+| Hidden idle (Run B, `--smoke-ms 30000`) | T0 / T1: `42,082,304 B` (**`40.13 MiB`**) working set / `10,153,984 B` (**`9.68 MiB`**) private | Main window invisible; `ScrimOverlay` not created; 0 GPU initializations, 0 network requests, 0 `ew-updater` threads, no `update_state.txt` created; T0→T1 memory, GDI, USER, handles and threads show zero growth; `-35.38%` WS / `-83.86%` private vs `v1.4.0`; GDI/USER `50/13`, Handles `411`, Threads `14`; `WM_CLOSE` `21.62 ms`, ExitCode `0` |
+| Hidden idle CPU delta (Run B) | `15.625 ms / 12.029 s` (`1` tick, `0.130%` observed single-core; theoretical 2-tick upper bound `31.250 ms` / `0.260%`) | `GetProcessTimes` kernel + user delta (`828.125 → 843.750 ms`); **not evidence of absolute 0% CPU/GPU**; the independent edge monitor still polls at about 30 Hz |
+| First-show lazy GPU initialization | Run A `296.6 ms` / Run C `310.9 ms` | DComp/D2D `293.8 / 308.1 ms`, DirectWrite `1.8 / 1.8 ms`, Scrim `0.9 / 1.0 ms`; `720×1600 px @ 192 DPI` (`360×800 DIP`) |
+| Expanded smoke (Run A, `--smoke-ms 4000 --show`) | +2.0 s main value `111.27 / 97.09 MiB` (WorkingSet / Private) | First visible `656.98 ms`; steady `111.27 / 97.09 MiB`, GDI/USER `55/18`, Handles `606`, Threads `36` across +1.0 / +2.0 / +3.0 s; both windows visible; normal timer exit, ExitCode `0`, `4,688.63 ms` |
+| Expand and collapse recovery (Run C, `--smoke-ms 25000 --show`) | Expanded +3.0 s `110.41 / 95.28 MiB` → collapsed +10.0 s `97.82 / 69.05 MiB`; reclaimed `13,205,504 B` (`12.59 MiB`) WS / `27,496,448 B` (`26.22 MiB`) private | Esc hides main in `132.53 ms` and Scrim in `126.27 ms`; both invisible at +0.5 s (`98.14 / 69.25 MiB`) and +10.0 s; reusable graphics device retained; `WM_CLOSE` `64.30 ms`, ExitCode `0` |
+| GDI / USER and threads | Run A +2.0 s `55 / 18`, `36` threads; Run B `50 / 13`, `14`; Run C collapsed +10.0 s `54 / 17`, `34` | Run B `12.029 s`: zero delta for every counter; Run C both windows hidden after collapse |
+| `WM_CLOSE` exit | Run B `21.62 ms`, Run C `64.30 ms`, Run D `52.32 ms`, Run A normal timer exit | All `ExitCode = 0`; no leftover test process |
+| Default-log and privacy health | A/B/C/D: `0` WARN, `0` ERROR | All four valid UTF-8 (B `993 B / 9`, A `1,312 B / 12`, C `1,312 B / 12`, D `1,442 B / 15`); zero local-path leakage, zero device loss / `0x88980800`; daily config SHA-256 unchanged (`2,191 B`); cursor restored |
+| Native Settings dark + live WinHTTP check (Run D) | Page 1, page 3, `640×520 DIP` bottom updates card, and post-check: `0/42` pure-white `PrintWindow(2)` samples | Dark + `en-US` (`sidebar 25,25,25` / `win 32,32,32`); opened in `552.96 ms` (`1520×1160 px @ 192 DPI`); page-3 diff ratio `0.3194`; live HTTPS check completed in `706.19 ms`, `ew-updater` exited, `update_state.txt` written without modifying `config.toml`; GDI `69→64` (`-5`) / USER `34→33` (`-1`) on close |
 
-**Run A: expanded smoke (both windows visible at all three samples; cumulative CPU `1,937.500 / 2,078.125 / 2,187.500 ms`)**
+**Run A: expanded smoke (both windows visible at all three samples; cumulative CPU `1,609.375 / 1,625.000 / 1,640.625 ms`)**
 
 | Sample | WorkingSet | Private Bytes | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| +1.0 s | 119,287,808 B (113.76 MiB) | 101,703,680 B (96.99 MiB) | 55 | 20 | 640 | 35 |
-| **+2.0 s (main value)** | **120,066,048 B (114.50 MiB)** | **102,543,360 B (97.79 MiB)** | **55** | **20** | **640** | **35** |
-| +3.0 s | 119,668,736 B (114.12 MiB) | 102,264,832 B (97.53 MiB) | 55 | 20 | 640 | 35 |
+| +1.0 s | 116,670,464 B (111.27 MiB) | 101,810,176 B (97.09 MiB) | 55 | 18 | 606 | 36 |
+| **+2.0 s (main value)** | **116,670,464 B (111.27 MiB)** | **101,810,176 B (97.09 MiB)** | **55** | **18** | **606** | **36** |
+| +3.0 s | 116,670,464 B (111.27 MiB) | 101,810,176 B (97.09 MiB) | 55 | 18 | 606 | 36 |
 
-**Run B: hidden idle (main window invisible; `ScrimOverlay` not created)**
+**Run B: hidden idle (main window invisible; `ScrimOverlay` not created; `0` `ew-updater` threads)**
 
 | Sample | WorkingSet | Private Bytes | Cumulative CPU | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| T0 | 41,668,608 B (39.74 MiB) | 9,809,920 B (9.36 MiB) | 890.625 ms | 50 | 13 | 408 | 14 |
-| T1 | 41,668,608 B (39.74 MiB) | 9,809,920 B (9.36 MiB) | 890.625 ms | 50 | 13 | 408 | 14 |
-| **Delta (`12.000 s`)** | **0 B** | **0 B** | **0.000 ms (0 ticks)** | **0** | **0** | **0** | **0** |
+| T0 | 42,082,304 B (40.13 MiB) | 10,153,984 B (9.68 MiB) | 828.125 ms | 50 | 13 | 411 | 14 |
+| T1 | 42,082,304 B (40.13 MiB) | 10,153,984 B (9.68 MiB) | 843.750 ms | 50 | 13 | 411 | 14 |
+| **Delta (`12.029 s`)** | **0 B** | **0 B** | **15.625 ms (1 tick)** | **0** | **0** | **0** | **0** |
 
 **Run C: expanded then collapsed (both windows invisible at +0.5 s and +10.0 s)**
 
 | Sample | WorkingSet | Private Bytes | Cumulative CPU | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Expanded +3.0 s | 119,726,080 B (114.18 MiB) | 103,157,760 B (98.38 MiB) | 2,078.125 ms | 55 | 20 | 646 | 37 |
-| Collapsed +0.5 s | 93,618,176 B (89.28 MiB) | 75,689,984 B (72.18 MiB) | 2,187.500 ms | 54 | 17 | 627 | 36 |
-| Collapsed +10.0 s | 93,458,432 B (89.13 MiB) | 75,526,144 B (72.03 MiB) | 2,203.125 ms | 54 | 17 | 627 | 36 |
+| Expanded +3.0 s | 115,773,440 B (110.41 MiB) | 99,905,536 B (95.28 MiB) | 1,765.625 ms | 55 | 18 | 602 | 35 |
+| Collapsed +0.5 s | 102,907,904 B (98.14 MiB) | 72,609,792 B (69.25 MiB) | 1,828.125 ms | 54 | 17 | 598 | 34 |
+| Collapsed +10.0 s | 102,567,936 B (97.82 MiB) | 72,409,088 B (69.05 MiB) | 1,843.750 ms | 54 | 17 | 598 | 34 |
 
-Measured extended styles: main window `0x08200098`, `ScrimOverlay` `0x080800A8`, consistent with `AGENTS.md` red line 2. Run A/B/C/D used the authoritative CI executable; no local build is substituted. *(Note: the authoritative `v1.7.1` MSVC binary is `3.42 MiB` / `3,584,512 B`, ZIP `1,471,683 B`, with isolated Run B peak `39.89 MiB` and Run A peak `111.33 MiB` — see [CHANGELOG.md](./CHANGELOG.md); full `v1.8.0` R3 numbers will be filled in after Release Build CI completes.)*
+Measured extended styles: main window `0x08200098`, `ScrimOverlay` `0x080800A8`, consistent with `AGENTS.md` red line 2. Run A/B/C/D used the authoritative CI executable; no local build is substituted.
 
 ## Unsigned Binary Notice
 
