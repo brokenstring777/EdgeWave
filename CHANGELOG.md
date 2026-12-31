@@ -4,6 +4,27 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.7.0] - 2026-12-31
+
+### 新增 Added
+
+- **顶部离线 SMTC 音乐脉动带（0b95824）**：接入 Windows 原生 `Media_Control` 会话监听，提供静息胶囊与悬停展开双行信息 / 三键播控 / 真实时长进度条；实现音频焦点优先级与暂停 5 分钟自动抑制（`paused_hide_minutes`）、纯离线专辑封面解码与 GPU 圆角缓存、顶部任务栏避让及搜索 / 顶置态自动让位；`[music]` 配置段支持旧配置缺省自动补齐与忽略应用列表（`ignored_apps`）。
+- **按需 WASAPI 音频回环与零依赖纯 Rust FFT 液态丝带波浪（0c64954）**：在 `src/core/spectrum.rs` 实现原地基-2 Cooley-Tukey FFT（按采样率自适应 `2048 / 4096 / 8192` 点）、`20` 段对数频带（`45 Hz–14 kHz`）、`40 dB` 相对峰值 AGC（`-72 dBFS` 静音门限）及非对称阻尼（快起 `28 s⁻¹` / 缓落 `7.5 s⁻¹`）；绘制 Catmull-Rom 三次贝塞尔微光丝带波浪；仅面板展开且播放音乐时按需唤醒采集，隐藏 / 节能立即停采释放 `IAudioClient`，暂停 2 秒收敛停采，静止 30 Hz 节流，交互期间视觉让渡，设备热插拔 3 次有界退避与优雅降级。
+- **原生设置窗「外观与备份」页音乐双开关（0c64954）**：拆出 `src/core/settings_ui/pages/appearance_page.rs`，新增中英双语开关「顶部音乐脉动带 / Top Music Pulse Strip」及从属联动开关「音频频谱丝带波浪 / Audio Spectrum Ribbon Wave」（主开关关闭时自动禁用并拦截从开关点击与焦点），接入纯视觉预览与草稿合并闭环。
+- **Smooth 风格二阶欠阻尼果冻弹簧弹出动效（81700c0）**：新增纯数学原语 `src/core/spring.rs`（`OMEGA_N = 26.0 rad/s`、`ZETA = 0.64`，半隐式欧拉最大子步 `4 ms`、约 7.3% 柔和过冲与 280–320 ms 视觉收口），覆盖主面板列表行错峰弹出、文件夹弹出层与顶部音乐带悬停展开，与 D3D11 青音折射透镜像素级锁步，并严格联动系统 `reduce_motion` 与运行态 `EnergySaver` 自动降级。
+
+### 修复 Fixed
+
+- **折射底图按需刷新消除黑帧与闪烁（6aadb60）**：改进实时折射抓屏与动态壁纸更新路径，消除捕获闪烁 / 黑帧，引入场景变化防抖与冷却节流决策（`src/render/window/backdrop_refresh/decision.rs`）。
+- **既有修复与结构整理归档（551855a / ea0c596）**：通过线程局部 RAII 守卫在 `TrackPopupMenuEx` 期间转发 `IContextMenu2`/`IContextMenu3` 消息并支持空弹出层多行提示换行（`551855a`）；将 9 个大文件的内联测试模块原样外提至同级 `tests.rs`（`ea0c596`），消除生产文件超长。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.6.2` 升至 `1.7.0`；直接依赖严格维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），其中 `windows = "0.58"` 仅追加 `Foundation_Collections`、`Media_Control`、`Storage_Streams`、`Win32_Media_Audio`、`Win32_Media_Audio_Endpoints` 纯系统原生 API 特性，未引入任何第三方依赖。
+- **本地 Release 包隔离回归摘要（待 CI 权威 MSVC Release 包构建后回填权威产物 SHA-256 与 R3 实测）**：本机 GNU Release 产物 `edgewave.exe`（`3,061,760 B`，SHA-256 `ce9ebb6630836f906e0198f1141497be256a1e442e26e4cc64c5ed78b3a1e1ef`，PE `FileVersion = 1.7.0.0`、`ProductVersion = 1.7.0`）在隔离 `%TEMP%\edgewave_v170_reg_*`（独立 `APPDATA` / `LOCALAPPDATA`，3 项隔离桌面图标，2560×1600 @ 192 DPI）完成 4 组实测，日常 `config.toml` 前后 SHA-256 一致且临时目录已清理：Run B 隐藏冷启动静置 `12.092 s` WorkingSet `33,107,968 B`（`31.57 MiB`）/ Private `7,065,600 B`（`6.74 MiB`）、GDI/USER `49/12`、Handles `349`、Threads `14`、T0→T1 内存与句柄零增长、CPU 增量 `31.250 ms`（2 tick，实测单核 `0.258%`）、0 GPU 初始化 / 0 WASAPI 启动 / `ScrimOverlay` 未创建、`WM_CLOSE` `56.92 ms`、`ExitCode = 0`；Run A 首次展开 `657.54 ms`（GPU 初始化 `304.4 ms`）、+2.0 s `105.99 / 95.36 MiB`（GDI/USER `54/19`、H `593`、T `36`）、`ExitCode = 0`；Run C 展开 +3.0 s `93.93 / 95.69 MiB`、`VK_ESCAPE` `149.0 ms` 收起，+10.0 s `81.26 / 69.24 MiB`（回收 WS `12.66 MiB` / Private `26.45 MiB`）、`WM_CLOSE` `51.74 ms`、`ExitCode = 0`；Run D 设置窗 `9.36 ms` 打开（`1520×1160 px @ 192 DPI`），第 1 页与第 3 页（外观与备份，含音乐双开关）`PrintWindow(2)` 纯白采样均 `0/42`、切页像素差异率 `0.2814`、关窗 GDI `-4` / USER `-2`、`WM_CLOSE` `101.15 ms`、`ExitCode = 0`。四组日志均严格 UTF-8 有效，0 `[WARN]` / 0 `[ERROR]` / 0 设备丢失 / 0 路径泄漏；主窗 `ex_style = 0x08200098`、`ScrimOverlay = 0x080800A8`。正式发布包与校验和以 GitHub Actions `windows-latest` MSVC Release Build CI 产物为准。
+
+**English summary**: v1.7.0 adds an offline SMTC top music pulse strip with hover controls, track progress, pure-offline album-art caching, focus priority, and 5-minute paused suppression (0b95824); an on-demand WASAPI loopback audio spectrum ribbon wave powered by a zero-dependency pure-Rust radix-2 FFT (`2048/4096/8192`-point adaptive, 20 logarithmic bands, 40 dB relative-peak AGC, Catmull-Rom cubic ribbon) that releases `IAudioClient` immediately when hidden or in power-saver mode (0c64954); two linked bilingual toggles in Settings page 3 ("Top Music Pulse Strip" / "Audio Spectrum Ribbon Wave") (0c64954); and unified Smooth second-order underdamped jelly-spring animations (`src/core/spring.rs`, pixel-locked to D3D11 lenses and gated by `reduce_motion` and `EnergySaver`) (81700c0). It also eliminates live backdrop capture flicker with debounced scene-change throttling (6aadb60), and archives earlier commits forwarding `IContextMenu2`/`IContextMenu3` shell-menu messages with wrapped empty popover hints (551855a) and extracting inline tests from 9 large source files (ea0c596). Version bumped from `1.6.2` to `1.7.0` with the 5 direct dependencies unchanged (`windows = "0.58"` adds only native SMTC/WASAPI API features). Authoritative CI MSVC artifact SHA-256 and R3 measurements will be filled in after the CI Release Build completes.
+
 ## [v1.6.2] - 2026-12-29
 
 ### 修复 Fixed
