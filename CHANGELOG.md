@@ -4,6 +4,28 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.7.1] - 2026-12-31
+
+### 修复 Fixed
+
+- **动态壁纸实时折射停刷、误杀与抢锁彻底修复（d34f3dd）**：
+  - 解除 `on_live_backdrop_tick()` 对 `!self.anim_running` 的误拦截，修复听歌开启 WASAPI 频谱、鼠标波浪、果冻弹簧及 420 ms 主题色渐变期间动态壁纸实时刷新停刷或丢拍的问题，并补齐 `pending_hide` 守卫与在途保护阈值（`1000 ms`，搭配 `AppEvent::LiveBackdropFinished` 结束回执）防止高频节拍废帧饥饿；
+  - 外部窗口遮挡判定改用面板当前真实可见矩形（`360 DIP` / 展开弹出层时 `620 DIP`），消除中左区域普通窗口对单列面板的大面积误杀；弹出层或分组勾选器由 `360 DIP` 扩至 `620 DIP` 且扩展区下方存在真实窗口时，自动触发零闪烁兜底重抓防穿帮；
+  - `TIMER_WALLPAPER_POLL` 在实时折射启用、无遮挡且无连续失败时自动让路，并在面板展开后立即派发首拍，消除双线争抢 `PrintWindow` 单飞锁导致的静默丢帧。
+- **配置默认注释校准**：修正 `src/core/config/defaults.rs` 中 `music.spectrum_enabled` 残留的旧阶段占位注释。
+
+### 优化与新增 Added / Changed
+
+- **可复用 GDI 窄条缓存与 `WorkerW` 句柄缓存（d34f3dd）**：拆出 `src/platform/wallpaper/live_strip.rs` 与 `src/platform/wallpaper/live_strip/gdi_cache.rs`，以 `AtomicIsize` 缓存动态壁纸渲染子窗 `HWND`（O(1) 探活失效再重扫），并通过懒驻留专用线程 `ew-wp-strip` 复用 `LiveStripGdiCache`（仅尺寸变化重建）；支持 `5 s` 空闲超时自毁与面板收起 / 停用实时刷新 / 深休眠 / 退出显式释放，保留 `400 ms` C1 超时熔断。
+- **节拍下限放宽至 `150 ms` 并新增 `200 ms` 极速档（d34f3dd）**：`MIN_LIVE_BACKDROP_INTERVAL_MS` 由 `250 ms` 降至 `150 ms`，新增 `LiveBackdropIntervalPreset::Ultra`（`200 ms`）；设置窗第 3 页「动态壁纸玻璃刷新」升级为 5 分段 `[关闭 | 1.5s | 0.85s | 0.5s | 0.2s]`（640 DIP 窄宽零重叠），托盘菜单同步新增「极速 (0.2秒) / Ultra (0.2 s)」。插电生效，电池供电仍自动放慢至 `1.5s`，节能模式自动暂停。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.7.0` 升至 `1.7.1`；直接依赖严格维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动。
+- 权威 CI MSVC 产物校验和、包体积与 R3 隔离性能实测留待 `v1.7.1` Release Build CI 完成后于 R4 回填；本阶段不写入任何本机 GNU 构建体积或哈希。
+
+**English summary**: v1.7.1 fixes live dynamic-wallpaper backdrop refresh stalls, false occlusion, and single-flight contention (d34f3dd): it removes the `!anim_running` gate so live refraction keeps updating during active WASAPI music spectrum, wave/spring motion, and theme transitions (with a `1000 ms` in-flight guard and `LiveBackdropFinished` completion ack); scopes external-window occlusion to the actual visible panel width (`360` vs `620 DIP`) with a flicker-free fallback refresh when popovers expand over windows; yields `TIMER_WALLPAPER_POLL` while live refraction is healthy and dispatches an immediate first tick on panel open; caches the `WorkerW` render child `HWND` and reuses GDI strip buffers inside a lazy 5 s idle-shutdown worker (`live_strip.rs` / `gdi_cache.rs`) with explicit release on hide/hibernation/exit; and lowers the minimum interval to `150 ms` with a new `Ultra (0.2 s / 200 ms)` preset across Settings page 3 and the tray menu (while preserving battery `1.5 s` throttling and Energy Saver pause). Version bumped from `1.7.0` to `1.7.1` with the 5 direct dependencies and features unchanged; authoritative CI MSVC checksums and R3 measurements will be filled in after the Release Build CI completes.
+
 ## [v1.7.0] - 2026-12-31
 
 ### 新增 Added

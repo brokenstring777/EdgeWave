@@ -8,7 +8,7 @@
 
 把桌面还给壁纸 · Windows 11 原生边缘启动器
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.40%20MiB-0F766E?style=flat-square" alt="Size: 3.40 MiB" /> <img src="https://img.shields.io/badge/Release-v1.7.0-1E40AF?style=flat-square" alt="Release: v1.7.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.40%20MiB-0F766E?style=flat-square" alt="Size: 3.40 MiB" /> <img src="https://img.shields.io/badge/Release-v1.7.1-1E40AF?style=flat-square" alt="Release: v1.7.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,23 +37,23 @@
 
 ## 快速开始
 
-**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.7.0-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
+**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.7.1-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
 
-> **可信要点**　`3.40 MiB` 单文件绿色解压即用 · 100% 本地离线零遥测 · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
+> **可信要点**　约 `3.4 MiB`（`v1.7.0` 权威 CI 包为 `3.40 MiB`）单文件绿色解压即用 · 100% 本地离线零遥测 · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
 
-1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.7.0-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
-2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.7.0-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
+1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.7.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
+2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.7.1-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
 3. 压缩包内已含一层顶层目录，解压后的实际结构为：
 
    ```text
-   EdgeWave-v1.7.0-windows-x64/
+   EdgeWave-v1.7.1-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   双击运行 `D:\Apps\EdgeWave-v1.7.0-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
+   双击运行 `D:\Apps\EdgeWave-v1.7.1-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键。
 4. 如需开机自启，右键托盘图标勾选「开机自动启动」。
 
 > **包管理器清单模板**：仓库 `packaging/` 目录提供 Scoop 与 WinGet 1.9.0 清单模板，并配套 `scripts/validate-manifests.ps1` 校验脚本。EdgeWave 本体**不含任何内置联网更新器**，模板与对外清单强绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt` 校验和，不采信本地构建产物哈希。
@@ -81,6 +81,7 @@
 
 | 特性 | 体验亮点 |
 | :--- | :--- |
+| **动态壁纸实时折射修复、GDI 复用与 200ms 极速档（v1.7.1）** | 解除动效/频谱帧对实时折射的误拦截并加入 `1000 ms` 在途防饿死；遮挡判定收窄至当前真实可见面板宽（`360 / 620 DIP`），弹出层扩宽遇窗自动兜底重抓；缓存 `WorkerW` 句柄并通过懒驻留 `5 s` 空闲自毁线程复用 GDI 窄条缓冲（收起/休眠立即释放），避免与取色轮询抢锁；节拍下限降至 `150 ms`，设置第 3 页与托盘新增 `0.2s` 极速档（电池仍自动放慢至 `1.5s`，节能态暂停）。 |
 | **顶部离线音乐脉动带与 WASAPI 频谱丝带（v1.7.0）** | 接入 Windows 原生 SMTC 会话（零网络、纯离线），静息胶囊悬停展开双行曲目信息、三键播控与真实时长进度条，支持音频焦点优先级、暂停 5 分钟自动抑制、纯离线封面 GPU 圆角缓存与顶部任务栏避让；按需开启 WASAPI 音频回环与零依赖纯 Rust 基-2 FFT（`2048/4096/8192` 点自适应 + `20` 段对数频带 + `40 dB` 相对峰值 AGC）驱动 Catmull-Rom 微光丝带波浪，隐藏 / 节能立即停采释放 `IAudioClient`；原生设置窗第 3 页提供「顶部音乐脉动带」与从属联动「音频频谱丝带波浪」双语开关。 |
 | **Smooth 果冻弹簧动效与折射底图防闪（v1.7.0）** | 新增统一二阶欠阻尼果冻弹簧原语（`src/core/spring.rs`），覆盖主面板列表行错峰弹出、文件夹弹出层与音乐带悬停展开，与 D3D11 青音折射透镜像素级锁步并严格联动 `reduce_motion` 与 `EnergySaver`；折射底图按需刷新引入场景变化防抖与冷却节流，消除黑帧与闪烁；同步归档 `IContextMenu2/3` 消息转发与空分组提示换行。 |
 | **纯缺陷修复与稳健性加固（v1.6.2）** | 特性冻结期 6 批纯 Bug 修复共 50+ 项缺陷与逻辑 / 可用性加固：拖拽捕获竞争与 GPU 熔断隐藏、Explorer 重启 `TaskbarCreated` 托盘重建、设置窗草稿三方合并与纯视觉预览、跨屏 / 混合 DPI 与竖屏 4K 抓屏、URI / 图标缓存 / KnownFolder 校验闭环，以及极矮屏 / 窄宽布局夹紧与日志路径脱敏。 |
@@ -270,7 +271,7 @@
 
 ## 未签名说明
 
-`v1.7.0` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
+`v1.7.1` 发行包中的 `EdgeWave.exe` **目前未经代码签名证书（EV/OV Authenticode）签名**，首次运行时 Windows SmartScreen 可能会提示「未知发布者」。
 
 1. 可核对同一 Release 附件中的 `SHA256SUMS.txt` 与所下载 zip 的 SHA-256 哈希（解压后 `EdgeWave.exe` 的哈希也在同一文件中）；完整核验步骤、PE 版本属性核对与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)。
 2. 若希望完全自行审计与编译，请展开下方「从源码构建」直接构建。
@@ -313,13 +314,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.7.0`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
+> **版本唯一真相**：版本只取自 `Cargo.toml` 的 `package.version`（当前 `1.7.1`）。`build.rs` 从 `CARGO_PKG_VERSION` 派生 `ProductVersion` 与 `FileVersion`（数字段取 `主.次.修订.0`，含预发布时设置 `VS_FF_PRERELEASE`）；打包脚本默认版本、包名和 VersionInfo 校验期望均同源，显式传入与 Cargo 不一致的 `-Version` 会直接报错退出。以后改版本，构建链只需修改 `Cargo.toml` 一处，其余自动跟随（页首徽章与下方示例名是当前版本的静态展示文案）。
 >
 > **路径脱敏的本地打包，不承诺逐字节可复现**：脚本仅通过 `--locked` 固定依赖，并用 `--remap-path-prefix` 脱敏已知构建路径；压缩前对 staged exe 做 VersionInfo、图标与**已知构建根路径扫描**（只筛查已知构建根路径，并非对所有可能路径的穷尽保证）。当前未锁定 Rust 工具链版本，PE 时间戳与 zip 条目 mtime 不受控，`build.rs` 也存在资源编译器与纯 Rust COFF 双产物路径，因此第三方重新构建不保证得到相同 SHA-256。`SHA256SUMS.txt` 用于核对下载/传输完整性，不承诺可复现构建。
 
 产物输出至 `dist/`：
-- `dist/EdgeWave-v1.7.0-windows-x64.zip`
-- `dist/EdgeWave-v1.7.0-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.7.1-windows-x64.zip`
+- `dist/EdgeWave-v1.7.1-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>

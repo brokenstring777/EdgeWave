@@ -85,7 +85,7 @@ hidden_apps = []                # 隐藏的应用名
 
 [music]
 enabled = true                    # 顶部音乐脉动带总开关（关闭时不启动 SMTC 线程）
-spectrum_enabled = true           # M2 频谱占位开关（本阶段仅绘制 1.2 DIP 静息微线）
+spectrum_enabled = true           # 按需 WASAPI 音频频谱丝带波浪开关（展开播放时采集，隐藏/节能立即停采）
 show_in_ambient = false           # 壁纸欣赏态是否显示（本阶段默认不显示）
 paused_hide_minutes = 5           # 隐藏态持续暂停达到该分钟数后，下次展开自动隐匿
 ignored_apps = []                 # 忽略的进程名/路径或 AUMID
