@@ -1,3 +1,4 @@
+use crate::core::spring::JellySpring;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -279,6 +280,7 @@ pub struct MusicStripState {
     pub config: MusicConfig,
     pub snapshot: Option<MusicSnapshot>,
     pub expanded: bool,
+    expand_spring: JellySpring,
     last_track_key: Option<u64>,
     hidden_pause_since_ms: Option<u64>,
     paused_suppressed: bool,
@@ -290,6 +292,7 @@ impl MusicStripState {
             config,
             snapshot: None,
             expanded: false,
+            expand_spring: JellySpring::new(0.0),
             last_track_key: None,
             hidden_pause_since_ms: None,
             paused_suppressed: false,
@@ -300,6 +303,7 @@ impl MusicStripState {
         if !config.enabled {
             self.snapshot = None;
             self.expanded = false;
+            self.expand_spring.snap_to(0.0);
             self.last_track_key = None;
             self.hidden_pause_since_ms = None;
             self.paused_suppressed = false;
@@ -338,6 +342,10 @@ impl MusicStripState {
         }
         self.snapshot = snapshot;
         self.last_track_key = new_key;
+        if !self.can_show() {
+            self.expanded = false;
+            self.expand_spring.snap_to(0.0);
+        }
     }
 
     pub fn on_panel_shown(&mut self, now_ms: u64) {
@@ -352,11 +360,14 @@ impl MusicStripState {
             if now_ms.saturating_sub(since) >= self.threshold_ms() {
                 self.paused_suppressed = true;
                 self.expanded = false;
+                self.expand_spring.snap_to(0.0);
             }
         }
     }
 
     pub fn on_panel_hidden(&mut self, now_ms: u64) {
+        self.expanded = false;
+        self.expand_spring.snap_to(0.0);
         let paused = self
             .snapshot
             .as_ref()
@@ -385,8 +396,34 @@ impl MusicStripState {
         self.can_show().then_some(self.snapshot.as_ref()).flatten()
     }
 
+    #[allow(dead_code)]
     pub fn set_expanded(&mut self, expanded: bool) {
-        self.expanded = expanded && self.can_show();
+        self.set_expanded_with_reduced(expanded, false);
+    }
+
+    pub fn set_expanded_with_reduced(&mut self, expanded: bool, reduced: bool) {
+        let allowed = self.can_show();
+        let next = expanded && allowed;
+        self.expanded = next;
+        self.expand_spring
+            .set_target(if next { 1.0 } else { 0.0 }, reduced || !allowed);
+    }
+
+    pub fn tick_expand(&mut self, dt_sec: f32, reduced: bool) -> bool {
+        if !self.can_show() {
+            self.expanded = false;
+            self.expand_spring.snap_to(0.0);
+            return false;
+        }
+        self.expand_spring.tick(dt_sec, reduced)
+    }
+
+    pub fn expand_progress(&self) -> f32 {
+        self.expand_spring.value()
+    }
+
+    pub fn expand_clamped(&self) -> f32 {
+        self.expand_spring.value().clamp(0.0, 1.0)
     }
 
     pub fn is_expanded(&self) -> bool {

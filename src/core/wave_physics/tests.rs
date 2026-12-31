@@ -83,15 +83,37 @@ fn right_side_mirrors_wave_offset_and_exit_direction() {
 }
 
 #[test]
-fn entrance_anim_settles_within_quarter_second() {
+fn entrance_anim_jelly_overshoots_and_settles() {
     let mut anim = EntranceAnim::new();
     assert!(!anim.is_settled());
-    for _ in 0..20 {
+    let mut peak_left_slide = f32::NEG_INFINITY;
+    let mut peak_right_slide = f32::INFINITY;
+    let mut prev_alpha = 0.0_f32;
+    let mut frames = 0usize;
+    while !anim.is_settled() {
         anim.step(1.0 / 60.0);
+        frames += 1;
+        let (a_l, s_l) = anim.row_motion(0, 1.0);
+        let (a_r, s_r) = anim.row_motion(0, -1.0);
+        assert!(a_l >= prev_alpha && (0.0..=1.0).contains(&a_l));
+        assert!((a_l - a_r).abs() < 1e-5);
+        assert!((s_l + s_r).abs() < 1e-5, "left/right row slide must mirror");
+        prev_alpha = a_l;
+        peak_left_slide = peak_left_slide.max(s_l);
+        peak_right_slide = peak_right_slide.min(s_r);
+        assert!(frames <= 30, "entrance must settle within ~0.38s");
     }
+    assert!(peak_left_slide > 0.5 && peak_left_slide < 2.0, "peak_left_slide={peak_left_slide}");
+    assert!((peak_left_slide + peak_right_slide).abs() < 1e-5);
     assert!(anim.is_settled());
     assert!((anim.panel_alpha() - 1.0).abs() < 1e-4);
     assert_eq!(anim.row_motion(0, 1.0), (1.0, 0.0));
+    assert_eq!(anim.row_motion(8, 1.0), (1.0, 0.0));
+
+    let mut reduced = EntranceAnim::new();
+    reduced.step_with_reduced(0.0, true);
+    assert!(reduced.is_settled());
+    assert_eq!(reduced.row_motion(8, 1.0), (1.0, 0.0));
 }
 
 #[test]

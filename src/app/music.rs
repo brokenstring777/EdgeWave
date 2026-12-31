@@ -1,12 +1,18 @@
 use super::{AppState, ClickOutcome};
 use crate::core::layout::HitTarget;
 use crate::core::music::{now_unix_ms, MusicCommand, MusicCoverImage, MusicSnapshot};
+use crate::core::power_mode::RuntimePowerTier;
 
 impl AppState {
+    fn music_motion_reduced(&self) -> bool {
+        self.glass_style.reduce_motion || self.power_tier == RuntimePowerTier::EnergySaver
+    }
+
     pub(crate) fn update_music_hover(&mut self, x: f32, y: f32) -> bool {
+        let reduced = self.music_motion_reduced();
         if !self.music.can_show() {
             let was = self.music.is_expanded();
-            self.music.set_expanded(false);
+            self.music.set_expanded_with_reduced(false, reduced);
             if was {
                 self.rebuild_layout();
             }
@@ -18,7 +24,7 @@ impl AppState {
                 .music_strip_rect
                 .is_some_and(|r| r.contains(x, y));
             if entered {
-                self.music.set_expanded(true);
+                self.music.set_expanded_with_reduced(true, reduced);
                 self.rebuild_layout();
                 return true;
             }
@@ -31,7 +37,7 @@ impl AppState {
         if inside {
             false
         } else {
-            self.music.set_expanded(false);
+            self.music.set_expanded_with_reduced(false, reduced);
             self.rebuild_layout();
             true
         }
@@ -40,7 +46,8 @@ impl AppState {
     pub(crate) fn collapse_music_hover(&mut self) -> bool {
         let was = self.music.is_expanded();
         if was {
-            self.music.set_expanded(false);
+            let reduced = self.music_motion_reduced();
+            self.music.set_expanded_with_reduced(false, reduced);
             self.rebuild_layout();
         }
         was
@@ -97,7 +104,7 @@ impl AppState {
     }
 
     pub fn on_music_panel_hidden(&mut self) {
-        self.music.set_expanded(false);
+        self.music.set_expanded_with_reduced(false, true);
         self.music.on_panel_hidden(now_unix_ms());
     }
 }

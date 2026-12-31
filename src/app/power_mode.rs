@@ -22,6 +22,14 @@ impl AppState {
         let changed = next_tier != self.power_tier;
         self.power_tier = next_tier;
         self.sync_glass_style();
+        if self.glass_style.reduce_motion {
+            self.entrance.step_with_reduced(0.0, true);
+            if self.popover_anim.tick(0.0, true).finished_closing {
+                self.close_folder();
+                self.popover_geometry_sync_requested = true;
+            }
+            let _ = self.music.tick_expand(0.0, true);
+        }
         changed
     }
 

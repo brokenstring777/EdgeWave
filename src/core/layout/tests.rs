@@ -1614,5 +1614,12 @@ fn music_strip_expanded_top_taskbar_48_does_not_collide_with_taskbar_or_clip() {
             frame.list_clip_rect.y + 4.0,
             music.rect.y + music.rect.h + 8.0
         );
+        let overshot = music.animated_rect(1.08);
+        assert!(
+            overshot.y >= 56.0 - 1e-3,
+            "overshot music strip intrudes top taskbar at h={height}: y={}",
+            overshot.y
+        );
+        assert!(overshot.w > music.expanded_rect.w && overshot.h > music.expanded_rect.h);
     }
 }

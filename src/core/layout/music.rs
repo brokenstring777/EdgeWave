@@ -10,6 +10,8 @@ pub const MUSIC_EXPANDED_HEIGHT_DIP: f32 = 52.0;
 pub struct MusicStripLayout {
     pub rect: RectF,
     pub rest_rect: RectF,
+    pub expanded_rect: RectF,
+    pub min_top_y: f32,
     pub expanded: bool,
     pub cover_rect: RectF,
     pub title_rect: RectF,
@@ -18,6 +20,21 @@ pub struct MusicStripLayout {
     pub play_pause_btn: RectF,
     pub next_btn: RectF,
     pub progress_rect: Option<RectF>,
+}
+
+impl MusicStripLayout {
+    /// 按弹簧展开进度 `expand_t`（可含柔和过冲）在 `rest_rect` 与 `expanded_rect` 间插值，
+    /// 并对顶部纵坐标钳制至 `min_top_y`、宽高钳制至 `>= 1.0`，防止过冲侵入顶部任务栏。
+    pub fn animated_rect(&self, expand_t: f32) -> RectF {
+        let t = if expand_t.is_finite() { expand_t } else { 0.0 };
+        let lerp = |a: f32, b: f32| a + (b - a) * t;
+        RectF {
+            x: lerp(self.rest_rect.x, self.expanded_rect.x),
+            y: lerp(self.rest_rect.y, self.expanded_rect.y).max(self.min_top_y),
+            w: lerp(self.rest_rect.w, self.expanded_rect.w).max(1.0),
+            h: lerp(self.rest_rect.h, self.expanded_rect.h).max(1.0),
+        }
+    }
 }
 
 fn zero_rect() -> RectF {
@@ -47,6 +64,12 @@ pub(crate) fn build_music_strip_layout(
         w: MUSIC_REST_WIDTH_DIP,
         h: MUSIC_REST_HEIGHT_DIP,
     };
+    let expanded_rect = RectF {
+        x: list_x,
+        y: (rest_rect.y + MUSIC_REST_HEIGHT_DIP - MUSIC_EXPANDED_HEIGHT_DIP).max(min_top_y),
+        w: MUSIC_EXPANDED_WIDTH_DIP,
+        h: MUSIC_EXPANDED_HEIGHT_DIP,
+    };
     if !expanded {
         let cover_rect = RectF {
             x: rest_x + 6.0,
@@ -58,6 +81,8 @@ pub(crate) fn build_music_strip_layout(
         return MusicStripLayout {
             rect: rest_rect,
             rest_rect,
+            expanded_rect,
+            min_top_y,
             expanded: false,
             cover_rect,
             title_rect: RectF {
@@ -74,12 +99,7 @@ pub(crate) fn build_music_strip_layout(
         };
     }
 
-    let rect = RectF {
-        x: list_x,
-        y: (rest_rect.y + MUSIC_REST_HEIGHT_DIP - MUSIC_EXPANDED_HEIGHT_DIP).max(min_top_y),
-        w: MUSIC_EXPANDED_WIDTH_DIP,
-        h: MUSIC_EXPANDED_HEIGHT_DIP,
-    };
+    let rect = expanded_rect;
     let cover_rect = RectF {
         x: rect.x + 8.0,
         y: rect.y + 6.0,
@@ -114,6 +134,8 @@ pub(crate) fn build_music_strip_layout(
     MusicStripLayout {
         rect,
         rest_rect,
+        expanded_rect,
+        min_top_y,
         expanded: true,
         cover_rect,
         title_rect: text_viewport,

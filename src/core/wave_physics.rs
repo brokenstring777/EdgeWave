@@ -234,11 +234,13 @@ impl WavePhysics {
     }
 }
 
+use crate::core::spring::{underdamped_step_response, OMEGA_N, ZETA};
+
 const ENTER_PANEL_SEC: f32 = 0.15;
-const ENTER_LIST_SEC: f32 = 0.24;
+const ENTER_LIST_SEC: f32 = 0.38;
 const EXIT_PANEL_SEC: f32 = 0.12;
 
-/// 面板淡入（150ms）、退场（120ms）与列表切换错峰滑入（~240ms）动画状态。
+/// 面板淡入（150ms）、退场（120ms）与列表切换错峰果冻滑入（~380ms）动画状态。
 #[derive(Debug, Clone)]
 pub struct EntranceAnim {
     panel_elapsed: f32,
@@ -345,11 +347,16 @@ impl EntranceAnim {
             let t = (self.exit_elapsed / EXIT_PANEL_SEC).clamp(0.0, 1.0);
             return (1.0, -dir * 8.0 * ease_in_cubic(t));
         }
-        let delay = (row_index.min(8) as f32) * 0.010;
-        let t = ((self.list_elapsed - delay) / 0.14).clamp(0.0, 1.0);
-        let eased = ease_out_cubic(t);
-        let slide = -dir * 10.0 * (1.0 - eased);
-        (eased, slide)
+        let delay = (row_index.min(8) as f32) * 0.012;
+        let t = (self.list_elapsed - delay).max(0.0);
+        let alpha = ease_out_cubic((t / 0.14).clamp(0.0, 1.0));
+        let slide = if t >= 0.28 || self.list_elapsed >= ENTER_LIST_SEC {
+            0.0
+        } else {
+            let s = underdamped_step_response(t, OMEGA_N, ZETA);
+            -dir * 16.0 * (1.0 - s)
+        };
+        (alpha, slide)
     }
 
     pub fn is_settled(&self) -> bool {

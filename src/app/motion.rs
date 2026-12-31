@@ -3,6 +3,7 @@
 use super::AppState;
 use crate::core::drag_reorder::{DragSession, DragZone};
 use crate::core::layout::HitTarget;
+use crate::core::power_mode::RuntimePowerTier;
 
 pub const DRAG_AUTOSCROLL_EDGE_DIP: f32 = 34.0;
 pub const DRAG_AUTOSCROLL_MAX_SPEED: f32 = 420.0;
@@ -173,7 +174,8 @@ impl AppState {
 
     /// 推进主列表滚动、弹出层滚动与弹出层进出动画；返回是否仍需动画帧循环。
     pub(super) fn tick_smooth_motion(&mut self, dt_sec: f32) -> bool {
-        let reduced = self.glass_style.reduce_motion;
+        let reduced = self.glass_style.reduce_motion
+            || self.power_tier == RuntimePowerTier::EnergySaver;
         let mut drag_scrolling = false;
 
         if let DragSession::Active(active) = self.drag.clone() {
@@ -258,7 +260,13 @@ impl AppState {
             self.popover_geometry_sync_requested = true;
         }
 
-        drag_scrolling || list_moving || popover_moving || pop_out.animating
+        let prev_music_expand = self.music.expand_progress();
+        let music_moving = self.music.tick_expand(dt_sec, reduced);
+        if music_moving || (self.music.expand_progress() - prev_music_expand).abs() > 1e-5 {
+            self.motion_render_pending = true;
+        }
+
+        drag_scrolling || list_moving || popover_moving || pop_out.animating || music_moving
     }
 
     /// 消费一次“弹出层关闭动画完成、需要缩回窗口宽度”的几何同步请求。

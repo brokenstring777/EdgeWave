@@ -13,8 +13,8 @@ use crate::render::text_cache::TextCache;
 use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_POINT_2F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
-    ID2D1Bitmap1, ID2D1DeviceContext, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_ROUNDED_RECT,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    ID2D1Bitmap1, ID2D1DeviceContext, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -36,17 +36,31 @@ pub(super) unsafe fn draw_music_strip(
         return 0;
     };
     ctx.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-    if strip.expanded && !use_d3d_glass {
+    let raw_t = app.music.expand_progress();
+    let t = app.music.expand_clamped();
+    let anim_rect = strip.animated_rect(raw_t);
+    let rest_text_alpha = (1.0 - t * 2.0).clamp(0.0, 1.0);
+    let detail_alpha = ((t - 0.25) / 0.75).clamp(0.0, 1.0);
+    if t > 0.02 && !use_d3d_glass {
         draw_pill(
             ctx,
             sb,
-            to_d2d_rect(strip.rect),
+            to_d2d_rect(anim_rect),
             12.0,
-            with_alpha(palette.pill_fill, panel_alpha * 0.30),
-            Some(with_alpha(palette.pill_border, panel_alpha * 0.22)),
+            with_alpha(palette.pill_fill, panel_alpha * 0.30 * t),
+            Some(with_alpha(palette.pill_border, panel_alpha * 0.22 * t)),
         );
     }
 
+    ctx.PushAxisAlignedClip(&to_d2d_rect(anim_rect), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+    let cover_rect = RectF {
+        x: anim_rect.x + 6.0 + 2.0 * t,
+        y: anim_rect.y + 6.0,
+        w: 22.0 + 12.0 * t,
+        h: 22.0 + 12.0 * t,
+    };
+    let cover_radius = 6.0 + 2.0 * t;
     let cover_opacity = match snapshot.status {
         PlaybackStatus::Paused => 0.65,
         PlaybackStatus::Stopped => 0.85,
@@ -59,127 +73,160 @@ pub(super) unsafe fn draw_music_strip(
         draw_rounded_cover(
             ctx,
             bitmap,
-            strip.cover_rect,
-            if strip.expanded { 8.0 } else { 6.0 },
+            cover_rect,
+            cover_radius,
             (panel_alpha * cover_opacity).clamp(0.0, 1.0),
         );
     } else {
-        draw_placeholder_cover(ctx, sb, strip.cover_rect, palette, text, panel_alpha * cover_opacity);
+        draw_placeholder_cover(ctx, sb, cover_rect, palette, text, panel_alpha * cover_opacity);
     }
 
-    if strip.expanded {
+    if rest_text_alpha > 0.01 {
+        let rest_title_x = cover_rect.x + cover_rect.w + 6.0;
+        let rest_title_rect = RectF {
+            x: rest_title_x,
+            y: anim_rect.y + 3.0,
+            w: (anim_rect.x + anim_rect.w - 8.0 - rest_title_x).max(1.0),
+            h: 28.0,
+        };
         draw_text_plain(
             ctx,
             sb,
             &snapshot.title,
             &text.row_name,
-            to_d2d_rect(strip.title_rect),
-            with_alpha(palette.text_primary, panel_alpha),
+            to_d2d_rect(rest_title_rect),
+            with_alpha(palette.text_primary, panel_alpha * rest_text_alpha),
         );
+    }
+
+    if detail_alpha > 0.01 {
+        let detail_pa = panel_alpha * detail_alpha;
         let artist = if snapshot.artist.trim().is_empty() {
             snapshot.app_id.as_str()
         } else {
             snapshot.artist.as_str()
         };
-        draw_text_plain(
-            ctx,
-            sb,
-            artist,
-            &text.subtitle,
-            to_d2d_rect(strip.artist_rect),
-            with_alpha(palette.text_secondary, panel_alpha),
-        );
-        draw_control_button(
-            ctx,
-            sb,
-            app,
-            strip.prev_btn,
-            HitTarget::MusicPrev,
-            palette,
-            panel_alpha,
-            ControlIcon::Previous,
-            snapshot.can_previous,
-        );
-        draw_control_button(
-            ctx,
-            sb,
-            app,
-            strip.play_pause_btn,
-            HitTarget::MusicPlayPause,
-            palette,
-            panel_alpha,
-            if snapshot.status.is_playing() {
-                ControlIcon::Pause
-            } else {
-                ControlIcon::Play
-            },
-            snapshot.can_play_pause,
-        );
-        draw_control_button(
-            ctx,
-            sb,
-            app,
-            strip.next_btn,
-            HitTarget::MusicNext,
-            palette,
-            panel_alpha,
-            ControlIcon::Next,
-            snapshot.can_next,
-        );
-        if let Some(spec) = spectrum {
-            let line_alpha = if snapshot.status.is_paused() { 0.55 } else { 0.90 };
-            let _ = draw_spectrum_ribbon(
+        if strip.expanded {
+            draw_text_plain(
                 ctx,
                 sb,
-                strip.rect,
-                true,
-                strip.progress_rect.is_some(),
+                &snapshot.title,
+                &text.row_name,
+                to_d2d_rect(strip.title_rect),
+                with_alpha(palette.text_primary, detail_pa),
+            );
+            draw_text_plain(
+                ctx,
+                sb,
+                artist,
+                &text.subtitle,
+                to_d2d_rect(strip.artist_rect),
+                with_alpha(palette.text_secondary, detail_pa),
+            );
+            draw_control_button(
+                ctx,
+                sb,
+                app,
+                strip.prev_btn,
+                HitTarget::MusicPrev,
                 palette,
-                panel_alpha * line_alpha,
-                spec,
+                detail_pa,
+                ControlIcon::Previous,
+                snapshot.can_previous,
+            );
+            draw_control_button(
+                ctx,
+                sb,
+                app,
+                strip.play_pause_btn,
+                HitTarget::MusicPlayPause,
+                palette,
+                detail_pa,
+                if snapshot.status.is_playing() {
+                    ControlIcon::Pause
+                } else {
+                    ControlIcon::Play
+                },
+                snapshot.can_play_pause,
+            );
+            draw_control_button(
+                ctx,
+                sb,
+                app,
+                strip.next_btn,
+                HitTarget::MusicNext,
+                palette,
+                detail_pa,
+                ControlIcon::Next,
+                snapshot.can_next,
+            );
+            if let Some(progress) = strip.progress_rect {
+                draw_progress_bar(ctx, sb, app, progress, palette, detail_pa);
+            }
+        } else {
+            let text_x = cover_rect.x + cover_rect.w + 8.0;
+            let text_w = (anim_rect.x + anim_rect.w - 104.0 - text_x).max(1.0);
+            let title_r = RectF {
+                x: text_x,
+                y: anim_rect.y + 4.0,
+                w: text_w,
+                h: 20.0,
+            };
+            let artist_r = RectF {
+                x: text_x,
+                y: anim_rect.y + 25.0,
+                w: text_w,
+                h: 20.0,
+            };
+            draw_text_plain(
+                ctx,
+                sb,
+                &snapshot.title,
+                &text.row_name,
+                to_d2d_rect(title_r),
+                with_alpha(palette.text_primary, detail_pa),
+            );
+            draw_text_plain(
+                ctx,
+                sb,
+                artist,
+                &text.subtitle,
+                to_d2d_rect(artist_r),
+                with_alpha(palette.text_secondary, detail_pa),
             );
         }
-        if let Some(progress) = strip.progress_rect {
-            draw_progress_bar(ctx, sb, app, progress, palette, panel_alpha);
-        }
-    } else {
-        draw_text_plain(
+    }
+
+    let line_alpha = if snapshot.status.is_paused() { 0.55 } else { 0.90 };
+    let drew_ribbon = spectrum.is_some_and(|spec| {
+        draw_spectrum_ribbon(
             ctx,
             sb,
-            &snapshot.title,
-            &text.row_name,
-            to_d2d_rect(strip.title_rect),
-            with_alpha(palette.text_primary, panel_alpha),
-        );
-        let line_alpha = if snapshot.status.is_paused() { 0.55 } else { 0.9 };
-        let drew_ribbon = spectrum.is_some_and(|spec| {
-            draw_spectrum_ribbon(
-                ctx,
-                sb,
-                strip.rect,
-                false,
-                false,
-                palette,
-                panel_alpha * line_alpha,
-                spec,
-            )
-        });
-        if !drew_ribbon {
-            let line = RectF {
-                x: strip.rect.x + 8.0,
-                y: strip.rect.y + strip.rect.h - 2.0,
-                w: (strip.rect.w - 16.0).max(0.0),
-                h: 1.2,
-            };
-            sb.set(with_alpha(palette.accent, panel_alpha * line_alpha));
-            let rounded = D2D1_ROUNDED_RECT {
-                rect: to_d2d_rect(line),
-                radiusX: 0.6,
-                radiusY: 0.6,
-            };
-            ctx.FillRoundedRectangle(&rounded, &sb.as_brush);
-        }
+            anim_rect,
+            t > 0.5,
+            strip.progress_rect.is_some(),
+            palette,
+            panel_alpha * line_alpha,
+            spec,
+        )
+    });
+    if !drew_ribbon && (!strip.expanded || rest_text_alpha > 0.01) {
+        let line = RectF {
+            x: anim_rect.x + 8.0,
+            y: anim_rect.y + anim_rect.h - 2.0,
+            w: (anim_rect.w - 16.0).max(0.0),
+            h: 1.2,
+        };
+        sb.set(with_alpha(palette.accent, panel_alpha * line_alpha * (if strip.expanded { rest_text_alpha } else { 1.0 })));
+        let rounded = D2D1_ROUNDED_RECT {
+            rect: to_d2d_rect(line),
+            radiusX: 0.6,
+            radiusY: 0.6,
+        };
+        ctx.FillRoundedRectangle(&rounded, &sb.as_brush);
     }
+
+    ctx.PopAxisAlignedClip();
 
     if cover_bitmap.is_some() {
         1

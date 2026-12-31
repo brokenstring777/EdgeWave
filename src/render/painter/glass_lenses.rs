@@ -109,14 +109,18 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         }
     }
 
-    // 顶部音乐脉动带：crystal 常驻单枚玻璃底座；balanced 仅在悬停展开时生成折射透镜；minimal 已提前返回。
-    if let Some(music_rect) = app.layout.music_strip_rect {
-        let music_expanded = app.music.is_expanded();
+    // 顶部音乐脉动带：crystal 常驻单枚玻璃底座；balanced 随弹簧展开度淡入淡出折射透镜；minimal 已提前返回。
+    if let Some(strip) = app.layout.music_strip.as_ref() {
+        let expand_t = app.music.expand_clamped();
         if density == GlassDensity::Crystal
-            || (density == GlassDensity::Balanced && music_expanded)
+            || (density == GlassDensity::Balanced && expand_t > 0.02)
         {
+            let music_rect = strip.animated_rect(app.music.expand_progress());
             let mut lens = GlassLensDraw::base(music_rect, 12.0);
-            lens.power = if music_expanded { 0.18 } else { 0.06 };
+            lens.power = 0.06 + 0.12 * expand_t;
+            if density == GlassDensity::Balanced {
+                lens.opacity = expand_t;
+            }
             if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
                 lens.light = (
                     ((cx - (music_rect.x + music_rect.w * 0.5)) / (music_rect.w * 0.5).max(1.0))

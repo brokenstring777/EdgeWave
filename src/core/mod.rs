@@ -34,6 +34,7 @@ pub mod settings_ui;
 pub mod shortcut_help;
 pub mod smooth_motion;
 pub mod spectrum;
+pub mod spring;
 pub mod text_edit;
 pub mod theme_luminance;
 pub mod theme_transition;

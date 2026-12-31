@@ -125,3 +125,56 @@ fn energy_saver_locks_effective_density_while_saved_config_switches_to_crystal()
     assert_eq!(app.effective_glass_density(), GlassDensity::Crystal);
     assert_eq!(app.config.resolved_glass_density(), GlassDensity::Crystal);
 }
+
+#[test]
+fn energy_saver_snaps_all_three_jelly_springs_with_zero_animation_frames() {
+    use crate::core::model::{FolderKind, FolderSort, FolderSpec, LauncherSnapshot};
+    use crate::core::music::{MusicSessionRaw, MusicSnapshot, PlaybackStatus};
+
+    let mut app = crystal_app(true);
+    app.on_snapshot(LauncherSnapshot {
+        folders: vec![FolderSpec {
+            id: "dir1".to_string(),
+            name: "Docs".to_string(),
+            kind: FolderKind::Directory,
+            path: Some(r"C:\Docs".to_string()),
+            app_names: Vec::new(),
+            max_items: 10,
+            sort_by: FolderSort::Name,
+        }],
+        ..Default::default()
+    });
+    app.on_show();
+    let raw = MusicSessionRaw {
+        app_id: "cloudmusic".to_string(),
+        aumid: "cloudmusic".to_string(),
+        title: "Track".to_string(),
+        artist: "Artist".to_string(),
+        album: "Album".to_string(),
+        status: PlaybackStatus::Playing,
+        position_ms: 1_000,
+        duration_ms: 60_000,
+        is_current: true,
+        can_play_pause: true,
+        can_next: true,
+        can_previous: true,
+        has_cover: false,
+    };
+    app.apply_music_snapshot(Some(MusicSnapshot::from_raw(&raw, 0)));
+    let rest = app.layout.music_strip_rect.expect("music rest rect");
+    assert!(app.update_music_hover(rest.x + 4.0, rest.y + 4.0));
+    let _ = app.open_folder("dir1");
+    let _ = app.tick(0.02);
+
+    assert!(!app.entrance.is_settled());
+    assert!(app.popover_anim.is_animating());
+    assert!(app.music.expand_progress() < 0.99);
+
+    assert!(app.set_power_snapshot(SystemPowerSnapshot::from_win32_flags(1, 1)));
+    assert!(app.entrance.is_settled());
+    assert_eq!(app.entrance.row_motion(8, 1.0), (1.0, 0.0));
+    assert!(!app.popover_anim.is_animating());
+    assert_eq!(app.popover_anim.scale(), 1.0);
+    assert_eq!(app.music.expand_progress(), 1.0);
+    assert!(!app.tick(0.016));
+}
