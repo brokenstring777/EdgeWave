@@ -84,6 +84,8 @@ pub fn build_visual_preview_config(baseline: &AppConfig, draft: &AppConfig) -> A
     dst.rail_scrub_bubble = src.rail_scrub_bubble;
     dst.wave_max_offset_px = src.wave_max_offset_px;
     dst.wave_sigma_px = src.wave_sigma_px;
+    out.music.enabled = draft.music.enabled;
+    out.music.spectrum_enabled = draft.music.spectrum_enabled;
     out
 }
 
@@ -230,7 +232,9 @@ pub fn visual_config_diff(a: &AppConfig, b: &AppConfig) -> bool {
         && xa.live_backdrop_interval_ms == xb.live_backdrop_interval_ms
         && xa.rail_scrub_bubble == xb.rail_scrub_bubble
         && f32_eq(xa.wave_max_offset_px, xb.wave_max_offset_px)
-        && f32_eq(xa.wave_sigma_px, xb.wave_sigma_px))
+        && f32_eq(xa.wave_sigma_px, xb.wave_sigma_px)
+        && a.music.enabled == b.music.enabled
+        && a.music.spectrum_enabled == b.music.spectrum_enabled)
 }
 
 /// 判断配置变更是否需要后台重新扫描应用与图标。

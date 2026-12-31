@@ -77,7 +77,11 @@ impl WindowHost {
                         prev_ambient_pos != new_cfg.resolved_ambient_position();
                     let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
                     let ambient_on = new_cfg.appearance.desktop_ambient;
+                    let prev_music_spec =
+                        self.app.config.music.enabled && self.app.config.music.spectrum_enabled;
+                    let new_music_spec = new_cfg.music.enabled && new_cfg.music.spectrum_enabled;
                     self.app.apply_config(new_cfg.clone());
+                    self.reset_audio_loopback_degraded_if_reenabled(prev_music_spec, new_music_spec);
                     self.sync_music_service();
                     if !self.app.needs_interactive_top_bar() && self.activatable_mode {
                         self.exit_interactive_focus(false);
@@ -297,6 +301,7 @@ impl WindowHost {
                     if !self.app.music.can_show() || next_key != prev_key {
                         self.bitmaps.invalidate_music_cover();
                     }
+                    self.sync_audio_loopback();
                     if self.app.is_visible() {
                         self.sync_interactive_region();
                         self.dirty = true;

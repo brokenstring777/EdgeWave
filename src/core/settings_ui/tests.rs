@@ -1933,3 +1933,87 @@ fn narrow_and_default_widths_keep_trigger_zone_and_sidebar_labels_untruncated() 
         }
     }
 }
+
+#[test]
+fn page3_music_toggles_render_disable_cascade_preview_and_dirty_check() {
+    use super::state::{config_eq, visual_config_diff};
+
+    let mut cfg = sample_config();
+    cfg.music.enabled = true;
+    cfg.music.spectrum_enabled = true;
+    let mut session = SettingsSession::new(cfg.clone(), sample_external());
+    assert!(!session.is_dirty());
+    assert!(config_eq(&session.baseline, &session.draft));
+
+    // 双语渲染与默认启用状态校验
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        let frame = build_layout(760.0, 900.0, SettingsPage::AppearanceBackup, 0.0, &session, lang);
+        let vis = frame
+            .sections
+            .iter()
+            .find(|s| s.title == t.p3_sec_visual)
+            .expect("visual section");
+        let music_row = vis
+            .rows
+            .iter()
+            .find(|r| r.label == t.p3_music_enabled_title)
+            .expect("music enabled row");
+        let spec_row = vis
+            .rows
+            .iter()
+            .find(|r| r.label == t.p3_music_spectrum_title)
+            .expect("music spectrum row");
+        assert!(music_row.enabled);
+        assert!(spec_row.enabled);
+        assert!(frame.focus_order.contains(&SettingsHitId::MusicEnabledToggle));
+        assert!(frame.focus_order.contains(&SettingsHitId::MusicSpectrumToggle));
+    }
+
+    // 单独切换频谱开关：dirty、visual_config_diff、预览与取消还原均正确生效
+    assert!(session.dispatch(SettingsAction::ClickControl(SettingsHitId::MusicSpectrumToggle)).is_empty());
+    assert!(!session.draft.music.spectrum_enabled);
+    assert!(session.is_dirty());
+    assert!(!config_eq(&session.baseline, &session.draft));
+    assert!(visual_config_diff(&session.baseline, &session.draft));
+    let effects = session.dispatch(SettingsAction::ClickPreview);
+    match effects.as_slice() {
+        [SettingsEffect::PreviewConfig(preview)] => {
+            assert!(preview.music.enabled);
+            assert!(!preview.music.spectrum_enabled);
+        }
+        other => panic!("expected PreviewConfig, got {other:?}"),
+    }
+
+    // 关闭总开关后：从属频谱开关置灰禁用，不可聚焦、不可命中、点击不改写状态
+    assert!(session.dispatch(SettingsAction::ClickControl(SettingsHitId::MusicEnabledToggle)).is_empty());
+    assert!(!session.draft.music.enabled);
+    let disabled_frame = build_layout(760.0, 1200.0, SettingsPage::AppearanceBackup, 0.0, &session, UiLang::ZhCn);
+    let vis = disabled_frame
+        .sections
+        .iter()
+        .find(|s| s.title == settings_texts(UiLang::ZhCn).p3_sec_visual)
+        .expect("visual section");
+    let spec_row = vis
+        .rows
+        .iter()
+        .find(|r| r.label == settings_texts(UiLang::ZhCn).p3_music_spectrum_title)
+        .expect("music spectrum row");
+    assert!(!spec_row.enabled);
+    assert!(!disabled_frame.focus_order.contains(&SettingsHitId::MusicSpectrumToggle));
+    let (spec_rect, _) = disabled_frame
+        .control_rect(&SettingsHitId::MusicSpectrumToggle)
+        .expect("spec control rect");
+    assert!(disabled_frame
+        .hit_test(spec_rect.x + spec_rect.w * 0.5, spec_rect.y + spec_rect.h * 0.5)
+        .is_none());
+    let prev_spec = session.draft.music.spectrum_enabled;
+    assert!(session.dispatch(SettingsAction::ClickControl(SettingsHitId::MusicSpectrumToggle)).is_empty());
+    assert_eq!(session.draft.music.spectrum_enabled, prev_spec);
+
+    // 取消后撤销预览并无损恢复基线
+    let cancel_effects = session.dispatch(SettingsAction::ClickCancel);
+    assert!(matches!(cancel_effects.as_slice(), [SettingsEffect::RevertPreview(_), SettingsEffect::CloseWindow]));
+    assert!(config_eq(&session.baseline, &session.draft));
+    assert!(session.draft.music.enabled && session.draft.music.spectrum_enabled);
+}

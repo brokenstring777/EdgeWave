@@ -1,8 +1,12 @@
+mod ribbon;
+
+use self::ribbon::draw_spectrum_ribbon;
 use super::helpers::{draw_pill, draw_text_plain, to_d2d_rect, SharedBrush};
 use crate::app::AppState;
 use crate::core::layout::HitTarget;
 use crate::core::model::RectF;
 use crate::core::music::{now_unix_ms, PlaybackStatus};
+use crate::core::spectrum::SpectrumRenderState;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::palette::{with_alpha, Palette};
 use crate::render::text_cache::TextCache;
@@ -23,6 +27,7 @@ pub(super) unsafe fn draw_music_strip(
     bitmaps: &mut BitmapCache,
     panel_alpha: f32,
     use_d3d_glass: bool,
+    spectrum: Option<&SpectrumRenderState>,
 ) -> usize {
     let Some(strip) = app.layout.music_strip.as_ref() else {
         return 0;
@@ -121,6 +126,19 @@ pub(super) unsafe fn draw_music_strip(
             ControlIcon::Next,
             snapshot.can_next,
         );
+        if let Some(spec) = spectrum {
+            let line_alpha = if snapshot.status.is_paused() { 0.55 } else { 0.90 };
+            let _ = draw_spectrum_ribbon(
+                ctx,
+                sb,
+                strip.rect,
+                true,
+                strip.progress_rect.is_some(),
+                palette,
+                panel_alpha * line_alpha,
+                spec,
+            );
+        }
         if let Some(progress) = strip.progress_rect {
             draw_progress_bar(ctx, sb, app, progress, palette, panel_alpha);
         }
@@ -134,19 +152,33 @@ pub(super) unsafe fn draw_music_strip(
             with_alpha(palette.text_primary, panel_alpha),
         );
         let line_alpha = if snapshot.status.is_paused() { 0.55 } else { 0.9 };
-        let line = RectF {
-            x: strip.rect.x + 8.0,
-            y: strip.rect.y + strip.rect.h - 2.0,
-            w: (strip.rect.w - 16.0).max(0.0),
-            h: 1.2,
-        };
-        sb.set(with_alpha(palette.accent, panel_alpha * line_alpha));
-        let rounded = D2D1_ROUNDED_RECT {
-            rect: to_d2d_rect(line),
-            radiusX: 0.6,
-            radiusY: 0.6,
-        };
-        ctx.FillRoundedRectangle(&rounded, &sb.as_brush);
+        let drew_ribbon = spectrum.is_some_and(|spec| {
+            draw_spectrum_ribbon(
+                ctx,
+                sb,
+                strip.rect,
+                false,
+                false,
+                palette,
+                panel_alpha * line_alpha,
+                spec,
+            )
+        });
+        if !drew_ribbon {
+            let line = RectF {
+                x: strip.rect.x + 8.0,
+                y: strip.rect.y + strip.rect.h - 2.0,
+                w: (strip.rect.w - 16.0).max(0.0),
+                h: 1.2,
+            };
+            sb.set(with_alpha(palette.accent, panel_alpha * line_alpha));
+            let rounded = D2D1_ROUNDED_RECT {
+                rect: to_d2d_rect(line),
+                radiusX: 0.6,
+                radiusY: 0.6,
+            };
+            ctx.FillRoundedRectangle(&rounded, &sb.as_brush);
+        }
     }
 
     if cover_bitmap.is_some() {

@@ -39,6 +39,7 @@ pub(super) use self::popover_filter_painter::popover_filter_input_bounds;
 use crate::app::AppState;
 use crate::core::layout::BASE_PANEL_WIDTH_DIP;
 use crate::core::qyin_glass::GlassDensity;
+use crate::core::spectrum::SpectrumRenderState;
 use crate::render::bitmap_cache::BitmapCache;
 use crate::render::dcomp_device::DCompDevice;
 use crate::render::glass_renderer::QyinGlassRenderer;
@@ -50,6 +51,7 @@ use windows::Win32::Graphics::Direct2D::{
 };
 
 /// 完整多通道渲染入口：D2D 柔和投影 + D3D11 青音 2.0 真实折射透镜 + D2D 前景文字/图标/焦点环（自动兼容无背景降级）。
+#[allow(clippy::too_many_arguments)]
 pub fn render_launcher_frame(
     dev: &DCompDevice,
     glass: Option<&QyinGlassRenderer>,
@@ -58,6 +60,7 @@ pub fn render_launcher_frame(
     text: &TextCache,
     bitmaps: &mut BitmapCache,
     draw_scrim: bool,
+    spectrum: Option<&SpectrumRenderState>,
 ) -> windows::core::Result<usize> {
     if !dev.has_bound_targets() {
         return Err(windows::core::Error::from(
@@ -84,6 +87,7 @@ pub fn render_launcher_frame(
             panel_alpha,
             scrim_w,
             draw_scrim,
+            spectrum,
         );
     }
 
@@ -129,7 +133,7 @@ pub fn render_launcher_frame(
                     draw_pin_icon_button(ctx, &sb, app, to_d2d_rect(pin_rect), palette, panel_alpha, true);
                 }
             }
-            drawn_bitmaps += draw_music_strip(ctx, &sb, app, palette, text, bitmaps, panel_alpha, true);
+            drawn_bitmaps += draw_music_strip(ctx, &sb, app, palette, text, bitmaps, panel_alpha, true, spectrum);
             let clip = to_d2d_rect(app.layout.list_clip_rect);
             ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             drawn_bitmaps += draw_list_area(ctx, &sb, app, palette, text, bitmaps, panel_alpha, true);
@@ -182,6 +186,7 @@ fn draw_launcher_single_pass(
     panel_alpha: f32,
     scrim_w: f32,
     draw_scrim: bool,
+    spectrum: Option<&SpectrumRenderState>,
 ) -> windows::core::Result<usize> {
     let mut drawn_bitmaps = 0usize;
     let density = app.glass_style.density;
@@ -223,7 +228,7 @@ fn draw_launcher_single_pass(
                 draw_pin_icon_button(ctx, sb, app, to_d2d_rect(pin_rect), palette, eff_alpha, false);
             }
         }
-        drawn_bitmaps += draw_music_strip(ctx, sb, app, palette, text, bitmaps, eff_alpha, false);
+        drawn_bitmaps += draw_music_strip(ctx, sb, app, palette, text, bitmaps, eff_alpha, false, spectrum);
 
         let clip = to_d2d_rect(app.layout.list_clip_rect);
         ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);

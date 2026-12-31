@@ -189,7 +189,12 @@ impl WindowHost {
             BTreeSet::new()
         };
 
+        let prev_music_spec =
+            prev_cfg.music.enabled && prev_cfg.music.spectrum_enabled;
+        let next_music_spec = cfg.music.enabled && cfg.music.spectrum_enabled;
         self.app.apply_config(cfg.clone());
+        self.reset_audio_loopback_degraded_if_reenabled(prev_music_spec, next_music_spec);
+        self.sync_music_service();
         self.sync_running_apps_snapshot();
         let next_power_tier = self.app.power_tier;
         if next_power_tier != prev_power_tier {

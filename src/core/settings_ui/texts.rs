@@ -180,6 +180,12 @@ define_settings_texts! {
     p3_accent_title: ("高亮随壁纸", "Tint Accents to Wallpaper"),
     p3_accent_desc: ("提取壁纸主题色用于强调色与滚动条", "Adapt accent highlights and scrollbar to wallpaper"),
 
+    p3_music_enabled_title: ("顶部音乐脉动带", "Top Music Pulse Strip"),
+    p3_music_enabled_desc: ("检测到系统正在播放媒体时在顶部展示极简音乐脉动带", "Show a minimal pulse strip at the top when media is playing"),
+
+    p3_music_spectrum_title: ("音频频谱丝带波浪", "Audio Spectrum Ribbon Wave"),
+    p3_music_spectrum_desc: ("按需采集系统输出音频驱动连续丝带波浪（隐藏与节能时自动停采）", "Drive a continuous ribbon wave from on-demand loopback audio (stops when hidden or in power saver)"),
+
     p3_sec_ambient: ("空桌面欣赏模式", "Desktop Ambient Mode"),
     p3_ambient_title: ("启用空桌面欣赏模式", "Enable Desktop Ambient Mode"),
     p3_ambient_desc: ("纯桌面露出时以无暗幕极简时钟浮现", "Show minimal clock when the desktop is exposed"),

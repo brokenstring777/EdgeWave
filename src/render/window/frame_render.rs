@@ -178,6 +178,10 @@ impl WindowHost {
             return;
         }
         let draw_scrim = self.scrim.is_none();
+        let spectrum = self
+            .spectrum_render
+            .is_visible_wave()
+            .then_some(&self.spectrum_render);
         let res = {
             let (Some(dev), Some(text)) = (self.device.as_ref(), self.text.as_ref()) else {
                 return;
@@ -190,6 +194,7 @@ impl WindowHost {
                 text,
                 &mut self.bitmaps,
                 draw_scrim,
+                spectrum,
             )
             .and_then(|_| dev.present())
         };
@@ -210,6 +215,10 @@ impl WindowHost {
                     return;
                 }
                 let retry_draw_scrim = self.scrim.is_none();
+                let retry_spectrum = self
+                    .spectrum_render
+                    .is_visible_wave()
+                    .then_some(&self.spectrum_render);
                 let retry_res = {
                     let (Some(dev), Some(text)) = (self.device.as_ref(), self.text.as_ref()) else {
                         return;
@@ -222,6 +231,7 @@ impl WindowHost {
                         text,
                         &mut self.bitmaps,
                         retry_draw_scrim,
+                        retry_spectrum,
                     )
                     .and_then(|_| dev.present())
                 };
@@ -310,7 +320,8 @@ impl WindowHost {
         }
 
         let had_toast = self.app.toast.is_some();
-        let needs_more = self.app.tick(dt) || palette_animating || backdrop_animating;
+        let other_needs_more = self.app.tick(dt) || palette_animating || backdrop_animating;
+        let (spectrum_animating, spectrum_due) = self.tick_music_spectrum(dt);
         if self.app.entrance.is_exit_finished() {
             if let Some(pending) = self.pending_hide.take() {
                 self.finish_hide_panel_now(pending.cooldown_ms, pending.restore_focus);
@@ -345,10 +356,15 @@ impl WindowHost {
         }
         let was_dirty = self.dirty;
         self.dirty = false;
-        if needs_more || was_dirty {
+        if other_needs_more || was_dirty {
             self.render();
+            self.mark_spectrum_rendered();
+        } else if spectrum_due {
+            // 静止展开态仅有音乐丝带在呼吸时，按 ~33 ms (30 Hz) 节流重绘。
+            self.render();
+            self.mark_spectrum_rendered();
         }
-        if !needs_more && !self.dirty {
+        if !other_needs_more && !spectrum_animating && !self.dirty {
             self.stop_anim_timer();
         }
     }

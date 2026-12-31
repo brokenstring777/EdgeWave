@@ -40,9 +40,11 @@ use crate::core::gpu_lifecycle::{DeviceRecoveryGuard, GpuHibernationState};
 use crate::core::i18n::UiLang;
 use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP, POPOVER_PANEL_WIDTH_DIP};
 use crate::core::model::{AppEvent, DecodedIcon, MonitorKey, WorkerTask};
+use crate::core::spectrum::SpectrumRenderState;
 use crate::core::theme_luminance::PerMonitorThemeCache;
 use crate::core::theme_transition::{ThemeTransitionState, DEFAULT_THEME_TRANSITION_SEC};
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
+use crate::platform::audio_loopback::AudioLoopbackHandle;
 use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
@@ -110,6 +112,11 @@ struct WindowHost {
     in_recovery_backdrop_refresh: bool,
     session_watch: Option<SessionWatchGuard>,
     smtc: Option<SmtcHandle>,
+    audio_loopback: Option<AudioLoopbackHandle>,
+    audio_loopback_degraded: bool,
+    spectrum_render: SpectrumRenderState,
+    spectrum_pause_since: Option<Instant>,
+    spectrum_last_render: Option<Instant>,
     last_known_dpi: f32,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
     last_interactive_rects: Vec<(i32, i32, i32, i32)>,

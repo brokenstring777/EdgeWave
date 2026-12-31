@@ -43,6 +43,8 @@ windows = { version = "0.58", features = [
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_DirectComposition",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
     "Foundation_Collections",
     "Media_Control",
     "Storage_Streams",

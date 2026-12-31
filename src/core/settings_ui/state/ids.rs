@@ -52,6 +52,8 @@ pub enum SettingsHitId {
     ListDensity(ListDensity),
     RailScrubBubbleToggle,
     WallpaperAccentToggle,
+    MusicEnabledToggle,
+    MusicSpectrumToggle,
     DesktopAmbientToggle,
     AmbientPosition(AmbientPosition),
     AmbientClockOnlyToggle,

@@ -242,7 +242,7 @@ unsafe fn paint_row(
 
     match &row.kind {
         SettingsControlKind::ToggleSwitch { id, checked, switch_rect } => {
-            paint_toggle(t, b, *switch_rect, *checked, hovered == Some(id), focused == Some(id), th);
+            paint_toggle(t, b, *switch_rect, *checked, row.enabled, hovered == Some(id), focused == Some(id), th);
         }
         SettingsControlKind::SegmentedChoice { options, selected_index } => {
             for (i, opt) in options.iter().enumerate() {
@@ -342,17 +342,22 @@ unsafe fn paint_list_entry(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn paint_toggle(
     t: &ID2D1RenderTarget,
     b: &ID2D1SolidColorBrush,
     rect: RectF,
     checked: bool,
+    enabled: bool,
     is_hover: bool,
     is_focus: bool,
     th: &SettingsTheme,
 ) {
     let radius = rect.h * 0.5;
-    if checked {
+    if !enabled {
+        fill_rounded(t, b, rect, radius, th.control_disabled_bg);
+        stroke_rounded(t, b, rect, radius, 1.5, th.control_disabled_border);
+    } else if checked {
         fill_rounded(t, b, rect, radius, if is_hover { th.accent_hover } else { th.toggle_on_track });
     } else {
         fill_rounded(t, b, rect, radius, if is_hover { th.control_hover } else { th.toggle_off_track });
@@ -360,12 +365,10 @@ unsafe fn paint_toggle(
     }
     let knob_r = (rect.h - 8.0) * 0.5;
     let cx = if checked { rect.x + rect.w - radius } else { rect.x + radius };
-    let cy = rect.y + radius;
-    b.SetColor(&to_d2d_color(if checked { th.toggle_on_knob } else { th.toggle_off_knob }));
-    t.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: knob_r, radiusY: knob_r }, b);
-    if is_focus {
-        stroke_focus_ring(t, b, rect, radius, th.focus_ring);
-    }
+    let knob_color = if !enabled { th.text_disabled } else if checked { th.toggle_on_knob } else { th.toggle_off_knob };
+    b.SetColor(&to_d2d_color(knob_color));
+    t.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: rect.y + radius }, radiusX: knob_r, radiusY: knob_r }, b);
+    if is_focus && enabled { stroke_focus_ring(t, b, rect, radius, th.focus_ring); }
 }
 
 unsafe fn paint_button(

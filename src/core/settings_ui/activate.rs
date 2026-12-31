@@ -206,6 +206,16 @@ pub(super) fn activate_control(
             session.draft.toggle_wallpaper_accent();
             Vec::new()
         }
+        SettingsHitId::MusicEnabledToggle => {
+            session.draft.music.enabled = !session.draft.music.enabled;
+            Vec::new()
+        }
+        SettingsHitId::MusicSpectrumToggle => {
+            if session.draft.music.enabled {
+                session.draft.music.spectrum_enabled = !session.draft.music.spectrum_enabled;
+            }
+            Vec::new()
+        }
         SettingsHitId::DesktopAmbientToggle => {
             session.draft.toggle_desktop_ambient();
             Vec::new()

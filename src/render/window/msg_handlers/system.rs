@@ -66,6 +66,7 @@ pub(super) unsafe fn handle_setting_change(hwnd: HWND, msg: u32, wparam: WPARAM)
         let reduced = query_system_reduce_motion();
         if reduced != host.app.system_reduce_motion {
             host.app.set_system_reduce_motion(reduced);
+            host.sync_audio_loopback();
             if host.app.glass_style.reduce_motion {
                 host.snap_palette_transition_to_target();
                 if let Some(glass) = &mut host.glass {

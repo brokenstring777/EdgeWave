@@ -3,6 +3,7 @@ use crate::core::config::AppConfig;
 use crate::core::gpu_lifecycle::{DeviceRecoveryGuard, GpuHibernationState};
 use crate::core::model::WorkerTask;
 use crate::core::recent_launches::RecentLaunches;
+use crate::core::spectrum::SpectrumRenderState;
 use crate::core::theme_luminance::PerMonitorThemeCache;
 use crate::core::theme_transition::ThemeTransitionState;
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
@@ -113,6 +114,11 @@ impl WindowHost {
             in_recovery_backdrop_refresh: false,
             session_watch,
             smtc,
+            audio_loopback: None,
+            audio_loopback_degraded: false,
+            spectrum_render: SpectrumRenderState::default(),
+            spectrum_pause_since: None,
+            spectrum_last_render: None,
             last_known_dpi,
             last_region_rects: Vec::new(),
             last_interactive_rects: Vec::new(),

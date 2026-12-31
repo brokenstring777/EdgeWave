@@ -34,6 +34,7 @@ impl WindowHost {
         next_tier: RuntimePowerTier,
     ) {
         self.sync_watcher_effective_backdrop();
+        self.sync_audio_loopback();
         if next_tier == RuntimePowerTier::EnergySaver {
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();

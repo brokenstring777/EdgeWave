@@ -1,4 +1,5 @@
 pub mod app_scanner;
+pub mod audio_loopback;
 pub mod autostart;
 pub mod backup_dialogs;
 pub mod desktop_watcher;
