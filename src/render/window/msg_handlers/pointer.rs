@@ -27,7 +27,9 @@ pub(super) unsafe fn handle_mouse_move(hwnd: HWND, lparam: LPARAM) -> LRESULT {
             let prev_width = host.app.desired_panel_width_dip();
             let (x, y) = host.cursor_dip(lparam);
             let now_ms = host.now_ms();
+            let music_changed = host.app.update_music_hover(x, y);
             let (changed, arm_folder) = host.app.on_pointer_move(x, y, now_ms);
+            let changed = changed || music_changed;
             host.sync_drag_auto_hide_lock();
             if arm_folder {
                 host.arm_folder_hover_timer();
@@ -36,6 +38,9 @@ pub(super) unsafe fn handle_mouse_move(hwnd: HWND, lparam: LPARAM) -> LRESULT {
             }
             if (host.app.desired_panel_width_dip() - prev_width).abs() > 1.0 {
                 host.sync_panel_geometry(false, None);
+            }
+            if music_changed {
+                host.sync_interactive_region();
             }
             if changed {
                 host.dirty = true;
@@ -50,7 +55,12 @@ pub(super) unsafe fn handle_mouse_leave(hwnd: HWND) -> LRESULT {
     if let Some(mut host) = try_borrow_host(hwnd) {
         host.tracking_mouse = false;
         host.cancel_folder_hover_timer();
-        if host.app.is_visible() && host.app.on_pointer_leave() {
+        let pointer_changed = host.app.is_visible() && host.app.on_pointer_leave();
+        let music_changed = host.app.collapse_music_hover();
+        if music_changed {
+            host.sync_interactive_region();
+        }
+        if music_changed || pointer_changed {
             host.dirty = true;
             host.request_frame();
         }
@@ -252,6 +262,11 @@ pub(super) unsafe fn handle_lbutton_up(hwnd: HWND, lparam: LPARAM) -> LRESULT {
                 }
                 ClickOutcome::ReorderCommitted(cmd) => {
                     let _ = host.execute_reorder_command(cmd, "拖拽排序");
+                    host.dirty = true;
+                    host.request_frame();
+                }
+                ClickOutcome::MusicCommand(command) => {
+                    host.send_music_command(command);
                     host.dirty = true;
                     host.request_frame();
                 }

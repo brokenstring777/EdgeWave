@@ -11,6 +11,7 @@ use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
 use crate::platform::session_watch::SessionWatchGuard;
+use crate::platform::smtc::SmtcHandle;
 use crate::platform::tray::TrayIcon;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
@@ -43,6 +44,16 @@ impl WindowHost {
         let (w_dip, h_dip) = px_to_dip(width_px, height_px, last_known_dpi);
         let (event_tx, event_rx) = mpsc::channel();
         let hwnd_raw = hwnd.0 as isize;
+        let smtc = if config.music.enabled {
+            Some(SmtcHandle::spawn(
+                hwnd_raw,
+                WM_APP_WAKE,
+                event_tx.clone(),
+                config.music.clone(),
+            ))
+        } else {
+            None
+        };
 
         let worker = StaWorker::spawn(hwnd_raw, WM_APP_WAKE, event_tx.clone());
         let desktop_watcher = DesktopWatcherHandle::spawn(
@@ -101,6 +112,7 @@ impl WindowHost {
             pending_recovery_backdrop_refresh: false,
             in_recovery_backdrop_refresh: false,
             session_watch,
+            smtc,
             last_known_dpi,
             last_region_rects: Vec::new(),
             last_interactive_rects: Vec::new(),

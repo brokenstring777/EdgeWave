@@ -81,6 +81,9 @@ pub(in crate::render::window) fn compute_interactive_rects_px(
             push(&mut out, pin, 10.0, 10.0, global_clip);
         }
     }
+    if let Some(music) = app.layout.music_strip_rect {
+        push(&mut out, music, 6.0, 6.0, global_clip);
+    }
 
     if let Some(list_clip) = expand_and_clip(app.layout.list_clip_rect, 10.0, 10.0, scale, global_clip)
     {
@@ -140,6 +143,11 @@ pub(in crate::render::window) fn compute_window_region_rects_px(
         }
         if let Some(cue) = app.list_scroll_cue_rect() {
             if let Some(rc) = expand_and_clip(cue, 2.0, 2.0, scale, global_clip) {
+                out.push(rc);
+            }
+        }
+        if let Some(music) = app.layout.music_strip_rect {
+            if let Some(rc) = expand_and_clip(music, 6.0, 6.0, scale, global_clip) {
                 out.push(rc);
             }
         }

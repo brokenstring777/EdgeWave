@@ -137,6 +137,7 @@ impl WindowHost {
         }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
+        self.refresh_music_sessions();
         self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();
         self.watcher.set_pause_leave_timer(false);
@@ -259,6 +260,7 @@ impl WindowHost {
         }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
+        self.refresh_music_sessions();
         self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();
         if for_hotkey_record {

@@ -1,5 +1,6 @@
 use crate::core::config::AppConfig;
 use crate::core::icon_normalize::IconStyle;
+use crate::core::music::MusicSnapshot;
 use crate::core::power_mode::SystemPowerSnapshot;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -296,6 +297,15 @@ pub enum AppEvent {
     PowerStatusChanged(SystemPowerSnapshot),
     /// 设置面板异步回传的状态机副作用（由主窗口消息循环安全串行消费）。
     SettingsEffects(Vec<crate::core::settings_ui::SettingsEffect>),
+    /// SMTC 会话快照更新（`None` 表示无活跃会话）。
+    MusicUpdated(Option<MusicSnapshot>),
+    /// 后台预解码完成的 64×64 Premultiplied BGRA 封面。
+    MusicCoverReady {
+        track_key: u64,
+        width: u32,
+        height: u32,
+        bgra: Vec<u8>,
+    },
 }
 
 #[derive(Debug)]

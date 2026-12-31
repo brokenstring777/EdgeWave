@@ -89,6 +89,10 @@ impl LayoutFrame {
             }
         }
 
+        if let Some(hit) = self.hit_music_strip(x, y) {
+            return hit;
+        }
+
         if self.is_in_rail_band(x, y) {
             return HitTarget::RailSlot(self.rail_slot_for_y(y));
         }

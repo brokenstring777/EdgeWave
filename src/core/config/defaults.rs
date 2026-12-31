@@ -82,6 +82,13 @@ hidden_apps = []                # 隐藏的应用名
 [overrides]
 # 按原名覆写展示名或分组字母，例：
 # "NetEase Cloud Music" = { display_name = "网易云音乐", letter = "W" }
+
+[music]
+enabled = true                    # 顶部音乐脉动带总开关（关闭时不启动 SMTC 线程）
+spectrum_enabled = true           # M2 频谱占位开关（本阶段仅绘制 1.2 DIP 静息微线）
+show_in_ambient = false           # 壁纸欣赏态是否显示（本阶段默认不显示）
+paused_hide_minutes = 5           # 隐藏态持续暂停达到该分钟数后，下次展开自动隐匿
+ignored_apps = []                 # 忽略的进程名/路径或 AUMID
 "#;
 
 /// 按界面语言生成首次启动的默认配置 TOML（仅在 `config.toml` 不存在时调用）。

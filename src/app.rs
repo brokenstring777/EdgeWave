@@ -5,6 +5,7 @@ mod group_picker;
 mod keyboard;
 mod micro_ui;
 mod motion;
+mod music;
 mod pointer;
 mod popover_filter;
 mod popover_nav;
@@ -23,6 +24,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{HitTarget, LayoutFrame, OnboardingLayout, PanelSide};
 use crate::core::micro_ui::{ListScrollCueState, RailBubbleState};
 use crate::core::model::{AppEntry, FolderItem, FolderSpec, LauncherSnapshot};
+use crate::core::music::{MusicCommand, MusicCoverImage, MusicStripState};
 use crate::core::popover_nav::PopoverNavStack;
 use crate::core::power_mode::{RuntimePowerTier, SystemPowerSnapshot};
 use crate::core::qyin_glass::{GlassMotion, GlassStyle};
@@ -113,6 +115,7 @@ pub enum ClickOutcome {
     },
     ContextMenuDismissed,
     ReorderCommitted(ReorderCommand),
+    MusicCommand(MusicCommand),
     NeedFrame,
 }
 
@@ -185,6 +188,8 @@ pub struct AppState {
     pub onboarding_btn_hovered: bool,
     pub shortcut_help_layout: Option<ShortcutHelpLayout>,
     pub layout: LayoutFrame,
+    pub music: MusicStripState,
+    pub music_cover: Option<MusicCoverImage>,
     pub glass_style: GlassStyle,
     pub system_reduce_motion: bool,
     /// 运行态电源快照（插电 / 电池 / 节能模式），仅运行态生效，绝不写回 `config.toml`。

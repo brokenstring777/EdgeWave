@@ -78,6 +78,7 @@ impl WindowHost {
                     let has_backdrop = self.glass.as_ref().is_some_and(|g| g.has_backdrop());
                     let ambient_on = new_cfg.appearance.desktop_ambient;
                     self.app.apply_config(new_cfg.clone());
+                    self.sync_music_service();
                     if !self.app.needs_interactive_top_bar() && self.activatable_mode {
                         self.exit_interactive_focus(false);
                     }
@@ -288,6 +289,32 @@ impl WindowHost {
                         fallback_accent,
                         is_dynamic,
                     );
+                }
+                AppEvent::MusicUpdated(snapshot) => {
+                    let prev_key = self.app.music.snapshot.as_ref().map(|s| s.track_key);
+                    self.app.apply_music_snapshot(snapshot);
+                    let next_key = self.app.music.snapshot.as_ref().map(|s| s.track_key);
+                    if !self.app.music.can_show() || next_key != prev_key {
+                        self.bitmaps.invalidate_music_cover();
+                    }
+                    if self.app.is_visible() {
+                        self.sync_interactive_region();
+                        self.dirty = true;
+                        self.request_frame();
+                    }
+                }
+                AppEvent::MusicCoverReady {
+                    track_key,
+                    width,
+                    height,
+                    bgra,
+                } => {
+                    self.bitmaps.invalidate_music_cover();
+                    self.app.apply_music_cover(track_key, width, height, bgra);
+                    if self.app.is_visible() {
+                        self.dirty = true;
+                        self.request_frame();
+                    }
                 }
             }
         }

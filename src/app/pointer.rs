@@ -380,6 +380,7 @@ impl AppState {
 
     pub(super) fn activate_target(&mut self, target: HitTarget) -> ClickOutcome {
         if let Some(out) = self.handle_popover_filter_target(&target) { return out; }
+        if let Some(out) = self.music_click_outcome(&target) { return out; }
         let style = self.glass_style;
         match target {
             HitTarget::RailSlot(slot) => {

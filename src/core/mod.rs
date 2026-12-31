@@ -17,6 +17,7 @@ pub mod layout;
 pub mod logger;
 pub mod micro_ui;
 pub mod model;
+pub mod music;
 pub mod paths;
 pub mod popover_filter;
 pub mod popover_meta;

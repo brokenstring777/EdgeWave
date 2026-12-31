@@ -9,6 +9,42 @@ fn point_in_any(rects: &[(i32, i32, i32, i32)], x: i32, y: i32) -> bool {
 }
 
 #[test]
+fn music_strip_region_is_added_only_when_visible() {
+    let mut app = AppState::new(AppConfig::default(), 360.0, 800.0, UiLang::ZhCn);
+    app.on_show();
+    let raw = crate::core::music::MusicSessionRaw {
+        app_id: "cloudmusic".to_string(),
+        aumid: "cloudmusic".to_string(),
+        title: "Track".to_string(),
+        artist: "Artist".to_string(),
+        album: "Album".to_string(),
+        status: crate::core::music::PlaybackStatus::Playing,
+        position_ms: 0,
+        duration_ms: 60_000,
+        is_current: true,
+        can_play_pause: true,
+        can_next: true,
+        can_previous: true,
+        has_cover: false,
+    };
+    app.apply_music_snapshot(Some(crate::core::music::MusicSnapshot::from_raw(&raw, 0)));
+    let music = app.layout.music_strip_rect.expect("music strip");
+    let x = (music.x + music.w * 0.5) as i32;
+    let y = (music.y + music.h * 0.5) as i32;
+    let interactive = compute_interactive_rects_px(&app, 96.0, 360, 800, (0, 0, 360, 800));
+    let region = compute_window_region_rects_px(&app, &interactive, 96.0, 360, 800, (0, 0, 360, 800));
+    assert!(point_in_any(&interactive, x, y));
+    assert!(point_in_any(&region, x, y));
+
+    app.apply_music_snapshot(None);
+    assert!(app.layout.music_strip_rect.is_none());
+    let interactive = compute_interactive_rects_px(&app, 96.0, 360, 800, (0, 0, 360, 800));
+    let region = compute_window_region_rects_px(&app, &interactive, 96.0, 360, 800, (0, 0, 360, 800));
+    assert!(!point_in_any(&interactive, x, y));
+    assert!(!point_in_any(&region, x, y));
+}
+
+#[test]
 fn scrim_gradient_matches_stops_and_mirrors_on_right() {
     let max_op = 0.56;
     assert!((scrim_alpha_at(0.0, PanelSide::Left, max_op) - 0.56).abs() < 1e-4);

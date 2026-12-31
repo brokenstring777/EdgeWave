@@ -176,6 +176,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                 host.cancel_list_scroll_cue_timer();
                 host.cancel_workspace_launch_timer();
                 host.cancel_gpu_hibernate_timer();
+                host.stop_music_service();
                 host.session_watch = None;
                 host.unlock_drag_auto_hide();
                 if host.wallpaper_poll_running {

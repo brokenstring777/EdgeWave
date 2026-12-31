@@ -14,6 +14,7 @@ mod host_actions;
 mod host_lifecycle;
 mod icon_actions;
 mod msg_handlers;
+mod music_lifecycle;
 mod panel_lifecycle;
 mod power_mode;
 mod quick_actions;
@@ -46,6 +47,7 @@ use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
 use crate::platform::session_watch::SessionWatchGuard;
+use crate::platform::smtc::SmtcHandle;
 use crate::platform::tray::TrayIcon;
 use crate::platform::worker::StaWorker;
 use crate::render::bitmap_cache::BitmapCache;
@@ -107,6 +109,7 @@ struct WindowHost {
     pending_recovery_backdrop_refresh: bool,
     in_recovery_backdrop_refresh: bool,
     session_watch: Option<SessionWatchGuard>,
+    smtc: Option<SmtcHandle>,
     last_known_dpi: f32,
     last_region_rects: Vec<(i32, i32, i32, i32)>,
     last_interactive_rects: Vec<(i32, i32, i32, i32)>,

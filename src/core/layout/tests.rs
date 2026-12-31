@@ -1506,3 +1506,113 @@ fn empty_popover_reserves_three_line_height_and_stays_within_work_area() {
     assert!(tight.panel_rect.y + tight.panel_rect.h <= 800.0 - 340.0 - 8.0 + 1e-3);
     assert!(tight.panel_rect.h <= 800.0 - 340.0 * 2.0 + 1e-3);
 }
+
+#[test]
+fn music_strip_hidden_has_zero_footprint_and_preserves_base_layout() {
+    let apps = vec!["a1".to_string(), "a2".to_string()];
+    let base = LayoutFrame::compute(360.0, 800.0, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+    let mut frame = base.clone();
+    frame.apply_music_strip(false, false, true);
+    assert!(frame.music_strip_rect.is_none());
+    assert!(frame.music_strip.is_none());
+    assert_eq!(frame.search_icon_rect, base.search_icon_rect);
+    assert_eq!(frame.pin_icon_rect, base.pin_icon_rect);
+    assert_eq!(frame.list_clip_rect, base.list_clip_rect);
+    assert_eq!(frame.rows.len(), base.rows.len());
+}
+
+#[test]
+fn music_strip_rest_and_expanded_geometry_mirrors_and_hides_buttons() {
+    let apps = vec!["a1".to_string()];
+    for side in [PanelSide::Left, PanelSide::Right] {
+        let mut frame = LayoutFrame::compute(360.0, 800.0, side, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+        let search = frame.search_icon_rect.expect("search");
+        let pin = frame.pin_icon_rect.expect("pin");
+        frame.apply_music_strip(true, false, true);
+        let rest = frame.music_strip.as_ref().expect("rest strip").clone();
+        assert_eq!(rest.rect.w, 178.0);
+        assert_eq!(rest.rect.h, 34.0);
+        assert_eq!(rest.rect.y, (search.y - 2.0).max(14.0));
+        match side {
+            PanelSide::Left => {
+                assert_eq!(rest.rect.x, 58.0);
+                assert!((pin.x - (rest.rect.x + rest.rect.w) - 8.0).abs() < 0.01);
+            }
+            PanelSide::Right => {
+                assert_eq!(rest.rect.x, 46.0 + LIST_WIDTH_DIP - 178.0);
+                assert!((rest.rect.x - (pin.x + pin.w) - 8.0).abs() < 0.01);
+            }
+        }
+        assert_eq!(frame.search_icon_rect, Some(search));
+        assert_eq!(frame.pin_icon_rect, Some(pin));
+        assert_eq!(frame.hit_test(rest.rect.x + 2.0, rest.rect.y + 2.0), HitTarget::MusicStrip);
+
+        frame.apply_music_strip(true, true, true);
+        let expanded = frame.music_strip.as_ref().expect("expanded strip").clone();
+        assert_eq!(expanded.rect.w, 256.0);
+        assert_eq!(expanded.rect.h, 52.0);
+        assert_eq!(expanded.rect.x, frame.list_x);
+        assert_eq!(expanded.rect.y, (rest.rect.y + 34.0 - 52.0).max(12.0));
+        assert!(frame.search_icon_rect.is_none());
+        assert!(frame.pin_icon_rect.is_none());
+        assert_eq!(frame.hit_test(expanded.prev_btn.x + 8.0, expanded.prev_btn.y + 8.0), HitTarget::MusicPrev);
+        assert_eq!(frame.hit_test(expanded.play_pause_btn.x + 8.0, expanded.play_pause_btn.y + 8.0), HitTarget::MusicPlayPause);
+        assert_eq!(frame.hit_test(expanded.next_btn.x + 8.0, expanded.next_btn.y + 8.0), HitTarget::MusicNext);
+        assert_eq!(frame.hit_test(expanded.cover_rect.x + 8.0, expanded.cover_rect.y + 8.0), HitTarget::MusicStrip);
+    }
+}
+
+#[test]
+fn music_strip_top_taskbar_clamp_stays_clear_of_first_row_across_heights() {
+    let apps = vec!["a1".to_string(), "a2".to_string(), "a3".to_string()];
+    for height in [768.0_f32, 900.0, 1200.0, 1440.0] {
+        for expanded in [false, true] {
+            let mut frame = LayoutFrame::compute(360.0, height, PanelSide::Left, 0, false, 0.0, &apps, &[], 0.0, None, false, false);
+            frame.apply_music_strip(true, expanded, true);
+            frame.clamp_vertical_safe_insets(32.0, 0.0);
+            let music = frame.music_strip.as_ref().expect("music strip");
+            assert!(music.rect.y >= 12.0 - 1e-3);
+            let first_row_y = frame.rows.first().expect("row").rect.y;
+            assert!(
+                music.rect.y + music.rect.h + 8.0 <= first_row_y + 1e-2,
+                "overlap at h={height} expanded={expanded}: music_bottom={} row_y={first_row_y}",
+                music.rect.y + music.rect.h
+            );
+        }
+    }
+}
+
+#[test]
+fn music_strip_expanded_top_taskbar_48_does_not_collide_with_taskbar_or_clip() {
+    let apps = vec!["a1".to_string(), "a2".to_string(), "a3".to_string()];
+    for height in [768.0_f32, 900.0, 1200.0, 1440.0] {
+        let mut frame = LayoutFrame::compute(
+            360.0,
+            height,
+            PanelSide::Left,
+            0,
+            false,
+            0.0,
+            &apps,
+            &[],
+            0.0,
+            None,
+            false,
+            false,
+        );
+        frame.apply_music_strip(true, true, true);
+        frame.clamp_vertical_safe_insets(48.0, 0.0);
+        let music = frame.music_strip.as_ref().expect("expanded music strip");
+        assert!(
+            music.rect.y >= 56.0 - 1e-3,
+            "expanded music strip intrudes top taskbar at h={height}: y={}",
+            music.rect.y
+        );
+        assert!(
+            frame.list_clip_rect.y + 4.0 >= music.rect.y + music.rect.h + 8.0 - 1e-3,
+            "list clip overlaps music strip at h={height}: clip_top={} music_bottom_gap={}",
+            frame.list_clip_rect.y + 4.0,
+            music.rect.y + music.rect.h + 8.0
+        );
+    }
+}

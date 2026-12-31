@@ -245,6 +245,45 @@ fn clicking_pin_button_toggles_pin_and_lifecycle_resets_panel_pinned() {
 }
 
 #[test]
+fn music_strip_hover_expands_and_control_buttons_emit_commands() {
+    let mut app = make_app_state();
+    let raw = crate::core::music::MusicSessionRaw {
+        app_id: "cloudmusic".to_string(),
+        aumid: "cloudmusic".to_string(),
+        title: "Track".to_string(),
+        artist: "Artist".to_string(),
+        album: "Album".to_string(),
+        status: crate::core::music::PlaybackStatus::Playing,
+        position_ms: 1_000,
+        duration_ms: 60_000,
+        is_current: true,
+        can_play_pause: true,
+        can_next: true,
+        can_previous: true,
+        has_cover: false,
+    };
+    app.apply_music_snapshot(Some(crate::core::music::MusicSnapshot::from_raw(&raw, 0)));
+    let rest = app.layout.music_strip_rect.expect("rest strip");
+    assert!(app.layout.search_icon_rect.is_some());
+    assert!(app.update_music_hover(rest.x + 8.0, rest.y + 8.0));
+    assert!(app.music.is_expanded());
+    let expanded = app.layout.music_strip.as_ref().expect("expanded").clone();
+    assert!(app.layout.search_icon_rect.is_none());
+    assert!(app.layout.pin_icon_rect.is_none());
+
+    let next = expanded.next_btn;
+    assert!(app.on_pointer_down(next.x + 8.0, next.y + 8.0));
+    assert!(matches!(
+        app.on_left_click(next.x + 8.0, next.y + 8.0),
+        ClickOutcome::MusicCommand(crate::core::music::MusicCommand::Next)
+    ));
+    assert!(app.collapse_music_hover());
+    assert!(!app.music.is_expanded());
+    assert!(app.layout.search_icon_rect.is_some());
+    assert!(app.layout.music_strip_rect.is_some());
+}
+
+#[test]
 fn middle_click_launch_resolves_apps_dirs_and_popovers_while_blocking_modal_states() {
     let mut app = make_app_state();
     app.snapshot

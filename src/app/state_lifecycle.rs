@@ -104,6 +104,7 @@ impl AppState {
                 width_dip, height_dip, side, 0, false, 0.0,
                 &[], &[], 0.0, None, false, false,
             ),
+            music: crate::core::music::MusicStripState::new(Default::default()), music_cover: None,
             glass_style,
             system_reduce_motion: false,
             power_snapshot,
@@ -130,7 +131,7 @@ impl AppState {
             popover_geometry_sync_requested: false,
             motion_render_pending: false,
         };
-        state.rebuild_layout();
+        state.music.configure(state.config.music.clone()); state.rebuild_layout();
         state
     }
 
@@ -224,7 +225,7 @@ impl AppState {
             self.config.appearance.auto_power_saver,
             self.power_snapshot,
         );
-        self.sync_glass_style();
+        self.sync_glass_style(); self.music.configure(self.config.music.clone());
         self.clear_drag_state();
         self.close_context_menu();
         self.close_folder();
@@ -357,7 +358,7 @@ impl AppState {
         if self.glass_style.reduce_motion {
             self.entrance.step_with_reduced(0.0, true);
         }
-        self.rebuild_layout();
+        self.on_music_panel_shown();
     }
 
     pub fn on_hide(&mut self) {
@@ -373,7 +374,7 @@ impl AppState {
         self.close_folder();
         self.wave.reset_immediate();
         self.entrance.restart_panel();
-        self.rebuild_layout();
+        self.on_music_panel_hidden(); self.rebuild_layout();
     }
 
     pub fn enter_ambient(&mut self, time_str: String, date_str: String) {
@@ -398,7 +399,7 @@ impl AppState {
         self.close_folder();
         self.wave.reset_immediate();
         self.entrance.restart_panel();
-        self.rebuild_layout();
+        self.on_music_panel_hidden(); self.rebuild_layout();
     }
 
     pub fn update_ambient_clock(&mut self, time_str: String, date_str: String) -> bool {

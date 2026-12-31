@@ -5,9 +5,11 @@ use crate::core::wave_physics::RAIL_COUNT;
 mod ambient;
 mod hit;
 mod insets;
+mod music;
 mod popover;
 
 pub use self::ambient::{AmbientLayout, OnboardingLayout};
+pub use self::music::MusicStripLayout;
 #[allow(unused_imports)]
 pub use self::popover::{PopoverInput, PopoverLayout, PopoverRowLayout};
 use self::popover::build_popover;
@@ -107,6 +109,10 @@ pub enum HitTarget {
     ContextMenuItem(usize),
     SearchButton,
     PinButton,
+    MusicStrip,
+    MusicPrev,
+    MusicPlayPause,
+    MusicNext,
     TopBarField,
     TopBarAction,
     EmptySwitchAppsMode,
@@ -154,6 +160,7 @@ pub struct LayoutFrame {
     pub row_height_dip: f32,
     pub icon_size_dip: f32,
     pub rail_rect: RectF,
+    pub list_x: f32,
     pub rail_slot_centers: [f32; RAIL_COUNT],
     pub rail_slot_height: f32,
     pub list_clip_rect: RectF,
@@ -161,6 +168,8 @@ pub struct LayoutFrame {
     pub top_bar_action_rect: Option<RectF>,
     pub search_icon_rect: Option<RectF>,
     pub pin_icon_rect: Option<RectF>,
+    pub music_strip_rect: Option<RectF>,
+    pub music_strip: Option<MusicStripLayout>,
     pub empty_state_rect: Option<RectF>,
     pub empty_switch_apps_btn: Option<RectF>,
     pub header_rect: Option<RectF>,
@@ -371,6 +380,7 @@ impl LayoutFrame {
             row_height_dip: row_h,
             icon_size_dip: icon_size,
             rail_rect,
+            list_x,
             rail_slot_centers,
             rail_slot_height: slot_h,
             list_clip_rect,
@@ -378,6 +388,8 @@ impl LayoutFrame {
             top_bar_action_rect,
             search_icon_rect,
             pin_icon_rect,
+            music_strip_rect: None,
+            music_strip: None,
             empty_state_rect: None,
             empty_switch_apps_btn: None,
             header_rect,

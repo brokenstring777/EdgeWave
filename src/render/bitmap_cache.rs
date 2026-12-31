@@ -1,6 +1,7 @@
 use crate::core::icon_normalize::decode_png_to_premul_bgra;
 use crate::core::logger;
 use crate::core::model::DecodedIcon;
+use crate::core::music::MusicCoverImage;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use windows::core::Interface;
@@ -12,6 +13,8 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_PROPERTIES1,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+
+pub const MUSIC_COVER_CACHE_KEY: &str = "__edgewave_music_cover__";
 
 /// GPU 资源缓存：预上传的 `ID2D1Bitmap1` 图标位图 + 复用型 `ID2D1SolidColorBrush`。
 #[derive(Default)]
@@ -52,6 +55,30 @@ impl BitmapCache {
     /// 下次绘制该路径时会重新从磁盘 PNG 解码上传，旧盘面不会残留。
     pub fn invalidate_path(&mut self, path: &str) {
         self.entries.remove(path);
+    }
+
+    pub fn invalidate_music_cover(&mut self) {
+        self.entries.remove(MUSIC_COVER_CACHE_KEY);
+    }
+
+    pub fn get_or_upload_music_cover(
+        &mut self,
+        ctx: &ID2D1DeviceContext,
+        cover: Option<&MusicCoverImage>,
+    ) -> Option<&ID2D1Bitmap1> {
+        let cover = cover?;
+        if !self.entries.contains_key(MUSIC_COVER_CACHE_KEY) {
+            let uploaded =
+                upload_bgra_bitmap(ctx, cover.width, cover.height, &cover.bgra);
+            if let Err(err) = &uploaded {
+                logger::warn(&format!("上传音乐封面位图失败: {err}"));
+            }
+            self.entries
+                .insert(MUSIC_COVER_CACHE_KEY.to_string(), uploaded.ok());
+        }
+        self.entries
+            .get(MUSIC_COVER_CACHE_KEY)
+            .and_then(|entry| entry.as_ref())
     }
 
     /// 该路径是否已有成功上传的有效 GPU 位图（缺失或失败占位 `None` 都不算）。

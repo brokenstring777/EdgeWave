@@ -6,6 +6,7 @@ mod helpers;
 mod icons;
 mod list_painter;
 mod micro_ui_painter;
+mod music_painter;
 mod onboarding_painter;
 mod popover_filter_painter;
 mod popover_header;
@@ -25,6 +26,7 @@ use self::glass_lenses::{
 use self::helpers::{to_d2d_rect, SharedBrush};
 use self::list_painter::draw_list_area;
 use self::micro_ui_painter::draw_micro_ui_overlays;
+use self::music_painter::draw_music_strip;
 use self::onboarding_painter::draw_onboarding_card;
 use self::popover_painter::draw_popover;
 use self::rail_painter::draw_rail;
@@ -127,6 +129,7 @@ pub fn render_launcher_frame(
                     draw_pin_icon_button(ctx, &sb, app, to_d2d_rect(pin_rect), palette, panel_alpha, true);
                 }
             }
+            drawn_bitmaps += draw_music_strip(ctx, &sb, app, palette, text, bitmaps, panel_alpha, true);
             let clip = to_d2d_rect(app.layout.list_clip_rect);
             ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             drawn_bitmaps += draw_list_area(ctx, &sb, app, palette, text, bitmaps, panel_alpha, true);
@@ -220,6 +223,7 @@ fn draw_launcher_single_pass(
                 draw_pin_icon_button(ctx, sb, app, to_d2d_rect(pin_rect), palette, eff_alpha, false);
             }
         }
+        drawn_bitmaps += draw_music_strip(ctx, sb, app, palette, text, bitmaps, eff_alpha, false);
 
         let clip = to_d2d_rect(app.layout.list_clip_rect);
         ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);

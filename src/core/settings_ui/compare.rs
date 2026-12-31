@@ -206,6 +206,7 @@ pub fn merge_external_config_preserving_draft(
             hidden_apps: pick_eq(&fb.hidden_apps, &fd.hidden_apps, &fl.hidden_apps),
         },
         overrides: pick_by(&old_baseline.overrides, &old_draft.overrides, &live_cfg.overrides, overrides_eq),
+        music: pick_eq(&old_baseline.music, &old_draft.music, &live_cfg.music),
     }
 }
 
@@ -265,6 +266,7 @@ pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
         folders: fl_a,
         filters: fi_a,
         overrides: ov_a,
+        music: mu_a,
     } = a;
     let AppConfig {
         config_version: cv_b,
@@ -277,6 +279,7 @@ pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
         folders: fl_b,
         filters: fi_b,
         overrides: ov_b,
+        music: mu_b,
     } = b;
     cv_a == cv_b
         && ob_a == ob_b
@@ -287,6 +290,7 @@ pub fn config_eq(a: &AppConfig, b: &AppConfig) -> bool {
         && slice_eq(ca_a, ca_b, custom_app_eq)
         && slice_eq(fl_a, fl_b, folder_eq)
         && filters_eq(fi_a, fi_b)
+        && mu_a == mu_b
         && ov_a.len() == ov_b.len()
         && ov_a
             .iter()

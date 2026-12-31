@@ -189,6 +189,10 @@ impl AppState {
             }
             HitTarget::SearchButton => self.layout.search_icon_rect,
             HitTarget::PinButton => self.layout.pin_icon_rect,
+            HitTarget::MusicStrip => self.layout.music_strip_rect,
+            HitTarget::MusicPrev => self.layout.music_strip.as_ref().map(|m| m.prev_btn),
+            HitTarget::MusicPlayPause => self.layout.music_strip.as_ref().map(|m| m.play_pause_btn),
+            HitTarget::MusicNext => self.layout.music_strip.as_ref().map(|m| m.next_btn),
             _ => None,
         }
     }
@@ -329,6 +333,9 @@ impl AppState {
         let top_bar_active = self.top_bar != TopBarMode::Hidden;
         let pin_list_to_top = self.is_search_active() || self.is_editing_app_group();
         let rail_list_gap_dip = self.effective_rail_list_gap_dip();
+        let show_music = self.music.can_mount(false, top_bar_active, pin_list_to_top);
+        let music_expanded = self.music.is_expanded();
+        let music_has_progress = self.music.has_progress();
 
         self.layout = LayoutFrame::compute_with_density(
             self.width_dip,
@@ -346,6 +353,7 @@ impl AppState {
             rail_list_gap_dip,
             density,
         );
+        self.layout.apply_music_strip(show_music, music_expanded, music_has_progress);
         self.layout
             .clamp_vertical_safe_insets(self.work_inset_top_dip, self.work_inset_bottom_dip);
         self.popover_scroll_offset = self

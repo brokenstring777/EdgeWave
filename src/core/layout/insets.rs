@@ -49,6 +49,7 @@ impl LayoutFrame {
                     pin.y = min_top_y;
                 }
             }
+            self.clamp_music_strip_top(top);
             let mut top_bar_dy = 0.0f32;
             if let Some(ref mut bar) = self.top_bar_rect {
                 if min_top_y > bar.y {
@@ -61,7 +62,7 @@ impl LayoutFrame {
                     action.y += top_bar_dy;
                 }
             }
-            let min_list_top = if let Some(bar) = self.top_bar_rect {
+            let min_list_top = (if let Some(bar) = self.top_bar_rect {
                 if top_bar_dy > 0.0 {
                     bar.y + bar.h + TOP_BAR_GAP_DIP
                 } else {
@@ -71,7 +72,8 @@ impl LayoutFrame {
                 (icon.y + icon.h + 8.0).max(min_top_y)
             } else {
                 min_top_y
-            };
+            })
+            .max(self.music_strip_bottom_with_gap());
             let cur_top = self.list_clip_rect.y + 4.0;
             let clip_shift = (min_list_top - cur_top).max(0.0);
             if clip_shift > 0.0 {

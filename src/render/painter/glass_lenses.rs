@@ -109,6 +109,26 @@ pub(super) fn collect_base_glass_lenses(app: &AppState) -> Vec<GlassLensDraw> {
         }
     }
 
+    // 顶部音乐脉动带：crystal 常驻单枚玻璃底座；balanced 仅在悬停展开时生成折射透镜；minimal 已提前返回。
+    if let Some(music_rect) = app.layout.music_strip_rect {
+        let music_expanded = app.music.is_expanded();
+        if density == GlassDensity::Crystal
+            || (density == GlassDensity::Balanced && music_expanded)
+        {
+            let mut lens = GlassLensDraw::base(music_rect, 12.0);
+            lens.power = if music_expanded { 0.18 } else { 0.06 };
+            if let Some((cx, cy)) = app.cursor_dip.filter(|_| !reduced) {
+                lens.light = (
+                    ((cx - (music_rect.x + music_rect.w * 0.5)) / (music_rect.w * 0.5).max(1.0))
+                        .clamp(-1.0, 1.0),
+                    ((cy - (music_rect.y + music_rect.h * 0.5)) / (music_rect.h * 0.5).max(1.0))
+                        .clamp(-1.0, 1.0),
+                );
+            }
+            lenses.push(lens);
+        }
+    }
+
     // 4. 主列表应用与文件夹行（常驻晶莹液态玻璃胶囊，裁剪在安全视口内）
     let clip = app.layout.list_clip_rect;
     for (idx, row) in app.layout.rows.iter().enumerate() {
