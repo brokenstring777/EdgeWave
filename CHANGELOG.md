@@ -4,6 +4,27 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.8.0] - 2027-01-01
+
+### 新增 Added
+
+- **原生 WinHTTP 内置检查更新与一键热替换重启（810c8ef）**：
+  - **零新增第三方依赖**：直接依赖严格维持 5 个不变，仅在 `windows = "0.58"` 追加系统原生 `Win32_Networking_WinHttp` 特性；纯逻辑层 `src/core/updater.rs` 与 `src/core/updater/sha256.rs` 实现零 `unsafe` 的 FIPS 180-4 流式 SHA-256、稳定版 `SemVer` 严格比较（拒绝预发布/构建元数据）、4 域名 HTTPS 重定向白名单、`SHA256SUMS.txt` 双行严格解析及安装目录资格判定；
+  - **防限流只读检查与严格校验**：主通道请求 `/releases/latest` 禁自动重定向提取 `Location` 标签（不消耗 GitHub API 60 次/小时额度）；下载 `SHA256SUMS.txt`（上限 16 KiB）与 `.zip`（上限 32 MiB）时手动逐跳（最多 5 跳）复核 HTTPS 白名单并同步计算流式 SHA-256，校验通过后方调用 `%SystemRoot%\System32\tar.exe` 绝对路径无黑框解压，再对包内 `EdgeWave.exe` 做非符号链接、体积区间、`MZ` 头及第二次完整 SHA-256 核验；
+  - **同卷原子热替换、无竞态重启与只读降级**：可写普通目录执行 `.exe → .old` / `.new → .exe` 原子替换并拉起新进程携带 `--wait-pid <old_pid>`（拉起或替换任一步失败完整回滚），新进程在单实例检测前有界等待旧进程退出并自动清理 `.old` / `.new` 残留（零批处理/PowerShell 自删脚本）；检测到只读目录或 Scoop / WinGet / WindowsApps 托管路径时，自动降级为将已校验压缩包与 `SHA256SUMS.txt` 复制至下载目录并在资源管理器定位；
+  - **隐私默认值与双语 UI 接线**：`[updates] auto_check = false` 默认关闭（默认零后台网络请求、隐藏冷启动 0 额外更新线程）；上次检查时间戳独立存入 `update_state.txt`（便携模式落 `./data`）绝不改写 `config.toml`；原生设置窗第 3 页底部新增「版本与更新」卡片（支持自动检查开关、版本与实时进度显示、状态切换主钮与「打开发布页」，`640×520 DIP` 中英零重叠），系统托盘菜单同步新增「检查更新... / Check for Updates...」。
+
+### 变更 Changed
+
+- **隐私与网络声明同步**：同步更新中英文 `README`、`SECURITY.md`、`docs/RELEASE-VERIFICATION.md`、`packaging/` 清单模板与 Issue 模板，如实将原「零联网 / 无内置更新器」口径更新为「零遥测、默认不产生后台网络请求；仅在手动点击『检查更新』或显式开启可选自动检查时通过原生 WinHTTP 访问 GitHub 官方 Releases 白名单域名」。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.7.1` 升至 `1.8.0`；直接依赖维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），其中 `windows = "0.58"` 仅追加 `Win32_Networking_WinHttp` 纯系统原生特性，`Cargo.lock` 第三方传递依赖零变化。
+- 权威 CI MSVC 产物校验和、包体积与 R3 隔离性能实测留待 `v1.8.0` Release Build CI 完成后于 R4 回填；本阶段不写入任何本机 GNU 构建体积或哈希。
+
+**English summary**: v1.8.0 introduces a native, zero-extra-crate built-in updater (810c8ef) powered only by `windows = "0.58"`'s `Win32_Networking_WinHttp` feature alongside pure-Rust FIPS 180-4 streaming SHA-256 and strict SemVer / allowlist logic in `src/core/updater/` (zero `unsafe`). Checks read `/releases/latest` redirect `Location` headers without consuming GitHub REST API quotas; downloads manually validate up to 5 HTTPS redirect hops against 4 official GitHub hosts, enforce size caps (`16 KiB` / `32 MiB`), verify both archive and extracted `EdgeWave.exe` SHA-256 against `SHA256SUMS.txt` using absolute `%SystemRoot%\System32\tar.exe`, perform same-volume atomic `.exe -> .old` / `.new -> .exe` replacement with rollback on launch failure, and hand off cleanly via `--wait-pid` cleanup without batch scripts. Read-only or Scoop / WinGet / WindowsApps directories automatically fall back to copying the verified archive to Downloads and revealing it in Explorer. `updates.auto_check` defaults to `false` (zero background network requests or threads on hidden cold start), timestamps are stored separately in `update_state.txt`, Settings page 3 adds a bilingual "Version & Updates" card, and the tray menu adds "Check for Updates...". Public privacy and packaging docs are updated accordingly; authoritative CI MSVC checksums and R3 measurements will be filled in after the v1.8.0 Release Build CI completes.
+
 ## [v1.7.1] - 2026-12-31
 
 ### 修复 Fixed
@@ -22,9 +43,11 @@
 ### 发布说明 Release Notes
 
 - 版本号由 `1.7.0` 升至 `1.7.1`；直接依赖严格维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动。
-- 权威 CI MSVC 产物校验和、包体积与 R3 隔离性能实测留待 `v1.7.1` Release Build CI 完成后于 R4 回填；本阶段不写入任何本机 GNU 构建体积或哈希。
+- **权威 CI MSVC 产物（Release Build CI run `52996285912`，job `164091075374`，artifact `18342856791`，CI Run `52996193886`（main）与 `52996285821`（tag `v1.7.1`）均 success）**：`EdgeWave-v1.7.1-windows-x64.zip` 1,471,683 B（约 1.40 MiB，SHA-256 `ebce1cea2cef320b4d1cd348f82c2f032978f6bd90768c61f01348a87b30edef`）；包内 `EdgeWave.exe` 3,584,512 B（约 3.42 MiB，SHA-256 `0f29c5dab6e079b986401b3bfd63b303948b63a7b916c3165c7dace63d5e371f`）；`SHA256SUMS.txt` 205 B（SHA-256 `ec784ba44b8ac372cebddc11780077c38e6ca28ee5c51efa4a4216cfb634e29f`）。PE `FileVersion = 1.7.1.0`、`ProductVersion = 1.7.1`、`IsPreRelease = False`，Authenticode `NotSigned`。
+- **GitHub Release**：`v1.7.1` Release ID `505576752`，`published_at = 2026-12-31T16:15:40Z`；两个附件 ID `978992756`（ZIP）与 `978992757`（`SHA256SUMS.txt`），双重哈希校验通过。
+- **隔离实测摘要**（隔离 `APPDATA` / `LOCALAPPDATA`，全新默认 `config.toml` `5,658 B`，SHA-256 `760fe3b70d1c3c300ae72ef4bde48bf870caa65618e85d1aaf9d5338dea67990`；表面 `720×1600 px @ 192 DPI`）：Run B 隐藏冷启动静置（`--smoke-ms 30000`，`30.310 s`）峰值 WorkingSet `41,824,256 B`（`39.89 MiB`）/ 峰值 Private `10,326,016 B`（`9.85 MiB`），主窗 `0x08200098` 不可见、`ScrimOverlay` 未创建、`ExitCode = 0`（峰值口径，未逐 tick 统计 CPU 增量）；Run A 展开冒烟（`--smoke-ms 4000 --show`）首次图形初始化 `294.6 ms`（DComp/D2D `290.1 ms`、DirectWrite `1.8 ms`、Scrim `2.7 ms`），扫描 42 项桌面图标，峰值 WorkingSet `116,731,904 B`（`111.33 MiB`）/ 峰值 Private `98,934,784 B`（`94.36 MiB`），`ex_style` `0x08200098` / `0x080800A8`，`ExitCode = 0`；两组日志（B `993 B`、A `1,312 B`）严格 UTF-8 有效，0 `[WARN]` / 0 `[ERROR]` / 0 本机路径泄漏 / 0 设备丢失。
 
-**English summary**: v1.7.1 fixes live dynamic-wallpaper backdrop refresh stalls, false occlusion, and single-flight contention (d34f3dd): it removes the `!anim_running` gate so live refraction keeps updating during active WASAPI music spectrum, wave/spring motion, and theme transitions (with a `1000 ms` in-flight guard and `LiveBackdropFinished` completion ack); scopes external-window occlusion to the actual visible panel width (`360` vs `620 DIP`) with a flicker-free fallback refresh when popovers expand over windows; yields `TIMER_WALLPAPER_POLL` while live refraction is healthy and dispatches an immediate first tick on panel open; caches the `WorkerW` render child `HWND` and reuses GDI strip buffers inside a lazy 5 s idle-shutdown worker (`live_strip.rs` / `gdi_cache.rs`) with explicit release on hide/hibernation/exit; and lowers the minimum interval to `150 ms` with a new `Ultra (0.2 s / 200 ms)` preset across Settings page 3 and the tray menu (while preserving battery `1.5 s` throttling and Energy Saver pause). Version bumped from `1.7.0` to `1.7.1` with the 5 direct dependencies and features unchanged; authoritative CI MSVC checksums and R3 measurements will be filled in after the Release Build CI completes.
+**English summary**: v1.7.1 fixes live dynamic-wallpaper backdrop refresh stalls, false occlusion, and single-flight contention (d34f3dd): it removes the `!anim_running` gate so live refraction keeps updating during active WASAPI music spectrum, wave/spring motion, and theme transitions (with a `1000 ms` in-flight guard and `LiveBackdropFinished` completion ack); scopes external-window occlusion to the actual visible panel width (`360` vs `620 DIP`) with a flicker-free fallback refresh when popovers expand over windows; yields `TIMER_WALLPAPER_POLL` while live refraction is healthy and dispatches an immediate first tick on panel open; caches the `WorkerW` render child `HWND` and reuses GDI strip buffers inside a lazy 5 s idle-shutdown worker (`live_strip.rs` / `gdi_cache.rs`) with explicit release on hide/hibernation/exit; and lowers the minimum interval to `150 ms` with a new `Ultra (0.2 s / 200 ms)` preset across Settings page 3 and the tray menu (while preserving battery `1.5 s` throttling and Energy Saver pause). Authoritative CI MSVC artifacts (run `52996285912`, job `164091075374`, artifact `18342856791`; CI Runs `52996193886` and `52996285821`) are `1,471,683` bytes for the ZIP (SHA-256 `ebce1cea2cef320b4d1cd348f82c2f032978f6bd90768c61f01348a87b30edef`) and `3,584,512` bytes for `EdgeWave.exe` (SHA-256 `0f29c5dab6e079b986401b3bfd63b303948b63a7b916c3165c7dace63d5e371f`), with `SHA256SUMS.txt` at 205 bytes (SHA-256 `ec784ba44b8ac372cebddc11780077c38e6ca28ee5c51efa4a4216cfb634e29f`), published as GitHub Release `v1.7.1` (ID `505576752`, `published_at = 2026-12-31T16:15:40Z`, assets `978992756` and `978992757`). Isolated checks report Run B hidden-idle peak `39.89 MiB` WS / `9.85 MiB` private (`ScrimOverlay` not created, `ExitCode = 0`) and Run A first-show graphics init `294.6 ms` with peak `111.33 MiB` WS / `94.36 MiB` private (`ExitCode = 0`), with valid UTF-8 zero-WARN/ERROR logs.
 
 ## [v1.7.0] - 2026-12-31
 

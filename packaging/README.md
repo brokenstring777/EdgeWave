@@ -1,10 +1,10 @@
 # EdgeWave 分发清单模板与校验（Scoop / WinGet）
 
-本目录仅存放面向外部包管理仓库（**Scoop bucket** 与 **`microsoft/winget-pkgs`**）的清单模板。EdgeWave 本体保持 100% 本地离线、零额外运行时依赖、不含任何内置联网更新器；Scoop 清单中的 `checkver` / `autoupdate` 仅是外部 bucket 维护仓库的元信息字段，不随客户端执行。
+本目录仅存放面向外部包管理仓库（**Scoop bucket** 与 **`microsoft/winget-pkgs`**）的清单模板。EdgeWave 本体保持零遥测、默认不产生后台网络请求（`v1.8.0` 起内置可选 WinHTTP 检查更新，默认关闭；且检测到 Scoop / WinGet / WindowsApps 托管目录时自动降级，绝不原地覆写以免破坏包管理器状态）；Scoop 清单中的 `checkver` / `autoupdate` 仅是外部 bucket 维护仓库的元信息字段，不随客户端执行。
 
 > **权威产物原则**：所有对外清单必须严格绑定 **GitHub Release Build CI（windows-latest MSVC）** 产出的 `EdgeWave-v<version>-windows-x64.zip` 下载地址与 `SHA256SUMS.txt` 中的 ZIP SHA-256，禁止混用本地 GNU 构建产物或未验证哈希。
 >
-> **当前最新权威校验和示例（v1.7.0，Release Build run `52972297576` / job `164010982383`）**：ZIP `EdgeWave-v1.7.0-windows-x64.zip` 1,461,702 B、SHA-256 `1e672b18261cd8bb29dfe454b39087b23f65a55ed7b1359cdc995cb4da9d07ef`；包内 `EdgeWave-v1.7.0-windows-x64/EdgeWave.exe` 3,561,472 B、SHA-256 `40735307e9316bc525d2a4f6e943e2c1d1823b91a0d6f133a66ce0bb7cf78874`；`SHA256SUMS.txt` 205 B、SHA-256 `9efee3e38a325f36a0b0569d0fa33803dbab8b18f767b8e0aa8f14c87e779ac6`。
+> **当前最新权威校验和示例（v1.7.1，Release Build run `52996285912` / job `164091075374`）**：ZIP `EdgeWave-v1.7.1-windows-x64.zip` 1,471,683 B、SHA-256 `ebce1cea2cef320b4d1cd348f82c2f032978f6bd90768c61f01348a87b30edef`；包内 `EdgeWave-v1.7.1-windows-x64/EdgeWave.exe` 3,584,512 B、SHA-256 `0f29c5dab6e079b986401b3bfd63b303948b63a7b916c3165c7dace63d5e371f`；`SHA256SUMS.txt` 205 B、SHA-256 `ec784ba44b8ac372cebddc11780077c38e6ca28ee5c51efa4a4216cfb634e29f`。
 
 ## 目录结构
 
@@ -25,15 +25,15 @@
 ```powershell
 # 校验已发布版本（示例：用 CI SHA256SUMS.txt + ZIP 双重核验并调用 winget validate）
 pwsh -File .\scripts\validate-manifests.ps1 `
-  -Version 1.7.0 `
+  -Version 1.7.1 `
   -ReleaseDate 2026-12-31 `
   -SumsFile <path-to-SHA256SUMS.txt> `
-  -ZipPath <path-to-EdgeWave-v1.7.0-windows-x64.zip> `
+  -ZipPath <path-to-EdgeWave-v1.7.1-windows-x64.zip> `
   -RunWingetValidate
 
 # 输出可提交的清单文件到 dist/manifests/（dist/ 已在 .gitignore 中）
 pwsh -File .\scripts\validate-manifests.ps1 `
-  -Version 1.7.0 `
+  -Version 1.7.1 `
   -ReleaseDate 2026-12-31 `
   -SumsFile <path-to-SHA256SUMS.txt> `
   -OutDir .\dist\manifests `
@@ -48,6 +48,6 @@ pwsh -File .\scripts\validate-manifests.ps1 `
 
 # EdgeWave Distribution Manifest Templates (Scoop / WinGet)
 
-This directory contains manifest templates for external package repositories (**Scoop buckets** and **`microsoft/winget-pkgs`**). EdgeWave itself remains strictly offline with no extra runtime dependencies and no built-in auto-updater; Scoop's `checkver` / `autoupdate` fields are external bucket-maintainer metadata only.
+This directory contains manifest templates for external package repositories (**Scoop buckets** and **`microsoft/winget-pkgs`**). EdgeWave itself remains zero-telemetry with zero background network requests by default (starting in `v1.8.0`, an opt-in native WinHTTP update checker is available and automatically falls back without in-place overwrite inside Scoop / WinGet / WindowsApps folders); Scoop's `checkver` / `autoupdate` fields are external bucket-maintainer metadata only.
 
 All published manifests must bind strictly to the authoritative **GitHub Release Build CI (windows-latest MSVC)** `EdgeWave-v<version>-windows-x64.zip` URL and SHA-256 from `SHA256SUMS.txt`. Run `scripts/validate-manifests.ps1` with `-SumsFile` (and optionally `-ZipPath` and `-RunWingetValidate`) to render and verify every field before opening a PR.

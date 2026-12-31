@@ -19,7 +19,7 @@ Description: >-
   or Electron runtime. Features include frameless click-through edge panels, Gaussian wave
   letter scrubbing with English and Chinese pinyin initials, hover pop-out folders with
   scrolling and inline renaming, native liquid glass optical refraction, wallpaper-adaptive
-  theming, and strictly local offline operation with no built-in auto-updater.
+  theming, zero-telemetry local-first operation, and an opt-in native WinHTTP GitHub update checker with SHA-256 verification (auto-check off by default).
 Moniker: edgewave
 Tags:
   - launcher

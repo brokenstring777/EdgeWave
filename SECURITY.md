@@ -6,10 +6,10 @@
 
 | 版本 | 是否受维护 |
 | :--- | :--- |
-| `1.7.x` | ✅ 受维护：接收安全修复与缺陷修复 |
-| `< 1.7` | ❌ 不再维护：不回溯移植安全修复 |
+| `1.8.x` | ✅ 受维护：接收安全修复与缺陷修复 |
+| `< 1.8` | ❌ 不再维护：不回溯移植安全修复 |
 
-当前公开版本为 `v1.7.1`。安全更新只面向最新的 `1.7.x` 补丁版本提供，旧版本不追溯维护。
+当前公开版本为 `v1.8.0`。安全更新只面向最新的 `1.8.x` 补丁版本提供，旧版本不追溯维护。
 
 ## 报告漏洞（Reporting a Vulnerability）
 
@@ -21,7 +21,7 @@
 
 ## 安全与隐私架构（Security & Privacy Architecture）
 
-- **100% 本地离线**：零遥测、零统计上报、零联网请求；不含任何内置联网更新器。所有配置、图标缓存、日志与备份只保存在本机。
+- **默认本地离线、零遥测**：零遥测、零统计上报，默认开箱不产生任何后台网络请求（`updates.auto_check = false`）。仅在用户手动点击「检查更新」或显式开启可选自动检查（每 24 小时）时，通过 Windows 原生 WinHTTP 向 GitHub 官方 Releases 的 4 个白名单域名发起只读 HTTPS 请求；下载包与解压后 `EdgeWave.exe` 均经纯 Rust FIPS 180-4 SHA-256 双重校验，绝不执行未校验文件。所有配置、图标缓存、日志、备份与更新时间戳仅保存在本机。
 - **无全局输入钩子**：贴边唤醒采用约 30 Hz 的 `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或任何键盘钩子，不替换 `explorer.exe`。
 - **日志默认脱敏**：日志默认对用户路径脱敏，并按单文件 `1 MiB` 自动轮转；诊断日志需显式开启（`diagnostic_logging = true` 或环境变量 `EDGEWAVE_DIAGNOSTIC=1`）。
 - **配置备份默认排除最近启动记录**：版本化配置备份导出默认不包含 `recent_launches`；本地最近启动记录只保存规范化目标路径的 FNV-1a 64-bit 哈希、启动次数与时间戳，绝不落盘原始路径或应用名称。
@@ -30,7 +30,7 @@
 
 ## 二进制真实性与代码签名（Binary Authenticity & Code Signing）
 
-- 当前 `v1.7.1` 发布包为**未签名构建（NotSigned）**：包内 `EdgeWave.exe` 没有 Authenticode 代码签名，Windows SmartScreen 可能显示「未知发布者」。
+- 当前 `v1.8.0` 发布包为**未签名构建（NotSigned）**：包内 `EdgeWave.exe` 没有 Authenticode 代码签名，Windows SmartScreen 可能显示「未知发布者」。
 - 请通过同一 Release 附件中的 `SHA256SUMS.txt` 核对 `.zip` 与解压后 `EdgeWave.exe` 的 SHA-256。分步校验方法、权威构建链路、可复现性边界与代码签名路线见 [`docs/RELEASE-VERIFICATION.md`](./docs/RELEASE-VERIFICATION.md)。
 - 项目从未要求、也不会要求用户关闭 Microsoft Defender、SmartScreen 或其他系统安全功能；请仅在你能独立核验来源与完整性时自行决定是否运行。
 - 项目计划在满足开源使用量与审核条件后申请 SignPath Foundation 免费开源代码签名，目前尚未获批；在获批并真正启用之前，不会宣称任何已签名状态。
@@ -45,10 +45,10 @@ This document covers supported versions, vulnerability reporting, the security a
 
 | Version | Maintained |
 | :--- | :--- |
-| `1.7.x` | ✅ Maintained: receives security and bug fixes |
-| `< 1.7` | ❌ Unsupported: no backported security fixes |
+| `1.8.x` | ✅ Maintained: receives security and bug fixes |
+| `< 1.8` | ❌ Unsupported: no backported security fixes |
 
-The current public release is `v1.7.1`. Security updates are provided for the latest `1.7.x` patch release only; older versions are not maintained.
+The current public release is `v1.8.0`. Security updates are provided for the latest `1.8.x` patch release only; older versions are not maintained.
 
 ## Reporting a Vulnerability
 
@@ -60,7 +60,7 @@ The current public release is `v1.7.1`. Security updates are provided for the la
 
 ## Security & Privacy Architecture
 
-- **100% local and offline**: zero telemetry, zero analytics, zero network requests, and no built-in network updater. Configuration, icon cache, logs, and backups stay on your machine.
+- **Local-first by default, zero telemetry**: zero telemetry, zero analytics, and zero background network requests out of the box (`updates.auto_check = false`). Read-only HTTPS requests to four allowlisted official GitHub Releases hosts occur via native Windows WinHTTP only when the user manually clicks "Check for Updates" or explicitly opts into the 24-hour check; both the archive and extracted `EdgeWave.exe` are verified against `SHA256SUMS.txt` using pure-Rust FIPS 180-4 SHA-256 before any replacement. Configuration, icon cache, logs, backups, and update timestamps stay on your machine.
 - **No global input hooks**: edge activation polls `GetCursorPos` at about 30 Hz; it never uses `WH_MOUSE_LL` or any keyboard hook and never replaces `explorer.exe`.
 - **Logs redacted by default**: user paths are redacted by default, and logs rotate automatically at `1 MiB` per file; diagnostic logging is opt-in (`diagnostic_logging = true` or the `EDGEWAVE_DIAGNOSTIC=1` environment variable).
 - **Recent-launch records excluded from backup export by default**: versioned configuration backup export excludes `recent_launches` by default; local recent-launch records store only FNV-1a 64-bit hashes of normalized target paths, launch counts, and timestamps — never raw paths or app names.
@@ -69,7 +69,7 @@ The current public release is `v1.7.1`. Security updates are provided for the la
 
 ## Binary Authenticity & Code Signing
 
-- The current `v1.7.1` release is an **unsigned build (NotSigned)**: `EdgeWave.exe` carries no Authenticode signature, so Windows SmartScreen may show an "Unknown publisher" warning.
+- The current `v1.8.0` release is an **unsigned build (NotSigned)**: `EdgeWave.exe` carries no Authenticode signature, so Windows SmartScreen may show an "Unknown publisher" warning.
 - Verify the SHA-256 of the `.zip` and of the extracted `EdgeWave.exe` against `SHA256SUMS.txt` from the same Release. Step-by-step instructions, the authoritative build chain, the reproducibility boundary, and the code signing roadmap are in [`docs/RELEASE-VERIFICATION.md`](./docs/RELEASE-VERIFICATION.md).
 - EdgeWave never asks users to disable Microsoft Defender, SmartScreen, or any other Windows security feature; only run the binary if you can independently verify its source and integrity.
 - The project plans to apply for free open-source code signing from the SignPath Foundation once open-source usage and review criteria are met. This is not yet approved, and no signed status will be claimed before it is granted and actually enabled.

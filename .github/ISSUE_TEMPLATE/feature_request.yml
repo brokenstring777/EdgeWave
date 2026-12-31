@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        EdgeWave 坚持 **离线、轻量、100% 纯 Rust 原生** 的定位：单 `.exe`、零 WebView2 / Electron / 重型 GUI 框架、零遥测零联网请求，渲染基于 Direct3D 11 + Direct2D 1.1 + DirectComposition + DirectWrite。
-        请优先提出符合这一定位的建议；涉及联网、遥测、引入 WebView / 前端运行时，或明显增大常驻内存与安装体积的方案通常不会采纳。
-        EdgeWave stays **offline, lightweight, and 100% pure-Rust native** (single `.exe`, no WebView2 / Electron / heavy GUI framework, zero telemetry or network requests). Suggestions aligned with this positioning are the most likely to be adopted.
+        EdgeWave 坚持 **默认离线、轻量、100% 纯 Rust 原生** 的定位：单 `.exe`、零 WebView2 / Electron / 重型 GUI 框架、零遥测零统计上报（默认不产生后台网络请求，仅内置可选的 GitHub Releases 检查更新），渲染基于 Direct3D 11 + Direct2D 1.1 + DirectComposition + DirectWrite。
+        请优先提出符合这一定位的建议；涉及遥测、云同步/账号服务、引入 WebView / 前端运行时，或明显增大常驻内存与安装体积的方案通常不会采纳。
+        EdgeWave stays **local-first, lightweight, and 100% pure-Rust native** (single `.exe`, no WebView2 / Electron / heavy GUI framework, zero telemetry, zero background network requests by default — aside from the opt-in GitHub Releases update check). Suggestions aligned with this positioning are the most likely to be adopted.
   - type: textarea
     id: problem
     attributes:

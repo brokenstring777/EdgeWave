@@ -6,12 +6,12 @@
 
 ## 一、极简依赖锁定（`Cargo.toml`）
 
-整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.40 MiB**（`v1.7.0` 正式包 `3,561,472` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.7.0` 实测隐藏冷启动静置工作集约 **39.74 MiB**（`41,668,608 B`，私有约 **9.36 MiB**、`9,809,920 B`，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降约 `36.02%` / `84.41%`），`12.000 s` CPU 时间增量 `0.000 ms`（0 个 15.625 ms 记账 tick，实测单核 `0.000%`，理论 1 tick 上界 `15.625 ms` / `0.130%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `299.2–316.6 ms`、展开后工作集约 `114.50 MiB`，以 README「实测性能」为准：
+整套工程直接依赖 **5 个 crate**（`serde`、`toml`、`pinyin`、`png`、`windows`；`Cargo.lock` 锁定图中含传递、平台与构建依赖共 45 个第三方包，见 `THIRD-PARTY-NOTICES.txt`），编译快、零前端构建链。Release 单 `.exe` 权威实测约 **3.42 MiB**（`v1.7.1` 正式包 `3,584,512` 字节；`v1.7.0` 正式包 `3,561,472` 字节）；得益于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.7.0` 完整 R3 实测隐藏冷启动静置工作集约 **39.74 MiB**（`41,668,608 B`，私有约 **9.36 MiB**、`9,809,920 B`，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降约 `36.02%` / `84.41%`），`12.000 s` CPU 时间增量 `0.000 ms`（0 个 15.625 ms 记账 tick，实测单核 `0.000%`，理论 1 tick 上界 `15.625 ms` / `0.130%`，不等同于绝对 0% CPU/GPU），首次展开按需初始化图形管线约 `299.2–316.6 ms`、展开后工作集约 `114.50 MiB`（`v1.7.1` 隔离峰值隐藏 `39.89 MiB` / 展开 `111.33 MiB`），以 README「实测性能」为准：
 
 ```toml
 [package]
 name = "edgewave"
-version = "1.7.0"
+version = "1.8.0"
 edition = "2021"
 
 [dependencies]
@@ -69,7 +69,7 @@ edgewave/
 ├── THIRD-PARTY-NOTICES.txt          # 第三方许可声明
 ├── build.rs                         # 从 Cargo.toml 版本派生并嵌入图标与 Windows 版本资源
 ├── assets/                          # 图标与由 build.rs 填充的 .rc 模板
-├── packaging/                       # C5：外部包管理器清单模板（不含内置更新器）
+├── packaging/                       # C5：外部包管理器清单模板（v1.8.0 起内置更新器在包管理器目录自动降级）
 │   ├── README.md
 │   ├── scoop/edgewave.json.template
 │   └── winget/brokenstring777.EdgeWave.{yaml,installer.yaml,locale.en-US.yaml,locale.zh-CN.yaml}.template
@@ -279,7 +279,7 @@ edgewave/
 - **C2（弹出文件夹滚动与轻量 Toast）**：`core/folder_reader.rs` 的 `effective_popover_max_items` 将历史默认 `0` / `15` 放宽至 `POPOVER_SCROLL_READ_CAP = 80`，显式自定义值夹紧在 `1..=POPOVER_HARD_READ_CAP(200)`；`platform/worker.rs` 的 `POPOVER_PREDECODE_LIMIT = 20` 仅预解码前 20 项图标。`core/layout.rs` 的 `PopoverLayout` 增加 `list_clip_rect` / `scroll_offset` / `max_scroll`，配合独立滚轮路由、键盘跟随与渐隐/极细滚动条。`core/toast.rs`（纯逻辑，`TOAST_HOLD_MS = 1600`，`FadeIn 0.14s → Holding 停帧 → FadeOut 0.24s`）与 `render/painter/toast_painter.rs` 负责绘制；Toast 不进入 `compute_interactive_rects_px` 交互命中区，但淡出前保留在窗口区域中，消失后回收。
 - **C3（虚拟应用分组与置顶 / 置底）**：`core/config/folders.rs` 提供 `add_app_group` / `toggle_app_in_group_by_id` / `remove_app_from_group_by_id` 与重命名防重名；`TopBarMode::CreateAppGroup` 复用顶部玻璃胶囊编辑器与 IME；`render/window/context_actions.rs` 承载右键动作分发与分组原位轻量保存（不重扫全盘）；`core/context_menu.rs` 负责 `app_group` 菜单裁剪（最多展示 6 个分组、虚拟分组内隐藏回收站并提供「从当前分组移除」）。收藏与文件夹支持「置顶 / 置底」。
 - **C4（任务化托盘与跟随节拍）**：`platform/tray/menu.rs` 将托盘重组为 10 个顶层项，「外观与玻璃」= 6 个快速预设（3 密度 + 3 主题）+「高级细节 ▸」；`render/window/tray_actions.rs` 分发托盘动作并处理 `LiveBackdropIntervalPreset`（500 / 850 / 1500ms）；`config/ops.rs` 的 `normalize_live_backdrop_interval_ms` 实现 `0 → 850`、夹紧 `250..=5000`。
-- **C5（分发清单模板与校验）**：`packaging/` 仅存放 Scoop / WinGet 1.9.0 清单模板与说明；`scripts/validate-manifests.ps1`（兼容 PowerShell 5.1 / 7+）强制以 `-SumsFile` / `-ZipSha256` / `-ZipPath` 绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt`，校验占位符、JSON/YAML、URL、哈希、ZIP 内 EXE 与零本机路径字面量。EdgeWave 本体不引入内置联网更新器。
+- **C5（分发清单模板与校验）**：`packaging/` 仅存放 Scoop / WinGet 1.9.0 清单模板与说明；`scripts/validate-manifests.ps1`（兼容 PowerShell 5.1 / 7+）强制以 `-SumsFile` / `-ZipSha256` / `-ZipPath` 绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt`，校验占位符、JSON/YAML、URL、哈希、ZIP 内 EXE 与零本机路径字面量。（注：C5 阶段本体未含更新器；`v1.8.0` 起新增默认关闭的可选原生 WinHTTP 更新器，且在 Scoop / WinGet 托管目录自动降级不原地覆写。）
 
 ### 2.2 `v1.2.1` 新增 / 拆出模块与契约（D1–D5）
 

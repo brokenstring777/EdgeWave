@@ -7,7 +7,7 @@
   "notes": [
     "EdgeWave is currently unsigned; Windows SmartScreen may show an unknown publisher prompt on first launch.",
     "User config is stored in %APPDATA%\\EdgeWave\\config.toml; logs and icon cache are stored in %LOCALAPPDATA%\\EdgeWave\\.",
-    "EdgeWave has no built-in auto-updater; updates are managed exclusively through Scoop or manual download."
+    "When installed via Scoop, EdgeWave's built-in updater detects the Scoop directory and will not overwrite in place; run 'scoop update edgewave' to upgrade."
   ],
   "architecture": {
     "64bit": {
