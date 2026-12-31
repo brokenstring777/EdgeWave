@@ -149,3 +149,72 @@ fn worker_sync_shutdown_flag_cancels_in_progress_work_quickly() {
     assert!(started.elapsed() < Duration::from_millis(200));
     handle.join().expect("协作取消线程应快速 join");
 }
+
+
+fn make_live_backdrop_task(request_id: u64, strip_x: i32) -> WorkerTask {
+    WorkerTask::CaptureLiveBackdrop {
+        request_id,
+        monitor_key: MonitorKey::DeviceHash(77),
+        strip_x,
+        strip_y: 12,
+        strip_w_px: 1240,
+        strip_h_px: 2160,
+        dpi_round: 192,
+        anchor_right: true,
+        want_thumb: true,
+    }
+}
+
+#[test]
+fn coalescing_queue_merges_capture_live_backdrop_to_latest_within_bound() {
+    let mut q = CoalescingQueue::default();
+    for i in 0..10u64 {
+        q.push(make_live_backdrop_task(i + 1, i as i32 * 8));
+        q.push(make_scan_task(i + 1, "left"));
+        q.push(WorkerTask::SampleWallpaper {
+            request_id: 500 + i,
+            is_right: true,
+            monitors: vec![make_target(30 + i, 0, 1920, true)],
+        });
+    }
+    // 第四类槽位与前三类并存时总容量恒有界（<= 4），同槽位只保留最新一份
+    assert_eq!(q.len(), 3);
+    q.push(WorkerTask::ReadFolder {
+        folder_id: "folder".to_string(),
+        request_id: 9,
+        path: r"C:\Dir".to_string(),
+        max_items: 4,
+        sort_by: FolderSort::Modified,
+        icon_style: IconStyle::LiquidGlass,
+    });
+    assert_eq!(q.len(), 4);
+
+    let mut got_live = None;
+    while let Some(task) = q.pop() {
+        if let WorkerTask::CaptureLiveBackdrop {
+            request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
+            dpi_round, anchor_right, want_thumb,
+        } = task {
+            got_live = Some((request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px, dpi_round, anchor_right, want_thumb));
+        }
+    }
+    assert_eq!(
+        got_live,
+        Some((10, MonitorKey::DeviceHash(77), 72, 12, 1240, 2160, 192, true, true))
+    );
+    assert!(q.is_empty());
+}
+
+#[test]
+fn coalescing_queue_shutdown_clears_capture_live_backdrop_slot() {
+    let mut q = CoalescingQueue::default();
+    q.push(make_live_backdrop_task(1, 0));
+    q.push(make_live_backdrop_task(2, 16));
+    assert_eq!(q.len(), 1);
+    q.push(WorkerTask::Shutdown);
+    assert!(q.is_empty());
+    assert!(q.pop().is_none());
+    q.push(make_live_backdrop_task(3, 32));
+    assert!(q.is_empty());
+    assert!(q.pop().is_none());
+}

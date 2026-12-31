@@ -1,8 +1,7 @@
 use super::capture::{
-    can_crossfade_backdrop, clamp_capture_size_px, downsample_bgra_64x36, release_prev_if_settled,
-    BackdropGeometry,
+    can_crossfade_backdrop, clamp_capture_size_px, release_prev_if_settled, BackdropGeometry,
 };
-use super::d3d_helpers::{compile_hlsl, create_tex2d};
+use super::d3d_helpers::{compile_hlsl, create_tex2d, downsample_bgra_64x36};
 use super::pipeline::{BackdropCrossfadeClock, GlassCB, QyinGlassRenderer, CROSSFADE_DONE_EPS};
 use super::shaders::{BLUR_PS_HLSL, FULLSCREEN_VS_HLSL, QYIN_GLASS_PS_HLSL};
 use crate::core::theme_transition::DEFAULT_THEME_TRANSITION_SEC;

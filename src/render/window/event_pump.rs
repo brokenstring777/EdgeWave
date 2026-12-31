@@ -167,12 +167,32 @@ impl WindowHost {
                     }
                 }
                 AppEvent::BackdropSceneChanged => {
-                    if self.app.is_expanded
-                        && self.app.context_menu.is_none()
-                        && self.ensure_glass_ready()
-                    {
-                        let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
-                    }
+                    self.on_backdrop_scene_changed();
+                }
+                AppEvent::LiveBackdropReady {
+                    request_id,
+                    monitor_key,
+                    strip_x,
+                    strip_y,
+                    strip_w_px,
+                    strip_h_px,
+                    dpi_round,
+                    anchor_right,
+                    bgra,
+                    thumb_64x36,
+                } => {
+                    self.on_live_backdrop_ready(
+                        request_id,
+                        monitor_key,
+                        strip_x,
+                        strip_y,
+                        strip_w_px,
+                        strip_h_px,
+                        dpi_round,
+                        anchor_right,
+                        bgra,
+                        thumb_64x36,
+                    );
                 }
                 AppEvent::PowerStatusChanged(snap) => {
                     self.apply_power_snapshot(snap);

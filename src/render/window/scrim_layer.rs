@@ -125,6 +125,11 @@ impl ScrimOverlay {
         self.visible
     }
 
+    /// 亲和性恢复后强制下一帧 `UpdateLayeredWindow` + `SetWindowPos` 全量重传，杜绝羽化幕单帧滞后。
+    pub(super) fn invalidate_for_affinity_restore(&mut self) {
+        mark_scrim_unuploaded(&mut self.uploaded);
+    }
+
     pub(super) fn hide(&mut self) {
         if self.visible {
             // SAFETY: 隐藏羽化幕窗口，不改变焦点与主窗口状态。
@@ -331,6 +336,11 @@ impl Drop for ScrimOverlay {
             }
         }
     }
+}
+
+/// 将羽化幕上传标志复位为未上传态（纯逻辑辅助，供亲和性恢复锁步重刷与单测复用）。
+pub(super) fn mark_scrim_unuploaded(uploaded: &mut bool) {
+    *uploaded = false;
 }
 
 /// 与 `Palette::scrim_stops` 完全一致的水平渐变不透明度曲线（右侧模式镜像）。

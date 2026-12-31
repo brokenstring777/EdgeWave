@@ -1,3 +1,4 @@
+use super::decision::SCENE_REFRESH_COOLDOWN_MS;
 use super::*;
 use crate::core::qyin_glass::GlassDensity;
 
@@ -123,5 +124,48 @@ fn force_recapture_refreshes_visible_backdrop_in_place_and_respects_allows_guard
             effective_has_backdrop,
         ),
         RefreshBackdropAction::ClearAndRedraw
+    );
+}
+
+#[test]
+fn scene_refresh_cooldown_boundary_and_gates() {
+    // 首次（无历史时间戳）允许；冷却期内跳过；恰好到达 1000ms 允许；超出允许
+    assert!(should_refresh_backdrop_scene(true, false, true, None));
+    assert!(!should_refresh_backdrop_scene(true, false, true, Some(0)));
+    assert!(!should_refresh_backdrop_scene(
+        true, false, true, Some(SCENE_REFRESH_COOLDOWN_MS - 1)
+    ));
+    assert!(should_refresh_backdrop_scene(
+        true, false, true, Some(SCENE_REFRESH_COOLDOWN_MS)
+    ));
+    assert!(should_refresh_backdrop_scene(
+        true, false, true, Some(SCENE_REFRESH_COOLDOWN_MS + 250)
+    ));
+    // 隐藏 / 右键菜单 / 无玻璃：无论冷却状态一律拒绝
+    for elapsed in [None, Some(0), Some(SCENE_REFRESH_COOLDOWN_MS + 1)] {
+        assert!(!should_refresh_backdrop_scene(false, false, true, elapsed));
+        assert!(!should_refresh_backdrop_scene(true, true, true, elapsed));
+        assert!(!should_refresh_backdrop_scene(true, false, false, elapsed));
+    }
+}
+
+#[test]
+fn live_backdrop_tick_short_circuits_when_occluded_or_not_ready() {
+    assert_eq!(SCENE_REFRESH_COOLDOWN_MS, 1000);
+    assert_eq!(
+        decide_live_backdrop_tick(true, false),
+        LiveBackdropTickAction::Dispatch
+    );
+    assert_eq!(
+        decide_live_backdrop_tick(true, true),
+        LiveBackdropTickAction::Skip
+    );
+    assert_eq!(
+        decide_live_backdrop_tick(false, false),
+        LiveBackdropTickAction::Skip
+    );
+    assert_eq!(
+        decide_live_backdrop_tick(false, true),
+        LiveBackdropTickAction::Skip
     );
 }

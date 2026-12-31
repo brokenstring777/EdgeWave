@@ -369,3 +369,13 @@ fn interactive_rects_include_shortcut_help_card_when_open() {
         assert!(!point_in_any(&rects_after, cx, cy));
     }
 }
+
+#[test]
+fn affinity_restore_invalidation_resets_uploaded_flag() {
+    let mut uploaded = true;
+    mark_scrim_unuploaded(&mut uploaded);
+    assert!(!uploaded, "亲和性恢复后 uploaded 必须复位为 false 以强制整帧重传");
+    // 幂等：重复复位保持 false，不得误置回 true
+    mark_scrim_unuploaded(&mut uploaded);
+    assert!(!uploaded);
+}

@@ -455,7 +455,7 @@ unsafe fn external_normal_window_rect(hwnd: HWND, self_pid: u32) -> Option<(i32,
         return None;
     }
     let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-    if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
+    if is_non_app_ex_style(ex_style) {
         return None;
     }
     if is_dwm_cloaked(hwnd) {
@@ -466,6 +466,9 @@ unsafe fn external_normal_window_rect(hwnd: HWND, self_pid: u32) -> Option<(i32,
     }
     let mut rc = RECT::default();
     if GetWindowRect(hwnd, &mut rc).is_err() {
+        return None;
+    }
+    if (rc.right - rc.left) < 80 || (rc.bottom - rc.top) < 60 {
         return None;
     }
     Some((rc.left, rc.top, rc.right, rc.bottom))

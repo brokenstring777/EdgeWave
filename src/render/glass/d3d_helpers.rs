@@ -125,3 +125,31 @@ pub(super) unsafe fn create_tex2d(
 
     Ok((tex, srv, rtv))
 }
+
+/// 将 32-bit BGRA 图像最近邻步进采样为 `64×36` 缩略图，供壁纸取色与明暗判断复用。
+pub(super) fn downsample_bgra_64x36(w: u32, h: u32, bgra: &[u8]) -> Option<Vec<u8>> {
+    const DST_W: usize = 64;
+    const DST_H: usize = 36;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let expected = (w as usize).checked_mul(h as usize)?.checked_mul(4)?;
+    if bgra.len() < expected {
+        return None;
+    }
+    let sw = w as usize;
+    let sh = h as usize;
+    let mut out = vec![0u8; DST_W * DST_H * 4];
+    for dy in 0..DST_H {
+        let sy = (dy * sh + sh / 2) / DST_H;
+        let sy = sy.min(sh - 1);
+        for dx in 0..DST_W {
+            let sx = (dx * sw + sw / 2) / DST_W;
+            let sx = sx.min(sw - 1);
+            let src_idx = (sy * sw + sx) * 4;
+            let dst_idx = (dy * DST_W + dx) * 4;
+            out[dst_idx..dst_idx + 4].copy_from_slice(&bgra[src_idx..src_idx + 4]);
+        }
+    }
+    Some(out)
+}

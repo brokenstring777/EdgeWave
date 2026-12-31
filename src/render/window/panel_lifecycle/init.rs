@@ -120,6 +120,8 @@ impl WindowHost {
             wallpaper_poll_running: false,
             wallpaper_poll_interval_ms: None,
             live_backdrop_interval_ms: None,
+            live_backdrop_req_id: 0,
+            last_scene_refresh_at: None,
             pending_energy_saver_toast: false,
             pending_workspace_toast: None,
             tray,

@@ -2,7 +2,7 @@ use crate::core::config::AppConfig;
 use crate::core::folder_reader;
 use crate::core::icon_normalize::{decode_png_to_premul_bgra, IconStyle};
 use crate::core::logger;
-use crate::core::model::{AppEvent, DecodedIcon, FolderSort, MonitorSampleTarget, WorkerTask};
+use crate::core::model::{AppEvent, DecodedIcon, FolderSort, MonitorKey, MonitorSampleTarget, WorkerTask};
 use crate::platform::app_scanner;
 use crate::platform::icon_cache::{extract_or_load_icon, IconCacheStats};
 use crate::platform::wallpaper;
@@ -33,6 +33,7 @@ enum TaskKind {
     ScanApps,
     ReadFolder,
     SampleWallpaper,
+    CaptureLiveBackdrop,
 }
 
 #[derive(Debug)]
@@ -58,7 +59,13 @@ struct SampleWallpaperPayload {
     monitors: Vec<MonitorSampleTarget>,
 }
 
-/// 有界合并任务队列（每类任务最多保留最新 1 份，总容量恒 ≤ 3）。
+#[derive(Debug)]
+struct CaptureLiveBackdropPayload {
+    request_id: u64, monitor_key: MonitorKey, strip_x: i32, strip_y: i32,
+    strip_w_px: u32, strip_h_px: u32, dpi_round: u32, anchor_right: bool, want_thumb: bool,
+}
+
+/// 有界合并任务队列（每类任务最多保留最新 1 份，总容量恒 ≤ 4）。
 /// 发送端仅在短锁内覆写对应槽位，绝不阻塞 UI 线程或边缘监听线程。
 #[derive(Debug, Default)]
 struct CoalescingQueue {
@@ -66,6 +73,7 @@ struct CoalescingQueue {
     scan_apps: Option<ScanAppsPayload>,
     read_folder: Option<ReadFolderPayload>,
     sample_wallpaper: Option<SampleWallpaperPayload>,
+    capture_live_backdrop: Option<CaptureLiveBackdropPayload>,
     closed: bool,
     exited: bool,
 }
@@ -76,6 +84,7 @@ impl CoalescingQueue {
         self.scan_apps = None;
         self.read_folder = None;
         self.sample_wallpaper = None;
+        self.capture_live_backdrop = None;
     }
 
     fn push(&mut self, task: WorkerTask) {
@@ -123,6 +132,18 @@ impl CoalescingQueue {
                     monitors,
                 });
             }
+            WorkerTask::CaptureLiveBackdrop {
+                request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
+                dpi_round, anchor_right, want_thumb,
+            } => {
+                if self.capture_live_backdrop.is_none() {
+                    self.order.push_back(TaskKind::CaptureLiveBackdrop);
+                }
+                self.capture_live_backdrop = Some(CaptureLiveBackdropPayload {
+                    request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
+                    dpi_round, anchor_right, want_thumb,
+                });
+            }
             WorkerTask::Shutdown => {
                 self.closed = true;
                 self.clear_pending();
@@ -162,6 +183,17 @@ impl CoalescingQueue {
                             request_id: p.request_id,
                             is_right: p.is_right,
                             monitors: p.monitors,
+                        });
+                    }
+                }
+                TaskKind::CaptureLiveBackdrop => {
+                    if let Some(p) = self.capture_live_backdrop.take() {
+                        return Some(WorkerTask::CaptureLiveBackdrop {
+                            request_id: p.request_id, monitor_key: p.monitor_key,
+                            strip_x: p.strip_x, strip_y: p.strip_y,
+                            strip_w_px: p.strip_w_px, strip_h_px: p.strip_h_px,
+                            dpi_round: p.dpi_round, anchor_right: p.anchor_right,
+                            want_thumb: p.want_thumb,
                         });
                     }
                 }
@@ -389,6 +421,20 @@ impl StaWorker {
                             fallback_is_light: batch.fallback_is_light,
                             fallback_accent: batch.fallback_accent,
                             is_dynamic: batch.is_dynamic,
+                        });
+                        wake_ui(hwnd_raw, wake_msg);
+                    }
+                    WorkerTask::CaptureLiveBackdrop {
+                        request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
+                        dpi_round, anchor_right, want_thumb,
+                    } => {
+                        if worker_sync.is_shutting_down() { break; }
+                        let Some((bgra, thumb_64x36)) = wallpaper::capture_dynamic_backdrop_strip(
+                            strip_x, strip_y, strip_w_px, strip_h_px, want_thumb, &worker_sync.shutdown,
+                        ) else { continue; };
+                        let _ = event_tx.send(AppEvent::LiveBackdropReady {
+                            request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
+                            dpi_round, anchor_right, bgra, thumb_64x36,
                         });
                         wake_ui(hwnd_raw, wake_msg);
                     }

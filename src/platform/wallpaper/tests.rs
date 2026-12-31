@@ -1,6 +1,6 @@
 use super::bounded::{run_bounded_with_cancel, BoundedOutcome};
 use super::compute_wallpaper_fingerprint_from_paths;
-use super::dynamic::clamp_dynamic_capture_size;
+use super::dynamic::{clamp_dynamic_capture_size, compute_strip_capture_mapping};
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -233,4 +233,148 @@ fn wallpaper_fingerprint_detects_themes_transcoded_indexed_file_update() {
     );
 
     let _ = fs::remove_dir_all(&base);
+}
+
+
+#[test]
+fn strip_mapping_single_monitor_exact_bitblt() {
+    // 单屏 1920x1080：右侧 620 宽窄条精确映射，源/目标尺寸一致走 BitBlt
+    let m = compute_strip_capture_mapping(
+        (0, 0, 1920, 1080),
+        (1300, 0, 1920, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .expect("屏内窄条应可映射");
+    assert_eq!((m.src_x, m.src_y, m.src_w, m.src_h), (1300, 0, 620, 1080));
+    assert_eq!((m.dst_x, m.dst_y, m.dst_w, m.dst_h), (0, 0, 620, 1080));
+
+    // 左侧窄条
+    let left = compute_strip_capture_mapping(
+        (0, 0, 1920, 1080),
+        (0, 0, 620, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .unwrap();
+    assert_eq!((left.src_x, left.src_y, left.src_w, left.src_h), (0, 0, 620, 1080));
+    assert_eq!((left.dst_x, left.dst_y, left.dst_w, left.dst_h), (0, 0, 620, 1080));
+}
+
+#[test]
+fn strip_mapping_multi_monitor_negative_coordinates() {
+    // 副屏位于主屏左侧 (-1920..0)：物理矩形负坐标偏移后相对宿主仍从 0 开始
+    let m = compute_strip_capture_mapping(
+        (-1920, 0, 0, 1080),
+        (-1920, 0, -1300, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .unwrap();
+    assert_eq!((m.src_x, m.src_y, m.src_w, m.src_h), (0, 0, 620, 1080));
+    assert_eq!((m.dst_x, m.dst_y, m.dst_w, m.dst_h), (0, 0, 620, 1080));
+
+    let right = compute_strip_capture_mapping(
+        (-1920, 0, 0, 1080),
+        (-620, 0, 0, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .unwrap();
+    assert_eq!((right.src_x, right.src_y, right.src_w, right.src_h), (1300, 0, 620, 1080));
+    assert_eq!((right.dst_x, right.dst_y, right.dst_w, right.dst_h), (0, 0, 620, 1080));
+}
+
+#[test]
+fn strip_mapping_clamps_to_host_bounds_and_rejects_fully_outside() {
+    // 右侧超出宿主 120px：源裁剪到宿主内，目标按比例只绘制前 120 列
+    let partial = compute_strip_capture_mapping(
+        (0, 0, 1920, 1080),
+        (1800, 0, 2420, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .unwrap();
+    assert_eq!((partial.src_x, partial.src_y, partial.src_w, partial.src_h), (1800, 0, 120, 1080));
+    assert_eq!((partial.dst_x, partial.dst_y, partial.dst_w, partial.dst_h), (0, 0, 120, 1080));
+
+    // 底部超出宿主：垂直方向同样钳制
+    let bottom = compute_strip_capture_mapping(
+        (0, 0, 1920, 1080),
+        (1300, 1000, 1920, 1180),
+        (1920, 1080),
+        (620, 180),
+    )
+    .unwrap();
+    assert_eq!((bottom.src_y, bottom.src_h), (1000, 80));
+    assert_eq!((bottom.dst_y, bottom.dst_h), (0, 80));
+
+    // 完全落在宿主之外返回 None
+    assert!(compute_strip_capture_mapping(
+        (0, 0, 1920, 1080),
+        (2000, 0, 2620, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .is_none());
+    assert!(compute_strip_capture_mapping(
+        (0, 0, 1920, 1080),
+        (0, 0, 0, 1080),
+        (1920, 1080),
+        (620, 1080),
+    )
+    .is_none());
+}
+
+#[test]
+fn strip_mapping_scales_source_proportionally_when_pixel_budget_triggers() {
+    // 7680x4320 触发动态抓帧像素预算 -> 抓帧位图 7680x2160；窄条源高度按 0.5 比例映射
+    let host = (0, 0, 7680, 4320);
+    let (cap_w, cap_h) = clamp_dynamic_capture_size(7680, 4320);
+    assert_eq!((cap_w, cap_h), (7680, 2160));
+    let m = compute_strip_capture_mapping(
+        host,
+        (1300, 0, 1920, 4320),
+        (cap_w, cap_h),
+        (620, 4320),
+    )
+    .unwrap();
+    assert_eq!((m.src_x, m.src_y, m.src_w, m.src_h), (1300, 0, 620, 2160));
+    assert_eq!((m.dst_x, m.dst_y, m.dst_w, m.dst_h), (0, 0, 620, 4320));
+
+    // 半高裁剪也按比例缩放
+    let half = compute_strip_capture_mapping(
+        host,
+        (1300, 2160, 1920, 4320),
+        (cap_w, cap_h),
+        (620, 2160),
+    )
+    .unwrap();
+    assert_eq!((half.src_y, half.src_h), (1080, 1080));
+    assert_eq!((half.dst_y, half.dst_h), (0, 2160));
+}
+
+#[test]
+fn strip_mapping_rejects_zero_width_or_height_after_budget_scaling() {
+    // 纵向：7680x4320 抓帧预算缩放 0.5，1px 极窄交集取整后退化为零高
+    let (cap_w, cap_h) = clamp_dynamic_capture_size(7680, 4320);
+    assert_eq!((cap_w, cap_h), (7680, 2160));
+    assert!(compute_strip_capture_mapping(
+        (0, 0, 7680, 4320),
+        (1300, 0, 1920, 1),
+        (cap_w, cap_h),
+        (620, 1),
+    )
+    .is_none());
+
+    // 横向：15360x2160 抓帧预算缩放 0.5，1px 极窄交集取整后退化为零宽
+    let (cap_w, cap_h) = clamp_dynamic_capture_size(15360, 2160);
+    assert_eq!((cap_w, cap_h), (7680, 2160));
+    assert!(compute_strip_capture_mapping(
+        (0, 0, 15360, 2160),
+        (15358, 0, 15359, 2160),
+        (cap_w, cap_h),
+        (1, 2160),
+    )
+    .is_none());
 }

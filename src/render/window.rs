@@ -127,6 +127,10 @@ struct WindowHost {
     /// 当前动态壁纸取色轮询间隔 (ms)；`None` 表示轮询已暂停。
     wallpaper_poll_interval_ms: Option<u32>,
     live_backdrop_interval_ms: Option<u64>,
+    /// 动态壁纸实时底图请求代数：派发递增，隐藏/切屏/关闭实时跟随时递增使在途帧失效。
+    live_backdrop_req_id: u64,
+    /// 上次成功执行 `BackdropSceneChanged` 重抓的时刻，用于 1000ms 冷却保护。
+    last_scene_refresh_at: Option<Instant>,
     /// 已武装「首次进入节能模式」轻 Toast，待面板下次展开时弹一次。
     pending_energy_saver_toast: bool,
     /// 待面板下次展开时补发的「工作区一键齐发」汇总 Toast。

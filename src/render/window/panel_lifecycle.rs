@@ -130,6 +130,7 @@ impl WindowHost {
         if let Some(scrim) = &mut self.scrim { scrim.hide(); }
         self.prepare_transition_from_ambient();
         if monitor_changed {
+            self.live_backdrop_req_id = self.live_backdrop_req_id.wrapping_add(1);
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();
             }
@@ -251,6 +252,7 @@ impl WindowHost {
         if let Some(scrim) = &mut self.scrim { scrim.hide(); }
         self.prepare_transition_from_ambient();
         if monitor_changed {
+            self.live_backdrop_req_id = self.live_backdrop_req_id.wrapping_add(1);
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();
             }
@@ -386,6 +388,7 @@ impl WindowHost {
         self.cancel_toast_dismiss_timer();
         self.cancel_list_scroll_cue_timer();
         self.dirty = false;
+        self.last_scene_refresh_at = None;
         self.last_live_theme_samples.clear();
         self.tracking_mouse = false;
         self.pending_high_surrogate = None;

@@ -36,6 +36,7 @@ use self::bounded::{print_window_in_flight, run_bounded_with_cancel, BoundedOutc
 use self::dynamic::{
     capture_window_frame_bgra, find_dynamic_wallpaper_hwnd, is_dynamic_wallpaper_tree_responsive,
 };
+pub use self::dynamic::capture_dynamic_backdrop_strip;
 
 pub(super) const SAMPLE_W: u32 = 64;
 pub(super) const SAMPLE_H: u32 = 36;
