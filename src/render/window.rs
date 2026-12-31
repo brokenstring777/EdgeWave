@@ -139,6 +139,12 @@ struct WindowHost {
     live_backdrop_interval_ms: Option<u64>,
     /// 动态壁纸实时底图请求代数：派发递增，隐藏/切屏/关闭实时跟随时递增使在途帧失效。
     live_backdrop_req_id: u64,
+    /// 当前在途实时底图抓取的派发时刻；非空且未超保护阈值时节拍直接跳过，防废帧饥饿。
+    live_backdrop_in_flight_since: Option<Instant>,
+    /// 上一次可见面板矩形遮挡检测结果（与失败计数协同决定 `TIMER_WALLPAPER_POLL` 是否让路）。
+    live_backdrop_last_occluded: bool,
+    /// 连续实时直采失败次数；归零表示刚启动或最近成功，非零时由 `TIMER_WALLPAPER_POLL` 接管取色。
+    live_backdrop_consecutive_failures: u32,
     /// 上次成功执行 `BackdropSceneChanged` 重抓的时刻，用于 1000ms 冷却保护。
     last_scene_refresh_at: Option<Instant>,
     /// 已武装「首次进入节能模式」轻 Toast，待面板下次展开时弹一次。

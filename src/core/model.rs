@@ -275,6 +275,9 @@ pub enum AppEvent {
         bgra: Vec<u8>,
         thumb_64x36: Option<Vec<u8>>,
     },
+    LiveBackdropFinished {
+        request_id: u64,
+    },
     SnapshotReady {
         generation: u64,
         snapshot: LauncherSnapshot,

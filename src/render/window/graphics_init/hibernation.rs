@@ -150,6 +150,7 @@ impl WindowHost {
     pub(in crate::render::window) fn teardown_graphics_pipeline(&mut self, reason: &str) {
         self.cancel_gpu_hibernate_timer();
         self.pending_recovery_backdrop_refresh = false;
+        crate::platform::wallpaper::release_live_strip_cache();
         let bitmaps = &mut self.bitmaps;
         let had_any = clear_pipeline_slots(
             PipelineSlots {

@@ -378,6 +378,11 @@ fn page2_and_page3_controls_mutate_draft_or_emit_host_effects() {
         SettingsHitId::AmbientClockFormat(AmbientClockFormat::H12),
     ));
     let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::LiveBackdrop(
+        Some(LiveBackdropIntervalPreset::Ultra),
+    )));
+    assert!(session.draft.appearance.live_backdrop_refresh);
+    assert_eq!(session.draft.resolved_live_backdrop_interval_ms(), 200);
+    let _ = session.dispatch(SettingsAction::ClickControl(SettingsHitId::LiveBackdrop(
         Some(LiveBackdropIntervalPreset::Fast),
     )));
     let _ = session.dispatch(SettingsAction::ClickControl(
@@ -2016,4 +2021,40 @@ fn page3_music_toggles_render_disable_cascade_preview_and_dirty_check() {
     assert!(matches!(cancel_effects.as_slice(), [SettingsEffect::RevertPreview(_), SettingsEffect::CloseWindow]));
     assert!(config_eq(&session.baseline, &session.draft));
     assert!(session.draft.music.enabled && session.draft.music.spectrum_enabled);
+}
+
+#[test]
+fn page3_live_backdrop_five_segments_fit_narrow_640_without_overlap() {
+    let mut cfg = sample_config();
+    cfg.appearance.live_backdrop_refresh = true;
+    cfg.appearance.live_backdrop_interval_ms = 200;
+    let session = SettingsSession::new(cfg, sample_external());
+    for lang in [UiLang::ZhCn, UiLang::EnUs] {
+        let t = settings_texts(lang);
+        let frame = build_layout(640.0, 520.0, SettingsPage::AppearanceBackup, 0.0, &session, lang);
+        let runtime = frame
+            .sections
+            .iter()
+            .find(|s| s.title == t.p3_sec_runtime)
+            .expect("runtime section");
+        let live_row = runtime
+            .rows
+            .iter()
+            .find(|r| r.label == t.p3_live_title)
+            .expect("live backdrop row");
+        let SettingsControlKind::SegmentedChoice { options, selected_index } = &live_row.kind else {
+            panic!("expected SegmentedChoice for live backdrop row");
+        };
+        assert_eq!(options.len(), 5);
+        assert_eq!(*selected_index, Some(4));
+        let expected_labels = [t.p3_live_off, t.p3_live_eco, t.p3_live_standard, t.p3_live_fast, t.p3_live_ultra];
+        for (opt, lbl) in options.iter().zip(expected_labels) {
+            assert_eq!(opt.label, lbl);
+            assert!(opt.rect.w >= 46.0, "option {lbl:?} too narrow: {}", opt.rect.w);
+            assert!(opt.rect.x >= runtime.card_rect.x && opt.rect.x + opt.rect.w <= runtime.card_rect.x + runtime.card_rect.w);
+        }
+        for pair in options.windows(2) {
+            assert!(rect_intersect(pair[0].rect, pair[1].rect).is_none());
+        }
+    }
 }

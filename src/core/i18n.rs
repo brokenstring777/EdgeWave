@@ -110,6 +110,7 @@ define_ui_texts! {
     tray_live_mode_submenu: ("动态壁纸玻璃刷新", "Live Wallpaper Blur"),
     tray_live_mode_off: ("关闭（省电 · 默认）", "Off (Power Saver · Default)"),
     tray_live_interval_fast: ("流畅 (0.5秒)", "Smooth (0.5 s)"),
+    tray_live_interval_ultra: ("极速 (0.2秒)", "Ultra (0.2 s)"),
     tray_live_interval_standard: ("标准 (0.85秒)", "Standard (0.85 s)"),
     tray_live_interval_eco: ("省电 (1.5秒)", "Power Saver (1.5 s)"),
     tray_change_hotkey: ("更换快捷键...", "Change Shortcut..."),

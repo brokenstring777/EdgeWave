@@ -199,6 +199,9 @@ impl WindowHost {
                         thumb_64x36,
                     );
                 }
+                AppEvent::LiveBackdropFinished { request_id } => {
+                    self.on_live_backdrop_finished(request_id);
+                }
                 AppEvent::PowerStatusChanged(snap) => {
                     self.apply_power_snapshot(snap);
                 }

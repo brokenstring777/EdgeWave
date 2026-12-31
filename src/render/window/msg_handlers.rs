@@ -187,6 +187,7 @@ pub(super) unsafe extern "system" fn wnd_proc(
                     let _ = KillTimer(hwnd, TIMER_LIVE_BACKDROP);
                     host.live_backdrop_interval_ms = None;
                 }
+                crate::platform::wallpaper::release_live_strip_cache();
                 if let Some(scrim) = &mut host.scrim {
                     scrim.hide();
                 }

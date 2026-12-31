@@ -36,9 +36,11 @@ impl WindowHost {
                 sort_by: FolderSort::Modified,
             });
             // 新建成功后直接进入该分组的快速勾选模式（保留交互焦点与 IME）。
+            let prev_width = self.app.desired_panel_width_dip();
             self.app.enter_group_picker(new_id, group_name);
             self.enter_interactive_focus();
             self.sync_panel_geometry(false, None);
+            self.maybe_refresh_backdrop_on_panel_expand(prev_width);
             self.dirty = false;
             self.render();
             self.request_frame();
@@ -65,9 +67,11 @@ impl WindowHost {
             "进入虚拟应用分组快速勾选模式 (id={}): {}",
             spec.id, spec.name
         ));
+        let prev_width = self.app.desired_panel_width_dip();
         self.app.enter_group_picker(spec.id, spec.name);
         self.enter_interactive_focus();
         self.sync_panel_geometry(false, None);
+        self.maybe_refresh_backdrop_on_panel_expand(prev_width);
         self.dirty = false;
         self.render();
         self.request_frame();

@@ -119,6 +119,13 @@ fn map_command_covers_submenus_and_hidden_bounds() {
         )))
     );
     assert_eq!(
+        map_command(CMD_LIVE_INT_ULTRA, 0, 0, 0),
+        Some(TrayAction::SetLiveBackdropMode(Some(
+            LiveBackdropIntervalPreset::Ultra
+        )))
+    );
+    assert_eq!(tray_cmd_id(CMD_LIVE_INT_ULTRA), 1078);
+    assert_eq!(
         map_command(CMD_LIVE_INT_STANDARD, 0, 0, 0),
         Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Standard
@@ -328,6 +335,7 @@ fn english_tray_top_level_and_submenus_are_compact_and_cjk_clean() {
         t.tray_live_mode_submenu,
         t.tray_live_mode_off,
         t.tray_live_interval_fast,
+        t.tray_live_interval_ultra,
         t.tray_live_interval_standard,
         t.tray_live_interval_eco,
         t.tray_side_left,
@@ -504,6 +512,7 @@ fn map_command_covers_open_settings_without_id_overlap() {
     let mut ids = vec![
         CMD_BACKUP_CHECK_PATHS,
         CMD_OPEN_SETTINGS,
+        CMD_LIVE_INT_ULTRA,
         CMD_AUTOSTART,
         CMD_EXIT,
         CMD_UNHIDE_BASE,
@@ -512,7 +521,7 @@ fn map_command_covers_open_settings_without_id_overlap() {
     ];
     ids.sort_unstable();
     ids.dedup();
-    assert_eq!(ids.len(), 7, "open settings command id must stay unique");
+    assert_eq!(ids.len(), 8, "open settings command id must stay unique");
     let zh = texts(UiLang::ZhCn).tray_settings;
     let en = texts(UiLang::EnUs).tray_settings;
     assert_eq!(zh, "设置...");

@@ -318,6 +318,9 @@ impl WindowHost {
         if !self.app.is_visible() || self.app.effective_wallpaper_poll_ms().is_none() {
             return;
         }
+        if self.should_yield_wallpaper_poll_to_live() {
+            return;
+        }
         let active_key = self.active_monitor_key();
         if let (Some(live_ms), Some(&ts)) = (
             self.live_backdrop_interval_ms,

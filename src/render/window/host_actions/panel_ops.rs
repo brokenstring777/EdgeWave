@@ -131,11 +131,13 @@ impl WindowHost {
 
     pub(in crate::render::window) fn open_folder_popover(&mut self, folder_id: &str) {
         self.cancel_folder_hover_timer();
+        let prev_width = self.app.desired_panel_width_dip();
         if let Some(task) = self.app.open_folder(folder_id) {
             self.worker.send(task);
         }
         self.release_interactive_focus_if_idle();
         self.sync_panel_geometry(false, None);
+        self.maybe_refresh_backdrop_on_panel_expand(prev_width);
         self.dirty = true;
         self.request_frame();
     }

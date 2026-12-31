@@ -3,7 +3,7 @@ use super::schema::CustomAppConfig;
 use std::path::Path;
 
 pub const DEFAULT_LIVE_BACKDROP_INTERVAL_MS: u64 = 850;
-pub const MIN_LIVE_BACKDROP_INTERVAL_MS: u64 = 250;
+pub const MIN_LIVE_BACKDROP_INTERVAL_MS: u64 = 150;
 pub const MAX_LIVE_BACKDROP_INTERVAL_MS: u64 = 5000;
 
 mod appearance_ops;

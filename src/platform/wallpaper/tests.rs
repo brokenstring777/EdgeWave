@@ -378,3 +378,29 @@ fn strip_mapping_rejects_zero_width_or_height_after_budget_scaling() {
     )
     .is_none());
 }
+
+#[test]
+fn live_strip_cache_rebuild_and_hwnd_rect_guards() {
+    use super::live_strip::{
+        is_valid_cached_hwnd_rect, release_live_strip_cache, should_rebuild_full_buffer,
+        should_rebuild_out_buffer, LIVE_STRIP_IDLE_TIMEOUT,
+    };
+    assert_eq!(LIVE_STRIP_IDLE_TIMEOUT, Duration::from_secs(5));
+    assert!(is_valid_cached_hwnd_rect((0, 0, 2560, 1600)));
+    assert!(is_valid_cached_hwnd_rect((0, 0, 200, 200)));
+    assert!(!is_valid_cached_hwnd_rect((0, 0, 199, 1600)));
+    assert!(!is_valid_cached_hwnd_rect((0, 0, 2560, 199)));
+    assert!(!is_valid_cached_hwnd_rect((100, 100, 100, 100)));
+
+    assert!(should_rebuild_full_buffer(None, (2560, 1600)));
+    assert!(!should_rebuild_full_buffer(Some((2560, 1600)), (2560, 1600)));
+    assert!(should_rebuild_full_buffer(Some((2560, 1600)), (1920, 1080)));
+
+    assert!(should_rebuild_out_buffer(None, (1240, 1600)));
+    assert!(!should_rebuild_out_buffer(Some((1240, 1600)), (1240, 1600)));
+    assert!(should_rebuild_out_buffer(Some((1240, 1600)), (930, 1080)));
+
+    // 冷态未启动抓帧线程时显式释放必须幂等安全且零副作用
+    release_live_strip_cache();
+    release_live_strip_cache();
+}

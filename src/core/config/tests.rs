@@ -720,12 +720,49 @@ fn live_backdrop_interval_defaults_clamps_and_roundtrips() {
         cfg.resolved_live_backdrop_interval_ms(),
         super::ops::MIN_LIVE_BACKDROP_INTERVAL_MS
     );
+    assert_eq!(super::ops::MIN_LIVE_BACKDROP_INTERVAL_MS, 150);
+    cfg.appearance.live_backdrop_interval_ms = 150;
+    assert_eq!(cfg.resolved_live_backdrop_interval_ms(), 150);
+    assert_eq!(cfg.live_backdrop_interval_preset(), None);
     cfg.appearance.live_backdrop_interval_ms = 99999;
     assert_eq!(
         cfg.resolved_live_backdrop_interval_ms(),
         super::ops::MAX_LIVE_BACKDROP_INTERVAL_MS
     );
 
+    assert!(cfg.set_live_backdrop_mode(Some(LiveBackdropIntervalPreset::Ultra)));
+    assert!(cfg.appearance.live_backdrop_refresh);
+    assert_eq!(cfg.resolved_live_backdrop_interval_ms(), 200);
+    assert_eq!(
+        cfg.live_backdrop_interval_preset(),
+        Some(LiveBackdropIntervalPreset::Ultra)
+    );
+    assert_eq!(
+        crate::core::power_mode::effective_live_backdrop_interval_ms(
+            true,
+            cfg.resolved_live_backdrop_interval_ms(),
+            crate::core::power_mode::RuntimePowerTier::BatteryEco,
+        ),
+        Some(1500)
+    );
+    assert_eq!(
+        crate::core::power_mode::effective_live_backdrop_interval_ms(
+            true,
+            cfg.resolved_live_backdrop_interval_ms(),
+            crate::core::power_mode::RuntimePowerTier::EnergySaver,
+        ),
+        None
+    );
+    let ser_ultra = toml::to_string_pretty(&cfg).expect("序列化成功");
+    let reparsed_ultra: AppConfig = toml::from_str(&ser_ultra).expect("反序列化成功");
+    assert!(reparsed_ultra.appearance.live_backdrop_refresh);
+    assert_eq!(reparsed_ultra.resolved_live_backdrop_interval_ms(), 200);
+    assert_eq!(
+        reparsed_ultra.live_backdrop_interval_preset(),
+        Some(LiveBackdropIntervalPreset::Ultra)
+    );
+
+    assert!(cfg.set_live_backdrop_mode(None));
     cfg.set_live_backdrop_interval_ms(LiveBackdropIntervalPreset::Eco.interval_ms());
     assert!(!cfg.appearance.live_backdrop_refresh);
     assert_eq!(

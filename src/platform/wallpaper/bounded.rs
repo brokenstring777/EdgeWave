@@ -16,7 +16,7 @@ pub(super) enum BoundedOutcome<T> {
     Busy,
 }
 
-struct InFlightResetGuard(Arc<AtomicBool>);
+pub(super) struct InFlightResetGuard(pub(super) Arc<AtomicBool>);
 
 impl Drop for InFlightResetGuard {
     fn drop(&mut self) {

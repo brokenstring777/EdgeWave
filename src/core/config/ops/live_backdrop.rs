@@ -6,6 +6,7 @@ use super::{
 /// 动态壁纸实时跟随节拍预设（仅在显式开启 `live_backdrop_refresh` 且非 `minimal` 档位下生效）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveBackdropIntervalPreset {
+    Ultra,
     Fast,
     Standard,
     Eco,
@@ -14,6 +15,7 @@ pub enum LiveBackdropIntervalPreset {
 impl LiveBackdropIntervalPreset {
     pub fn from_ms(ms: u64) -> Option<Self> {
         match ms {
+            200 => Some(Self::Ultra),
             500 => Some(Self::Fast),
             850 => Some(Self::Standard),
             1500 => Some(Self::Eco),
@@ -23,6 +25,7 @@ impl LiveBackdropIntervalPreset {
 
     pub fn interval_ms(self) -> u64 {
         match self {
+            Self::Ultra => 200,
             Self::Fast => 500,
             Self::Standard => DEFAULT_LIVE_BACKDROP_INTERVAL_MS,
             Self::Eco => 1500,

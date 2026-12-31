@@ -65,6 +65,7 @@ pub(in crate::core::settings_ui) fn build_page_appearance(
             LiveBackdropIntervalPreset::Eco => 1,
             LiveBackdropIntervalPreset::Standard => 2,
             LiveBackdropIntervalPreset::Fast => 3,
+            LiveBackdropIntervalPreset::Ultra => 4,
         })
     };
     let live_note = (ap.live_backdrop_refresh && live_idx.is_none())
@@ -90,7 +91,7 @@ pub(in crate::core::settings_ui) fn build_page_appearance(
         .finish(cy);
 
     let s3 = SectionBuilder::new(t.p3_sec_runtime, x, w, *cy)
-        .segmented(t.p3_live_title, Some(t.p3_live_desc), live_note, &[(SettingsHitId::LiveBackdrop(None), t.p3_live_off), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Eco)), t.p3_live_eco), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Standard)), t.p3_live_standard), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Fast)), t.p3_live_fast)], live_idx)
+        .segmented(t.p3_live_title, Some(t.p3_live_desc), live_note, &[(SettingsHitId::LiveBackdrop(None), t.p3_live_off), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Eco)), t.p3_live_eco), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Standard)), t.p3_live_standard), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Fast)), t.p3_live_fast), (SettingsHitId::LiveBackdrop(Some(LiveBackdropIntervalPreset::Ultra)), t.p3_live_ultra)], live_idx)
         .toggle(t.p3_power_title, t.p3_power_desc, None, false, SettingsHitId::AutoPowerSaverToggle, ap.auto_power_saver)
         .toggle(t.p3_autostart_title, t.p3_autostart_desc, None, false, SettingsHitId::AutostartToggle, s.external.autostart_enabled)
         .segmented(t.p3_lang_title, Some(t.p3_lang_desc), None, &[(SettingsHitId::Language(LanguagePref::Auto), t.p3_lang_auto), (SettingsHitId::Language(LanguagePref::ZhCn), t.p3_lang_zh), (SettingsHitId::Language(LanguagePref::EnUs), t.p3_lang_en)], Some(lang_idx))

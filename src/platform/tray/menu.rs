@@ -318,6 +318,7 @@ unsafe fn populate_appearance_submenu(sub: HMENU, state: &TrayMenuState<'_>) {
         append_check(child, CMD_LIVE_INT_ECO, t.tray_live_interval_eco, live_on && live_preset == Some(LiveBackdropIntervalPreset::Eco));
         append_check(child, CMD_LIVE_INT_STANDARD, t.tray_live_interval_standard, live_on && live_preset == Some(LiveBackdropIntervalPreset::Standard));
         append_check(child, CMD_LIVE_INT_FAST, t.tray_live_interval_fast, live_on && live_preset == Some(LiveBackdropIntervalPreset::Fast));
+        append_check(child, CMD_LIVE_INT_ULTRA, t.tray_live_interval_ultra, live_on && live_preset == Some(LiveBackdropIntervalPreset::Ultra));
     });
 }
 

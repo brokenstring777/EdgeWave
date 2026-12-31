@@ -212,6 +212,7 @@ define_settings_texts! {
     p3_live_eco: ("1.5s", "1.5s"),
     p3_live_standard: ("0.85s", "0.85s"),
     p3_live_fast: ("0.5s", "0.5s"),
+    p3_live_ultra: ("0.2s", "0.2s"),
 
     p3_power_title: ("电池与节能自动省电", "Auto Power Saver"),
     p3_power_desc: ("电池放慢刷新、节能临时切极简，绝不改写保存配置", "Throttle on battery and soften in saver without mutating config"),

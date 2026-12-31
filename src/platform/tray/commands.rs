@@ -51,6 +51,7 @@ pub(super) const CMD_SENS_GUARDED: usize = 1058;
 pub(super) const CMD_BLACKLIST_TOGGLE_FG: usize = 1059;
 pub(super) const CMD_BLACKLIST_CLEAR: usize = 1060;
 pub(super) const CMD_LIVE_INT_FAST: usize = 1061;
+pub(super) const CMD_LIVE_INT_ULTRA: usize = 1078;
 pub(super) const CMD_LIVE_INT_STANDARD: usize = 1062;
 pub(super) const CMD_LIVE_INT_ECO: usize = 1063;
 pub(super) const CMD_TOGGLE_RAIL_BUBBLE: usize = 1064;
@@ -116,6 +117,9 @@ pub(super) fn map_command(
         CMD_LIVE_OFF => Some(TrayAction::SetLiveBackdropMode(None)),
         CMD_LIVE_INT_FAST => Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Fast,
+        ))),
+        CMD_LIVE_INT_ULTRA => Some(TrayAction::SetLiveBackdropMode(Some(
+            LiveBackdropIntervalPreset::Ultra,
         ))),
         CMD_LIVE_INT_STANDARD => Some(TrayAction::SetLiveBackdropMode(Some(
             LiveBackdropIntervalPreset::Standard,

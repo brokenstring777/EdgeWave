@@ -130,7 +130,7 @@ impl WindowHost {
         if let Some(scrim) = &mut self.scrim { scrim.hide(); }
         self.prepare_transition_from_ambient();
         if monitor_changed {
-            self.live_backdrop_req_id = self.live_backdrop_req_id.wrapping_add(1);
+            self.invalidate_live_backdrop_requests();
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();
             }
@@ -160,11 +160,12 @@ impl WindowHost {
         }
         self.sync_panel_geometry(true, Some(wait_for_entry));
         self.sync_scrim_overlay();
-        if self.effective_is_dynamic() {
+        self.update_live_backdrop_timer();
+        let live_dispatched = self.live_backdrop_interval_ms.is_some() && self.on_live_backdrop_tick();
+        if !live_dispatched && self.effective_is_dynamic() {
             self.request_wallpaper_sample();
         }
         self.update_wallpaper_poll_timer();
-        self.update_live_backdrop_timer();
         let energy_toast = self.pending_energy_saver_toast;
         self.flush_pending_energy_saver_toast();
         if !energy_toast { self.flush_pending_workspace_toast(); }
@@ -254,7 +255,7 @@ impl WindowHost {
         if let Some(scrim) = &mut self.scrim { scrim.hide(); }
         self.prepare_transition_from_ambient();
         if monitor_changed {
-            self.live_backdrop_req_id = self.live_backdrop_req_id.wrapping_add(1);
+            self.invalidate_live_backdrop_requests();
             if let Some(glass) = &mut self.glass {
                 glass.clear_backdrop();
             }
@@ -294,11 +295,12 @@ impl WindowHost {
         self.sync_panel_geometry(true, Some(true));
         self.sync_ime_anchor();
         self.sync_scrim_overlay();
-        if self.effective_is_dynamic() {
+        self.update_live_backdrop_timer();
+        let live_dispatched = self.live_backdrop_interval_ms.is_some() && self.on_live_backdrop_tick();
+        if !live_dispatched && self.effective_is_dynamic() {
             self.request_wallpaper_sample();
         }
         self.update_wallpaper_poll_timer();
-        self.update_live_backdrop_timer();
         let energy_toast = self.pending_energy_saver_toast;
         self.flush_pending_energy_saver_toast();
         if !energy_toast { self.flush_pending_workspace_toast(); }
@@ -405,6 +407,7 @@ impl WindowHost {
         self.watcher.set_panel_pinned(false);
         self.update_wallpaper_poll_timer();
         self.update_live_backdrop_timer();
+        crate::platform::wallpaper::release_live_strip_cache();
         if let Some(scrim) = &mut self.scrim {
             scrim.hide_and_release();
         }

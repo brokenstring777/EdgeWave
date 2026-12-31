@@ -429,13 +429,20 @@ impl StaWorker {
                         dpi_round, anchor_right, want_thumb,
                     } => {
                         if worker_sync.is_shutting_down() { break; }
-                        let Some((bgra, thumb_64x36)) = wallpaper::capture_dynamic_backdrop_strip(
+                        match wallpaper::capture_dynamic_backdrop_strip(
                             strip_x, strip_y, strip_w_px, strip_h_px, want_thumb, &worker_sync.shutdown,
-                        ) else { continue; };
-                        let _ = event_tx.send(AppEvent::LiveBackdropReady {
-                            request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
-                            dpi_round, anchor_right, bgra, thumb_64x36,
-                        });
+                        ) {
+                            Some((bgra, thumb_64x36)) => {
+                                let _ = event_tx.send(AppEvent::LiveBackdropReady {
+                                    request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
+                                    dpi_round, anchor_right, bgra, thumb_64x36,
+                                });
+                            }
+                            None if !worker_sync.is_shutting_down() => {
+                                let _ = event_tx.send(AppEvent::LiveBackdropFinished { request_id });
+                            }
+                            None => break,
+                        }
                         wake_ui(hwnd_raw, wake_msg);
                     }
                     WorkerTask::Shutdown => break,

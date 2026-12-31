@@ -1,12 +1,8 @@
 use super::scrim_layer::ScrimOverlay;
-use super::{
-    WindowHost, TIMER_LIVE_BACKDROP, TIMER_WALLPAPER_BACKDROP, WALLPAPER_CHANGE_DEBOUNCE_MS,
-};
+use super::{WindowHost, TIMER_WALLPAPER_BACKDROP, WALLPAPER_CHANGE_DEBOUNCE_MS};
 use crate::core::logger;
-use crate::core::model::{MonitorKey, WorkerTask};
-use crate::platform::fullscreen;
-use std::time::Instant;
 use crate::render::glass_renderer::QyinGlassRenderer;
+use std::time::Instant;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -54,11 +50,11 @@ impl Drop for ExcludeCaptureGuard {
 }
 
 mod decision;
+mod live;
 
 use self::decision::{
-    decide_hidden_capture, decide_live_backdrop_tick, decide_visible_refresh,
-    should_refresh_backdrop_scene, HiddenCaptureAction, LiveBackdropTickAction,
-    RefreshBackdropAction,
+    decide_hidden_capture, decide_visible_refresh, should_refresh_backdrop_scene,
+    HiddenCaptureAction, RefreshBackdropAction,
 };
 
 impl WindowHost {
@@ -89,70 +85,6 @@ impl WindowHost {
         }
     }
 
-    pub(super) fn update_live_backdrop_timer(&mut self) {
-        // 运行态有效节拍：省电档位可能抬到 1500ms 或直接暂停（None）。
-        let desired_ms = self.app.effective_live_backdrop_interval_ms();
-        let should_run =
-            desired_ms.is_some() && self.app.is_visible() && self.ensure_glass_ready();
-        let target = if should_run { desired_ms } else { None };
-        if target.is_none() && (self.live_backdrop_interval_ms.is_some() || !self.app.is_visible()) {
-            self.live_backdrop_req_id = self.live_backdrop_req_id.wrapping_add(1);
-        }
-        match (target, self.live_backdrop_interval_ms) {
-            (Some(ms), Some(current)) if ms == current => {}
-            (Some(ms), _) => {
-                // SAFETY: 仅在展开或壁纸欣赏态且用户显式开启动态壁纸实时跟随时按运行态节拍刷新。
-                unsafe {
-                    let _ = SetTimer(self.hwnd, TIMER_LIVE_BACKDROP, ms as u32, None);
-                }
-                self.live_backdrop_interval_ms = Some(ms);
-            }
-            (None, Some(_)) => {
-                // SAFETY: 停止动态壁纸实时跟随定时器。
-                unsafe {
-                    let _ = KillTimer(self.hwnd, TIMER_LIVE_BACKDROP);
-                }
-                self.live_backdrop_interval_ms = None;
-            }
-            (None, None) => {}
-        }
-    }
-
-    pub(super) fn on_live_backdrop_tick(&mut self) {
-        let ready = !self.anim_running
-            && self.app.context_menu.is_none()
-            && self.app.is_visible()
-            && self.app.effective_live_backdrop_interval_ms().is_some()
-            && self.ensure_glass_ready();
-        let (strip_x, strip_y, strip_w_px, strip_h_px, dpi, anchor_right) =
-            self.backdrop_strip_params();
-        let panel_rect = (
-            strip_x,
-            strip_y,
-            strip_x + strip_w_px as i32,
-            strip_y + strip_h_px as i32,
-        );
-        let occluded = ready && fullscreen::has_external_window_intersecting(panel_rect);
-        if decide_live_backdrop_tick(ready, occluded) != LiveBackdropTickAction::Dispatch {
-            return;
-        }
-        let want_thumb = self.app.config.appearance.theme.eq_ignore_ascii_case("auto")
-            || self.app.config.appearance.follow_wallpaper_accent;
-        self.live_backdrop_req_id = self.live_backdrop_req_id.wrapping_add(1);
-        let request_id = self.live_backdrop_req_id;
-        self.worker.send(WorkerTask::CaptureLiveBackdrop {
-            request_id,
-            monitor_key: self.active_monitor_key(),
-            strip_x,
-            strip_y,
-            strip_w_px,
-            strip_h_px,
-            dpi_round: dpi.max(96.0).round() as u32,
-            anchor_right,
-            want_thumb,
-        });
-    }
-
     /// `BackdropSceneChanged`：带 1000ms 冷却保护的可见重抓，隐藏/菜单/无玻璃一律跳过。
     pub(super) fn on_backdrop_scene_changed(&mut self) {
         let expanded = self.app.is_expanded;
@@ -171,60 +103,6 @@ impl WindowHost {
         let _ = self.refresh_backdrop_if_visible_ex(true, true, false);
         if self.backdrop_matches_current_signature() {
             self.last_scene_refresh_at = Some(Instant::now());
-        }
-    }
-
-    /// 消费后台 WorkerW 直采结果：请求代数、面板可见/签名/无遮挡三重校验全部通过才原地更新底图。
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn on_live_backdrop_ready(
-        &mut self,
-        request_id: u64,
-        monitor_key: MonitorKey,
-        strip_x: i32,
-        strip_y: i32,
-        strip_w_px: u32,
-        strip_h_px: u32,
-        dpi_round: u32,
-        anchor_right: bool,
-        bgra: Vec<u8>,
-        thumb_64x36: Option<Vec<u8>>,
-    ) {
-        if request_id != self.live_backdrop_req_id
-            || !self.app.is_visible()
-            || !self.app.effective_glass_density().allows_backdrop_capture()
-            || monitor_key != self.active_monitor_key()
-        {
-            return;
-        }
-        let (sx, sy, sw, sh, dpi, anchor) = self.backdrop_strip_params();
-        let (cw, ch) = crate::render::glass_renderer::clamp_capture_size_px(sw, sh);
-        let (ew, eh) = crate::render::glass_renderer::clamp_capture_size_px(strip_w_px, strip_h_px);
-        let current_sig = (sx, sy, cw, ch, dpi.max(96.0).round() as u32, anchor);
-        if current_sig != (strip_x, strip_y, ew, eh, dpi_round, anchor_right) {
-            return;
-        }
-        let panel_rect = (sx, sy, sx + sw as i32, sy + sh as i32);
-        if fullscreen::has_external_window_intersecting(panel_rect) {
-            return;
-        }
-        let Some(dev) = self.device.as_ref() else {
-            return;
-        };
-        let Some(glass) = self.glass.as_mut() else {
-            return;
-        };
-        if let Err(err) = glass.upload_backdrop_bgra(dev, sx, sy, sw, sh, dpi, anchor, &bgra) {
-            logger::warn(&format!("上传动态壁纸实时折射底图失败: {err}"));
-            return;
-        }
-        self.dirty = true;
-        self.request_frame();
-        if self.app.config.appearance.theme.eq_ignore_ascii_case("auto")
-            || self.app.config.appearance.follow_wallpaper_accent
-        {
-            if let Some(thumb) = thumb_64x36.as_deref() {
-                self.apply_live_backdrop_thumb(monitor_key, thumb);
-            }
         }
     }
 
@@ -249,7 +127,7 @@ impl WindowHost {
         }
     }
 
-    fn backdrop_strip_params(&self) -> (i32, i32, u32, u32, f32, bool) {
+    pub(in crate::render::window) fn backdrop_strip_params(&self) -> (i32, i32, u32, u32, f32, bool) {
         super::resolve_backdrop_strip_params(
             self.current_monitor(),
             self.app.side,
