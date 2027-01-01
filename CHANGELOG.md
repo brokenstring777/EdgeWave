@@ -4,6 +4,21 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.8.2] - 2027-01-01
+
+### 修复 Fixed
+
+- **统一隐藏可启动项展示名末尾的 `.exe` / `.lnk` / `.url` 扩展名（d788d11）**：
+  - 修复 Windows 资源管理器开启「显示文件扩展名」时，`IShellItem::GetDisplayName(SIGDN_NORMALDISPLAY)` 直接返回带 `.exe` 后缀的展示名而绕过原去后缀回退的问题；
+  - 在 `src/platform/app_scanner/desktop.rs` 新增 `clean_launch_display_name`（含单元测试），统一接入桌面扫描、开始菜单扫描、自定义项缺省命名及原生文件选择器（`app_scanner/{desktop,scan,sources}.rs`、`shell_menu.rs`）：对非目录的 `.exe` / `.lnk` / `.url` 自动剥离末尾对应扩展名（含 `.exe.lnk` 快捷方式残留的 `.exe`），同时完整保留中文本地化名称、普通文档扩展名（如 `.txt` / `.pdf`）与目录名称。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.8.1` 升至 `1.8.2`；直接依赖严格维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动，`Cargo.lock` 仅 `edgewave` 自身版本号变化，第三方传递依赖零变化。
+- **权威 CI MSVC 校验和与 R3 实测数据待 R4 回填**：本阶段锁版文档不包含本机 GNU 构建体积或哈希；待 `v1.8.2` Release Build CI（MSVC）产物与 R3 隔离实测完成后统一回填。
+
+**English summary**: v1.8.2 (d788d11) fixes launch display names showing trailing `.exe` extensions when Windows Explorer's "Show file extensions" setting is enabled, where `IShellItem::GetDisplayName(SIGDN_NORMALDISPLAY)` previously bypassed the extension-stripping fallback. It introduces `clean_launch_display_name` with unit tests in `src/platform/app_scanner/desktop.rs` and wires it across desktop scanning, Start Menu scanning, default custom-item naming, and the native shortcut picker (`app_scanner/{desktop,scan,sources}.rs`, `shell_menu.rs`), stripping trailing `.exe` / `.lnk` / `.url` (including residual `.exe` on `.exe.lnk` shortcuts) while preserving localized names, ordinary document extensions, and folder names. Direct dependencies and features are unchanged; authoritative CI MSVC checksums and R3 verification numbers are pending R4 backfill.
+
 ## [v1.8.1] - 2027-01-01
 
 ### 优化与修复 Changed / Fixed
