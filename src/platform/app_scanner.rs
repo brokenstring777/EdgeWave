@@ -3,8 +3,8 @@ mod scan;
 mod sources;
 
 pub use desktop::{
-    collect_desktop_dirs, localized_display_name, resolve_known_folder_placeholder,
-    user_desktop_dir,
+    clean_launch_display_name, collect_desktop_dirs, localized_display_name,
+    resolve_known_folder_placeholder, user_desktop_dir,
 };
 pub(in crate::platform::app_scanner) use desktop::classify_path;
 pub use scan::scan_apps_in_current_sta_cancellable;

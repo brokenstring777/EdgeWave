@@ -1,6 +1,6 @@
 use crate::core::i18n::{self, UiLang};
 use crate::core::logger;
-use crate::platform::app_scanner::localized_display_name;
+use crate::platform::app_scanner::{clean_launch_display_name, localized_display_name};
 use std::cell::RefCell;
 use std::mem::size_of;
 use std::path::Path;
@@ -272,13 +272,14 @@ pub fn pick_shortcut_file(owner: HWND, lang: UiLang) -> Option<(String, String)>
         CoTaskMemFree(Some(pwstr.0.cast()));
         let path = path?;
 
-        let display_name = localized_display_name(&path).unwrap_or_else(|| {
-            Path::new(&path)
-                .file_stem()
-                .or_else(|| Path::new(&path).file_name())
+        let p = Path::new(&path);
+        let raw_display = localized_display_name(&path).unwrap_or_else(|| {
+            p.file_stem()
+                .or_else(|| p.file_name())
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| path.clone())
         });
+        let display_name = clean_launch_display_name(p, p.is_dir(), &raw_display);
         Some((display_name, path))
     }
 }

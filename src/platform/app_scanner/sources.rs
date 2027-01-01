@@ -192,12 +192,13 @@ pub(super) fn collect_custom_items(config: &AppConfig, out: &mut Vec<RawItem>) {
             continue;
         }
         let name = if custom.name.trim().is_empty() {
-            super::localized_display_name(&expanded).unwrap_or_else(|| {
+            let raw_display = super::localized_display_name(&expanded).unwrap_or_else(|| {
                 p.file_stem()
                     .or_else(|| p.file_name())
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default()
-            })
+            });
+            super::clean_launch_display_name(p, !is_shell_uri && p.is_dir(), &raw_display)
         } else {
             custom.name.trim().to_string()
         };

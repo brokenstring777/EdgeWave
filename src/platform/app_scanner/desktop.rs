@@ -107,9 +107,9 @@ pub(super) fn collect_desktop_items(dir: &Path, out: &mut Vec<RawItem>, shutdown
         }
         let path = entry.path();
         let target = path.to_string_lossy().into_owned();
-        let display_name =
-            localized_display_name(&target).unwrap_or_else(|| strip_launch_ext(&path, &file_name));
-        if display_name.trim().is_empty() {
+        let raw_display = localized_display_name(&target).unwrap_or(file_name);
+        let display_name = clean_launch_display_name(&path, meta.is_dir(), &raw_display);
+        if display_name.is_empty() {
             continue;
         }
         out.push(RawItem {
@@ -136,18 +136,43 @@ pub(in crate::platform::app_scanner) fn classify_path(path: &Path) -> AppKind {
     }
 }
 
-fn strip_launch_ext(path: &Path, fallback_name: &str) -> String {
+/// 清理可启动项展示名末尾的 `.exe` / `.lnk` / `.url` 扩展名（含 `.exe.lnk` 快捷方式残留的 `.exe`）。
+///
+/// Windows 资源管理器开启「显示文件扩展名」时，`SIGDN_NORMALDISPLAY` 会返回带 `.exe` 后缀的展示名；
+/// 此函数在保留中文本地化名称及普通文档后缀的前提下，统一剥离可启动项的冗余扩展名。
+pub fn clean_launch_display_name(path: &Path, is_dir: bool, raw_display: &str) -> String {
+    let trimmed = raw_display.trim();
+    if trimmed.is_empty() || is_dir {
+        return trimmed.to_string();
+    }
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase());
-    if matches!(ext.as_deref(), Some("lnk" | "url" | "exe")) {
-        path.file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| fallback_name.to_string())
-    } else {
-        fallback_name.to_string()
+    let mut name = trimmed;
+    if let Some(ext_str) = ext.as_deref() {
+        if matches!(ext_str, "lnk" | "url" | "exe") {
+            name = strip_suffix_ci_nonempty(name, &format!(".{ext_str}"));
+            if ext_str == "lnk" {
+                name = strip_suffix_ci_nonempty(name, ".exe");
+            }
+        }
     }
+    name.to_string()
+}
+
+fn strip_suffix_ci_nonempty<'a>(text: &'a str, suffix: &str) -> &'a str {
+    let suffix_len = suffix.len();
+    if text.len() > suffix_len && text.is_char_boundary(text.len() - suffix_len) {
+        let split_at = text.len() - suffix_len;
+        if text[split_at..].eq_ignore_ascii_case(suffix) {
+            let head = text[..split_at].trim_end();
+            if !head.is_empty() {
+                return head;
+            }
+        }
+    }
+    text
 }
 
 fn is_ignored_desktop_name(name: &str) -> bool {
@@ -176,5 +201,51 @@ pub fn localized_display_name(path: &str) -> Option<String> {
     unsafe {
         let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
         shell_item_display_name(&item, SIGDN_NORMALDISPLAY)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_launch_display_name;
+    use std::path::Path;
+
+    #[test]
+    fn clean_launch_display_name_strips_exe_lnk_url_but_preserves_docs_and_dirs() {
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\Tool.exe"), false, "Tool.exe"),
+            "Tool"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\Tool.EXE"), false, "  工具.EXE  "),
+            "工具"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\WeChat.lnk"), false, "微信"),
+            "微信"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\Tool.exe.lnk"), false, "Tool.exe"),
+            "Tool"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\Tool.exe.lnk"), false, "Tool.exe.lnk"),
+            "Tool"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\Site.url"), false, "Site.url"),
+            "Site"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\Notes.txt"), false, "Notes.txt"),
+            "Notes.txt"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\App.exe"), true, "App.exe"),
+            "App.exe"
+        );
+        assert_eq!(
+            clean_launch_display_name(Path::new(r"C:\Demo\.exe"), false, ".exe"),
+            ".exe"
+        );
     }
 }

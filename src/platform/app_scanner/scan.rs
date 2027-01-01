@@ -1,4 +1,7 @@
-use super::{collect_desktop_dirs, localized_display_name, resolve_folders_with_known_paths};
+use super::{
+    clean_launch_display_name, collect_desktop_dirs, localized_display_name,
+    resolve_folders_with_known_paths,
+};
 use super::desktop::collect_desktop_items;
 use super::sources::{collect_custom_items, collect_start_menu_dirs, collect_uwp_items, resolve_shortcut_target, walk_lnk_files};
 use super::RawItem;
@@ -61,9 +64,10 @@ pub fn scan_apps_in_current_sta_cancellable(
                 if config.is_excluded(&raw_stem) {
                     continue;
                 }
-                let display_name =
+                let raw_display =
                     localized_display_name(&target).unwrap_or_else(|| raw_stem.clone());
-                if display_name.trim().is_empty() || config.is_excluded(&display_name) {
+                let display_name = clean_launch_display_name(&lnk, false, &raw_display);
+                if display_name.is_empty() || config.is_excluded(&display_name) {
                     continue;
                 }
                 raw_entries.push(RawItem {
