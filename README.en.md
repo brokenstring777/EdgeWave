@@ -8,7 +8,7 @@
 
 Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.53%20MiB-0F766E?style=flat-square" alt="Size: 3.53 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.2-1E40AF?style=flat-square" alt="Release: v1.8.2" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.53%20MiB-0F766E?style=flat-square" alt="Size: 3.53 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.2-1E40AF?style=flat-square" alt="Release: v1.8.2" /> <img src="https://img.shields.io/badge/WinGet-brokenstring777.EdgeWave-0078D4?style=flat-square" alt="WinGet: brokenstring777.EdgeWave" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,9 +37,21 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 ## Quick Start
 
-**Three steps**: get `EdgeWave-v1.8.2-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
+> **Trust at a glance**　`3.53 MiB` single-file, portable, extract-and-run · Available on WinGet · Local-first by default, zero telemetry (opt-in native update check) · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
 
-> **Trust at a glance**　`3.53 MiB` single-file, portable, extract-and-run · Local-first by default, zero telemetry (opt-in native update check) · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
+### Option 1: Install via WinGet (Recommended)
+
+EdgeWave is officially published in `microsoft/winget-pkgs`. Install with one command:
+
+```powershell
+winget install brokenstring777.EdgeWave
+```
+
+To upgrade later, run `winget upgrade brokenstring777.EdgeWave`. WinGet source indexing may lag briefly right after a new GitHub Release; use Option 2 below if you want the latest Release immediately.
+
+### Option 2: Portable ZIP (Extract & Run)
+
+**Three steps**: get `EdgeWave-v1.8.2-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
 
 1. Download `EdgeWave-v1.8.2-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
 2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.8.2-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
@@ -56,7 +68,7 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
    Launch `D:\Apps\EdgeWave-v1.8.2-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start, the global search shortcut, and automatic update checks are all off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"开机自动启动" (Start with Windows)**.
 
-> **Built-in updater & package-manager manifest templates**: Starting in `v1.8.0`, EdgeWave ships a native WinHTTP update checker with dual SHA-256 verification and atomic in-place replacement (`updates.auto_check` defaults to `false`; read-only HTTPS requests to official GitHub Releases happen only on manual trigger or opt-in 24 h checks). The `packaging/` directory also ships Scoop and WinGet 1.9.0 manifest templates validated by `scripts/validate-manifests.ps1` and bound strictly to Release Build CI (MSVC) `SHA256SUMS.txt`; when installed under Scoop, WinGet, or any read-only folder, the built-in updater automatically falls back to saving and revealing the verified archive without overwriting in place.
+> **Built-in updater & package-manager distribution**: Starting in `v1.8.0`, EdgeWave ships a native WinHTTP update checker with dual SHA-256 verification and atomic in-place replacement (`updates.auto_check` defaults to `false`; read-only HTTPS requests to official GitHub Releases happen only on manual trigger or opt-in 24 h checks). When installed via **WinGet** (`winget install brokenstring777.EdgeWave`), Scoop, or inside any read-only folder, the built-in updater automatically falls back to saving and revealing the verified archive without overwriting in place; the `packaging/` directory also maintains WinGet and Scoop manifest templates validated by `scripts/validate-manifests.ps1`.
 >
 > **First-run notice (unsigned)**: This build is not Authenticode-signed, so Windows SmartScreen may show "Windows protected your PC". After confirming you used the Release link above and verified `SHA256SUMS.txt`, click **More info → Run anyway**. See "Unsigned Binary Notice" for details; for the security architecture and vulnerability reporting, see [SECURITY.md](./SECURITY.md).
 >

@@ -11,8 +11,19 @@ body:
     id: version
     attributes:
       label: EdgeWave 版本 / EdgeWave version
-      description: 例如 `v1.0.1`（见 Release 标签、解压目录名或 exe 文件属性）。
-      placeholder: "v1.0.1"
+      description: 例如 `v1.8.2`（见 Release 标签、设置面板底部版本号或 exe 文件属性）。
+      placeholder: "v1.8.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: 安装方式 / Install method
+      options:
+        - "WinGet (winget install brokenstring777.EdgeWave)"
+        - GitHub Release 绿色压缩包 / Portable ZIP
+        - Scoop / 自行源码构建 / Self-built
+        - 不确定 / Not sure
     validations:
       required: true
   - type: input
@@ -60,7 +71,7 @@ body:
       label: 复现步骤 / Steps to reproduce
       description: 请按顺序写下从启动到问题出现的最小可复现操作。
       placeholder: |
-        1. 启动 EdgeWave v1.0.1 ...
+        1. 启动 EdgeWave v1.8.2 ...
         2. 将鼠标移到屏幕左 / 右边缘 ...
         3. ...
     validations:

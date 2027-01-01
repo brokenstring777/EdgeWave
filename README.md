@@ -8,7 +8,7 @@
 
 把桌面还给壁纸 · Windows 11 原生边缘启动器
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.53%20MiB-0F766E?style=flat-square" alt="Size: 3.53 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.2-1E40AF?style=flat-square" alt="Release: v1.8.2" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.53%20MiB-0F766E?style=flat-square" alt="Size: 3.53 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.2-1E40AF?style=flat-square" alt="Release: v1.8.2" /> <img src="https://img.shields.io/badge/WinGet-brokenstring777.EdgeWave-0078D4?style=flat-square" alt="WinGet: brokenstring777.EdgeWave" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,9 +37,21 @@
 
 ## 快速开始
 
-**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.8.2-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
+> **可信要点**　`3.53 MiB` 单文件绿色解压即用 · 已上架 WinGet · 默认离线零遥测（可选原生检查更新） · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
 
-> **可信要点**　`3.53 MiB` 单文件绿色解压即用 · 默认离线零遥测（可选原生检查更新） · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
+### 方式一：WinGet 安装（推荐）
+
+EdgeWave 已正式收录至官方 `microsoft/winget-pkgs` 仓库，打开终端一行安装：
+
+```powershell
+winget install brokenstring777.EdgeWave
+```
+
+后续升级运行 `winget upgrade brokenstring777.EdgeWave`。新版本发布后 WinGet 源索引同步可能略有延迟；如需第一时间获取最新 Release，可使用下方方式二。
+
+### 方式二：绿色压缩包解压即用
+
+**三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.8.2-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
 
 1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.8.2-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
 2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.8.2-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
@@ -56,7 +68,7 @@
    双击运行 `D:\Apps\EdgeWave-v1.8.2-windows-x64\EdgeWave.exe`（按实际解压位置调整）。系统托盘会出现蓝色波浪徽章，首次展开显示一次简短欢迎引导；默认不开启开机自启、不占用全局快捷键、不自动联网检查更新。
 4. 如需开机自启，右键托盘图标勾选「开机自动启动」。
 
-> **内置更新与包管理器清单模板**：`v1.8.0` 起内置原生 WinHTTP 检查更新与 SHA-256 双重校验热替换重启（`updates.auto_check` 默认关闭，仅手动触发或显式开启后每 24 小时访问官方 GitHub Releases）。仓库 `packaging/` 目录同步提供 Scoop 与 WinGet 1.9.0 清单模板及 `scripts/validate-manifests.ps1` 校验脚本，强绑定 Release Build CI（MSVC）产出的 `SHA256SUMS.txt`；若安装在 Scoop / WinGet / 只读目录，内置更新器会自动降级为保存已校验压缩包并定位目录，绝不破坏包管理器状态。
+> **内置更新与包管理器分发**：`v1.8.0` 起内置原生 WinHTTP 检查更新与 SHA-256 双重校验热替换重启（`updates.auto_check` 默认关闭，仅手动触发或显式开启后每 24 小时访问官方 GitHub Releases）。通过 **WinGet**（`winget install brokenstring777.EdgeWave`）、Scoop 或只读目录安装时，内置更新器会自动识别托管目录并降级为保存已校验压缩包与定位目录，绝不原地覆写破坏包管理器状态；仓库 `packaging/` 目录同步维护 WinGet / Scoop 清单模板及 `scripts/validate-manifests.ps1` 校验脚本。
 >
 > **首次运行提示（未签名）**：当前构建未做 Authenticode 签名，Windows SmartScreen 可能提示「Windows 已保护你的电脑」。确认已从上方 Release 链接下载并核对 `SHA256SUMS.txt` 后，点击 **「更多信息」→「仍要运行」** 即可；详细说明见「未签名说明」，安全架构与漏洞报告见 [SECURITY.md](./SECURITY.md)。
 >

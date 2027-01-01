@@ -1,6 +1,6 @@
 # EdgeWave 分发清单模板与校验（Scoop / WinGet）
 
-本目录仅存放面向外部包管理仓库（**Scoop bucket** 与 **`microsoft/winget-pkgs`**）的清单模板。EdgeWave 本体保持零遥测、默认不产生后台网络请求（`v1.8.0` 起内置可选 WinHTTP 检查更新，默认关闭；且检测到 Scoop / WinGet / WindowsApps 托管目录时自动降级，绝不原地覆写以免破坏包管理器状态）；Scoop 清单中的 `checkver` / `autoupdate` 仅是外部 bucket 维护仓库的元信息字段，不随客户端执行。
+本目录存放面向外部包管理仓库（**`microsoft/winget-pkgs`** 与 **Scoop bucket**）的分发清单模板与校验工具。**`brokenstring777.EdgeWave` 已正式收录至官方 `microsoft/winget-pkgs`**（可直接运行 `winget install brokenstring777.EdgeWave` 安装、`winget upgrade brokenstring777.EdgeWave` 升级）。EdgeWave 本体保持零遥测、默认不产生后台网络请求（`v1.8.0` 起内置可选 WinHTTP 检查更新，默认关闭；且检测到 Scoop / WinGet / WindowsApps 托管目录时自动降级，绝不原地覆写以免破坏包管理器状态）；Scoop 清单中的 `checkver` / `autoupdate` 仅是外部 bucket 维护仓库的元信息字段，不随客户端执行。
 
 > **权威产物原则**：所有对外清单必须严格绑定 **GitHub Release Build CI（windows-latest MSVC）** 产出的 `EdgeWave-v<version>-windows-x64.zip` 下载地址与 `SHA256SUMS.txt` 中的 ZIP SHA-256，禁止混用本地 GNU 构建产物或未验证哈希。
 >
@@ -48,6 +48,6 @@ pwsh -File .\scripts\validate-manifests.ps1 `
 
 # EdgeWave Distribution Manifest Templates (Scoop / WinGet)
 
-This directory contains manifest templates for external package repositories (**Scoop buckets** and **`microsoft/winget-pkgs`**). EdgeWave itself remains zero-telemetry with zero background network requests by default (starting in `v1.8.0`, an opt-in native WinHTTP update checker is available and automatically falls back without in-place overwrite inside Scoop / WinGet / WindowsApps folders); Scoop's `checkver` / `autoupdate` fields are external bucket-maintainer metadata only.
+This directory contains manifest templates and validation tooling for external package repositories (**`microsoft/winget-pkgs`** and **Scoop buckets**). **`brokenstring777.EdgeWave` is officially published in `microsoft/winget-pkgs`** (`winget install brokenstring777.EdgeWave` / `winget upgrade brokenstring777.EdgeWave`). EdgeWave itself remains zero-telemetry with zero background network requests by default (starting in `v1.8.0`, an opt-in native WinHTTP update checker is available and automatically falls back without in-place overwrite inside Scoop / WinGet / WindowsApps folders); Scoop's `checkver` / `autoupdate` fields are external bucket-maintainer metadata only.
 
 All published manifests must bind strictly to the authoritative **GitHub Release Build CI (windows-latest MSVC)** `EdgeWave-v<version>-windows-x64.zip` URL and SHA-256 from `SHA256SUMS.txt`. Run `scripts/validate-manifests.ps1` with `-SumsFile` (and optionally `-ZipPath` and `-RunWingetValidate`) to render and verify every field before opening a PR.
