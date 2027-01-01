@@ -4,6 +4,28 @@
 
 ## [未发布 / Unreleased]
 
+## [v1.8.1] - 2027-01-01
+
+### 优化与修复 Changed / Fixed
+
+- **运行时资源治理、日志降噪与更新状态精细化（cb92c6b）**：
+  - **SMTC 首次展开按需延迟启动**：隐藏冷启动不再预热 WinRT `Media_Control` 或创建 `edgewave-smtc` 线程；改为在首次展开面板、配置热重载时已启动/面板可见，或壁纸欣赏态显式开启 `music.show_in_ambient` 时由 `ensure_music_service_started()` 按需拉起，新启动线程首轮自动完成全量刷新与封面预解码，避免重复投递 `RefreshSessions`；
+  - **`live_strip` 双槽 BGRA 回收池与卸载语义**：新增 `src/platform/wallpaper/live_strip/bgra_pool.rs`（固定上限 `LIVE_STRIP_BGRA_POOL_MAX = 2`，零 `unsafe` / 零 `windows` 导入），通过 `take_reusable_bgra` 与 RAII `LiveStripBgraGuard` 复用同尺寸帧缓冲（覆盖正常上传 GPU、过期/隐藏/遮挡/上传失败早退及 `event_tx.send` 投递失败归还）；清池语义为 `disarm`（卸载），面板收起 / 停用实时刷新 / 深休眠 / 抓帧线程空闲自毁 / 退出后迟到帧直接释放，不驻留大块堆内存；
+  - **动态壁纸高频主题日志每屏 10 s 冷却降噪**：新增 `src/core/theme_luminance/log_gate.rs`（零 `unsafe` / 零 `windows` 导入）与 `logger::diagnostic`（默认不落盘，仅诊断开关开启时写 `DIAG`）；首次采样、明暗切换与非实时窄条来源仍记录 `INFO`，实时折射窄条仅强调色变化按每屏 `10 s` 冷却降级为诊断级，不影响调色板平滑过渡与视觉更新；
+  - **频谱节拍 29 ms 校准**：将 `SPECTRUM_RENDER_INTERVAL` 由 `33 ms` 校准为 `29 ms`，避免被 Windows `15.625 ms` 系统定时器量化至 `3 × 15.625 = 46.8 ms`（约 `21 Hz`），稳定落在 2 个节拍（`31.25 ms` / 约 `32 Hz`）；
+  - **`UpToDate` 高于线上版本文案区分**：`UpdateStatus::UpToDate` 新增 `current` 字段，中英文提示与 Toast 显式区分「当前已是最新版本」与「当前版本高于线上最新」（如本地开发/内测构建高于正式 Release 时不再混淆），同步补齐日志与单元测试；
+  - **三处资源稳健性加固**：
+    - `src/platform/smtc/cover.rs`：无论 `ReadBytes` 成功或失败均显式调用 `reader.Close()`，避免底层流被提前复用；
+    - `src/platform/tray.rs`：`TaskbarCreated` 重建时 `self.added` 保持粘性（`self.added || added || modified`），防止重建失败清除标记导致 `Drop` 跳过 `NIM_DELETE` 残留幽灵托盘图标；
+    - `src/render/settings_window/surface.rs`：像素尺寸变化时先调用 `self.reset_target()` 释放 `DCRenderTarget` 与画刷，再置空 `back_buffer`，避免渲染目标继续持有即将销毁的旧离屏 DC。
+
+### 发布说明 Release Notes
+
+- 版本号由 `1.8.0` 升至 `1.8.1`；直接依赖严格维持 5 个不变（`serde`、`toml`、`pinyin`、`png`、`windows`），依赖 features 原样不动，`Cargo.lock` 仅 `edgewave` 自身版本号变化，第三方传递依赖零变化。
+- **权威 CI MSVC 校验和与 R3 实测数据待 R4 回填**：本阶段锁版文档不包含本机 GNU 构建体积或哈希；待 `v1.8.1` Release Build CI（MSVC）产物与 R3 隔离实测完成后统一回填。
+
+**English summary**: v1.8.1 (cb92c6b) is a pure runtime optimization and robustness hardening patch with zero new dependencies and unchanged features: it lazily starts SMTC only on first panel expansion (or explicit `music.show_in_ambient` / visible-or-started config sync) to keep WinRT cold-start overhead out of hidden idle; adds a dual-slot BGRA buffer pool (`src/platform/wallpaper/live_strip/bgra_pool.rs`, max 2 buffers) with RAII recycling and disarm-on-clear semantics so late frames never linger after collapse or idle shutdown; throttles live-strip accent-only theme logs per monitor with a 10 s cooldown into opt-in diagnostic logging (`src/core/theme_luminance/log_gate.rs` and `logger::diagnostic`); calibrates the resting spectrum ribbon cadence from `33 ms` to `29 ms` to fit two Windows `15.625 ms` timer ticks (~32 Hz instead of ~21 Hz); distinguishes "already on latest" from "current version is newer than latest release" in `UpdateStatus::UpToDate` (UI, toast, logs, and tests); and hardens three resource paths (`reader.Close()` on error in `smtc/cover.rs`, sticky `self.added` on `TaskbarCreated` rebuild failure in `tray.rs`, and `reset_target()` before dropping the old offscreen DC buffer on resize in `settings_window/surface.rs`). Authoritative CI MSVC checksums and R3 measurements are pending R4 backfill.
+
 ## [v1.8.0] - 2027-01-01
 
 ### 新增 Added

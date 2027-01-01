@@ -8,7 +8,7 @@
 
 Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.52%20MiB-0F766E?style=flat-square" alt="Size: 3.52 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.0-1E40AF?style=flat-square" alt="Release: v1.8.0" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.52%20MiB-0F766E?style=flat-square" alt="Size: 3.52 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.1-1E40AF?style=flat-square" alt="Release: v1.8.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -37,23 +37,23 @@ Give your desktop back to your wallpaper · Native Windows 11 edge launcher
 
 ## Quick Start
 
-**Three steps**: get `EdgeWave-v1.8.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
+**Three steps**: get `EdgeWave-v1.8.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) → extract it to a permanent folder (for example, `D:\Apps\`) → run `EdgeWave.exe`.
 
 > **Trust at a glance**　`3.52 MiB` single-file, portable, extract-and-run · Local-first by default, zero telemetry (opt-in native update check) · Zero WebView2 / Electron · Auto-start off by default · Currently unsigned (transparent SmartScreen notice + `SHA256SUMS.txt` verification; see [Unsigned Binary Notice](#unsigned-binary-notice))
 
-1. Download `EdgeWave-v1.8.0-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
-2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.8.0-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
+1. Download `EdgeWave-v1.8.1-windows-x64.zip` from the [Releases page](https://github.com/brokenstring777/EdgeWave/releases) and extract it to a permanent location (for example, `D:\Apps\`).
+2. *(Optional)* Verify download integrity: get `SHA256SUMS.txt` from the same Release's Assets, place it next to the zip, and run `certutil -hashfile .\EdgeWave-v1.8.1-windows-x64.zip SHA256`; compare the result with the matching zip line in `SHA256SUMS.txt` (the hash of the extracted `EdgeWave.exe` is listed in the same file; full steps, PowerShell equivalents, and scope are in the [Release Verification guide](./docs/RELEASE-VERIFICATION.md)).
 3. The archive already contains one top-level folder. The extracted layout is:
 
    ```text
-   EdgeWave-v1.8.0-windows-x64/
+   EdgeWave-v1.8.1-windows-x64/
    ├── EdgeWave.exe
    ├── README.md
    ├── LICENSE
    └── THIRD-PARTY-NOTICES.txt
    ```
 
-   Launch `D:\Apps\EdgeWave-v1.8.0-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start, the global search shortcut, and automatic update checks are all off by default.
+   Launch `D:\Apps\EdgeWave-v1.8.1-windows-x64\EdgeWave.exe` (adjust for your extraction location). A blue wave badge appears in the system tray, and a brief onboarding card is shown once on first open. Auto-start, the global search shortcut, and automatic update checks are all off by default.
 4. To launch at sign-in, right-click the tray icon and enable **"开机自动启动" (Start with Windows)**.
 
 > **Built-in updater & package-manager manifest templates**: Starting in `v1.8.0`, EdgeWave ships a native WinHTTP update checker with dual SHA-256 verification and atomic in-place replacement (`updates.auto_check` defaults to `false`; read-only HTTPS requests to official GitHub Releases happen only on manual trigger or opt-in 24 h checks). The `packaging/` directory also ships Scoop and WinGet 1.9.0 manifest templates validated by `scripts/validate-manifests.ps1` and bound strictly to Release Build CI (MSVC) `SHA256SUMS.txt`; when installed under Scoop, WinGet, or any read-only folder, the built-in updater automatically falls back to saving and revealing the verified archive without overwriting in place.
@@ -81,6 +81,7 @@ If you are here to check whether EdgeWave is genuinely native, how the glass is 
 
 | Feature | Highlight |
 | :--- | :--- |
+| **Runtime Resource Governance, Log Throttling & Updater Status Refinement (v1.8.1)** | Pure optimization and robustness patch (zero new dependencies): SMTC starts lazily on first panel expansion (no WinRT warmup on hidden cold start); `live_strip` adds a dual-slot BGRA buffer pool with disarm-on-clear semantics to avoid per-frame heap churn and post-collapse retention; live-strip accent-only theme logs cool down per monitor for `10 s` into opt-in diagnostic logging; resting spectrum cadence calibrates to `29 ms` (two Windows timer ticks / ~`32 Hz`); `UpToDate` distinguishes "already on latest" from "newer than latest release"; hardens cover-stream close, sticky `TaskbarCreated` tray state, and settings-window resize target reset. |
 | **Native Built-In Updater with Dual SHA-256 & Hot Replacement (v1.8.0)** | Zero new third-party crates (adds only native `Win32_Networking_WinHttp` to `windows = "0.58"`), with auto-check off by default and zero background network activity out of the box; reads `/releases/latest` redirect headers (no GitHub API rate limit), validates every redirect hop against 4 official GitHub HTTPS hosts, verifies both the `.zip` and `%SystemRoot%\System32\tar.exe`-extracted `EdgeWave.exe` via pure-Rust FIPS 180-4 SHA-256, and performs same-volume atomic replacement with rollback plus `--wait-pid` race-free handoff and `.old` cleanup; read-only or Scoop / WinGet / WindowsApps folders automatically fall back to saving and revealing the verified archive; wired into Settings page 3 and the tray menu. |
 | **Live Wallpaper Refraction Fix, GDI Reuse & 200ms Ultra Preset (v1.7.1)** | Removes the `!anim_running` gate (with a `1000 ms` in-flight guard) so live dynamic-wallpaper refraction keeps updating during active WASAPI music spectrum, wave/spring motion, and theme transitions; scopes external-window occlusion to the actual visible panel width (`360 / 620 DIP`) with flicker-free fallback refresh when popovers expand over windows; caches the `WorkerW` render `HWND` and reuses GDI strip buffers inside a lazy 5 s idle-shutdown worker released on hide/hibernation/exit, yielding `TIMER_WALLPAPER_POLL` to eliminate lock contention; lowers the minimum interval to `150 ms` and adds a `0.2s` Ultra preset in Settings page 3 and the tray menu (still throttled to `1.5s` on battery and paused in Energy Saver). |
 | **Offline Music Pulse Strip & On-Demand WASAPI Spectrum Ribbon (v1.7.0)** | Hooks native Windows SMTC sessions (zero network, fully offline): a resting capsule expands on hover to show two-line track metadata, three playback buttons, and a real-duration progress bar, with audio-focus priority, 5-minute paused suppression, offline album-art GPU rounded-corner caching, and top-taskbar avoidance; an on-demand WASAPI loopback capture feeds a zero-dependency pure-Rust radix-2 FFT (`2048/4096/8192`-point adaptive, 20 logarithmic bands, 40 dB relative-peak AGC) driving a Catmull-Rom glowing ribbon wave and releases `IAudioClient` immediately when hidden or in power-saver mode; Settings page 3 adds linked bilingual toggles ("Top Music Pulse Strip" / "Audio Spectrum Ribbon Wave"). |
@@ -272,7 +273,7 @@ Measured extended styles: main window `0x08200098`, `ScrimOverlay` `0x080800A8`,
 
 ## Unsigned Binary Notice
 
-The `v1.8.0` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
+The `v1.8.1` release of `EdgeWave.exe` is **currently not Authenticode-signed**. Windows SmartScreen may display an "Unknown publisher" warning on first launch.
 
 1. Verify the SHA-256 digest of the downloaded zip against `SHA256SUMS.txt` from the same Release's Assets (the hash of the extracted `EdgeWave.exe` is listed in the same file); for full verification steps, PE version-property checks, and scope notes, see the [Release Verification guide](./docs/RELEASE-VERIFICATION.md).
 2. Or expand **Build from Source** below to audit and compile it yourself.
@@ -315,13 +316,13 @@ cargo clippy --all-targets -- -D warnings
 pwsh -File .\scripts\build-release.ps1
 ```
 
-> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.8.0`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
+> **Single version source**: The version comes only from `Cargo.toml`'s `package.version` (currently `1.8.1`). `build.rs` derives `ProductVersion` and `FileVersion` from `CARGO_PKG_VERSION` (`major.minor.patch.0`; `VS_FF_PRERELEASE` is set for prereleases). The packaging script's default version, package name, and VersionInfo expectations derive from the same source; an explicit `-Version` that disagrees with Cargo aborts immediately. For future version bumps, the build chain needs only the one `Cargo.toml` edit; everything else follows automatically (the badge at the top and example names below are static documentation for the current version).
 >
 > **Path-scrubbed local packaging, not a byte-for-byte reproducible build**: The script only pins dependencies with `--locked` and scrubs known build roots with `--remap-path-prefix`. Before compression it checks the staged executable's VersionInfo and icon and runs a **known build-root path scan** (screening known build roots only; not an exhaustive guarantee against every possible path leak). The Rust toolchain version is not pinned, PE timestamps and zip entry mtimes are uncontrolled, and `build.rs` has two artifact paths (resource compiler vs. pure-Rust COFF). A third party rebuilding this source is therefore not guaranteed to obtain the same SHA-256. `SHA256SUMS.txt` is for verifying download/transfer integrity, not a reproducible-build claim.
 
 Outputs in `dist/`:
-- `dist/EdgeWave-v1.8.0-windows-x64.zip`
-- `dist/EdgeWave-v1.8.0-windows-x64/EdgeWave.exe`
+- `dist/EdgeWave-v1.8.1-windows-x64.zip`
+- `dist/EdgeWave-v1.8.1-windows-x64/EdgeWave.exe`
 - `dist/SHA256SUMS.txt`
 
 </details>

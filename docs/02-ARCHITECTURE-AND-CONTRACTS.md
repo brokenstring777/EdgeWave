@@ -11,7 +11,7 @@
 ```toml
 [package]
 name = "edgewave"
-version = "1.8.0"
+version = "1.8.1"
 edition = "2021"
 
 [dependencies]
