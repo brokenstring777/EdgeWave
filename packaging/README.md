@@ -4,7 +4,7 @@
 
 > **权威产物原则**：所有对外清单必须严格绑定 **GitHub Release Build CI（windows-latest MSVC）** 产出的 `EdgeWave-v<version>-windows-x64.zip` 下载地址与 `SHA256SUMS.txt` 中的 ZIP SHA-256，禁止混用本地 GNU 构建产物或未验证哈希。
 >
-> **当前最新权威校验和示例（v1.8.1，Release Build run `53097877303` / job `164423875015`）**：ZIP `EdgeWave-v1.8.1-windows-x64.zip` 1,514,607 B、SHA-256 `e15ce739df7f224eaf70d1076a9a1c51075f85d7b5faf7014ac2a254b917fcf4`；包内 `EdgeWave-v1.8.1-windows-x64/EdgeWave.exe` 3,698,176 B、SHA-256 `143263669c0a3c4dd2a187aec772039da8f04306ef1135d37c52879bfaa498c8`；`SHA256SUMS.txt` 205 B、SHA-256 `0fad14c51d282478db83dbca21020c2f49c56712cb2760e66d0ee2279bc244dd`。
+> **当前最新权威校验和示例（v1.8.2，Release Build run `53117880949` / job `164486212258`）**：ZIP `EdgeWave-v1.8.2-windows-x64.zip` 1,515,912 B、SHA-256 `a41176754a11ed19c54d6966ff10ce6482823c6935f54814d20612a3f6d8dd84`；包内 `EdgeWave-v1.8.2-windows-x64/EdgeWave.exe` 3,701,248 B、SHA-256 `1dce50138fd5fb6762c0a8d9a7df36e80fde7df44ebbce0a5b2adf3ab1e5206a`；`SHA256SUMS.txt` 205 B、SHA-256 `ed69dff30750c991d1fdfb735639ec250161c90d6416fc4226d623c1d41582a5`。
 
 ## 目录结构
 
@@ -25,15 +25,15 @@
 ```powershell
 # 校验已发布版本（示例：用 CI SHA256SUMS.txt + ZIP 双重核验并调用 winget validate）
 pwsh -File .\scripts\validate-manifests.ps1 `
-  -Version 1.8.1 `
+  -Version 1.8.2 `
   -ReleaseDate 2027-01-01 `
   -SumsFile <path-to-SHA256SUMS.txt> `
-  -ZipPath <path-to-EdgeWave-v1.8.1-windows-x64.zip> `
+  -ZipPath <path-to-EdgeWave-v1.8.2-windows-x64.zip> `
   -RunWingetValidate
 
 # 输出可提交的清单文件到 dist/manifests/（dist/ 已在 .gitignore 中）
 pwsh -File .\scripts\validate-manifests.ps1 `
-  -Version 1.8.1 `
+  -Version 1.8.2 `
   -ReleaseDate 2027-01-01 `
   -SumsFile <path-to-SHA256SUMS.txt> `
   -OutDir .\dist\manifests `

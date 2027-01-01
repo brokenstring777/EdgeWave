@@ -80,7 +80,7 @@ winget install brokenstring777.EdgeWave
 
 关心「为什么这么小、玻璃怎么做的、是否真的原生」的读者，可以先看这四点：
 
-- **纯 Rust 原生管线**：Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite，配合 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口；无 WebView2 / Electron。`v1.8.1` 权威 CI 包内的 `EdgeWave.exe` 仅 `3.53 MiB`（`3,698,176` 字节）。
+- **纯 Rust 原生管线**：Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite，配合 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口；无 WebView2 / Electron。`v1.8.2` 权威 CI 包内的 `EdgeWave.exe` 仅 `3.53 MiB`（`3,701,248` 字节）。
 - **青音液态玻璃 2.0**：原生 D3D11 / HLSL 光学折射与通透高光，提供 `crystal`（晶莹玻璃，默认）/ `balanced`（轻盈玻璃）/ `minimal`（极简纯色）三档视觉密度，以及 `crystal`（晶莹）/ `soft`（柔和，默认）/ `subtle`（微光）三档反光强度；`minimal` 档零折射抓屏且永不触发 `D3DCompile`。
 - **克制的运行态**：面板隐藏即停帧休眠，玻璃轻量 Toast 与滚动指示条只靠一次性定时器驱动淡出；边缘唤醒采用 30 Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子。
 - **公开可核查的构建链路**：正式 Release 压缩包由 GitHub Actions `windows-latest` 上的 Release Build 工作流从公开源码以 `--locked` 依赖构建，并产出 `SHA256SUMS.txt`；路径脱敏打包的边界与核验方法见[发布校验](./docs/RELEASE-VERIFICATION.md)。
@@ -242,7 +242,7 @@ winget install brokenstring777.EdgeWave
 - **测试环境**：Windows 11 x64 · 2560×1600 @ 192 DPI（200%，单显示器）· D3D11 硬件加速（动态壁纸实时帧）。
 - **采样配置与隔离**：A / B / C / D 各自在 `%TEMP%` 下使用全新隔离的 `APPDATA` / `LOCALAPPDATA`，不读写日常配置；均带 `--smoke-ms` 启动，测试后还原鼠标光标。A：`4000 --show`，冒烟定时器正常退出（扫描 3 项桌面图标，新提取 3 / 失败 0 / 预解码 3）。B：`30000` 不加 `--show`（生成全新默认 `config.toml` `5,773 B`，SHA-256 `d07b781c6d45c166f9b8ad1fba4bd13e2588fc36ad47210dd43b8b0c68890d0c`），T1 后 `PostMessageW(WM_CLOSE)`。C：`25000 --show`，展开 +3.0 s 基线后向主窗投递 `VK_ESCAPE`，收起后 +10.0 s 发 `WM_CLOSE`。D：`35000 --show`，暗色 + `en-US`，空白带右键打开设置窗，校验第 1 页、第 3 页、精确 `640×520 DIP` 滚至底部「Version & Updates」卡片，并点击触发真实 WinHTTP 在线检查。
 
-> **体积与常驻口径**：`v1.8.1` 权威包单文件体积 `3.53 MiB`（`3,698,176 B`），压缩包 `1,514,607 B`（约 `1.44 MiB`），`SHA256SUMS.txt` 205 B。隐藏冷启动静置约 `26.80 MiB` 工作集 / `6.52 MiB` 私有（`318` 句柄、`9` 线程，`0` 个 `edgewave-smtc`、`0` 个 `ew-updater`、0 后台网络请求）；首次展开按需初始化图形管线 `290.1–323.2 ms`，展开后约 `103.01 MiB`，收起后保留可复用图形设备约 `90.46 MiB`。
+> **体积与常驻口径**：最新 `v1.8.2` 权威 CI 包（run `53117880949` / job `164486212258`）单文件体积 `3.53 MiB`（`3,701,248 B`，SHA-256 `1dce50138fd5fb6762c0a8d9a7df36e80fde7df44ebbce0a5b2adf3ab1e5206a`），压缩包 `1,515,912 B`（约 `1.45 MiB`，SHA-256 `a41176754a11ed19c54d6966ff10ce6482823c6935f54814d20612a3f6d8dd84`），`SHA256SUMS.txt` `205 B`；`v1.8.2` 仅修复展示名后缀清理，运行时管线与 `v1.8.1` 一致（独立 R3 冒烟复验 Run B `34.24 / 9.41 MiB`、`0.000 ms` CPU 增量、`0` `edgewave-smtc`/`ew-updater`，Run A `324.7 ms` GPU 初始化、+2.0 s `114.22 / 94.62 MiB`，0 WARN / 0 ERROR）。下表保留 `v1.8.1` 完整四组（A/B/C/D）权威实测基线：单文件 `3.53 MiB`（`3,698,176 B`），隐藏冷启动静置约 `26.80 MiB` 工作集 / `6.52 MiB` 私有（`318` 句柄、`9` 线程，`0` 个 `edgewave-smtc`、`0` 个 `ew-updater`、0 后台网络请求）；首次展开按需初始化图形管线 `290.1–323.2 ms`，展开后约 `103.01 MiB`，收起后保留可复用图形设备约 `90.46 MiB`。
 
 | 指标 | 实测值 | 说明 |
 | :--- | :--- | :--- |
