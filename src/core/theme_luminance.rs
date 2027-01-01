@@ -1,9 +1,13 @@
 pub mod hysteresis;
+pub mod log_gate;
 pub mod oklch;
 pub mod per_monitor;
 
 pub use hysteresis::{
     adjusted_dynamic_poll_interval_ms, is_live_thumb_fresh, DynamicPollHealth, ThemeStabilizeInput,
+};
+pub use log_gate::{
+    now_unix_ms, ThemeLogGate, ThemeLogLevel,
 };
 pub use oklch::lerp_srgb_oklab;
 pub use per_monitor::{

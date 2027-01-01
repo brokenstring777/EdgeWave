@@ -148,6 +148,9 @@ pub enum UpdateStatus {
         manual: bool,
     },
     UpToDate {
+        /// 当前运行版本（编译期 `CARGO_PKG_VERSION`）。
+        current: SemVer,
+        /// 线上最新稳定版本。
         latest: SemVer,
     },
     Available {

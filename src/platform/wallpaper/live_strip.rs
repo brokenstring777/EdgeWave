@@ -1,10 +1,14 @@
 //! 动态壁纸实时折射窄条抓取：缓存 `WorkerW` 渲染子窗 `HWND`、复用 GDI 缓冲与懒驻留空闲自毁抓帧线程。
 
+mod bgra_pool;
 mod gdi_cache;
 
 use self::gdi_cache::LiveStripGdiCache;
 #[cfg(test)]
 pub(super) use self::gdi_cache::{should_rebuild_full_buffer, should_rebuild_out_buffer};
+pub use self::bgra_pool::{
+    clear_live_strip_bgra_pool, recycle_live_strip_bgra, LiveStripBgraGuard,
+};
 
 use super::bounded::{print_window_in_flight, BoundedOutcome, InFlightResetGuard};
 use super::dynamic::{
@@ -93,6 +97,8 @@ fn spawn_strip_worker() -> Option<StripWorkerHandle> {
                                     if slot.as_ref().is_some_and(|h| h.id == id) {
                                         *slot = None;
                                     }
+                                    // 抓帧线程空闲自毁：同步清空帧缓冲回收池，确保 0 字节滞留。
+                                    clear_live_strip_bgra_pool();
                                     break;
                                 }
                             }
@@ -268,6 +274,8 @@ pub fn release_live_strip_cache() {
         let _ = h.tx.try_send(StripWorkerCmd::Release);
         drop(h);
     }
+    // 同步清空帧缓冲回收池：面板隐藏 / 停用实时刷新 / 深休眠 / 退出后不再残留大块堆内存。
+    clear_live_strip_bgra_pool();
 }
 
 fn resolve_cached_dynamic_hwnd() -> Option<HWND> {
@@ -358,8 +366,17 @@ pub fn capture_dynamic_backdrop_strip(
         }
         _ => return None,
     };
-    let thumb = downsample_strip_64x36(w, h, &bgra)?;
+    let thumb = match downsample_strip_64x36(w, h, &bgra) {
+        Some(thumb) => thumb,
+        None => {
+            // 缩略失败：整块帧缓冲直接释放，不进入回收池。
+            drop(bgra);
+            return None;
+        }
+    };
     if is_likely_black_frame_bgra(&thumb) {
+        // 全黑帧保底：整块帧缓冲直接释放，不进入回收池。
+        drop(bgra);
         return None;
     }
     Some((bgra, want_thumb.then_some(thumb)))

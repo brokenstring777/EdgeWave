@@ -11,7 +11,7 @@ use crate::core::power_mode::RuntimePowerTier;
 use crate::core::theme_luminance::{
     adjusted_dynamic_poll_interval_ms, is_likely_black_frame_bgra, is_live_thumb_fresh,
     sample_strip_theme_bgra, tune_accent_for_theme, DynamicPollHealth, EdgeThemeMetrics,
-    MonitorThemeOutput, ThemeStabilizeInput,
+    MonitorThemeOutput, ThemeLogLevel, ThemeStabilizeInput,
 };
 use crate::platform::monitor;
 use crate::render::palette::Palette;
@@ -54,6 +54,8 @@ impl WindowHost {
         self.bump_wallpaper_sample_req_id();
         self.theme_cache.reset_all_transient();
         self.last_live_theme_samples.clear();
+        // 壁纸切换后清空日志冷却状态：下一次主题变化立即记一次 `INFO`。
+        self.theme_log_gate.clear();
         self.update_wallpaper_poll_timer();
     }
 
@@ -199,12 +201,13 @@ impl WindowHost {
     }
 
     fn log_monitor_theme_update(
-        &self,
+        &mut self,
         key: MonitorKey,
         out: MonitorThemeOutput,
         metrics: Option<EdgeThemeMetrics>,
         is_dynamic: bool,
         source: &str,
+        is_live_accent_only: bool,
     ) {
         if !out.changed && out.prev_is_light.is_some() {
             return;
@@ -233,9 +236,22 @@ impl WindowHost {
         } else {
             "系统/DWM回退".to_string()
         };
-        logger::info(&format!(
+        let line = format!(
             "壁纸自适应主题[{mon_label}]: {mode_label}, 主题色={accent_desc} ({detail}, 动态={is_dynamic}, 来源={source_shown})"
-        ));
+        );
+        // 只节流日志输出，不影响调色板平滑过渡与视觉更新。
+        // 首次采样 / 明暗切换 / 非实时窄条来源始终记 `INFO`；实时折射窄条仅强调色变化按每屏 10s 冷却降级为诊断级。
+        let level = self.theme_log_gate.level_for(
+            key,
+            out.prev_is_light,
+            out.stabilize.is_light,
+            is_live_accent_only,
+            crate::core::theme_luminance::now_unix_ms(),
+        );
+        match level {
+            ThemeLogLevel::Info => logger::info(&line),
+            ThemeLogLevel::Diagnostic => logger::diagnostic(&line),
+        }
     }
 
     pub(super) fn apply_wallpaper_batch(
@@ -267,6 +283,7 @@ impl WindowHost {
                 sample.metrics,
                 is_dynamic,
                 &sample.source,
+                false,
             );
         }
         self.update_wallpaper_poll_timer();
@@ -282,16 +299,17 @@ impl WindowHost {
     pub(super) fn apply_live_backdrop_thumb(&mut self, key: MonitorKey, thumb: &[u8]) {
         let prev_effective = self.effective_theme_state();
         let keep_dynamic = self.theme_cache.get(key).is_some_and(|s| s.is_dynamic);
-        let (metrics, fb_light, fb_accent, source) = if is_likely_black_frame_bgra(thumb) {
-            self.last_live_theme_samples.remove(&key);
-            let (l, a) = crate::platform::wallpaper::query_fallback_theme();
-            (None, l, a, "实时折射窄条(黑帧)")
-        } else if let Some(m) = sample_strip_theme_bgra(64, 36, thumb) {
-            self.last_live_theme_samples.insert(key, Instant::now());
-            (Some(m), false, None, "实时折射窄条")
-        } else {
-            return;
-        };
+        let (metrics, fb_light, fb_accent, source, is_live_accent_only) =
+            if is_likely_black_frame_bgra(thumb) {
+                self.last_live_theme_samples.remove(&key);
+                let (l, a) = crate::platform::wallpaper::query_fallback_theme();
+                (None, l, a, "实时折射窄条(黑帧)", false)
+            } else if let Some(m) = sample_strip_theme_bgra(64, 36, thumb) {
+                self.last_live_theme_samples.insert(key, Instant::now());
+                (Some(m), false, None, "实时折射窄条", true)
+            } else {
+                return;
+            };
 
         let out = self.theme_cache.observe_monitor(
             key,
@@ -303,7 +321,7 @@ impl WindowHost {
             },
             keep_dynamic,
         );
-        self.log_monitor_theme_update(key, out, metrics, true, source);
+        self.log_monitor_theme_update(key, out, metrics, true, source, is_live_accent_only);
         self.update_wallpaper_poll_timer();
 
         let next_effective = self.effective_theme_state();

@@ -2114,7 +2114,10 @@ fn page3_version_updates_card_bilingual_layout_and_primary_button_state_machine(
             false,
         ),
         (
-            UpdateStatus::UpToDate { latest: version },
+            UpdateStatus::UpToDate {
+                current: version,
+                latest: version
+            },
             SettingsHitId::CheckUpdates,
             true,
             false,
@@ -2292,4 +2295,57 @@ fn page3_version_updates_card_bilingual_layout_and_primary_button_state_machine(
     assert_eq!(merged.edge.side, "right");
     let preview = build_visual_preview_config(&base, &draft);
     assert!(!preview.updates.auto_check, "视觉预览不包含 updates 项");
+}
+
+#[test]
+fn up_to_date_note_distinguishes_equal_and_newer_local_versions() {
+    use crate::core::settings_ui::texts::{update_status_note, update_uptodate_toast};
+    use crate::core::updater::{SemVer, UpdateStatus};
+
+    let current = SemVer::new(1, 8, 1);
+    let older = SemVer::new(1, 7, 1);
+
+    // `current == latest`：保持「当前已是最新版本」的清晰表述。
+    let equal = UpdateStatus::UpToDate {
+        current,
+        latest: current,
+    };
+    assert_eq!(
+        update_status_note(&equal, UiLang::ZhCn),
+        "当前已是最新版本 v1.8.1"
+    );
+    assert_eq!(
+        update_status_note(&equal, UiLang::EnUs),
+        "You're on the latest version v1.8.1"
+    );
+    assert_eq!(
+        update_uptodate_toast(current, current, UiLang::ZhCn),
+        "当前已是最新版本 v1.8.1"
+    );
+    assert_eq!(
+        update_uptodate_toast(current, current, UiLang::EnUs),
+        "You're on the latest version v1.8.1"
+    );
+
+    // `current > latest`：必须明确区分「当前版本高于线上最新」，不得显示「已是最新」。
+    let newer = UpdateStatus::UpToDate {
+        current,
+        latest: older,
+    };
+    assert_eq!(
+        update_status_note(&newer, UiLang::ZhCn),
+        "当前版本 v1.8.1 已高于线上最新 v1.7.1"
+    );
+    assert_eq!(
+        update_status_note(&newer, UiLang::EnUs),
+        "Current v1.8.1 is newer than latest release v1.7.1"
+    );
+    assert_eq!(
+        update_uptodate_toast(current, older, UiLang::ZhCn),
+        "当前版本 v1.8.1 已高于线上最新 v1.7.1"
+    );
+    assert_eq!(
+        update_uptodate_toast(current, older, UiLang::EnUs),
+        "Current v1.8.1 is newer than latest release v1.7.1"
+    );
 }

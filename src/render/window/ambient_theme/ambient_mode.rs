@@ -91,6 +91,10 @@ impl WindowHost {
         }
         let (t_str, d_str) = self.current_ambient_clock_text();
         self.app.enter_ambient(t_str, d_str);
+        // 壁纸欣赏态仅在显式开启 `music.show_in_ambient` 时才按需启动 SMTC 音乐服务。
+        if self.app.config.music.show_in_ambient {
+            let _ = self.ensure_music_service_started();
+        }
         self.capture_backdrop_if_hidden();
         self.sync_panel_geometry(false, None);
         self.render();

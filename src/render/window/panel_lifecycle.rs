@@ -137,7 +137,11 @@ impl WindowHost {
         }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
-        self.refresh_music_sessions();
+        // 首次展开时按需启动 SMTC 音乐服务（隐藏冷启动不预热 WinRT）；
+        // 新启动的工作线程会立即完成首轮全量刷新与封面预解码，避免重复发送 RefreshSessions。
+        if !self.ensure_music_service_started() {
+            self.refresh_music_sessions();
+        }
         self.sync_audio_loopback();
         self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();
@@ -264,7 +268,11 @@ impl WindowHost {
         }
         self.capture_backdrop_if_hidden();
         self.app.on_show();
-        self.refresh_music_sessions();
+        // 首次展开时按需启动 SMTC 音乐服务（隐藏冷启动不预热 WinRT）；
+        // 新启动的工作线程会立即完成首轮全量刷新与封面预解码，避免重复发送 RefreshSessions。
+        if !self.ensure_music_service_started() {
+            self.refresh_music_sessions();
+        }
         self.sync_audio_loopback();
         self.watcher.set_panel_pinned(false);
         self.sync_running_apps_snapshot();

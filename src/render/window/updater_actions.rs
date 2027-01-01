@@ -135,13 +135,21 @@ impl WindowHost {
 
         match &status {
             UpdateStatus::Checking { .. } => logger::info("更新状态: 正在检查"),
-            UpdateStatus::UpToDate { latest } => {
-                logger::info(&format!("更新状态: 已是最新版本 {}", latest.tag()));
+            UpdateStatus::UpToDate { current, latest } => {
+                if current == latest {
+                    logger::info(&format!("更新状态: 已是最新版本 {}", current.tag()));
+                } else {
+                    logger::info(&format!(
+                        "更新状态: 当前版本 {} 高于线上最新 {}",
+                        current.tag(),
+                        latest.tag()
+                    ));
+                }
                 if was_checking {
                     self.record_update_check_timestamp();
                 }
                 if manual {
-                    let msg = update_uptodate_toast(*latest, lang);
+                    let msg = update_uptodate_toast(*current, *latest, lang);
                     self.emit_update_feedback(&msg, false);
                 }
             }

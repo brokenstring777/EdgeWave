@@ -40,11 +40,11 @@ pub fn update_status_note(status: &UpdateStatus, lang: UiLang) -> String {
         (UpdateStatus::Idle, UiLang::EnUs) => "Not checked yet".to_string(),
         (UpdateStatus::Checking { .. }, UiLang::ZhCn) => "正在检查更新…".to_string(),
         (UpdateStatus::Checking { .. }, UiLang::EnUs) => "Checking for updates…".to_string(),
-        (UpdateStatus::UpToDate { latest }, UiLang::ZhCn) => {
-            format!("当前已是最新版本 {}", latest.tag())
+        (UpdateStatus::UpToDate { current, latest }, UiLang::ZhCn) => {
+            uptodate_text(*current, *latest, UiLang::ZhCn)
         }
-        (UpdateStatus::UpToDate { latest }, UiLang::EnUs) => {
-            format!("You're on the latest version {}", latest.tag())
+        (UpdateStatus::UpToDate { current, latest }, UiLang::EnUs) => {
+            uptodate_text(*current, *latest, UiLang::EnUs)
         }
         (UpdateStatus::Available { version }, UiLang::ZhCn) => {
             format!("发现新版本 {}", version.tag())
@@ -86,6 +86,33 @@ pub fn update_status_note(status: &UpdateStatus, lang: UiLang) -> String {
     }
 }
 
+/// 「已是最新」提示文案（中英双语）。
+///
+/// - `current == latest`：当前确实是线上最新版本，保持既有清晰表述。
+/// - `current > latest`：本地版本高于线上最新（如本地为开发/内测构建），
+///   必须明确区分「已是最新」与「高于线上最新」，避免用户误判需要降级或版本异常。
+fn uptodate_text(current: SemVer, latest: SemVer, lang: UiLang) -> String {
+    if current == latest {
+        match lang {
+            UiLang::ZhCn => format!("当前已是最新版本 {}", current.tag()),
+            UiLang::EnUs => format!("You're on the latest version {}", current.tag()),
+        }
+    } else {
+        match lang {
+            UiLang::ZhCn => format!(
+                "当前版本 {} 已高于线上最新 {}",
+                current.tag(),
+                latest.tag()
+            ),
+            UiLang::EnUs => format!(
+                "Current {} is newer than latest release {}",
+                current.tag(),
+                latest.tag()
+            ),
+        }
+    }
+}
+
 /// 手动检查发现新版本时的轻提示。
 pub fn update_available_toast(version: SemVer, lang: UiLang) -> String {
     match lang {
@@ -94,12 +121,9 @@ pub fn update_available_toast(version: SemVer, lang: UiLang) -> String {
     }
 }
 
-/// 手动检查已是最新版本时的轻提示。
-pub fn update_uptodate_toast(latest: SemVer, lang: UiLang) -> String {
-    match lang {
-        UiLang::ZhCn => format!("当前已是最新版本 {}", latest.tag()),
-        UiLang::EnUs => format!("You're on the latest version {}", latest.tag()),
-    }
+/// 手动检查已是最新版本（或本地版本高于线上最新）时的轻提示。
+pub fn update_uptodate_toast(current: SemVer, latest: SemVer, lang: UiLang) -> String {
+    uptodate_text(current, latest, lang)
 }
 
 /// 只读/包管理器托管目录降级完成后的双语 Toast（说明原因并提示手动覆盖）。

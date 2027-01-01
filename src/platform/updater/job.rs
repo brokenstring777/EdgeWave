@@ -76,7 +76,7 @@ fn run_check(manual: bool, waker: &Waker, stop: &AtomicBool) {
                     current.tag(),
                     latest.tag()
                 ));
-                waker.emit(UpdateStatus::UpToDate { latest });
+                waker.emit(UpdateStatus::UpToDate { current, latest });
             }
         }
         Err(kind) => {

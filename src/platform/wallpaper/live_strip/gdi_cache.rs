@@ -4,6 +4,7 @@ use super::super::dynamic::{
     clamp_dynamic_capture_size, compute_strip_capture_mapping, BitmapGuard, MemDcGuard,
     ScreenDcGuard, SelectedObjGuard,
 };
+use super::bgra_pool::take_reusable_bgra;
 use super::super::PW_RENDERFULLCONTENT_RAW;
 use crate::render::glass_renderer::clamp_capture_size_px;
 use std::ffi::c_void;
@@ -211,7 +212,9 @@ impl LiveStripGdiCache {
             return Ok(None);
         }
         let _ = GdiFlush();
-        let mut bgra = std::slice::from_raw_parts(bits.cast::<u8>(), byte_len).to_vec();
+        // 复用回收池中的帧缓冲：避免 `200 ms` 极速档下每帧申请/释放整块连续内存。
+        let mut bgra = take_reusable_bgra(byte_len);
+        bgra.copy_from_slice(std::slice::from_raw_parts(bits.cast::<u8>(), byte_len));
         for px in bgra.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }

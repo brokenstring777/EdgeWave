@@ -7,21 +7,42 @@ use crate::platform::smtc::SmtcHandle;
 use std::time::{Duration, Instant};
 
 const AUDIO_PAUSE_DECAY_MAX: Duration = Duration::from_millis(2000);
-/// 静止展开态音乐丝带 30 Hz 节流间隔（避免 120 Hz 空刷整窗）。
-pub(super) const SPECTRUM_RENDER_INTERVAL: Duration = Duration::from_millis(33);
+/// 静止展开态音乐丝带刷新节流间隔（避免 120 Hz 空刷整窗）。
+///
+/// 取 29 ms 而非 33 ms：Windows 系统定时器节拍为 15.625 ms，33 ms 会被量化到
+/// `3 x 15.625 = 46.8 ms`（实际约 21 Hz 掉速）；29 ms 落在 2 个节拍内（31.25 ms，约 32 Hz）。
+pub(super) const SPECTRUM_RENDER_INTERVAL: Duration = Duration::from_millis(29);
 
 impl WindowHost {
+    /// 按需拉起 SMTC 音乐服务：仅当音乐功能启用且尚未启动时才创建，返回本次是否新启动
+    /// （隐藏冷启动不预热 WinRT `Media_Control`，首次展开面板时才启动 `edgewave-smtc` 线程）。
+    pub(super) fn ensure_music_service_started(&mut self) -> bool {
+        if !self.app.config.music.enabled || self.smtc.is_some() {
+            return false;
+        }
+        self.smtc = Some(SmtcHandle::spawn(
+            self.hwnd.0 as isize,
+            WM_APP_WAKE,
+            self.event_tx.clone(),
+            self.app.config.music.clone(),
+        ));
+        true
+    }
+
     pub(super) fn sync_music_service(&mut self) {
         if self.app.config.music.enabled {
-            if let Some(handle) = &self.smtc {
-                handle.update_config(self.app.config.music.clone());
-            } else {
-                self.smtc = Some(SmtcHandle::spawn(
-                    self.hwnd.0 as isize,
-                    WM_APP_WAKE,
-                    self.event_tx.clone(),
-                    self.app.config.music.clone(),
-                ));
+            // 隐藏态且此前从未启动过 SMTC 时不拉起 WinRT：避免配置热重载在隐藏态提前初始化。
+            if self.smtc.is_some() || self.app.is_visible() {
+                if let Some(handle) = &self.smtc {
+                    handle.update_config(self.app.config.music.clone());
+                } else {
+                    self.smtc = Some(SmtcHandle::spawn(
+                        self.hwnd.0 as isize,
+                        WM_APP_WAKE,
+                        self.event_tx.clone(),
+                        self.app.config.music.clone(),
+                    ));
+                }
             }
         } else {
             self.stop_music_service();

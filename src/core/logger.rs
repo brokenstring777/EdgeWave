@@ -146,6 +146,15 @@ pub fn error(msg: &str) {
     write_line("ERROR", msg);
 }
 
+/// 诊断级日志：仅在诊断开关（`diagnostic_logging` 配置或 `EDGEWAVE_DIAGNOSTIC=1`）打开时落盘。
+/// 默认关闭，避免高频路径（如动态壁纸实时折射取色）刷屏与触发 1 MiB 日志轮转。
+pub fn diagnostic(msg: &str) {
+    if !is_diagnostic_enabled() {
+        return;
+    }
+    write_line("DIAG", msg);
+}
+
 fn format_record(level: &str, msg: &str, epoch_secs: u64, epoch_millis: u32) -> String {
     format!("[{epoch_secs}.{epoch_millis:03}] [{level}] {msg}\n")
 }

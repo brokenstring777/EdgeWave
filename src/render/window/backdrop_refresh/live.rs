@@ -162,6 +162,9 @@ impl WindowHost {
         if request_id == self.live_backdrop_req_id {
             self.live_backdrop_in_flight_since = None;
         }
+        // RAII 守卫：无论正常上传完 GPU 纹理，还是因过期/隐藏/遮挡/上传失败早退，
+        // 帧缓冲都在作用域结束时归还回收池（杜绝「每帧申请/释放整块连续内存」）。
+        let bgra_guard = wallpaper::LiveStripBgraGuard::new(bgra);
         if request_id != self.live_backdrop_req_id
             || self.pending_hide.is_some()
             || !self.app.is_visible()
@@ -188,7 +191,9 @@ impl WindowHost {
         let Some(glass) = self.glass.as_mut() else {
             return;
         };
-        if let Err(err) = glass.upload_backdrop_bgra(dev, sx, sy, sw, sh, dpi, anchor, &bgra) {
+        if let Err(err) =
+            glass.upload_backdrop_bgra(dev, sx, sy, sw, sh, dpi, anchor, bgra_guard.as_slice())
+        {
             logger::warn(&format!("上传动态壁纸实时折射底图失败: {err}"));
             return;
         }

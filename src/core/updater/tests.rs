@@ -324,7 +324,11 @@ fn update_status_busy_flag_marks_non_reentrant_stages() {
     let v = SemVer::new(1, 8, 0);
     assert!(!UpdateStatus::Idle.is_busy());
     assert!(UpdateStatus::Checking { manual: true }.is_busy());
-    assert!(!UpdateStatus::UpToDate { latest: v }.is_busy());
+    assert!(!UpdateStatus::UpToDate {
+        current: v,
+        latest: v
+    }
+    .is_busy());
     assert!(!UpdateStatus::Available { version: v }.is_busy());
     assert!(UpdateStatus::Downloading {
         version: v,
@@ -344,4 +348,25 @@ fn update_status_busy_flag_marks_non_reentrant_stages() {
     }
     .is_busy());
     assert!(!UpdateConfig::default().auto_check);
+}
+
+#[test]
+fn up_to_date_status_carries_both_current_and_latest_versions() {
+    let current = SemVer::new(1, 8, 1);
+    let same = SemVer::new(1, 8, 1);
+    let older = SemVer::new(1, 7, 1);
+    let status = UpdateStatus::UpToDate {
+        current,
+        latest: same,
+    };
+    assert!(!status.is_busy());
+    match status {
+        UpdateStatus::UpToDate { current, latest } => {
+            assert_eq!(current, SemVer::new(1, 8, 1));
+            assert_eq!(latest, SemVer::new(1, 8, 1));
+            assert!(current == latest, "相同版本必须走「已是最新」分支");
+            assert!(current > older, "本地高于线上时必须能被文案区分");
+        }
+        other => panic!("expected UpToDate, got {other:?}"),
+    }
 }

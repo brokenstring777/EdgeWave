@@ -217,7 +217,9 @@ impl SettingsSurface {
         if self.width_px != next_w || self.height_px != next_h {
             self.width_px = next_w;
             self.height_px = next_h;
-            // 尺寸变化时释放旧 DIBSection，由下次绘制按新像素尺寸懒重建。
+            // 尺寸变化时先释放 DCRenderTarget 与画刷，避免其继续持有即将销毁的旧离屏 DC；
+            // 下次绘制时按新像素尺寸懒重建（保留 factory 复用）。
+            self.reset_target();
             self.back_buffer = None;
         }
         if let Some(target) = self.target.clone() {

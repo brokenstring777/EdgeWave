@@ -433,10 +433,16 @@ impl StaWorker {
                             strip_x, strip_y, strip_w_px, strip_h_px, want_thumb, &worker_sync.shutdown,
                         ) {
                             Some((bgra, thumb_64x36)) => {
-                                let _ = event_tx.send(AppEvent::LiveBackdropReady {
+                                let event = AppEvent::LiveBackdropReady {
                                     request_id, monitor_key, strip_x, strip_y, strip_w_px, strip_h_px,
                                     dpi_round, anchor_right, bgra, thumb_64x36,
-                                });
+                                };
+                                if let Err(err) = event_tx.send(event) {
+                                    // 事件投递失败（UI 已退出）：归还帧缓冲到回收池，避免整块堆直接释放。
+                                    if let AppEvent::LiveBackdropReady { bgra, .. } = err.0 {
+                                        wallpaper::recycle_live_strip_bgra(bgra);
+                                    }
+                                }
                             }
                             None if !worker_sync.is_shutting_down() => {
                                 let _ = event_tx.send(AppEvent::LiveBackdropFinished { request_id });

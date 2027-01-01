@@ -68,10 +68,10 @@ pub(super) fn read_stream_bytes(
     let loaded = wait_async(&operation, stop)
         .map_err(|e| format!("读取封面流超时/失败: {e}"))? as usize;
     let mut bytes = vec![0u8; loaded];
-    reader
-        .ReadBytes(&mut bytes)
-        .map_err(|e| format!("读取封面字节失败: {e}"))?;
+    let read_result = reader.ReadBytes(&mut bytes);
+    // 无论读取成功与否都显式关闭 reader：COM 释放虽会关闭底层流，但显式关闭可避免流被提前复用。
     let _ = reader.Close();
+    read_result.map_err(|e| format!("读取封面字节失败: {e}"))?;
     Ok(bytes)
 }
 

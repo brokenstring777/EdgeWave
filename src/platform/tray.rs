@@ -164,7 +164,9 @@ impl TrayIcon {
                 let _ = DestroyIcon(old);
             }
         }
-        self.added = added || modified;
+        // 保持粘性：一旦注册成功过，后续重建失败也不得清除标记，
+        // 否则 `Drop` 会跳过 `NIM_DELETE`，在 Shell 侧残留幽灵托盘图标条目。
+        self.added = self.added || added || modified;
         if self.added {
             logger::info("TaskbarCreated 后已自动重建系统托盘图标");
         } else {

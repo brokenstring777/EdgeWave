@@ -42,7 +42,7 @@ use crate::core::i18n::UiLang;
 use crate::core::layout::{PanelSide, BASE_PANEL_WIDTH_DIP, POPOVER_PANEL_WIDTH_DIP};
 use crate::core::model::{AppEvent, DecodedIcon, MonitorKey, WorkerTask};
 use crate::core::spectrum::SpectrumRenderState;
-use crate::core::theme_luminance::PerMonitorThemeCache;
+use crate::core::theme_luminance::{PerMonitorThemeCache, ThemeLogGate};
 use crate::core::theme_transition::{ThemeTransitionState, DEFAULT_THEME_TRANSITION_SEC};
 use crate::core::updater::UpdateStatus;
 use crate::core::workspace_launch::WorkspaceLaunchQueue;
@@ -134,6 +134,8 @@ struct WindowHost {
     palette_target: Palette,
     theme_transition: ThemeTransitionState,
     theme_cache: PerMonitorThemeCache,
+    /// 壁纸自适应主题日志节流状态（按屏隔离的实时窄条强调色变化冷却窗口）。
+    theme_log_gate: ThemeLogGate,
     last_live_theme_samples: HashMap<MonitorKey, Instant>,
     desktop_exposed: bool,
     ambient_clock_running: bool,

@@ -13,7 +13,6 @@ use crate::platform::desktop_watcher::DesktopWatcherHandle;
 use crate::platform::edge_watcher::EdgeWatcherHandle;
 use crate::platform::monitor::MonitorInfo;
 use crate::platform::session_watch::SessionWatchGuard;
-use crate::platform::smtc::SmtcHandle;
 use crate::platform::tray::TrayIcon;
 use crate::platform::updater::UpdaterHandle;
 use crate::platform::worker::StaWorker;
@@ -47,16 +46,9 @@ impl WindowHost {
         let (w_dip, h_dip) = px_to_dip(width_px, height_px, last_known_dpi);
         let (event_tx, event_rx) = mpsc::channel();
         let hwnd_raw = hwnd.0 as isize;
-        let smtc = if config.music.enabled {
-            Some(SmtcHandle::spawn(
-                hwnd_raw,
-                WM_APP_WAKE,
-                event_tx.clone(),
-                config.music.clone(),
-            ))
-        } else {
-            None
-        };
+        // 隐藏冷启动不初始化 WinRT `Media_Control`、不创建 `edgewave-smtc` 线程：
+        // 首次展开面板时由 `ensure_music_service_started()` 按需拉起（压低隐藏冷启动工作集与线程数）。
+        let smtc = None;
 
         let worker = StaWorker::spawn(hwnd_raw, WM_APP_WAKE, event_tx.clone());
         let desktop_watcher = DesktopWatcherHandle::spawn(
@@ -134,6 +126,7 @@ impl WindowHost {
             palette_target: palette,
             theme_transition: ThemeTransitionState::new(palette.is_light(), None),
             theme_cache: PerMonitorThemeCache::new(),
+            theme_log_gate: crate::core::theme_luminance::ThemeLogGate::new(),
             last_live_theme_samples: HashMap::new(),
             desktop_exposed: false,
             ambient_clock_running: false,
