@@ -8,7 +8,7 @@
 
 把桌面还给壁纸 · Windows 11 原生边缘启动器
 
-<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.52%20MiB-0F766E?style=flat-square" alt="Size: 3.52 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.1-1E40AF?style=flat-square" alt="Release: v1.8.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
+<img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" /> <img src="https://img.shields.io/badge/Built%20with-Rust-B7410E?style=flat-square" alt="Built with: Rust" /> <img src="https://img.shields.io/badge/Size-3.53%20MiB-0F766E?style=flat-square" alt="Size: 3.53 MiB" /> <img src="https://img.shields.io/badge/Release-v1.8.1-1E40AF?style=flat-square" alt="Release: v1.8.1" /> <img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="License: MIT" />
 
 <br />
 
@@ -39,7 +39,7 @@
 
 **三步上手**：[Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.8.1-windows-x64.zip` → 解压到固定目录（例如 `D:\Apps\`）→ 双击 `EdgeWave.exe`。
 
-> **可信要点**　`3.52 MiB` 单文件绿色解压即用 · 默认离线零遥测（可选原生检查更新） · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
+> **可信要点**　`3.53 MiB` 单文件绿色解压即用 · 默认离线零遥测（可选原生检查更新） · 零 WebView2 / Electron · 默认不开机自启 · 当前未签名（SmartScreen 透明说明 + `SHA256SUMS.txt` 核验，详见[未签名说明](#未签名说明)）
 
 1. 从 [Releases 页面](https://github.com/brokenstring777/EdgeWave/releases) 下载 `EdgeWave-v1.8.1-windows-x64.zip`，解压至固定目录（例如 `D:\Apps\`）。
 2. *(可选)* 核对下载完整性：从同一 Release 的附件（Assets）下载 `SHA256SUMS.txt`，与 zip 放在同一目录，运行 `certutil -hashfile .\EdgeWave-v1.8.1-windows-x64.zip SHA256`，将结果与 `SHA256SUMS.txt` 中同名 zip 行比对（解压后 `EdgeWave.exe` 的哈希也在同一文件中；完整步骤、PowerShell 写法与边界说明见[发布校验指南](./docs/RELEASE-VERIFICATION.md)）。
@@ -68,12 +68,12 @@
 
 关心「为什么这么小、玻璃怎么做的、是否真的原生」的读者，可以先看这四点：
 
-- **纯 Rust 原生管线**：Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite，配合 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口；无 WebView2 / Electron。`v1.8.0` 权威 CI 包内的 `EdgeWave.exe` 仅 `3.52 MiB`（`3,691,520` 字节）。
+- **纯 Rust 原生管线**：Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite，配合 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口；无 WebView2 / Electron。`v1.8.1` 权威 CI 包内的 `EdgeWave.exe` 仅 `3.53 MiB`（`3,698,176` 字节）。
 - **青音液态玻璃 2.0**：原生 D3D11 / HLSL 光学折射与通透高光，提供 `crystal`（晶莹玻璃，默认）/ `balanced`（轻盈玻璃）/ `minimal`（极简纯色）三档视觉密度，以及 `crystal`（晶莹）/ `soft`（柔和，默认）/ `subtle`（微光）三档反光强度；`minimal` 档零折射抓屏且永不触发 `D3DCompile`。
 - **克制的运行态**：面板隐藏即停帧休眠，玻璃轻量 Toast 与滚动指示条只靠一次性定时器驱动淡出；边缘唤醒采用 30 Hz `GetCursorPos` 轮询，不使用 `WH_MOUSE_LL` 或键盘钩子。
 - **公开可核查的构建链路**：正式 Release 压缩包由 GitHub Actions `windows-latest` 上的 Release Build 工作流从公开源码以 `--locked` 依赖构建，并产出 `SHA256SUMS.txt`；路径脱敏打包的边界与核验方法见[发布校验](./docs/RELEASE-VERIFICATION.md)。
 
-> 只想快速上手？可直接跳到[操作速查](#操作速查)。关心真实占用请看[实测性能](#实测性能)：`v1.8.0` 在 M6 隐藏冷启动 GPU 延迟初始化、M23 分层休眠与离线 SMTC/WASAPI 基础上新增默认关闭的原生 WinHTTP 内置更新器，隐藏冷启动静置工作集约 `40.13 MiB`（私有约 `9.68 MiB`、0 额外更新线程、0 后台网络请求），展开后约 `111.27 MiB`，页面如实给出全部数字。
+> 只想快速上手？可直接跳到[操作速查](#操作速查)。关心真实占用请看[实测性能](#实测性能)：`v1.8.1` 在 M6 隐藏冷启动 GPU 延迟初始化、M23 分层休眠与默认关闭的原生 WinHTTP 内置更新器基础上，将 SMTC 延迟至首次展开按需启动，隐藏冷启动静置工作集约 `26.80 MiB`（私有约 `6.52 MiB`、`9` 线程、`0` 个 `edgewave-smtc`、`0` 个 `ew-updater`、`0` 后台网络请求），展开后约 `103.01 MiB`，页面如实给出全部数字。
 
 ---
 
@@ -224,50 +224,50 @@
 
 ## 实测性能
 
-> 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下为 `v1.8.0` **Release Build CI 权威 MSVC 产物**的隔离实测（run `53020815691`，job `164173326982`，artifact `18351484118`，CI Run `53020757640`（main）与 `53020815246`（tag `v1.8.0`）；`EdgeWave-v1.8.0-windows-x64.zip`，SHA-256 `b193e7b77124994cfc88a9ccbb98740773417911d6a43952740034d16a6c2845`，发布后自 GitHub Release 复下载逐字节一致），不混用本地构建。基于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.8.0` 新增原生 WinHTTP 内置更新器（默认 `updates.auto_check = false`）。运行 B 隐藏冷启动静置工作集 **`40.13 MiB`**（`42,082,304 B`）、私有内存 **`9.68 MiB`**（`10,153,984 B`），较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降约 `35.38%` / `83.86%`。`12.029 s` 的 `GetProcessTimes` CPU 时间增量 `15.625 ms`：1 个 15.625 ms 记账 tick、实测单核 `0.130%`，理论 2 tick 上界 `31.250 ms` / `0.260%`。独立边缘监控线程仍以约 30 Hz 轮询，**这是记账粒度实测，不等同于绝对 0% CPU/GPU**。
+> 100% 纯 Rust 原生管线（Direct3D 11 + DXGI + DirectComposition + Direct2D 1.1 + DirectWrite）与 `WS_EX_NOREDIRECTIONBITMAP` 无框透明窗口。以下为 `v1.8.1` **Release Build CI 权威 MSVC 产物**的隔离实测（run `53097877303`，job `164423875015`，artifact `18385620505`，CI Run `53097857194`（main）与 `53097877324`（tag `v1.8.1`，`689 passed`）；`EdgeWave-v1.8.1-windows-x64.zip`，SHA-256 `e15ce739df7f224eaf70d1076a9a1c51075f85d7b5faf7014ac2a254b917fcf4`，发布后自 GitHub Release 复下载逐字节一致），不混用本地构建。基于 `v1.5.0` M6 隐藏冷启动延迟初始化 GPU / DirectWrite / ScrimOverlay 与 `v1.6.0` M23 分层休眠，`v1.8.1` 将 SMTC 延迟至首次展开按需启动。运行 B 隐藏冷启动静置工作集 **`26.80 MiB`**（`28,106,752 B`）、私有内存 **`6.52 MiB`**（`6,840,320 B`），较 `v1.8.0` 下降 `33.21%` / `32.63%`，较 `v1.4.0` 的 `62.11 / 59.99 MiB` 分别下降 `56.84%` / `89.13%`。`12.034 s` 的 `GetProcessTimes` CPU 时间增量 `0.000 ms`：`0` 个记账 tick、实测单核 `0.000%`，1 tick 理论上界 `15.625 ms` / `0.130%`。独立边缘监控线程仍以约 30 Hz 轮询，**这是记账粒度实测，不等同于绝对 0% CPU/GPU**。
 
-- **测试环境**：Windows 11 家庭版 x64（Build 26300）· 2560×1600 @ 192 DPI（200%，单显示器）· AMD Ryzen 7 8845H（8 核 16 逻辑处理器）· D3D11 硬件加速（Radeon 780M / RTX 4070 Laptop GPU，动态壁纸实时帧）。
-- **采样配置与隔离**：A / B / C / D 各自在 `%TEMP%` 下使用全新隔离的 `APPDATA` / `LOCALAPPDATA`，不读写日常配置；均带 `--smoke-ms` 启动，测试后还原鼠标光标。A：`4000 --show`，冒烟定时器正常退出（扫描 42 项桌面图标，新提取 42 / 失败 0 / 预解码 6）。B：`30000` 不加 `--show`（生成全新默认 `config.toml` `5,773 B`，SHA-256 `d07b781c6d45c166f9b8ad1fba4bd13e2588fc36ad47210dd43b8b0c68890d0c`），T1 后 `PostMessageW(WM_CLOSE)`。C：`25000 --show`，展开 +3.0 s 基线后向主窗投递 `VK_ESCAPE`，收起后 +10.0 s 发 `WM_CLOSE`。D：`35000 --show`，暗色 + `en-US`，空白带右键打开设置窗，校验第 1 页、第 3 页、精确 `640×520 DIP` 滚至底部「Version & Updates」卡片，并点击触发真实 WinHTTP 在线检查。
+- **测试环境**：Windows 11 x64 · 2560×1600 @ 192 DPI（200%，单显示器）· D3D11 硬件加速（动态壁纸实时帧）。
+- **采样配置与隔离**：A / B / C / D 各自在 `%TEMP%` 下使用全新隔离的 `APPDATA` / `LOCALAPPDATA`，不读写日常配置；均带 `--smoke-ms` 启动，测试后还原鼠标光标。A：`4000 --show`，冒烟定时器正常退出（扫描 3 项桌面图标，新提取 3 / 失败 0 / 预解码 3）。B：`30000` 不加 `--show`（生成全新默认 `config.toml` `5,773 B`，SHA-256 `d07b781c6d45c166f9b8ad1fba4bd13e2588fc36ad47210dd43b8b0c68890d0c`），T1 后 `PostMessageW(WM_CLOSE)`。C：`25000 --show`，展开 +3.0 s 基线后向主窗投递 `VK_ESCAPE`，收起后 +10.0 s 发 `WM_CLOSE`。D：`35000 --show`，暗色 + `en-US`，空白带右键打开设置窗，校验第 1 页、第 3 页、精确 `640×520 DIP` 滚至底部「Version & Updates」卡片，并点击触发真实 WinHTTP 在线检查。
 
-> **体积与常驻口径**：`v1.8.0` 权威包单文件体积 `3.52 MiB`（`3,691,520 B`），压缩包 `1,511,938 B`（约 `1.44 MiB`），`SHA256SUMS.txt` 205 B。隐藏冷启动静置约 `40.13 MiB` 工作集 / `9.68 MiB` 私有（`411` 句柄、`14` 线程，0 个 `ew-updater` 线程、0 后台网络请求）；首次展开按需初始化图形管线 `296.6–310.9 ms`，展开后约 `111.27 MiB`，收起后保留可复用图形设备约 `97.82 MiB`。
+> **体积与常驻口径**：`v1.8.1` 权威包单文件体积 `3.53 MiB`（`3,698,176 B`），压缩包 `1,514,607 B`（约 `1.44 MiB`），`SHA256SUMS.txt` 205 B。隐藏冷启动静置约 `26.80 MiB` 工作集 / `6.52 MiB` 私有（`318` 句柄、`9` 线程，`0` 个 `edgewave-smtc`、`0` 个 `ew-updater`、0 后台网络请求）；首次展开按需初始化图形管线 `290.1–323.2 ms`，展开后约 `103.01 MiB`，收起后保留可复用图形设备约 `90.46 MiB`。
 
 | 指标 | 实测值 | 说明 |
 | :--- | :--- | :--- |
-| `.exe` 单文件体积 | `3.52 MiB`（`3,691,520 B`） | 权威 MSVC `EdgeWave.exe`，SHA-256 `4e94c827e49eaadf73c2e2ba959fc438d95d5a7101346bbd3faa7d01bb4287bd`；`opt-level = "s"`, `lto = true`, `strip = true`；PE `FileVersion = 1.8.0.0`、`ProductVersion = 1.8.0`、`IsPreRelease = False`、Authenticode `NotSigned` |
-| 发布压缩包 `.zip` 体积 | 约 `1.44 MiB`（`1,511,938 B`） | 含 `EdgeWave.exe`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`；SHA-256 `b193e7b77124994cfc88a9ccbb98740773417911d6a43952740034d16a6c2845`；`SHA256SUMS.txt` `205 B`，SHA-256 `5c06a66219a63a135000c9a204fbc46369fd9ea27a9ba69c60f1ac11d533570b` |
-| 隐藏冷启动静置（运行 B，`--smoke-ms 30000`） | T0 / T1：`42,082,304 B`（**`40.13 MiB`**）工作集 / `10,153,984 B`（**`9.68 MiB`**）私有 | 主窗不可见、`ScrimOverlay` 未创建，0 次 GPU 初始化、0 次网络检查、0 个 `ew-updater` 线程、`update_state.txt` 未生成；T0→T1 内存、GDI、USER、句柄、线程均零增长；较 `v1.4.0` 工作集约 `-35.38%` / 私有约 `-83.86%`；GDI/USER `50/13`、Handles `411`、Threads `14`；`WM_CLOSE` `21.62 ms`，ExitCode `0` |
-| 隐藏静置 CPU 时间增量（运行 B） | `15.625 ms / 12.029 s`（`1` tick，实测单核 `0.130%`；理论 2 tick 上界 `31.250 ms` / `0.260%`） | `GetProcessTimes` kernel + user 增量（`828.125 → 843.750 ms`）；**记账粒度实测，不等同于绝对 0% CPU/GPU**；独立边缘监控仍以约 30 Hz 轮询 |
-| 首次展开按需 GPU 初始化 | 运行 A `296.6 ms` / C `310.9 ms` | DComp/D2D `293.8 / 308.1 ms`、DirectWrite `1.8 / 1.8 ms`、Scrim `0.9 / 1.0 ms`；`720×1600 px @ 192 DPI`（`360×800 DIP`） |
-| 展开冒烟（运行 A，`--smoke-ms 4000 --show`） | +2.0 s 主值 `111.27 / 97.09 MiB`（WorkingSet / Private） | 首次可见 `656.98 ms`；+1.0 s / +2.0 s / +3.0 s 全部稳定为 `111.27 / 97.09 MiB`，GDI/USER `55/18`、Handles `606`、Threads `36`；主窗与 Scrim 均可见；定时器正常退出，ExitCode `0`，总耗时 `4,688.63 ms` |
-| 展开后收起（运行 C，`--smoke-ms 25000 --show`） | 展开 +3.0 s `110.41 / 95.28 MiB` → 收起 +10.0 s `97.82 / 69.05 MiB`；回收 WS `13,205,504 B`（`12.59 MiB`）/ Private `27,496,448 B`（`26.22 MiB`） | Esc 后主窗 `132.53 ms`、Scrim `126.27 ms` 隐藏；+0.5 s（`98.14 / 69.25 MiB`）与 +10.0 s 均不可见；保留可复用图形设备；`WM_CLOSE` `64.30 ms`，ExitCode `0` |
-| GDI / USER 与线程 | 运行 A +2.0 s `55 / 18`、`36` 线程；B `50 / 13`、`14`；C 收起 +10.0 s `54 / 17`、`34` | B 组 `12.029 s` 全指标零增长；C 组收起后主窗与 Scrim 均隐藏 |
-| `WM_CLOSE` 退出 | B `21.62 ms`、C `64.30 ms`、D `52.32 ms`、A 定时器正常退出 | 全部 `ExitCode = 0`，无残留测试进程 |
-| 默认日志与隐私健康 | A/B/C/D：`0` WARN、`0` ERROR | 四组均严格有效 UTF-8（B `993 B / 9`、A `1,312 B / 12`、C `1,312 B / 12`、D `1,442 B / 15`）；0 处本机路径泄漏、0 设备丢失 / `0x88980800`；日常配置 SHA-256 不变（`2,191 B`）；光标已还原 |
-| 原生设置窗暗色 + 真实 WinHTTP 检查（运行 D） | 第 1 页、第 3 页、`640×520 DIP` 底部更新卡片与检查后：`PrintWindow(2)` 均 `0/42` 纯白 | 暗色 + `en-US`（`sidebar 25,25,25` / `win 32,32,32`）；`552.96 ms` 打开（`1520×1160 px @ 192 DPI`）；切第 3 页像素差异率 `0.3194`；点击主钮 `706.19 ms` 完成 HTTPS 检查、`ew-updater` 线程退出归零、`update_state.txt` 落盘且隔离 `config.toml` 未变；关闭 GDI `69→64`（`-5`）/ USER `34→33`（`-1`） |
+| `.exe` 单文件体积 | `3.53 MiB`（`3,698,176 B`） | 权威 MSVC `EdgeWave.exe`，SHA-256 `143263669c0a3c4dd2a187aec772039da8f04306ef1135d37c52879bfaa498c8`；`opt-level = "s"`, `lto = true`, `strip = true`；PE `FileVersion = 1.8.1.0`、`ProductVersion = 1.8.1`、`IsPreRelease = False`、Authenticode `NotSigned` |
+| 发布压缩包 `.zip` 体积 | 约 `1.44 MiB`（`1,514,607 B`） | 含 `EdgeWave.exe`、`README.md`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`；SHA-256 `e15ce739df7f224eaf70d1076a9a1c51075f85d7b5faf7014ac2a254b917fcf4`；`SHA256SUMS.txt` `205 B`，SHA-256 `0fad14c51d282478db83dbca21020c2f49c56712cb2760e66d0ee2279bc244dd` |
+| 隐藏冷启动静置（运行 B，`--smoke-ms 30000`） | T0 / T1：`28,106,752 B`（**`26.80 MiB`**）工作集 / `6,840,320 B`（**`6.52 MiB`**）私有 | 主窗不可见、`ScrimOverlay` 未创建，0 次 GPU 初始化、0 次网络检查、`0` 个 `edgewave-smtc`、`0` 个 `ew-updater`、`update_state.txt` 未生成；T0→T1 内存、GDI、USER、句柄、线程均零增长；较 `v1.8.0` 下降 `33.21% / 32.63%`，较 `v1.4.0` 下降 `56.84% / 89.13%`；GDI/USER `49/10`、Handles `318`、Threads `9`；`WM_CLOSE` `29.36 ms`，ExitCode `0` |
+| 隐藏静置 CPU 时间增量（运行 B） | `0.000 ms / 12.034 s`（`0` tick，实测单核 `0.000%`；1 tick 理论上界 `15.625 ms` / `0.130%`） | `GetProcessTimes` kernel + user 增量（`203.125 → 203.125 ms`）；**记账粒度实测，不等同于绝对 0% CPU/GPU**；独立边缘监控仍以约 30 Hz 轮询 |
+| 首次展开按需 GPU 初始化 | 运行 A `290.1 ms` / C `323.2 ms` | DComp/D2D `286.5 / 319.5 ms`、DirectWrite `2.6 / 2.7 ms`、Scrim `1.0 / 1.1 ms`；`720×1600 px @ 192 DPI`（`360×800 DIP`） |
+| 展开冒烟（运行 A，`--smoke-ms 4000 --show`） | +2.0 s 主值 `103.01 / 91.20 MiB`（WorkingSet / Private） | 首次可见 `615.40 ms`（Scrim `636.94 ms`），`edgewave-smtc` 按需拉起 `1`；+1.0 s `102.99 / 91.16 MiB`、+2.0 s `103.01 / 91.20 MiB`、+3.0 s `103.00 / 91.16 MiB`；主窗与 Scrim 均可见；定时器正常退出，ExitCode `0`，总耗时 `4,689.43 ms` |
+| 展开后收起（运行 C，`--smoke-ms 25000 --show`） | 展开 +3.0 s `103.80 / 92.89 MiB` → 收起 +10.0 s `90.46 / 66.03 MiB`；回收 WS `13,991,936 B`（`13.34 MiB`）/ Private `28,160,000 B`（`26.86 MiB`） | Esc 后主窗与 Scrim 均 `136.06 ms` 隐藏；+0.5 s（`90.73 / 66.31 MiB`）与 +10.0 s 均不可见，收起期 CPU 增量 `0.000 ms`；保留可复用图形设备；`WM_CLOSE` `50.31 ms`，ExitCode `0` |
+| GDI / USER 与线程 | 运行 A +2.0 s `59 / 18`、`36` 线程；B `49 / 10`、`9`；C 收起 +10.0 s `53 / 16`、`36` | B 组 `12.034 s` 全指标零增长；C 组收起后主窗与 Scrim 均隐藏 |
+| `WM_CLOSE` 退出 | B `29.36 ms`、C `50.31 ms`、D `70.78 ms`、A 定时器正常退出 | 全部 `ExitCode = 0`，无残留测试进程 |
+| 默认日志与隐私健康 | A/B/C/D：`0` WARN、`0` ERROR | 四组均严格有效 UTF-8（B `991 B / 9`、A `1,310 B / 12`、C `1,310 B / 12`、D `1,460 B / 15`）；0 处本机路径泄漏、0 设备丢失 / `0x88980800`；日常配置 SHA-256 不变；光标已还原 |
+| 原生设置窗暗色 + 真实 WinHTTP 检查（运行 D） | 第 1 页、第 3 页、`640×520 DIP` 底部更新卡片与检查后：`PrintWindow(2)` 均 `0/42` 纯白 | 暗色 + `en-US`（`sidebar 25,25,25` / `win 43,43,46`）；`333.07 ms` 打开（`1520×1160 px @ 192 DPI`）；切第 3 页像素差异率 `24.7807%`；点击主钮 `1,036.16 ms` 完成 HTTPS 检查，记录 `当前版本 v1.8.1 高于线上最新 v1.8.0` 并渲染 `Current v1.8.1 is newer than latest release v1.8.0`，`ew-updater` 线程退出归零、`update_state.txt` 落盘且隔离 `config.toml` 未变；关闭 GDI `63→59`（`-4`）/ USER `24→23`（`-1`） |
 
-**运行 A：展开冒烟（三个采样点主窗与 Scrim 均可见；CPU 累计 `1,609.375 / 1,625.000 / 1,640.625 ms`）**
+**运行 A：展开冒烟（三个采样点主窗与 Scrim 均可见；CPU 累计 `750.000 / 781.250 / 843.750 ms`；`edgewave-smtc` = `1`）**
 
 | 采样点 | WorkingSet | Private Bytes | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| +1.0 s | 116,670,464 B（111.27 MiB） | 101,810,176 B（97.09 MiB） | 55 | 18 | 606 | 36 |
-| **+2.0 s（主值）** | **116,670,464 B（111.27 MiB）** | **101,810,176 B（97.09 MiB）** | **55** | **18** | **606** | **36** |
-| +3.0 s | 116,670,464 B（111.27 MiB） | 101,810,176 B（97.09 MiB） | 55 | 18 | 606 | 36 |
+| +1.0 s | 107,991,040 B（102.99 MiB） | 95,584,256 B（91.16 MiB） | 54 | 17 | 557 | 35 |
+| **+2.0 s（主值）** | **108,015,616 B（103.01 MiB）** | **95,629,312 B（91.20 MiB）** | **59** | **18** | **561** | **36** |
+| +3.0 s | 108,003,328 B（103.00 MiB） | 95,584,256 B（91.16 MiB） | 54 | 17 | 557 | 35 |
 
-**运行 B：隐藏静置（主窗不可见；`ScrimOverlay` 未创建；0 个 `ew-updater` 线程）**
+**运行 B：隐藏静置（主窗不可见；`ScrimOverlay` 未创建；`0` 个 `edgewave-smtc`、`0` 个 `ew-updater` 线程）**
 
 | 采样点 | WorkingSet | Private Bytes | CPU 累计 | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| T0 | 42,082,304 B（40.13 MiB） | 10,153,984 B（9.68 MiB） | 828.125 ms | 50 | 13 | 411 | 14 |
-| T1 | 42,082,304 B（40.13 MiB） | 10,153,984 B（9.68 MiB） | 843.750 ms | 50 | 13 | 411 | 14 |
-| **Δ（`12.029 s`）** | **0 B** | **0 B** | **15.625 ms（1 tick）** | **0** | **0** | **0** | **0** |
+| T0 | 28,106,752 B（26.80 MiB） | 6,840,320 B（6.52 MiB） | 203.125 ms | 49 | 10 | 318 | 9 |
+| T1 | 28,106,752 B（26.80 MiB） | 6,840,320 B（6.52 MiB） | 203.125 ms | 49 | 10 | 318 | 9 |
+| **Δ（`12.034 s`）** | **0 B** | **0 B** | **0.000 ms（0 tick）** | **0** | **0** | **0** | **0** |
 
 **运行 C：展开后收起（+0.5 s 与 +10.0 s 主窗与 Scrim 均不可见）**
 
 | 采样点 | WorkingSet | Private Bytes | CPU 累计 | GDI | USER | Handles | Threads |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 展开 +3.0 s | 115,773,440 B（110.41 MiB） | 99,905,536 B（95.28 MiB） | 1,765.625 ms | 55 | 18 | 602 | 35 |
-| 收起 +0.5 s | 102,907,904 B（98.14 MiB） | 72,609,792 B（69.25 MiB） | 1,828.125 ms | 54 | 17 | 598 | 34 |
-| 收起 +10.0 s | 102,567,936 B（97.82 MiB） | 72,409,088 B（69.05 MiB） | 1,843.750 ms | 54 | 17 | 598 | 34 |
+| 展开 +3.0 s | 108,843,008 B（103.80 MiB） | 97,398,784 B（92.89 MiB） | 1,078.125 ms | 54 | 17 | 563 | 37 |
+| 收起 +0.5 s | 95,141,888 B（90.73 MiB） | 69,533,696 B（66.31 MiB） | 1,156.250 ms | 53 | 16 | 558 | 36 |
+| 收起 +10.0 s | 94,851,072 B（90.46 MiB） | 69,238,784 B（66.03 MiB） | 1,156.250 ms | 53 | 16 | 558 | 36 |
 
 实测扩展样式：主窗 `0x08200098`，`ScrimOverlay` `0x080800A8`，符合 `AGENTS.md` 红线 2。运行 A/B/C/D 使用权威 CI 可执行文件，不替换为本机构建。
 
